@@ -97,8 +97,9 @@ final class SessionColumn {
         guard focusing == nil, let session = monitor?.currentSessions().first(where: { $0.id == id }) else { return }
         focusing = id
         notes[id] = nil
-        // The button cannot wait: a focus takes about 0.3 s, longer for a
-        // minimized window, and as long as the user takes over macOS's prompt.
+        // The button cannot wait: a focus takes about 0.3 s in iTerm2 and up to
+        // about 1 s in Terminal, longer for a minimized window, and as long as
+        // the user takes over macOS's prompt.
         Task { [self] in
             let outcome = await terminalFocus.focus(session)
             focusing = nil

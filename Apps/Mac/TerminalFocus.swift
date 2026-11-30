@@ -76,11 +76,44 @@ struct TerminalTabFocus: TerminalFocusing {
         }
         // Again, since the user may have taken a while over the prompt.
         guard session.stillHoldsTTY(lookingUp: Self.tty) else { return .gone }
+        let spaceChanges = NSWorkspace.shared.notificationCenter.notifications(
+            named: NSWorkspace.activeSpaceDidChangeNotification,
+        )
+        let outcome = await AppleEvents.call(Self.script, handler: "focustty", with: "/dev/" + tty)
+        // Activating Terminal brings forward the window that was in front when
+        // it was last active. When that window is on another Space, such as
+        // another window's full screen, macOS moves there. Once that move ends,
+        // bringing the tab's window forward again moves on to the tab's own
+        // Space, so the screen jumps twice. Before the move ends, it does nothing.
+        guard outcome == .focused, await Self.arrives(spaceChanges, within: Self.spaceMoveLength) else {
+            return outcome
+        }
+        guard session.stillHoldsTTY(lookingUp: Self.tty) else { return .gone }
         return await AppleEvents.call(Self.script, handler: "focustty", with: "/dev/" + tty)
     }
 
+    /// How long macOS may take to move to another Space after Terminal is
+    /// activated. The move ended 0.25 s after the script answered when measured.
+    private static let spaceMoveLength = Duration.seconds(1)
+
     private static func tty(ofProcess processID: Int32) -> String? {
         TerminalDevice.name(ofProcess: processID)
+    }
+
+    /// Whether one of `posts` arrives before `limit` ends. It counts those
+    /// posted since `posts` was made.
+    private static func arrives(_ posts: NotificationCenter.Notifications, within limit: Duration) async -> Bool {
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask { await posts.first { _ in true } != nil }
+            group.addTask {
+                // Cancelled when a post came first, and then not read.
+                try? await Task.sleep(for: limit)
+                return false
+            }
+            let arrived = await group.next() ?? false
+            group.cancelAll()
+            return arrived
+        }
     }
 
     /// Selects the tab, brings its window to the front, un-minimizing it when

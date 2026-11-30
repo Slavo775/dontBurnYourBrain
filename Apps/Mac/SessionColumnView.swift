@@ -124,7 +124,7 @@ private struct SessionGroupView: View {
             .accessibilityAddTraits(.isHeader)
         ForEach(section.rows) { row in
             SessionRow(
-                row: row, group: section.group, note: sessions.notes[row.id], isFocusing: sessions.focusing == row.id,
+                row: row, group: section.group, note: sessions.notes[row.id], isFocusRunning: sessions.focusing != nil,
             ) { sessions.focus(row.id) }
                 .overlay(alignment: .top) {
                     if row != section.rows.first {
@@ -153,7 +153,8 @@ private struct SessionRow: View {
     let group: SessionGroup
     /// What the last Focus came to, when the row says it.
     let note: FocusOutcome?
-    let isFocusing: Bool
+    /// Whether a Focus runs, this row's or another's. One runs at a time.
+    let isFocusRunning: Bool
     let focus: () -> Void
 
     var body: some View {
@@ -181,7 +182,7 @@ private struct SessionRow: View {
                 Button("Focus", action: focus)
                     .buttonStyle(PanelButtonStyle(isProminent: true))
                     .fixedSize()
-                    .disabled(isFocusing)
+                    .disabled(isFocusRunning)
                     // The row's action, below, so the row stays one element.
                     .accessibilityHidden(true)
             }
