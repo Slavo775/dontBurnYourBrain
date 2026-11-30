@@ -5,6 +5,7 @@ import SwiftUI
 struct PanelView: View {
     let countdown: Countdown
     let sessions: SessionColumn
+    let needsYou: NeedsYou
     let navigation: PanelNavigation
     let settings: SettingsNavigation
     let openWindow: () -> Void
@@ -16,7 +17,7 @@ struct PanelView: View {
                 openWindow: openWindow,
             )
         } else {
-            CompactPanelView(countdown: countdown, navigation: navigation)
+            CompactPanelView(countdown: countdown, navigation: navigation, needsYou: needsYou)
         }
     }
 }
@@ -114,8 +115,10 @@ private func expandedPanel(_ scenario: TimerScenario, _ sessions: SessionScenari
     navigation.isExpanded = true
     let countdown = Countdown.preview(scenario)
     countdown.isPanelOpen = true
+    let column = SessionColumn.preview(sessions)
     return PanelView(
-        countdown: countdown, sessions: .preview(sessions), navigation: navigation, settings: SettingsNavigation(),
+        countdown: countdown, sessions: column, needsYou: NeedsYou(column: column, alerts: nil), navigation: navigation,
+        settings: SettingsNavigation(),
     ) {}
 }
 

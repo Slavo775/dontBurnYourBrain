@@ -38,6 +38,40 @@ enum MenuBarImage {
 
     private static let markerGap: CGFloat = 4
 
+    /// The amber badge with the number of waiting sessions, after the
+    /// prototype's `m-badge`: 16 pt high and at least as wide, 4 pt on either
+    /// side of the digits, 10 pt bold, 6 pt after the label. The `warn` token
+    /// with the `surface` token's ink, in the menu bar's appearance.
+    private static let badgeHeight: CGFloat = 16
+    private static let badgeInset: CGFloat = 4
+    private static let badgeFill = NSColor(light: 0x9A5B00, dark: 0xE2B25A)
+    private static let badgeInk = NSColor(light: 0xFFFFFF, dark: 0x18201D)
+    private static var badgeFont: NSFont {
+        .monospacedDigitSystemFont(ofSize: 10, weight: .bold)
+    }
+
+    /// The badge's width with the gap before it, or 0 without a badge.
+    private static func badgeWidth(_ digits: String) -> CGFloat {
+        guard !digits.isEmpty else { return 0 }
+        let textWidth = (digits as NSString).size(withAttributes: [.font: badgeFont]).width
+        return gap + max(badgeHeight, ceil(textWidth) + 2 * badgeInset)
+    }
+
+    /// Draws the badge with `digits` `gap` after `left`, centered in `height`.
+    private static func drawBadge(_ digits: String, after left: CGFloat, height: CGFloat) {
+        guard !digits.isEmpty else { return }
+        let rect = NSRect(
+            x: left + gap, y: (height - badgeHeight) / 2, width: badgeWidth(digits) - gap, height: badgeHeight,
+        )
+        badgeFill.setFill()
+        NSBezierPath(roundedRect: rect, xRadius: badgeHeight / 2, yRadius: badgeHeight / 2).fill()
+        let attributes: [NSAttributedString.Key: Any] = [.font: badgeFont, .foregroundColor: badgeInk]
+        let size = (digits as NSString).size(withAttributes: attributes)
+        (digits as NSString).draw(
+            at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2), withAttributes: attributes,
+        )
+    }
+
     /// The marker's width with the gap before it, or 0 without a marker.
     private static var markerWidth: CGFloat {
         guard let marker else { return 0 }
@@ -61,9 +95,11 @@ enum MenuBarImage {
         case cup
     }
 
-    static func image(for label: MenuBarLabel) -> NSImage {
+    /// The item's image for `label`, with the badge while `needsYou` sessions wait.
+    static func image(for label: MenuBarLabel, needsYou: Int = 0) -> NSImage {
         let font = font
         let parts = parts(of: label, font: font)
+        let digits = needsYou > 0 ? "\(needsYou)" : ""
         let symbol = parts.symbol, text = parts.text
         let attributes: [NSAttributedString.Key: Any] = [.font: font]
         let textSize = text.isEmpty ? .zero : (text as NSString).size(withAttributes: attributes)
@@ -74,9 +110,10 @@ enum MenuBarImage {
         case .cup: cup?.size ?? .zero
         case .dot, .outline: NSSize(width: dotDiameter, height: dotDiameter)
         }
-        let height = ceil(max(textSize.height, symbolSize.height))
+        let height = ceil(max(textSize.height, symbolSize.height, digits.isEmpty ? 0 : badgeHeight))
         let labelWidth = symbolSize.width + (text.isEmpty ? 0 : gap + textSize.width)
-        let width = ceil(labelWidth + markerWidth)
+        let badgedWidth = labelWidth + badgeWidth(digits)
+        let width = ceil(badgedWidth + markerWidth)
 
         let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
             // Resolved here, while the item is drawn, so it follows the menu bar.
@@ -108,12 +145,21 @@ enum MenuBarImage {
                     withAttributes: textAttributes,
                 )
             }
-            drawMarker(after: labelWidth, height: height)
+            drawBadge(digits, after: labelWidth, height: height)
+            drawMarker(after: badgedWidth, height: height)
             return true
         }
         // What VoiceOver reads, since the image is all the item shows.
-        image.accessibilityDescription = marker == nil ? parts.spoken : String(localized: "\(parts.spoken), Dev build")
+        image.accessibilityDescription = spoken(parts.spoken, needsYou: needsYou)
         return image
+    }
+
+    /// `label` read aloud, then the waiting sessions, such as "Acme 1:23, 1
+    /// session needs you", and the Dev build's words last.
+    private static func spoken(_ label: String, needsYou: Int) -> String {
+        let waiting = String(localized: "\(needsYou) sessions need you")
+        let spoken = needsYou > 0 ? String(localized: "\(label), \(waiting)") : label
+        return marker == nil ? spoken : String(localized: "\(spoken), Dev build")
     }
 
     /// The symbol, the text shown, and the text VoiceOver reads.
@@ -180,6 +226,8 @@ enum MenuBarImage {
         Image(nsImage: MenuBarImage.image(for: .onBreak(time: "12:30")))
         Image(nsImage: MenuBarImage.image(for: .idle(untracked: nil)))
         Image(nsImage: MenuBarImage.image(for: .idle(untracked: "0:15")))
+        Image(nsImage: MenuBarImage.image(for: .running(name: "Acme", color: .teal, time: "1:23"), needsYou: 1))
+        Image(nsImage: MenuBarImage.image(for: .idle(untracked: nil), needsYou: 12))
     }
     .padding()
 }

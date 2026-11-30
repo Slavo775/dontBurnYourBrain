@@ -244,7 +244,7 @@ public enum NoSessions: Equatable, Sendable {
     /// The reason while no session runs, from the hook of each profile:
     /// ``hookNotInstalled`` when none of `hooks` is an installed one.
     public init(hooks: some Sequence<HookStatus>) {
-        let isInstalled = hooks.contains { $0 == .installed || $0 == .foundWithoutRecord }
+        let isInstalled = hooks.contains { $0 == .installed || $0 == .outdated || $0 == .foundWithoutRecord }
         self = isInstalled ? .noneRunning : .hookNotInstalled
     }
 }

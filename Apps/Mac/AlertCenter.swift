@@ -3,7 +3,8 @@ import DontBurnCore
 import os
 import UserNotifications
 
-/// Plays the alert sounds and keeps the app's pending notifications in step with the timer.
+/// Plays the alert sounds, keeps the app's pending notifications in step with
+/// the timer, and shows the agent sessions' notifications.
 ///
 /// The notifications carry no sound. The app plays it, so nothing plays
 /// twice, and the sound still plays when notifications are not allowed.
@@ -12,11 +13,19 @@ import UserNotifications
 @MainActor
 @Observable
 final class AlertCenter {
-    /// Whether the permission prompt is waiting for an answer. The panel then says why it was asked.
+    /// Whether the permission prompt is waiting for an answer. The panel and
+    /// Settings, Sessions then say why it was asked.
     private(set) var isAskingPermission = false
+    /// Whether macOS has not asked yet to allow notifications, so installing
+    /// the hook would ask. Settings, Sessions then says why.
+    private(set) var canAskPermission = false
+
+    /// Called with a session's id when its notification's Focus is pressed.
+    @ObservationIgnored var onFocus: ((AgentSession.ID) -> Void)?
 
     @ObservationIgnored private let center = UNUserNotificationCenter.current()
-    @ObservationIgnored private let presenter = ForegroundPresenter()
+    /// The notification center's delegate, which it does not keep itself.
+    @ObservationIgnored private var presenter: ForegroundPresenter?
     /// The plan last asked for, compared to whole seconds, which is all a notification keeps.
     @ObservationIgnored private var wanted: [PlannedAlert] = []
     /// Each change waits for the one before, so a removal never overtakes an earlier add.
@@ -25,8 +34,19 @@ final class AlertCenter {
 
     init() {
         UserDefaults.standard.register(defaults: AlertKind.defaults)
+        let presenter = ForegroundPresenter { [weak self] id in self?.onFocus?(id) }
+        self.presenter = presenter
         // Without a delegate, a notification due while the app is in front, such as with Settings open, is dropped.
         center.delegate = presenter
+        // No option: Focus brings the session's terminal forward, not this app.
+        center.setNotificationCategories([UNNotificationCategory(
+            identifier: Self.focusCategory,
+            actions: [
+                UNNotificationAction(identifier: Self.focusAction, title: String(localized: "Focus"), options: []),
+            ],
+            intentIdentifiers: [],
+            options: [],
+        )])
         // A question about time away does not outlive the app, so neither does its
         // notification: removed on quit, and again at launch after a crash. On quit
         // at once, not through `enqueue`, since the app exits before a task runs.
@@ -37,6 +57,10 @@ final class AlertCenter {
             MainActor.assumeIsolated {
                 self?.center.removeDeliveredNotifications(withIdentifiers: [Self.awayIdentifier])
             }
+        }
+        // Only read: the launch never asks.
+        enqueue { [self] in
+            canAskPermission = await center.notificationSettings().authorizationStatus == .notDetermined
         }
     }
 
@@ -66,6 +90,7 @@ final class AlertCenter {
             } catch {
                 log.error("Could not ask to notify: \(error.localizedDescription)")
             }
+            canAskPermission = await center.notificationSettings().authorizationStatus == .notDetermined
             isAskingPermission = false
             await replacePending(with: wanted)
         }
@@ -117,6 +142,65 @@ final class AlertCenter {
         "\(Bundle.main.bundleIdentifier ?? "").away"
     }
 
+    /// Shows at once that the session in `row` started waiting, for
+    /// ``AlertKind/sessionWaiting``, or finished, for
+    /// ``AlertKind/sessionFinished``, when that switch is on, with a Focus
+    /// action when the row has Focus.
+    ///
+    /// It shows only when notifications are allowed, and never asks for the
+    /// permission: installing the hook does, with its reason beside it.
+    /// A session whose id is not plain gets none. It names the project or the
+    /// folder and the profile and terminal, as the row does, and never a
+    /// prompt, a command, a file or a path.
+    func notify(_ kind: AlertKind, about row: SessionList.Row) {
+        guard settings.notifications.contains(kind), let identifier = Self.identifier(of: kind, session: row.id)
+        else { return }
+        let title = kind == .sessionWaiting
+            ? String(localized: "\(row.name) needs you")
+            : String(localized: "\(row.name) finished")
+        let body = row.source
+        let id = row.id
+        let category = row.canFocus ? Self.focusCategory : ""
+        enqueue { [self] in
+            let status = await center.notificationSettings().authorizationStatus
+            guard status == .authorized || status == .provisional else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.userInfo = [Self.sessionKey: id]
+            content.categoryIdentifier = category
+            do {
+                // No trigger: it shows now. The same id replaces the session's last one.
+                try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+            } catch {
+                log.error("Could not show a session's notification: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Takes the waiting notifications of the sessions `ids` off the screen, once they wait no longer.
+    func withdrawWaiting(_ ids: [AgentSession.ID]) {
+        let identifiers = ids.compactMap { Self.identifier(of: .sessionWaiting, session: $0) }
+        guard !identifiers.isEmpty else { return }
+        enqueue { [self] in center.removeDeliveredNotifications(withIdentifiers: identifiers) }
+    }
+
+    /// The identifier of the `kind` notification of the session `id`, named
+    /// after the bundle identifier, or `nil` for an id that is not plain.
+    private static func identifier(of kind: AlertKind, session id: AgentSession.ID) -> String? {
+        AgentSession.isPlainID(id) ? "\(kind.identifier).\(id)" : nil
+    }
+
+    /// The category of a session's notification that offers Focus.
+    private static var focusCategory: String {
+        "\(Bundle.main.bundleIdentifier ?? "").session"
+    }
+
+    /// The Focus action's identifier.
+    fileprivate nonisolated static let focusAction = "focus"
+    /// The key of the session's id in a notification's `userInfo`.
+    fileprivate nonisolated static let sessionKey = "session"
+
     private func enqueue(_ change: @escaping @MainActor () async -> Void) {
         // A task, since the notification center answers asynchronously and the timer's tick does not wait.
         lastChange = Task { [lastChange] in
@@ -150,8 +234,23 @@ final class AlertCenter {
     }
 }
 
-/// Shows a notification as a banner even while the app is in front.
+/// Shows a notification as a banner even while the app is in front, and
+/// hands a session notification's Focus on.
 private final class ForegroundPresenter: NSObject, UNUserNotificationCenterDelegate, Sendable {
+    private let focus: @MainActor @Sendable (AgentSession.ID) -> Void
+
+    init(focus: @escaping @MainActor @Sendable (AgentSession.ID) -> Void) {
+        self.focus = focus
+    }
+
+    func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard response.actionIdentifier == AlertCenter.focusAction,
+              let id = response.notification.request.content.userInfo[AlertCenter.sessionKey] as? String,
+              AgentSession.isPlainID(id)
+        else { return }
+        await focus(id)
+    }
+
     func userNotificationCenter(
         _: UNUserNotificationCenter,
         willPresent _: UNNotification,
@@ -171,6 +270,8 @@ extension AlertKind {
         case .breakEnd: "Glass"
         case .focusEnd: "Ping"
         case .warning: "Purr"
+        case .sessionWaiting: "Tink"
+        case .sessionFinished: "Pop"
         }
     }
 
@@ -242,6 +343,8 @@ private extension PlannedAlert {
                     ? String(localized: "The \(workspace) block ends soon.")
                     : String(localized: "The block ends soon."),
             )
+        // A session's alert is never planned. ``AlertCenter/notify(_:about:)`` words it.
+        case .sessionWaiting, .sessionFinished: ("", "")
         }
     }
 }

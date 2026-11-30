@@ -224,7 +224,9 @@ func `a damaged stored time gives the longest time, or none, and never stops the
     ([.notInstalled, .outOfReach], .hookNotInstalled),
     ([.installed], .noneRunning),
     ([.foundWithoutRecord], .noneRunning),
+    ([.outdated], .noneRunning),
     ([.notInstalled, .outOfReach, .installed], .noneRunning),
+    ([.notInstalled, .outdated], .noneRunning),
 ])
 func `the list is empty for want of a hook only when no profile has one`(hooks: [HookStatus], reason: NoSessions) {
     #expect(NoSessions(hooks: hooks) == reason)

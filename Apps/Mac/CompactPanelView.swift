@@ -2,14 +2,20 @@ import DontBurnCore
 import SwiftData
 import SwiftUI
 
-/// The compact panel: the timer, and today's tracked time below it.
+/// The compact panel: the timer, the needs-you strip on the main page while
+/// a session waits, and today's tracked time below them.
 struct CompactPanelView: View {
     let countdown: Countdown
     let navigation: PanelNavigation
+    let needsYou: NeedsYou
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             TimerPart(countdown: countdown, navigation: navigation)
+            // Under the actions, so they keep their places. The expanded panel lists the sessions instead.
+            if navigation.page == .main, !needsYou.rows.isEmpty {
+                NeedsYouStrip(needsYou: needsYou, navigation: navigation)
+            }
             if let tracked = countdown.panel?.trackedToday ?? countdown.trackedToday {
                 Footer(tracked: tracked)
             }
@@ -51,7 +57,7 @@ struct TimerPart: View {
         }
         if countdown.panel != nil, countdown.alerts?.isAskingPermission == true {
             // Below the actions, so they keep their places.
-            Text("Allow notifications to hear when a block or break ends")
+            Text("Allow notifications for blocks, breaks and agents")
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -289,58 +295,66 @@ extension Countdown {
 }
 
 #Preview("Running") {
-    CompactPanelView(countdown: .preview(.running), navigation: PanelNavigation())
+    CompactPanelView(countdown: .preview(.running), navigation: PanelNavigation(), needsYou: .preview(.empty))
 }
 
 #Preview("Paused") {
-    CompactPanelView(countdown: .preview(.paused), navigation: PanelNavigation())
+    CompactPanelView(countdown: .preview(.paused), navigation: PanelNavigation(), needsYou: .preview(.empty))
 }
 
 #Preview("On a break") {
-    CompactPanelView(countdown: .preview(.onBreak), navigation: PanelNavigation())
+    CompactPanelView(countdown: .preview(.onBreak), navigation: PanelNavigation(), needsYou: .preview(.empty))
 }
 
 #Preview("Rhythm") {
-    CompactPanelView(countdown: .preview(.rhythm), navigation: PanelNavigation())
+    CompactPanelView(countdown: .preview(.rhythm), navigation: PanelNavigation(), needsYou: .preview(.empty))
 }
 
 #Preview("Break due") {
-    CompactPanelView(countdown: .preview(.rhythmDue), navigation: PanelNavigation())
+    CompactPanelView(countdown: .preview(.rhythmDue), navigation: PanelNavigation(), needsYou: .preview(.empty))
 }
 
 #Preview("Planned break") {
-    CompactPanelView(countdown: .preview(.rhythmBreak), navigation: PanelNavigation())
+    CompactPanelView(countdown: .preview(.rhythmBreak), navigation: PanelNavigation(), needsYou: .preview(.empty))
 }
 
 #Preview("Time away") {
-    CompactPanelView(countdown: .preview(.away), navigation: PanelNavigation())
+    CompactPanelView(countdown: .preview(.away), navigation: PanelNavigation(), needsYou: .preview(.empty))
 }
 
 #Preview("Break with nothing running") {
-    CompactPanelView(countdown: .preview(.idleBreak), navigation: PanelNavigation())
+    CompactPanelView(countdown: .preview(.idleBreak), navigation: PanelNavigation(), needsYou: .preview(.empty))
 }
 
 #Preview("Break for") {
     let navigation = PanelNavigation()
     navigation.page = .breakLength
-    return CompactPanelView(countdown: .preview(.running), navigation: navigation)
+    return CompactPanelView(countdown: .preview(.running), navigation: navigation, needsYou: .preview(.empty))
+}
+
+#Preview("Needs you") {
+    CompactPanelView(countdown: .preview(.running), navigation: PanelNavigation(), needsYou: .preview(.list))
+}
+
+#Preview("Several need you") {
+    CompactPanelView(countdown: .preview(.idle), navigation: PanelNavigation(), needsYou: .preview(.many))
 }
 
 #Preview("Nothing running") {
-    CompactPanelView(countdown: .preview(.idle), navigation: PanelNavigation())
+    CompactPanelView(countdown: .preview(.idle), navigation: PanelNavigation(), needsYou: .preview(.empty))
 }
 
 #Preview("Custom block") {
     let countdown = Countdown.preview(.idle)
     let navigation = PanelNavigation()
     navigation.openCustomBlock(countdown.workspaces)
-    return CompactPanelView(countdown: countdown, navigation: navigation)
+    return CompactPanelView(countdown: countdown, navigation: navigation, needsYou: .preview(.empty))
 }
 
 #Preview("Switch to") {
     let navigation = PanelNavigation()
     navigation.page = .switching
-    return CompactPanelView(countdown: .preview(.running), navigation: navigation)
+    return CompactPanelView(countdown: .preview(.running), navigation: navigation, needsYou: .preview(.empty))
 }
 
 #Preview("No workspaces") {
@@ -348,9 +362,13 @@ extension Countdown {
     CompactPanelView(
         countdown: Countdown(container: try? ModelStore.inMemory(), fixedTime: .now),
         navigation: PanelNavigation(),
+        needsYou: .preview(.empty),
     )
 }
 
 #Preview("No store") {
-    CompactPanelView(countdown: Countdown(container: nil, fixedTime: .now), navigation: PanelNavigation())
+    CompactPanelView(
+        countdown: Countdown(container: nil, fixedTime: .now), navigation: PanelNavigation(),
+        needsYou: .preview(.empty),
+    )
 }

@@ -1,6 +1,8 @@
 import Foundation
 
-/// One of the moments the timer announces with a sound and a notification.
+/// One of the moments the app announces with a sound and a notification:
+/// four of the timer's, and two of the agent sessions', which
+/// ``SessionChange`` finds.
 public enum AlertKind: String, CaseIterable, Sendable {
     /// A block ran to its planned end.
     case blockEnd
@@ -11,6 +13,10 @@ public enum AlertKind: String, CaseIterable, Sendable {
     case focusEnd
     /// A block has ``warningLead`` left.
     case warning
+    /// An agent session started waiting for the user. Never planned: it shows at once.
+    case sessionWaiting
+    /// An agent session's turn finished. Never planned: it shows at once.
+    case sessionFinished
 
     /// How long before a block's end the warning comes.
     public static let warningLead: TimeInterval = 5 * 60
@@ -74,10 +80,11 @@ public struct AlertSettings: Equatable, Sendable {
     public var sounds: Set<AlertKind>
 
     /// The settings before the user changes any: the block's, the break's and
-    /// the focus interval's end give both, the warning gives neither.
+    /// the focus interval's end and both session alerts give both, the
+    /// warning gives neither.
     public static let standard = AlertSettings(
-        notifications: [.blockEnd, .breakEnd, .focusEnd],
-        sounds: [.blockEnd, .breakEnd, .focusEnd],
+        notifications: [.blockEnd, .breakEnd, .focusEnd, .sessionWaiting, .sessionFinished],
+        sounds: [.blockEnd, .breakEnd, .focusEnd, .sessionWaiting, .sessionFinished],
     )
 
     /// Settings with `notifications` and `sounds` switched on.

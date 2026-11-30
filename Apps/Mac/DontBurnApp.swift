@@ -275,7 +275,7 @@ struct DontBurnApp: App {
             SettingsView(
                 container: container, localContainer: localContainer, hookSetup: hookSetup,
                 terminalFocus: terminalFocus, awaySettings: awaySettings, commandBarShortcut: commandBarShortcut,
-                navigation: settings,
+                alerts: statusItem.alerts, navigation: settings,
             )
         }
     }

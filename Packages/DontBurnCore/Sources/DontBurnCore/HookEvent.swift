@@ -33,9 +33,13 @@ public struct HookEvent: Codable, Equatable, Sendable {
 
     /// The events ``SessionStore`` acts on, so the hook is installed for
     /// exactly these, in this order. A name added to the store's rules goes here too.
+    ///
+    /// `PostToolUse` and `PostToolUseFailure` came last, on card #53: they
+    /// end a wait once the tool the user allowed has run, whether it worked or
+    /// failed. An install made before has no group for them.
     public static let handledNames = [
         "SessionStart", "UserPromptSubmit", "PermissionRequest", "Notification", "Stop",
-        "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd",
+        "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd", "PostToolUse", "PostToolUseFailure",
     ]
 
     /// The event's name, such as `Stop`, from `hook_event_name`.
@@ -55,6 +59,9 @@ public struct HookEvent: Codable, Equatable, Sendable {
     /// The subagent's type for `SubagentStart` and `SubagentStop`, empty for
     /// the agent Claude Code runs for itself.
     public var agentType: String?
+    /// The subagent or teammate the event fired in, from `agent_id`, or `nil`
+    /// for the session's main thread. Only compared, never shown.
+    public var agentID: String?
     /// The work still running when a `Stop` comes.
     public var backgroundTasks: [BackgroundTask]?
     /// The app's variables from the hook's environment, added by the hook tool.
@@ -72,6 +79,7 @@ public struct HookEvent: Codable, Equatable, Sendable {
         case source
         case notificationType = "notification_type"
         case agentType = "agent_type"
+        case agentID = "agent_id"
         case backgroundTasks = "background_tasks"
         case environment = "env"
         case processID = "claude_pid"

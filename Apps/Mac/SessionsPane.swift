@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 struct SessionsPane: View {
     let setup: HookSetup
     let terminalFocus: TerminalFocus
+    /// The notifications, which an install asks to allow, or `nil` for none.
+    let alerts: AlertCenter?
 
     @State private var isPicking = false
     @State private var sheet: SessionsSheet?
@@ -35,8 +37,13 @@ struct SessionsPane: View {
             } header: {
                 Text("Claude Code profiles")
             } footer: {
-                Text("Sessions that are already running pick up the hook with their next prompt.")
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Sessions that are already running pick up the hook with their next prompt.")
+                    if asksToNotify {
+                        Text("Allow notifications to hear when an agent needs you.")
+                    }
+                }
+                .foregroundStyle(.secondary)
             }
             if let error = setup.installerError {
                 Section {
@@ -98,10 +105,19 @@ struct SessionsPane: View {
         }
     }
 
+    /// Whether an install would ask to allow notifications, or asks now.
+    private var asksToNotify: Bool {
+        guard let alerts, alerts.canAskPermission else { return false }
+        return alerts.isAskingPermission || setup.statuses.values.contains(.notInstalled)
+    }
+
     private func install(_ plan: HookInstallPlan) {
         sheet = nil
         if let error = setup.install(plan) {
             sheet = SessionsSheet(.refused(error, file: plan.settingsFile, isUninstall: false))
+        } else {
+            // The hook brings the session alerts, so their permission is asked here, the footer saying why.
+            alerts?.askPermissionIfUndetermined()
         }
     }
 
@@ -143,11 +159,16 @@ private struct ProfileRow: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
+                if status == .outdated {
+                    Text("Installed by an older version. Uninstall it, then install it again.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
             .lineLimit(1)
             Spacer(minLength: 0)
             switch status {
-            case .installed:
+            case .installed, .outdated:
                 StatusChip(text: "hook installed", isPositive: true)
                 Button("Uninstall", action: uninstall)
             case .foundWithoutRecord:
@@ -355,7 +376,7 @@ private func displayPath(_ path: String) -> String {
 }
 
 #Preview("Sample profiles") {
-    SessionsPane(setup: .sample, terminalFocus: TerminalFocus(isSample: true))
+    SessionsPane(setup: .sample, terminalFocus: TerminalFocus(isSample: true), alerts: nil)
         .frame(width: 760, height: 470)
 }
 
@@ -365,6 +386,7 @@ private func displayPath(_ path: String) -> String {
             isDev: true, home: nil, allowedFolder: nil, installer: .failure(.toolMissing), defaults: .standard,
         ),
         terminalFocus: TerminalFocus(isSample: true),
+        alerts: nil,
     )
     .frame(width: 760, height: 470)
 }

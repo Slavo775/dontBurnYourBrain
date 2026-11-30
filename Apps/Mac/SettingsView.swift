@@ -40,6 +40,8 @@ struct SettingsView: View {
     let awaySettings: AwaySettings
     /// The command bar's shortcut, or `nil` without a store, when there is no bar.
     let commandBarShortcut: CommandBarShortcut?
+    /// The notifications, which installing the hook asks to allow, or `nil` when the time is fixed.
+    let alerts: AlertCenter?
     @Bindable var navigation: SettingsNavigation
 
     var body: some View {
@@ -72,7 +74,7 @@ struct SettingsView: View {
                 }
             }
             Tab("Sessions", systemImage: "terminal", value: .sessions) {
-                SessionsPane(setup: hookSetup, terminalFocus: terminalFocus)
+                SessionsPane(setup: hookSetup, terminalFocus: terminalFocus, alerts: alerts)
             }
             Tab("Shortcuts", systemImage: "keyboard", value: .shortcuts) {
                 if let commandBarShortcut {
@@ -104,6 +106,8 @@ private struct GeneralPane: View {
             AlertSection("When a break ends", kind: .breakEnd)
             AlertSection("When a focus interval ends", kind: .focusEnd)
             AlertSection("5 minutes before a block ends", kind: .warning)
+            AlertSection("When a session waits for you", kind: .sessionWaiting)
+            AlertSection("When a session finishes", kind: .sessionFinished)
             AwaySection(settings: awaySettings)
             if let loginItem = LoginItem.current {
                 LoginItemSection(item: loginItem)
@@ -191,6 +195,8 @@ private struct AlertSection: View {
         case .breakEnd: ("When a break ends, notification", "When a break ends, sound")
         case .focusEnd: ("When a focus interval ends, notification", "When a focus interval ends, sound")
         case .warning: ("5 minutes before a block ends, notification", "5 minutes before a block ends, sound")
+        case .sessionWaiting: ("When a session waits for you, notification", "When a session waits for you, sound")
+        case .sessionFinished: ("When a session finishes, notification", "When a session finishes, sound")
         }
     }
 }
@@ -283,7 +289,7 @@ extension ModelContainer {
     SettingsView(
         container: container, localContainer: .sampleFolders(for: container), hookSetup: .sample,
         terminalFocus: TerminalFocus(isSample: true), awaySettings: AwaySettings(defaults: nil),
-        commandBarShortcut: nil,
+        commandBarShortcut: nil, alerts: nil,
         navigation: SettingsNavigation(),
     )
 }
@@ -291,6 +297,7 @@ extension ModelContainer {
 #Preview("No store") {
     SettingsView(
         container: nil, localContainer: nil, hookSetup: .sample, terminalFocus: TerminalFocus(isSample: true),
-        awaySettings: AwaySettings(defaults: nil), commandBarShortcut: nil, navigation: SettingsNavigation(),
+        awaySettings: AwaySettings(defaults: nil), commandBarShortcut: nil, alerts: nil,
+        navigation: SettingsNavigation(),
     )
 }

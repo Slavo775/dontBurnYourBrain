@@ -282,10 +282,10 @@ func `text that holds no hooks object has no commands`(data: Data) {
     #expect(hooks.allSatisfy { $0.value == .array([HookSettings.group(command: command)]) })
 }
 
-@Test func `the handled events are the nine the session store acts on`() {
+@Test func `the handled events are the eleven the session store acts on, the two tool ends last`() {
     #expect(HookEvent.handledNames == [
         "SessionStart", "UserPromptSubmit", "PermissionRequest", "Notification", "Stop",
-        "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd",
+        "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd", "PostToolUse", "PostToolUseFailure",
     ])
 }
 
