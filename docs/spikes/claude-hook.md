@@ -27,7 +27,7 @@ Every event carries `session_id`, `transcript_path`, `cwd`, `hook_event_name` an
 | `SessionEnd` | `reason`, `prompt_id` | **Gone.** `/exit` and two Ctrl-D give `prompt_input_exit`. Closing the tab sends SIGHUP to `claude` and gives `other` |
 | `SubagentStart` | `agent_id`, `agent_type`, `prompt_id` | Optional: a live subagent count |
 | `SubagentStop` | `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`, `background_tasks`, `session_crons`, `stop_hook_active` | Optional |
-| `PreToolUse`, `PostToolUse` on `Agent` | `tool_name`, `tool_input`, `tool_use_id`. Post adds `tool_response` and `duration_ms` | Not needed. `tool_response.status` is `async_launched` for a background subagent and `completed` for a foreground one |
+| `PreToolUse`, `PostToolUse` on `Agent` | `tool_name`, `tool_input`, `tool_use_id`. Post adds `tool_response` and `duration_ms` | Not needed. `tool_response.status` is `async_launched` for a background subagent and `completed` for a foreground one. *30 Nov 2026:* card #53 listens to `PostToolUse` and `PostToolUseFailure` on every tool, to end a wait ([the gap](#gaps-and-what-failed)) |
 
 ### Event orders for the basic cases
 
@@ -200,7 +200,7 @@ From the spike and from the review of its two rounds:
 - **No `jq`.** `JSONText` keeps the order of keys and each number as written, and writes two-space JSON the way `JSON.stringify(value, null, 2)` does. Its parser is strict: it refuses a repeated key, compared by its bytes, nesting deeper than 256, and text that is not valid UTF-8. Every file it does not write back byte for byte is refused, with the lines to add by hand.
 - **Not in place.** The new text goes into a new file beside the target, made for this user alone and flushed to the disk, then given the target's mode. It is renamed over the target only after a fresh read shows the target unchanged. A link stays a link, and its target is written. The target gets a new inode.
 - **Hard links are refused**, because the rename would split them. The lines to add by hand are shown.
-- **Nine events**, the eight above and `StopFailure`, the list `HookEvent.handledNames`, which the app's own session rules use too. Each group runs the command with `"timeout": 5`, which only bounds a hang.
+- **Nine events**, the eight above and `StopFailure`, the list `HookEvent.handledNames`, which the app's own session rules use too. Each group runs the command with `"timeout": 5`, which only bounds a hang. *30 Nov 2026:* card #53 added `PostToolUse` and `PostToolUseFailure`, so there are eleven. An install on record whose file holds some, but not all, of the eleven groups shows as outdated in Settings, Sessions, with only Uninstall, which still gives the file back byte for byte. One whose groups were all taken out by hand still reads as installed ([design.md](../spec/design.md#sessions)).
 - **The record and the backup** go to `HookInstalls/` in the app's own folder, the one named after the bundle identifier, never into a profile. Both are mode 0600 and never overwritten. The backup is removed after an uninstall that gives the file back byte for byte, and kept otherwise.
 - **Rule 7:** when another file stands at the path since the install, the uninstall still takes out the app's own groups, and says the file was replaced. It looks only in the lists of `HookEvent.handledNames`. A file that holds none of its groups is not written.
 - **A hook found without a record**, such as one added by hand, counts as installed and is removed by hand.
@@ -216,7 +216,7 @@ How the hook tool chooses between the two builds is set in [docs/process/release
 - When the channel is missing or refuses the connection, the tool exits 0 at once. The app may not be running, and a session must never wait for it. *24 Nov 2026:* card #48 sends without waiting. With no app, a socket left behind or a full queue, the event is lost.
 - It prints nothing. Anything a `SessionStart` or `UserPromptSubmit` hook prints goes into Claude's context.
 - It finishes well under 100 ms. All `SessionEnd` hooks share a budget of 1.5 seconds. *24 Nov 2026:* card #48 measured the Debug build, 50 calls at a time with an event of 300 to 371 bytes: median 11 to 14 ms, p90 about 16 ms, at most 30 ms, whether the app ran or not. An empty command took 5 to 8 ms in the same harness. A 3 MB event took 26 ms.
-- It sends only the fields listed in the next section. *24 Nov 2026:* card #48 sends fewer, the fields of `HookEvent` from card #47. From the event: `hook_event_name`, `session_id`, `cwd`, `transcript_path`, `source`, `notification_type`, `agent_type`, and the `type` of each entry in `background_tasks`. From the environment: `CLAUDE_CONFIG_DIR`, `__CFBundleIdentifier` and `ITERM_SESSION_ID`. From the process: the `claude` pid from `CLAUDE_PID`, and its tty.
+- It sends only the fields listed in the next section. *24 Nov 2026:* card #48 sends fewer, the fields of `HookEvent` from card #47. From the event: `hook_event_name`, `session_id`, `cwd`, `transcript_path`, `source`, `notification_type`, `agent_type`, and the `type` of each entry in `background_tasks`. From the environment: `CLAUDE_CONFIG_DIR`, `__CFBundleIdentifier` and `ITERM_SESSION_ID`. From the process: the `claude` pid from `CLAUDE_PID`, and its tty. *30 Nov 2026:* card #53 adds `agent_id`, which the app only compares and never shows or logs.
 
 ## The event format and the fields the app uses
 
@@ -253,7 +253,7 @@ Claude Code also exports `CLAUDE_CODE_SESSION_ID`, equal to `session_id`, and `C
 
 **Gaps the app has to live with:**
 
-- **A turn can end without an event.** After a denied permission or an Esc, no `Stop` comes. The app would keep showing "waiting" or "working" until the next event. Options for phase 3: a `PostToolUse` hook on every tool, to leave "waiting" after an answer; the transcript file's modification time, read for its date only; or a timeout. *24 Nov 2026:* card #47 took none of these. The `idle_prompt` notification ends the turn, and after an Esc the session stays "working" until its next event ([phase-0.md, question 1](phase-0.md#open-questions-for-the-owner)).
+- **A turn can end without an event.** After a denied permission or an Esc, no `Stop` comes. The app would keep showing "waiting" or "working" until the next event. Options for phase 3: a `PostToolUse` hook on every tool, to leave "waiting" after an answer; the transcript file's modification time, read for its date only; or a timeout. *24 Nov 2026:* card #47 took none of these. The `idle_prompt` notification ends the turn, and after an Esc the session stays "working" until its next event ([phase-0.md, question 1](phase-0.md#open-questions-for-the-owner)). *30 Nov 2026:* card #53 took the first option, with `PostToolUseFailure` beside `PostToolUse`, so an allowed tool that fails also ends the wait. Only the first tool end from the agent that asked ends it, matched by `agent_id`. Claude Code's hooks have no event at the moment of the answer: `PreToolUse` comes before the prompt, `PermissionDenied` only in auto mode, and `PostToolBatch` after a whole batch. A deny sends no event at all: `claude` asks "What should Claude do instead?", and in a real test no `idle_prompt` came within 7 minutes. So the session stays "waiting for you" until the next prompt or its end, which the owner decided is right. Card #5's `idle_prompt` after a denial was not seen again. If one comes, the app still takes it as the end of the turn.
 - **Flicker** when two subagents finish close together. A debounce of about two seconds. *24 Nov 2026:* card #47 uses 3 s, because the log counts whole seconds.
 - **ttys are reused**, so the tty alone doesn't name a tab.
 
@@ -319,7 +319,7 @@ Card #8 writes `docs/spikes/phase-0.md` across all the spikes and corrects the s
 
 **Still open:**
 
-- A fallback for a turn that ends without an event: `PostToolUse` on every tool, the transcript's modification time, or a timeout.
+- A fallback for a turn that ends without an event: `PostToolUse` on every tool, the transcript's modification time, or a timeout. *30 Nov 2026:* card #53 ends a wait after an answer with `PostToolUse` and `PostToolUseFailure`. A deny sends no event, so the session waits until the next prompt ([the gap](#gaps-and-what-failed)).
 - What the installer does with a settings file that doesn't survive the round trip, such as a hand-formatted one. *24 Nov 2026:* card #49 refuses it and shows the lines to add by hand ([phase-0.md, question 2](phase-0.md#open-questions-for-the-owner)).
 - Whether running sessions pick up the installed hook without a restart. *24 Nov 2026:* yes for a project's settings, at the next prompt ([phase-0.md, question 3](phase-0.md#open-questions-for-the-owner)).
 - Selecting the tab in Terminal and iTerm2, and the window in VS Code and Cursor.
