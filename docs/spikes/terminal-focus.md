@@ -206,7 +206,49 @@ Card #8 writes `docs/spikes/phase-0.md` across all the spikes and corrects the s
 
 **Still open:**
 
-- The focus sent from the menu bar app, from a signed build, and with Automation denied.
+- The focus sent from the menu bar app, from a signed build, and with Automation denied. *30 Nov 2026:* card #51 answered all but the signed build, [below](#card-51-focus-from-the-menu-bar-app).
 - Whether `activate` raises every window of the terminal.
 - Another Space with the Space setting off.
-- A split pane in iTerm2.
+- A split pane in iTerm2. *30 Nov 2026:* 10 of 10 on card #51, [below](#card-51-focus-from-the-menu-bar-app).
+
+## Card #51: Focus from the menu bar app
+
+*30 Nov 2026.* Card #51 built Focus into the app on this spike ([design.md](../spec/design.md#expanded-panel-on-the-mac)). The Tester checked it in the Dev build with live Claude Code sessions in a scratch project, whose hook used `--target dev`. Focus was pressed through the row's accessibility action. Each press was judged by the front app according to LaunchServices, the terminal's own AppleScript, the topmost window over the tab's window, and the Dock's log of Space changes. Round 1 checked the first code, and round 2 checked 6307362, which added Terminal's second run below. The owner set each window state by hand.
+
+**How the app sends it:**
+
+- The two commands are now handlers of fixed scripts, `focussession` for iTerm2 and `focustty` for Terminal, each with a 5-second timeout. The steps are the ones above. The handle goes in only as a parameter of the Apple event, never into the script's text.
+- In Terminal the app checks that the session's `claude` process still holds the tty, with one `sysctl` call, before every script.
+- The permission is read with `AEDeterminePermissionToAutomateTarget`. Only a Focus press lets macOS ask.
+
+**Results:**
+
+| Case | iTerm2 | Terminal |
+|---|---|---|
+| 20 tries, another app in front on the same Space | 20/20, median 0.324 s, worst 0.348 s | 20/20, median 0.353 s, worst 0.374 s. Round 2: 19/20. The miss was the owner swiping during the wait. The tab was in front within about 0.75 s, and the app reported it at about 1.1 s, after the full 1 s wait |
+| Minimized | 3/3, about 0.82 s | 4/4 in round 1, about 0.84 to 0.90 s. 2/2 in round 2, about 1.3 to 1.5 s, through the other full-screen window's Space |
+| Hidden | Right, 0.596 s | Right, 0.466 s, and 0.49 s in round 2. Hidden by script with the owner's yes, because ⌘H would also have hidden the window he works in |
+| Another Space | Right, 0.599 s | With Terminal already in front: right, 0.551 s and 0.50 s. Not in front, with another Terminal window in full screen on another Space: 0/2 in round 1, which landed on that window's Space, then 5/5 in round 2, in two visible jumps, ending 0.73 to 0.81 s after the press |
+| Full screen | 2/2. The Dock reached the right Space in 0.106 s | 0/2 in round 1, then 6/6 in round 2, in the same two jumps |
+| A split pane | 10/10, about 0.32 s, with the right pane selected | No split panes |
+
+**The two jumps in Terminal.** Activating Terminal brings forward the window that was key when Terminal was last active, and macOS moves to that window's Space. Nothing sent by Apple events before that move ends can stop it. So after the script the app waits up to 1 s for a Space change. When one comes, it checks the tty again and runs the script once more, which moves on to the tab's Space. The move ended about 0.25 s after the script answered when measured. iTerm2 needs none of this.
+
+**The known failure.** If the user switches Space during that 1 s wait, the switch counts as macOS's move. The second run then activates Terminal from a Space with none of its windows, and the screen ends on the other full-screen Terminal window. It happened 7 of 7 times. No other tab is selected, because the tty check runs again. The Tester's suggested fix, not tried: run the second script only when one of Terminal's windows is on screen after the change.
+
+**The other cases:**
+
+- The first Focus showed macOS's Automation prompt once. After that no prompt came.
+- With Automation denied for Terminal, its rows had no Focus, iTerm2 still focused in 0.612 s, and Settings showed the hint and the Allow button. Turned back on, Focus came back.
+- A closed tab, and a tty reused by a new window: the row said the tab is gone, and the other window did not come forward.
+- Error −1712, with a dialog open: the row's note was read at about 5.3 s, after the script's 5-second timeout.
+- With neither terminal in use, the sessions were listed without Focus.
+- A locked screen was not tried by hand. The Reviewer read the guard in the code. The lock is read once per press, so Terminal's second run, up to 1 s later, is not checked again.
+- A session inside tmux was not tried. The Reviewer reasoned from tmux's defaults that its handle is wrong: in Terminal the tab looks gone, and in iTerm2 Focus can bring forward the tab where the tmux server started.
+
+**For whoever checks the next round:**
+
+- iTerm2 in full screen adds its own tab-bar window on that Space, so the topmost window over the spot is not the session's window.
+- In Terminal, AppleScript's `front window` can name another window in full screen even when the right one is key. Round 2 read Terminal's focused window through accessibility instead.
+
+**Still open after card #51:** the focus from a signed, hardened build. The Dev build is signed to run locally, without the hardened runtime ([plan.md](../spec/plan.md), phase 6). Whether `activate` raises every window, and another Space with the Space setting off, stay open too.

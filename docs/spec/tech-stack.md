@@ -39,7 +39,7 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 - **AwayWatcher**: Notices time away from the Mac. It reads how long the Mac has had no input through `IdleTimeReading`, with `CGEventSource.secondsSinceLastEventType` and no permission, or the Dev build's stand-in, and takes sleep and wake from `NSWorkspace`. `AwayQuestion` keeps the waiting question in memory. The rule for each answer is `TimeAway` in `DontBurnCore`
 - **HotKey**: The command bar's global shortcut, a Carbon hot key (`RegisterEventHotKey`) behind `HotKeyRegistering`, registered exclusively. It needs no permission, because it reads no other key. `CommandBarShortcut` keeps the setting and registers again on a change
 - **LoginItem**: The Start at login switch, through `SMAppService.mainApp` behind `LoginItemRegistering`. The system keeps whether the app starts at login, so the app stores nothing and reads the status again each time Settings shows it. The Dev build never registers, and its stand-ins for checks keep the status in memory
-- **TerminalFocus**: One adapter per terminal host
+- **TerminalFocus**: One adapter per terminal host behind `TerminalFocusing`. `ITerm2Focus` and `TerminalTabFocus` call a handler of a fixed AppleScript through `NSAppleScript`, with the handle as an Apple event parameter, and read the Automation permission with `AEDeterminePermissionToAutomateTarget`. The handle's rules, `FocusHandle`, are in `DontBurnCore`. VS Code and Cursor come with card 52
 - **CalendarService**: EventKit
 - **InsightFlowBridge**: Reads the current task per repo from the CLI
 - **Updater**: Sparkle, for builds that other people install

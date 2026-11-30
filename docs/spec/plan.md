@@ -130,6 +130,6 @@ Exit: a colleague installs it from a link and is tracking time within ten minute
 - Focus button reaches the right terminal at least 9 times out of 10
 - Daily Jira logging takes under 2 minutes
 
-Phase 0 measured only the focus command, sent from a script: 120 of 120 per terminal app, and 10 of 10 per editor when the session's folder is exactly the window's folder. It did not measure the button in the app, with live sessions, or over a month of use. In VS Code and Cursor the line can hold only as often as a session's folder is its window's folder.
+Phase 0 measured only the focus command, sent from a script: 120 of 120 per terminal app, and 10 of 10 per editor when the session's folder is exactly the window's folder. It did not measure the button in the app, with live sessions, or over a month of use. Card 51 measured the button in the Dev build with live sessions: 20 of 20 in iTerm2 and in Terminal ([../spikes/terminal-focus.md](../spikes/terminal-focus.md#card-51-focus-from-the-menu-bar-app)). In VS Code and Cursor the line can hold only as often as a session's folder is its window's folder.
 
 The tasks of phases 0 to 3 are cards on the Trello board. [../process/tasks.md](../process/tasks.md) lists them and says when later phases get theirs.

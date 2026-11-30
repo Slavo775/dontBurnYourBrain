@@ -263,7 +263,7 @@ A session of a project whose time is not tracked is listed like any other, and n
 
 The rules live in `SessionStore` and `HookEvent` in `DontBurnCore`.
 
-What card 50 builds: the wide panel with its session column. Focus and ⌘1 to ⌘9, the session title, the needs-you strip, "Log time" and the "Today" list are not built yet.
+What card 50 builds: the wide panel with its session column. ⌘1 to ⌘9, the session title, the needs-you strip, "Log time" and the "Today" list are not built yet. Focus came with card 51, below.
 
 - **Widening.** ⌘E, with ⌘ alone, widens the open panel and collapses it again, on every page, Switch, "Break for" and the custom block form included. The header's button does the same where the header has one: on the running block, on a break and in "Nothing running". VoiceOver reads it as "Expand the panel" or "Collapse the panel". The same panel widens, and no window is added. It stays wide across closing and reopening, in memory only, so the app starts with it compact after a restart.
 - **Size.** 780 pt wide: the timer's column 320 pt, the sessions' 460 pt. The timer sets the height, at least 500 pt, so the panel does not jump as sessions come and go, and a longer list scrolls.
@@ -279,6 +279,19 @@ What card 50 builds: the wide panel with its session column. Focus and ⌘1 to �
 - **When a part is missing.** Without a bundle identifier, or with a hook channel that cannot be opened, there are no sessions, and the column says one of the two lines above. Without the store or the local store, every session is under Other. The compact panel works as before.
 - **VoiceOver** reads each column as a whole, each row as one element and each group's name as a heading. The chosen chip reads as selected.
 - The list's rules live in `SessionList` in `DontBurnCore`, and the column in `Apps/Mac/SessionColumn.swift` and `Apps/Mac/SessionColumnView.swift`.
+
+What card 51 builds: Focus for sessions in Terminal and iTerm2. VS Code and Cursor come with card 52.
+
+- **The button.** Every Terminal and iTerm2 row has a Focus button before the idle time, in every group, in the prototype's strong style (`m-btn go`). This is the owner's decision on card 51. A row gets none when its terminal is another one, when the hook sent no valid handle, or when macOS refused the app control of its terminal.
+- **Pressing it** brings the session's exact tab forward, un-minimizing or unhiding its window and moving to its Space, and then closes the panel. One Focus runs at a time, and while it runs every Focus button is disabled. VoiceOver reads the row as one element, with Focus as its action.
+- **How it finds the tab.** The menu bar app sends the Apple events itself. iTerm2 is reached by the session's unique ID. Terminal is reached by the tab's tty, and only while the session's `claude` process still holds it, which the app checks before every script. The handle goes in only as a parameter of the Apple event, never into the script's text.
+- **Terminal's second jump.** Activating Terminal brings forward the window that was in front when it was last active, and macOS moves to that window's Space first. So after the script the app waits up to 1 s for a Space change. When one comes, it checks the tty again and runs the script once more, which moves on to the tab's Space. With another Terminal window in full screen on another Space, the screen then jumps twice. Without a Space change, Terminal's panel closes only after the full second, though the tab is already in front.
+- **The notes.** A note replaces the profile and terminal under the name, in the warn color, on up to two lines. "This session's tab is gone." shows for 3 s, and then the row leaves. With the panel closed it leaves at once. Its next event brings it back. "Terminal didn't answer. A dialog may be open." shows for error −1712, until the panel is shown again. Any other error reads "Terminal could not be brought forward." Each names its own terminal.
+- **Permission.** macOS asks for Automation at the first Focus for each terminal, never at launch, with the reason "Focus brings the tab that holds an agent session to the front." The column and Settings only read the answer, when they appear. When it is denied, that terminal's rows have no Focus, and [Settings, Sessions](#sessions) says how to allow it. The other terminal still works.
+- **Nothing is sent** while the screen is locked, or with the sample data, whose Terminal and iTerm2 rows show Focus with made-up handles.
+- **Known limits.** A Space switched by hand during Terminal's 1 s wait ends on the other full-screen Terminal window instead of the tab. No other tab is selected. A panel reopened during the wait closes when the wait ends. A session inside tmux may get a wrong handle, which the Reviewer reasoned from tmux's defaults and nobody tried.
+- **The log** has one line per press, "Focus in <terminal>: <outcome>", in the `focus` category, with the terminal's name and the outcome only.
+- The handle's rules, `FocusHandle`, `AutomationPermission` and `FocusOutcome`, live in `FocusHandle.swift` in `DontBurnCore`. The adapters are in `Apps/Mac/TerminalFocus.swift`. How each case did is in [terminal-focus.md](../spikes/terminal-focus.md#card-51-focus-from-the-menu-bar-app).
 
 ## Pages on the iPhone
 
@@ -524,9 +537,9 @@ The prototype does not draw this tab. The owner chose the layout above. The rule
 
 - **Claude Code profiles.** Each Claude account is its own profile folder. The app finds them, lists them with their path, and shows per profile whether its hook is installed, with an "Install hook" button. Profiles that share one settings file share one install. A profile can also be added by its folder.
 - **Other agents.** Codex is listed as "added later".
-- **Terminals.** iTerm2 and Terminal jump to the exact tab. VS Code and Cursor bring the window forward. Each shows whether macOS has allowed the app to control it, with an "Allow" button. VS Code and Cursor need no permission, so cards #51 and #52 decide what their rows show.
+- **Terminals.** iTerm2 and Terminal jump to the exact tab. VS Code and Cursor bring the window forward. Each shows whether macOS has allowed the app to control it, with an "Allow" button. VS Code and Cursor need no permission, so card #52 decides what their rows show.
 
-What card 49 builds: the tab after Rhythm, with the profiles and Codex. Terminals are not shown yet.
+What card 49 builds: the tab after Rhythm, with the profiles and Codex. Card 51 adds Terminals, last below.
 
 - **The profiles.** `.claude` and every `.claude-*` folder at the top of the home folder, by name, then the folders added by hand, in their order. Only the names in the home folder are read, and of a profile only its `settings.json`. A row shows the folder's name, its path with `~` for the home folder, shortened in the middle, and "Shares its settings file with .claude-globex" when other profiles' settings lead to the same file.
 - **The status** at the end of the row: "Install hook", or a green "hook installed" chip with Uninstall. A hook of the app's tool that the app has no record of shows the chip and "Added outside this app, so it is removed by hand." In the Dev build, a profile outside its stand-in folder shows "scratch project only".
@@ -539,6 +552,7 @@ What card 49 builds: the tab after Rhythm, with the profiles and Codex. Terminal
 - **The Dev build** never looks in the real home folder. It looks for profiles only in the stand-in folder named by `-DontBurnStandInHome` ([dev-setup.md](dev-setup.md#launch-arguments)), installs only into settings files inside it, and writes the command with `--target dev`. Without a stand-in, or for a profile outside it, a "Dev build" section shows the lines for a scratch project's `.claude/settings.json`.
 - **Without the hook tool** in the app, the tab says "The hook tool is missing from this copy of the app." and installs nothing.
 - **Without the hook** the rest of the app works as before. No profile is read until the tab shows, or until the wide panel appears with no session. Then each profile's hook is read, read-only as here, to tell "no sessions" from "hook not installed" ([Expanded panel on the Mac](#expanded-panel-on-the-mac)). This is the owner's answer on card 50.
+- **Terminals**, built on card 51, after Other agents: iTerm2 and Terminal, each with "Jumps to the exact tab". At the end of the row, what macOS answers about controlling it: a green "allowed" chip, "asked at the first Focus", or "not running". A terminal that is not installed also reads "not running", because macOS answers the same for both. When the user refused it, the row says "Turn on Terminal for <app name> in System Settings → Privacy & Security → Automation." and has an Allow button, which only opens that pane. The app never asks from here and never changes the setting. It reads the answers when the tab appears and whenever the app becomes active, such as back from System Settings. With the sample data both read "allowed". The section lives in `Apps/Mac/TerminalsSection.swift`, and Focus itself under [Expanded panel on the Mac](#expanded-panel-on-the-mac).
 
 The prototype draws no Uninstall, no shared settings file and no sheets. The rows follow the owner's answer to question 14 in [phase-0.md](../spikes/phase-0.md#open-questions-for-the-owner). How a file is changed is in [../spikes/claude-hook.md](../spikes/claude-hook.md#rules-for-phase-3s-installer). The rules live in `HookSettings`, `HookInstaller`, `ClaudeProfile` and `ProfileReach` in `DontBurnCore`.
 
