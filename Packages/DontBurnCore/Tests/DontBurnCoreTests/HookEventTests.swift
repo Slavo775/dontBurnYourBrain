@@ -159,8 +159,8 @@ func `an event that is not a JSON object of the expected shape is refused`(line:
 
         #expect(sessions.count == 1)
         #expect(Set(sessions[0].keys).isSubset(of: [
-            "tool", "id", "profile", "folder", "terminalBundleIdentifier", "processID", "tty", "tabID",
-            "lastActivity", "state", "workingUntil",
+            "tool", "id", "profile", "folder", "folderIsFromSessionStart", "terminalBundleIdentifier", "processID",
+            "tty", "tabID", "lastActivity", "state", "workingUntil",
         ]))
         // JSONEncoder writes a slash as \/, so the transcript path is looked for by its words.
         let leftOut = ["transcript_path", "projects", "-code-acme-web", "scratchpad", "made-up-model", "Bash"]
