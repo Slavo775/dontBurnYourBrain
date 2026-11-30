@@ -34,11 +34,12 @@ public struct HookEvent: Codable, Equatable, Sendable {
     /// The events ``SessionStore`` acts on, so the hook is installed for
     /// exactly these, in this order. A name added to the store's rules goes here too.
     ///
-    /// `PostToolUse` came last, on card #53: it ends a wait once the tool the
-    /// user allowed has run. An install made before has no group for it.
+    /// `PostToolUse` and `PostToolUseFailure` came last, on card #53: they
+    /// end a wait once the tool the user allowed has run, whether it worked or
+    /// failed. An install made before has no group for them.
     public static let handledNames = [
         "SessionStart", "UserPromptSubmit", "PermissionRequest", "Notification", "Stop",
-        "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd", "PostToolUse",
+        "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd", "PostToolUse", "PostToolUseFailure",
     ]
 
     /// The event's name, such as `Stop`, from `hook_event_name`.

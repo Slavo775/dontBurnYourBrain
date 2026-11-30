@@ -91,7 +91,8 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
     /// Until when a turn that stopped still reads as working.
     fileprivate var workingUntil: Date?
     /// The subagent or teammate whose prompt the session waits for, or `nil`
-    /// for its main thread, so only that agent's `PostToolUse` ends the wait.
+    /// for its main thread, so only that agent's `PostToolUse` or
+    /// `PostToolUseFailure` ends the wait.
     fileprivate var waitingAgent: String?
 
     /// How long a stopped turn still reads as working, so two subagents that
@@ -211,15 +212,16 @@ private enum Effect: Equatable {
         }
     }
 
-    /// What a `PermissionRequest`, a `Notification` or a `PostToolUse` does
-    /// to a prompt, or `nil` when the app ignores it.
+    /// What a `PermissionRequest`, a `Notification`, a `PostToolUse` or a
+    /// `PostToolUseFailure` does to a prompt, or `nil` when the app ignores it.
     private static func prompt(_ event: HookEvent) -> Effect? {
         switch (event.name, event.notificationType) {
         case ("PermissionRequest", _), ("Notification", "permission_prompt"): .wait(agent: event.agentID)
         case ("Notification", "idle_prompt"): .idle
-        // Comes after a tool ran, so the first one after a permission prompt
-        // means the user allowed it. It ends a wait, and changes nothing else.
-        case ("PostToolUse", _): .answer(agent: event.agentID)
+        // Come after a tool ran, and worked or failed, so the first one after a
+        // permission prompt means the user allowed it. They end a wait, and
+        // change nothing else. A denied tool sends neither.
+        case ("PostToolUse", _), ("PostToolUseFailure", _): .answer(agent: event.agentID)
         // Every other kind of notification, `auth_success` among them.
         default: nil
         }
@@ -231,7 +233,7 @@ private enum Effect: Equatable {
         // Compacting can happen in the middle of a turn, so it changes no state.
         case "SessionStart": self = event.source == "compact" ? .activity : .register
         case "UserPromptSubmit": self = .work
-        case "PermissionRequest", "Notification", "PostToolUse":
+        case "PermissionRequest", "Notification", "PostToolUse", "PostToolUseFailure":
             guard let effect = Self.prompt(event) else { return nil }
             self = effect
         case "Stop", "StopFailure":
@@ -252,9 +254,10 @@ private enum Effect: Equatable {
 /// Pure: the time of each event and the check whether a session's process
 /// still runs are passed in, and nothing is scheduled or read from the clock.
 /// A session the store has not seen is added by its first event, whatever
-/// the event, except a `SessionEnd` and a `PostToolUse`. Events the app does
-/// not use, events without the `claude` process ID, and a `SessionEnd` or a
-/// `PostToolUse` from another process than the session's change nothing.
+/// the event, except a `SessionEnd`, a `PostToolUse` and a
+/// `PostToolUseFailure`. Events the app does not use, events without the
+/// `claude` process ID, and any of those three from another process than the
+/// session's change nothing.
 public struct SessionStore: Codable, Equatable, Sendable {
     /// The file's name, next to ``ModelStore/localFileName`` in the same folder.
     public static let fileName = "Sessions.json"
