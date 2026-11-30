@@ -13,12 +13,15 @@ import SwiftUI
 final class StatusItemController: NSObject, NSWindowDelegate {
     private let countdown: Countdown
     private let sessions: SessionColumn
+    private let needsYou: NeedsYou
     private let mainWindow: MainWindowController
     private let settings: SettingsNavigation
     /// The command bar, or `nil` without a store.
     private let commandBar: CommandBarController?
     private let navigation = PanelNavigation()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    /// What the item's image shows: the label and the number of waiting sessions.
+    private var shown: (label: MenuBarLabel, needsYou: Int)?
 
     private lazy var panel: KeyPanel = {
         let panel = KeyPanel(
@@ -34,7 +37,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         panel.hasShadow = true
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
         panel.contentView = NSHostingView(rootView: PanelView(
-            countdown: countdown, sessions: sessions, navigation: navigation, settings: settings,
+            countdown: countdown, sessions: sessions, needsYou: needsYou, navigation: navigation, settings: settings,
         ) { [weak self] in self?.openWindow() })
         panel.delegate = self
         panel.onKey = { [weak self] event in self?.handleKey(event) ?? false }
@@ -42,7 +45,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     }()
 
     private lazy var menu = NSHostingMenu(
-        rootView: StatusItemMenu(countdown: countdown, commandBar: commandBar) { [weak self] in
+        rootView: StatusItemMenu(countdown: countdown, needsYou: needsYou, commandBar: commandBar) { [weak self] in
             self?.mainWindow.show()
         },
     )
@@ -53,6 +56,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     ) {
         self.countdown = countdown
         self.sessions = sessions
+        needsYou = NeedsYou(column: sessions, alerts: countdown.alerts)
         self.mainWindow = mainWindow
         self.settings = settings
         self.commandBar = commandBar
@@ -69,14 +73,10 @@ final class StatusItemController: NSObject, NSWindowDelegate {
                 name: String(localized: "Show menu"), target: self, selector: #selector(showMenuFromAccessibility),
             )])
         }
-        show(countdown.label)
-        countdown.onLabelChange = { [weak self] in self?.show($0) }
-    }
-
-    private func show(_ label: MenuBarLabel) {
-        let image = MenuBarImage.image(for: label)
-        statusItem.button?.image = image
-        statusItem.button?.setAccessibilityTitle(image.accessibilityDescription)
+        show()
+        countdown.onLabelChange = { [weak self] _ in self?.show() }
+        // At once, not on the item's next tick.
+        needsYou.onCountChange = { [weak self] in self?.show() }
     }
 
     @objc private func clicked() {
@@ -109,8 +109,9 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     }
 
     @objc private func showMenu() {
-        // Settle first, so the menu offers what fits the timer now.
+        // Settle first, so the menu offers what fits the timer and the sessions now.
         countdown.reschedule()
+        needsYou.look()
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         // A menu left on the item would open on every left click too.
@@ -120,6 +121,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     private func openPanel() {
         navigation.page = .main
         countdown.isPanelOpen = true
+        // The strip names the projects as Settings has them now.
+        needsYou.look(lookingUp: true)
         updateSessions()
         if let content = panel.contentView {
             panel.setContentSize(content.fittingSize)
@@ -320,6 +323,19 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         guard panel.isVisible else { return }
         placePanel()
         panel.invalidateShadow()
+    }
+}
+
+private extension StatusItemController {
+    /// Sets the item's image, only when the label or the number of waiting sessions changed.
+    func show() {
+        let label = countdown.label
+        let count = needsYou.rows.count
+        guard shown?.label != label || shown?.needsYou != count else { return }
+        shown = (label, count)
+        let image = MenuBarImage.image(for: label, needsYou: count)
+        statusItem.button?.image = image
+        statusItem.button?.setAccessibilityTitle(image.accessibilityDescription)
     }
 }
 

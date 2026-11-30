@@ -4,9 +4,11 @@ import SwiftUI
 
 /// The right-click menu: the timer's actions while a block or a break runs,
 /// or "Take a break" while nothing runs, then the first three workspaces to
-/// start, then the command bar, the window, Settings and Quit.
+/// start, then Focus for a waiting session, the command bar, the window,
+/// Settings and Quit.
 struct StatusItemMenu: View {
     let countdown: Countdown
+    let needsYou: NeedsYou
     /// The command bar, or `nil` without a store, which leaves its item out.
     let commandBar: CommandBarController?
     let openWindow: () -> Void
@@ -49,6 +51,10 @@ struct StatusItemMenu: View {
                 }
             }
             Divider()
+        }
+        // The oldest waiting session that has Focus, as the Needs you group lists it.
+        if let waiting = needsYou.rows.first(where: \.canFocus) {
+            Button("Focus the waiting session") { needsYou.focus(waiting.id) }
         }
         if let commandBar {
             Button("Open the command bar") { commandBar.openAfterMenu() }

@@ -199,6 +199,19 @@ public enum HookSettings {
         try SettingsText(data).data
     }
 
+    /// Whether the list of an event in ``HookEvent/handledNames`` in the
+    /// settings `data` has no group that runs exactly `command`, as after an
+    /// install by a version that handled fewer events. `false` when `data` is
+    /// not a JSON object, since nothing can be told then.
+    public static func lacksAnEvent(command: String, in data: Data) -> Bool {
+        // Text that cannot be read tells nothing either way.
+        guard let members = data.isEmpty ? [] : (try? JSONValue(parsing: data))?.members else { return false }
+        let hooks = members["hooks"]?.members ?? []
+        return HookEvent.handledNames.contains { event in
+            !(hooks[event]?.values ?? []).contains { isOwn($0, command: command) }
+        }
+    }
+
     /// Every hook command in the settings `data`, in any formatting, or none
     /// when `data` is not a JSON object.
     public static func commands(in data: Data) -> [String] {

@@ -162,7 +162,7 @@ private struct SessionRow: View {
         HStack(spacing: 12) {
             SessionTile(color: row.color, group: group)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: row.title.isEmpty ? String(localized: "Unknown folder") : row.title)
+                Text(verbatim: row.name)
                     .fontWeight(.semibold)
                 if let noteText {
                     // Two lines, so a note beside Focus and the idle time is never cut.
@@ -172,7 +172,7 @@ private struct SessionRow: View {
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text(source)
+                    Text(verbatim: row.source)
                         .font(.system(size: 12))
                         .foregroundStyle(Color.muted)
                 }
@@ -219,22 +219,30 @@ private struct SessionRow: View {
         }
     }
 
-    /// The agent with its profile and terminal, without what is not known.
-    private var source: LocalizedStringKey {
-        switch (row.profile, row.terminal?.name) {
-        case let (profile?, terminal?): "Claude (\(profile)) in \(terminal)"
-        case let (profile?, nil): "Claude (\(profile))"
-        case let (nil, terminal?): "Claude in \(terminal)"
-        case (nil, nil): "Claude"
-        }
-    }
-
     private func text(_ idleTime: SessionList.IdleTime) -> LocalizedStringKey {
         switch idleTime {
         case .lessThanAMinute: "less than 1 min"
         case let .minutes(count): "\(count) min"
         case let .hours(count): "\(count) h"
         case let .days(count): "\(count) d"
+        }
+    }
+}
+
+extension SessionList.Row {
+    /// The project's or the folder's name, as the row, the strip and the notification show it.
+    var name: String {
+        title.isEmpty ? String(localized: "Unknown folder") : title
+    }
+
+    /// The agent with its profile and terminal, without what is not known,
+    /// such as "Claude (acme) in iTerm2".
+    var source: String {
+        switch (profile, terminal?.name) {
+        case let (profile?, terminal?): String(localized: "Claude (\(profile)) in \(terminal)")
+        case let (profile?, nil): String(localized: "Claude (\(profile))")
+        case let (nil, terminal?): String(localized: "Claude in \(terminal)")
+        case (nil, nil): String(localized: "Claude")
         }
     }
 }

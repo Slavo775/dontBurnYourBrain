@@ -143,11 +143,16 @@ private struct ProfileRow: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
+                if status == .outdated {
+                    Text("Installed by an older version. Uninstall it, then install it again.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
             .lineLimit(1)
             Spacer(minLength: 0)
             switch status {
-            case .installed:
+            case .installed, .outdated:
                 StatusChip(text: "hook installed", isPositive: true)
                 Button("Uninstall", action: uninstall)
             case .foundWithoutRecord:

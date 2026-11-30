@@ -108,3 +108,71 @@ struct WorkspaceDot: View {
             .frame(width: 10, height: 10)
     }
 }
+
+/// The amber strip under the actions while agent sessions wait, the
+/// prototype's `m-alert`. For one session: its project or folder, its profile
+/// and terminal, and Focus where its row has it. For several: how many, and
+/// a click opens the expanded panel, where they are listed. It takes no keys.
+struct NeedsYouStrip: View {
+    let needsYou: NeedsYou
+    let navigation: PanelNavigation
+
+    var body: some View {
+        if needsYou.rows.count == 1, let row = needsYou.rows.first {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(row.name) needs you")
+                        .fontWeight(.semibold)
+                    Text(verbatim: row.source)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.muted)
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if row.canFocus {
+                    Button("Focus") { needsYou.focus(row.id) }
+                        .buttonStyle(PanelButtonStyle(isProminent: true))
+                        .fixedSize()
+                        .disabled(needsYou.isFocusing)
+                        // The strip's action, below, so it stays one element, as a session row does.
+                        .accessibilityHidden(true)
+                }
+            }
+            .modifier(StripSurface())
+            .accessibilityElement(children: .combine)
+            .accessibilityActions {
+                if row.canFocus {
+                    Button("Focus") { needsYou.focus(row.id) }
+                }
+            }
+        } else if needsYou.rows.count > 1 {
+            Button {
+                navigation.isExpanded = true
+            } label: {
+                HStack(spacing: 12) {
+                    Text("\(needsYou.rows.count) sessions need you")
+                        .fontWeight(.semibold)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(Color.muted)
+                        .accessibilityHidden(true)
+                }
+                .modifier(StripSurface())
+                .contentShape(.rect(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+/// The strip's amber background, padding and corners.
+private struct StripSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.warnSoft, in: .rect(cornerRadius: 12))
+    }
+}

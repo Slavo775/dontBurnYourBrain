@@ -79,6 +79,8 @@ extension Color {
     static let good = Color(nsColor: NSColor(light: 0x1F7A3D, dark: 0x6BCF8A))
     /// A session that needs you.
     static let warn = Color(nsColor: NSColor(light: 0x9A5B00, dark: 0xE2B25A))
+    /// The background of the needs-you strip. The token `warn, soft`.
+    static let warnSoft = Color(nsColor: NSColor(light: 0xF6E7C8, dark: 0x392B10))
     /// Errors.
     static let bad = Color(nsColor: NSColor(light: 0xA8322A, dark: 0xEE8C83))
     /// The hairline around a floating panel, from the prototype's `--m-shadow`.

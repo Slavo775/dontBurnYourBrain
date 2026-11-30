@@ -6,6 +6,10 @@ public enum HookStatus: Equatable, Sendable {
     case notInstalled
     /// Installed by this app, and on record, so it can be uninstalled.
     case installed
+    /// Installed by this app and on record, by a version that handled fewer
+    /// events, so an event's list lacks the hook. Uninstalling and installing
+    /// again adds it.
+    case outdated
     /// A hook of this app's tool is in the file, but no install of it is on
     /// record, as when it was added by hand. It is removed by hand too.
     case foundWithoutRecord
@@ -138,15 +142,20 @@ public struct HookInstaller: Sendable {
         scope = SettingsScope(allowedFolder)
     }
 
-    /// Whether the hook is in the settings file at `path`, in any spelling.
+    /// Whether the hook is in the settings file at `path`, in any spelling,
+    /// and whether an install on record lacks an event the hook handles now.
     ///
     /// A file outside the allowed folder is ``HookStatus/outOfReach`` and is
     /// never read. One that cannot be read counts as not installed, and
     /// ``plan(forSettingsFile:)`` then says why.
     public func status(ofSettingsFile path: String) -> HookStatus {
         guard let path = scope.resolve(path) else { return .outOfReach }
-        if record(for: path) != nil {
-            return .installed
+        if let found = record(for: path) {
+            // A file that cannot be read shows as installed. Uninstall then names the reason.
+            guard let file = try? SettingsFile(path: path),
+                  HookSettings.lacksAnEvent(command: found.record.command, in: file.data)
+            else { return .installed }
+            return .outdated
         }
         // A file that cannot be read shows as not installed. Install then names the reason.
         guard let file = try? SettingsFile(path: path) else { return .notInstalled }

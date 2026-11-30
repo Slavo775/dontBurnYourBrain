@@ -32,6 +32,9 @@ final class SessionColumn {
     private(set) var focusing: AgentSession.ID?
     /// Called after Focus brought a tab forward.
     @ObservationIgnored var onFocused: (() -> Void)?
+    /// Called after each hook event and each Focus, once the column has
+    /// followed it, shown or not: the sessions may have changed.
+    @ObservationIgnored var onChange: (() -> Void)?
 
     /// How long a row whose tab is gone says so before it leaves.
     static let goneNoteLength: TimeInterval = 3
@@ -45,15 +48,18 @@ final class SessionColumn {
         }
     }
 
-    private let monitor: SessionMonitor?
-    private let terminalFocus: TerminalFocus
+    /// The sessions, or `nil` without a bundle identifier.
+    let monitor: SessionMonitor?
+    /// Focus, and which terminals macOS refused.
+    let terminalFocus: TerminalFocus
     private let projects: ModelContext?
     private let folders: ModelContext?
-    private let fixedTime: Date?
+    /// The instant the column is frozen at, or `nil` to follow the clock.
+    let fixedTime: Date?
     /// Reads the hook of each profile.
     private let readHooks: () -> [HookStatus]
-    /// The projects as of the last lookup, by session id.
-    @ObservationIgnored private var sessionProjects: [AgentSession.ID: Project] = [:]
+    /// The projects as of the last ``lookUpProjects()``, by session id.
+    @ObservationIgnored private(set) var sessionProjects: [AgentSession.ID: Project] = [:]
     @ObservationIgnored private var timer: Timer?
     /// When each row whose tab is gone leaves.
     @ObservationIgnored private var leaving: [AgentSession.ID: Date] = [:]
@@ -85,6 +91,7 @@ final class SessionColumn {
                 self?.lookUpProjects()
                 self?.look()
             }
+            self?.onChange?()
         }
     }
 
@@ -126,6 +133,7 @@ final class SessionColumn {
         }
         // A denied terminal's rows lose their Focus button.
         look()
+        onChange?()
     }
 
     private func shownChanged() {
@@ -181,7 +189,7 @@ final class SessionColumn {
 
     /// Finds each session's project in the stores. When they cannot be read,
     /// every session is listed under Other until the next lookup.
-    private func lookUpProjects() {
+    func lookUpProjects() {
         guard let projects, let folders else { return }
         var found: [AgentSession.ID: Project] = [:]
         do {

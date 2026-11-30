@@ -90,6 +90,9 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
     fileprivate var state = AgentSessionState.registered
     /// Until when a turn that stopped still reads as working.
     fileprivate var workingUntil: Date?
+    /// The subagent or teammate whose prompt the session waits for, or `nil`
+    /// for its main thread, so only that agent's `PostToolUse` ends the wait.
+    fileprivate var waitingAgent: String?
 
     /// How long a stopped turn still reads as working, so two subagents that
     /// finish close together do not make the state flicker.
@@ -105,6 +108,12 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
             return .working
         }
         return state
+    }
+
+    /// When ``state(at:)`` changes with no new event: the end of
+    /// ``finishDelay`` after a `Stop`, while that lies after `now`, otherwise `nil`.
+    public func nextStateChange(after now: Date) -> Date? {
+        workingUntil.flatMap { $0 > now ? $0 : nil }
     }
 
     /// The name of the profile's folder, which ``SessionList/Row/profile`` shortens.
@@ -157,9 +166,16 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
             return
         case .register: set(.registered)
         case .activity: break
-        case .work: set(.working)
-        case .wait: set(.waitingForYou)
-        case .stop(stillWorking: true): set(.working)
+        case .work, .stop(stillWorking: true): set(.working)
+        case let .wait(agent):
+            // The second event of one prompt keeps the agent that asked first.
+            waitingAgent = state == .waitingForYou ? waitingAgent : agent
+            set(.waitingForYou)
+        case let .answer(agent):
+            // A tool that ran elsewhere, such as in a background subagent,
+            // says nothing about the prompt, and neither does one outside a wait.
+            guard state == .waitingForYou, agent == waitingAgent else { return }
+            set(.working)
         case .stop(stillWorking: false):
             set(.finished)
             workingUntil = now.addingTimeInterval(Self.finishDelay)
@@ -179,10 +195,35 @@ private enum Effect: Equatable {
     /// The background work that keeps a session working after a `Stop`,
     /// as the owner decided. A background `shell` does not.
     static let workThatKeepsWorking: Set = ["subagent", "workflow", "teammate"]
-    /// The notifications the app uses. Every other kind, `auth_success` among them, is ignored.
-    static let notifications: [String: Effect] = ["permission_prompt": .wait, "idle_prompt": .idle]
+    case register, activity, work, stop(stillWorking: Bool), idle, end
+    /// A prompt waits for the user, asked by the agent with this id, or by the main thread.
+    case wait(agent: String?)
+    /// A tool ran in the agent with this id, or in the main thread, so a
+    /// prompt that agent asked is answered.
+    case answer(agent: String?)
 
-    case register, activity, work, wait, stop(stillWorking: Bool), idle, end
+    /// Whether the effect adds a session the store has not seen, or moves a
+    /// session to another process. An end and an answer do neither.
+    var addsSession: Bool {
+        switch self {
+        case .end, .answer: false
+        case .register, .activity, .work, .stop, .idle, .wait: true
+        }
+    }
+
+    /// What a `PermissionRequest`, a `Notification` or a `PostToolUse` does
+    /// to a prompt, or `nil` when the app ignores it.
+    private static func prompt(_ event: HookEvent) -> Effect? {
+        switch (event.name, event.notificationType) {
+        case ("PermissionRequest", _), ("Notification", "permission_prompt"): .wait(agent: event.agentID)
+        case ("Notification", "idle_prompt"): .idle
+        // Comes after a tool ran, so the first one after a permission prompt
+        // means the user allowed it. It ends a wait, and changes nothing else.
+        case ("PostToolUse", _): .answer(agent: event.agentID)
+        // Every other kind of notification, `auth_success` among them.
+        default: nil
+        }
+    }
 
     /// The effect of `event`, or `nil` when the app ignores it.
     init?(_ event: HookEvent) {
@@ -190,9 +231,8 @@ private enum Effect: Equatable {
         // Compacting can happen in the middle of a turn, so it changes no state.
         case "SessionStart": self = event.source == "compact" ? .activity : .register
         case "UserPromptSubmit": self = .work
-        case "PermissionRequest": self = .wait
-        case "Notification":
-            guard let effect = Self.notifications[event.notificationType ?? ""] else { return nil }
+        case "PermissionRequest", "Notification", "PostToolUse":
+            guard let effect = Self.prompt(event) else { return nil }
             self = effect
         case "Stop", "StopFailure":
             let tasks = event.backgroundTasks ?? []
@@ -212,9 +252,9 @@ private enum Effect: Equatable {
 /// Pure: the time of each event and the check whether a session's process
 /// still runs are passed in, and nothing is scheduled or read from the clock.
 /// A session the store has not seen is added by its first event, whatever
-/// the event, except a `SessionEnd`. Events the app does not use, events
-/// without the `claude` process ID, and a `SessionEnd` from another process
-/// than the session's change nothing.
+/// the event, except a `SessionEnd` and a `PostToolUse`. Events the app does
+/// not use, events without the `claude` process ID, and a `SessionEnd` or a
+/// `PostToolUse` from another process than the session's change nothing.
 public struct SessionStore: Codable, Equatable, Sendable {
     /// The file's name, next to ``ModelStore/localFileName`` in the same folder.
     public static let fileName = "Sessions.json"
@@ -231,7 +271,7 @@ public struct SessionStore: Codable, Equatable, Sendable {
     public mutating func apply(_ event: HookEvent, at now: Date) {
         guard let processID = event.processID, let effect = Effect(event) else { return }
         guard let index = sessions.firstIndex(where: { $0.id == event.sessionID }) else {
-            guard effect != .end else { return }
+            guard effect.addsSession else { return }
             var session = AgentSession(id: event.sessionID, event: event, processID: processID, at: now)
             session.apply(effect, at: now)
             sessions.append(session)
@@ -239,8 +279,8 @@ public struct SessionStore: Codable, Equatable, Sendable {
         }
         if sessions[index].processID != processID {
             // A resumed session can be open in two tabs at once. The older
-            // tab's end must not take the live one with it.
-            guard effect != .end else { return }
+            // tab's end must not take the live one with it, nor its tools end a wait.
+            guard effect.addsSession else { return }
             sessions[index].takeDetails(of: event, processID: processID)
         }
         sessions[index].apply(effect, at: now)

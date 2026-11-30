@@ -60,6 +60,11 @@ final class SessionMonitor {
         }
     }
 
+    /// Whether these are the sample sessions, which no channel feeds.
+    var isSample: Bool {
+        receiver == nil
+    }
+
     /// The sessions that are there now, oldest first, without those that
     /// ended and those whose `claude` process is gone.
     func currentSessions() -> [AgentSession] {
