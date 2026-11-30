@@ -102,6 +102,11 @@ struct DontBurnApp: App {
     /// The session switcher over `sessions`, made after `commandBar`, so
     /// kept keys that are the bar's fall back to ⌥ Tab, and each shortcut
     /// knows the other's keys. The sample data keeps its settings in memory.
+    ///
+    /// With the sample data, `-DontBurnShowSwitcher YES` shows the strip at
+    /// launch until the app quits, with the sessions of
+    /// `-DontBurnSessionState`, and `-DontBurnSwitcherStep <n>` steps it on n
+    /// times, so it can be looked at without the shortcut.
     private static func switcher(
         _ sessions: SessionColumn, after commandBar: CommandBarController?, sampleData: Bool,
     ) -> SessionSwitcherController {
@@ -110,6 +115,12 @@ struct DontBurnApp: App {
             other: commandBar?.shortcut,
         ))
         commandBar?.shortcut.other = switcher.shortcut
+        // Only with the sample data, and launch arguments are read only in a Debug build.
+        if sampleData, SampleData.isRequested(by: launchArgument("DontBurnShowSwitcher")) {
+            // At most three digits, so nothing longer is read.
+            let steps = launchArgument("DontBurnSwitcherStep").flatMap { $0.utf8.count <= 3 ? Int($0) : nil }
+            switcher.showForScreenshots(steps: max(steps ?? 0, 0))
+        }
         return switcher
     }
 
@@ -146,7 +157,7 @@ struct DontBurnApp: App {
     /// Always `nil` outside the Debug configuration, so a Release build never
     /// runs a frozen clock, a forced appearance, the sample data, a stand-in
     /// home folder for the Claude Code profiles, a short or simulated time away,
-    /// or a stand-in login item.
+    /// a stand-in login item, or a session switcher shown at launch.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
             UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String

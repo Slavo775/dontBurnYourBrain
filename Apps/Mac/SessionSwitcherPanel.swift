@@ -80,6 +80,22 @@ final class SessionSwitcherController: NSObject, NSWindowDelegate {
         shortcut.apply()
     }
 
+    /// Shows the strip as the shortcut would, `steps` steps on, for looking
+    /// at it and capturing it by its window ID in the Dev build with the
+    /// sample data. It never becomes key, so it takes no keys, and nothing
+    /// watches the modifiers, so it never jumps. It stays until the app quits.
+    func showForScreenshots(steps: Int) {
+        // Once the app runs, not while its scene is still being made.
+        Task { [self] in
+            strip.switcher = SessionSwitcher(list: sessions.listUnderAll())
+            for _ in 0 ..< steps {
+                strip.switcher.step(.forward)
+            }
+            place()
+            panel.orderFrontRegardless()
+        }
+    }
+
     /// A press of the shortcut: opens the strip, or steps forward while it is open.
     private func press() {
         if panel.isVisible {
