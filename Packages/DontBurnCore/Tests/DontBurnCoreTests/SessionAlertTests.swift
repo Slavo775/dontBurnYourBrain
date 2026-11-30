@@ -66,6 +66,23 @@ func `a session that waits again after an answer is named again`(answer: String)
     #expect(askedAgain.startedWaiting == [HookLine.acme])
 }
 
+@Test(arguments: [nil, "agent-a"] as [String?])
+func `the next instruction ends a wait that no answer ended, as after a deny`(agent: String?) throws {
+    var replay = try working()
+    try replay.send(10, "PermissionRequest", agent.map { ["agent_id": $0] } ?? [:])
+    // The user says "No". Claude Code asks what to do instead and sends no event.
+    let denied = try change(in: &replay, from: 10, to: 600)
+
+    let instructed = try change(in: &replay, from: 600, to: 601) { try $0.send(601, "UserPromptSubmit") }
+
+    #expect(denied.stoppedWaiting == nothing)
+    #expect(denied.finished == nothing)
+    #expect(replay.state(at: 601) == .working)
+    #expect(instructed.stoppedWaiting == [HookLine.acme])
+    #expect(instructed.startedWaiting == nothing)
+    #expect(instructed.finished == nothing)
+}
+
 @Test func `a session that goes away while waiting stops waiting, and finishes nothing`() throws {
     var replay = try working()
     try replay.send(10, "PermissionRequest")
