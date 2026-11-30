@@ -144,3 +144,22 @@ func `a tool end from another claude process answers no prompt and moves no sess
         #expect(replay.state(at: 21) == .working)
     }
 }
+
+// MARK: - Saving
+
+@Test(arguments: toolEnds)
+func `a tool end that answers nothing leaves the whole store equal, so the app does not save it`(name: String) throws {
+    var replay = try waiting(for: "agent-a")
+    try replay.send(0, "UserPromptSubmit", ["claude_pid": 30102], session: HookLine.globex)
+    try replay.send(5, "Stop", HookLine.tasks(), session: HookLine.globex)
+    let before = replay.store
+
+    try replay.send(20, name, tool())
+    try replay.send(21, name, tool(in: "agent-b"))
+    try replay.send(22, name, tool().merging(["claude_pid": 30102]) { $1 }, session: HookLine.globex)
+    try replay.send(23, name, tool(), session: "unseen")
+    #expect(replay.store == before)
+
+    try replay.send(24, name, tool(in: "agent-a"))
+    #expect(replay.store != before)
+}
