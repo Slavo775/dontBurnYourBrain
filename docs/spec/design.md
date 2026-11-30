@@ -254,7 +254,7 @@ Decided: the Mac gets one wide panel, the iPhone gets pages.
 
 A session of a project whose time is not tracked is listed like any other, and nothing in its row offers to start a block. With no sessions the column says so in one line. Without the hook it says so and links to Settings, Sessions.
 
-⌘1 to ⌘9 jump straight to a session while the panel is open. A session's state shows as a small dot on its icon: amber for waiting, green for working, grey for idle.
+⌘1 to ⌘9 jump straight to a session while the wide panel is open. A session's state shows as a small dot on its icon: amber for waiting, green for working, grey for idle.
 
 **Which group a session is in:**
 
@@ -267,7 +267,7 @@ A session of a project whose time is not tracked is listed like any other, and n
 
 The rules live in `SessionStore` and `HookEvent` in `DontBurnCore`.
 
-What card 50 builds: the wide panel with its session column. ⌘1 to ⌘9, the session title, "Log time" and the "Today" list are not built yet. Focus came with cards 51 and 52, below. The needs-you strip came with card 53, in the [compact panel](#a-block-is-running) only, because the column lists the waiting sessions.
+What card 50 builds: the wide panel with its session column. The session title, "Log time" and the "Today" list are not built yet. Focus came with cards 51 and 52, and ⌘1 to ⌘9 with card 54, below. The needs-you strip came with card 53, in the [compact panel](#a-block-is-running) only, because the column lists the waiting sessions.
 
 - **Widening.** ⌘E, with ⌘ alone, widens the open panel and collapses it again, on every page, Switch, "Break for" and the custom block form included. The header's button does the same where the header has one: on the running block, on a break and in "Nothing running". VoiceOver reads it as "Expand the panel" or "Collapse the panel". The same panel widens, and no window is added. It stays wide across closing and reopening, in memory only, so the app starts with it compact after a restart.
 - **Size.** 780 pt wide: the timer's column 320 pt, the sessions' 460 pt. The timer sets the height, at least 500 pt, so the panel does not jump as sessions come and go, and a longer list scrolls.
@@ -318,6 +318,14 @@ What card 52 builds: Focus for sessions in VS Code's and Cursor's integrated ter
 - **The log** has one line per press that names the route, "Focus in VS Code opens the session's folder" or "Focus in VS Code brings the editor forward only", before the outcome line. Neither holds a path.
 - The rule is `AgentSession.editorFolder(isDirectory:)` with `FolderPath.isDirectory`, which does not follow a symlink, in `DontBurnCore`. A saved session keeps `folderIsFromSessionStart` in `Sessions.json`, an optional field, so an older file still decodes, as not sure. The handle is `FocusHandle.editor`, and the adapter is `EditorWindowFocus` in `Apps/Mac/TerminalFocus.swift`. How each case did is in [editor-focus.md](../spikes/editor-focus.md#card-52-focus-from-the-menu-bar-app).
 
+What card 54 builds: ⌘1 to ⌘9 in the wide panel. The [session switcher](#session-switcher) came with it.
+
+- **The keys.** ⌘1 to ⌘9, with ⌘ alone, focus the rows listed under the chosen chip, in their order, so ⌘1 is the first row of Needs you when a session waits. They work only while the panel is wide. A held key acts once.
+- **The key caps.** Every row up to the ninth shows its ⌘n at its end, after Focus and the idle time, in the panel's key style. Its digits are all one width, so the Focus buttons line up. A row without Focus has its number too.
+- **Nothing happens** for a row without Focus, for a number past the last row, and while another Focus runs, as for the buttons.
+- **A known limit.** On a keyboard layout whose digits need ⇧, ⌘1 to ⌘9 do nothing.
+- The rules live in `SessionList.key(of:)` and `SessionList.focusableRow(onKey:)` in `DontBurnCore`, and the keys in `Apps/Mac/StatusItemController.swift`.
+
 ## Pages on the iPhone
 
 The phone keeps the panel small and shows one thing at a time. A bar at the bottom switches between four pages: Now, Today, History and Log. Sessions are read-only on the phone, because the terminals live on the Mac. The prototype also draws these pages at Mac size for comparison. On the Mac they are not built.
@@ -344,7 +352,7 @@ How the command bar behaves today, since card 61:
 
 - **Opening.** The global shortcut opens it from any app, and a second press closes it. The shortcut is ⌥ Space until it is changed in [Settings → Shortcuts](#shortcuts-1). "Open the command bar" in the right-click menu opens it too, once the menu has closed. It opens with an empty field, centred on the screen with the mouse and its top a fifth of the way down.
 - **The look.** A borderless panel 580 pt wide with 16 pt corners: a magnifying glass and one field, "Type a workspace or a command", at 20 pt. Under it the results, one row 54 pt high each, then the footer. The bar grows downwards as the results change. It follows the app's appearance, so `-DontBurnAppearance` reaches it.
-- **Focus.** It takes the keys at once without bringing the app forward, so the first letters typed after the shortcut reach the field, and the keys go back to the app in front when it closes. Opening it closes the compact panel, and opening the panel closes it.
+- **Focus.** It takes the keys at once without bringing the app forward, so the first letters typed after the shortcut reach the field, and the keys go back to the app in front when it closes. Opening it closes the compact panel and the session switcher, and opening either closes it.
 - **A row** shows an icon, the workspace's dot for a start, and what it does: "Start Acme for 2 h", "Pause", "Resume", "Break for 15 min", "Break now, 5 min", "End break", "Add 15 minutes" or "End block". The timer's commands come first, then the workspaces. The selected row has the sunken background and ↵. When nothing matches, one row says "No match". VoiceOver reads the field as "Command" and each row as one button.
 - **Keys.** ↑ and ↓ move the selection, Return or keypad Enter takes it, and a click takes a row. Escape closes the bar. With the field empty, 1 to 3 without ⌘, ⌃ or ⌥ start the first three active workspaces. Every other key types. A held key acts once. While an input method composes, every key is its own, Return and Escape included.
 - **Typed commands.** `pause`, `resume`, `break`, `break 10`, `end` and `+15`, each matched by its beginning without regard to case. So a letter offers its command first, selected: `p` gives Pause, or Resume while paused, before Personal. A bare `+` offers +15 too.
@@ -372,6 +380,24 @@ Opened with a right-click, a Control-click, or the item's "Show menu" accessibil
 
 Hold ⌥ and tap Tab to step through the sessions, and release to jump there. The strip shows one tile per session and names the one that needs you.
 
+What card 54 builds: the switcher on its own global shortcut, ⌥ Tab until it is changed in [Settings → Shortcuts](#shortcuts-1).
+
+- **Opening.** Hold the shortcut's modifiers and tap its key, from any app. The strip opens in the middle of the screen with the mouse, with the first session that has Focus selected. A quick tap, whose modifiers are already up when the app handles it, jumps at once without showing the strip.
+- **Stepping.** Each further tap steps forward, and the same keys with ⇧ step back. Both wrap around. A shortcut that already holds ⇧ has no way back.
+- **Jumping.** Letting go of the shortcut's modifiers closes the strip and focuses the selected session through its row's Focus, so the rules of [Focus](#expanded-panel-on-the-mac) hold: one Focus at a time, and nothing is sent while the screen is locked or with the sample data. Escape and a click elsewhere close it with no jump.
+- **Which sessions.** Every session, whatever chip the wide panel has chosen, in the column's order: Needs you, then Working, then Idle. A session without Focus is shown, but stepping passes over it.
+- **No sessions.** The strip says "No sessions on this Mac." and closes with no jump.
+- **The look** follows the prototype's `m-hud`: the panel's surface with 18 pt corners, and a row of tiles 92 pt wide. A tile holds the session's terminal tile at 46 pt, with the state's dot, and the project's name, or the folder's, under it. Idle tiles keep full strength, as the prototype draws them. A tile without Focus is dimmed to 55%, so the skip is expected. The selected tile sits on the sunken color, with a 2 pt border in the workspace's color and its name in semibold. A selected tile in no project sits on the surface color, so it does not vanish into the selection. Under the tiles one line names the selected session, such as "**acme-web** needs you, Claude (acme) in iTerm2", without "needs you" for one that does not wait. It follows the app's appearance, so `-DontBurnAppearance` reaches it.
+- **Size.** As wide as its tiles, and at most the screen's visible width less 40 pt on each side. More tiles scroll sideways, keeping the selected one in view.
+- **Focus.** A borderless, non-activating key panel, as the command bar is: it takes the keys without bringing the app forward. Opening it closes the compact panel and the command bar, and opening either closes it.
+- **The release** is read from `NSEvent.modifierFlags` 60 times a second, only while the strip is open. There is no global event monitor and no event tap, so no permission is asked.
+- **VoiceOver** reads the strip as one container, "Session switcher", each tile by its name with its state, and the selected one as selected. Each step announces the selected session's line.
+- **When a part is missing.** Without the hook there are no sessions, so the strip says "No sessions on this Mac." Without a store every session is in no project, and the switcher works as before. Switched off in Settings, nothing is registered.
+- **Known limits.**
+  - The strip keeps the sessions it opened with, so a session that changes while it is open shows so at the next opening.
+  - A terminal whose Automation was denied stays selectable until the app has read macOS's answer, which it does when the wide panel or Settings, Sessions appears, or at a refused Focus.
+- The rules live in `SessionSwitcher` in `DontBurnCore`, with the order from `SessionList.rows` and the release from `GlobalShortcut.isReleased(holding:)`. The strip is in `Apps/Mac/SessionSwitcherPanel.swift` and `Apps/Mac/SessionSwitcherView.swift`.
+
 ### Shortcuts
 
 | Action | Keys |
@@ -381,9 +407,9 @@ Hold ⌥ and tap Tab to step through the sessions, and release to jump there. Th
 | Pause, break, end, focus the waiting session | ⌥ Space, then P, B, E or F and Return |
 | Start preset 1 to 3 | ⌥ Space, then 1, 2 or 3 |
 | Expand or collapse the open panel | ⌘E |
-| Jump to a session while the panel is open | ⌘1 to ⌘9 |
+| Jump to a session while the wide panel is open | ⌘1 to ⌘9 |
 
-Only ⌥ Space and ⌥ Tab are global. Both can be changed in Settings, in case they clash with something. Since card 61, [Settings → Shortcuts](#shortcuts-1) changes ⌥ Space or switches it off. ⌥ Tab comes with the session switcher.
+Only ⌥ Space and ⌥ Tab are global. Both can be changed in Settings, in case they clash with something. [Settings → Shortcuts](#shortcuts-1) changes ⌥ Space or switches it off since card 61, and ⌥ Tab since card 54. The owner confirmed on card 54 that ⌥ Tab is free on his Mac.
 
 ⌥ Space types a non-breaking space in most keyboard layouts. While the shortcut is registered, that character can't be typed in any app, and a 1, 2 or 3 typed next, without ⌥, starts a block at once. The owner kept ⌥ Space as the default knowing both, on card 61.
 
@@ -590,7 +616,7 @@ The issue trackers the user connected, Jira and Trello first, each with its acco
 
 ### Shortcuts
 
-The global shortcuts: the [command bar](#command-bar)'s, and from card 54 the session switcher's.
+The global shortcuts, each in its own section: the [command bar](#command-bar)'s, and since card 54 the [session switcher](#session-switcher)'s.
 
 What card 61 builds: the tab after Sessions, within the same 760 × 470 pt, as one grouped section, "Command bar".
 
@@ -599,15 +625,21 @@ What card 61 builds: the tab after Sessions, within the same 760 × 470 pt, as o
 - **Refused keys** leave the recorder waiting, with a line beside it: "Use ⌘, ⌃ or ⌥ with the key" for a key with none of them, ⇧ alone included, and "Apps use ⌘ with this key. Add ⌃ or ⌥" for ⌘ or ⌘⇧ with any key but Space and F1 to F20, because apps use those for their own commands.
 - **What macOS refused** shows in one line with a warning sign: "macOS doesn't allow this shortcut." for one of macOS's own enabled shortcuts, such as Spotlight's, and "Another app already uses this shortcut." when another app holds it exclusively.
 - **A hint** under the section, always visible: "If the shortcut doesn't open the bar, another app may use it."
-- **Without a store** the tab says "The data could not be opened" and "The command bar can't be used right now."
+- **Without a store** there is no command bar, so its section says "The data could not be opened", with "The command bar can't be used right now." under it, where the hint stands otherwise. Since card 54 the switcher's section still works then.
+
+What card 54 builds: a second section, "Session switcher", after "Command bar".
+
+- **The same parts:** the switch "Switch between sessions with a shortcut", the recorder on its "Shortcut" row, the refused-key lines, what macOS refused, and the hint "If the shortcut doesn't open the switcher, another app may use it." VoiceOver tells the two recorders apart as "Command bar shortcut" and "Session switcher shortcut".
+- **Never the same keys.** A recorder refuses the other shortcut's keys with "The command bar uses this shortcut." or "The session switcher uses this shortcut." and keeps waiting. The switcher's kept keys fall back to ⌥ Tab when they are the command bar's. When ⌥ Tab is the command bar's too, as a command bar set to it before card 54 makes it, the switcher gives way: it registers nothing, and its section shows "The command bar uses this shortcut." in the warning line.
+- **One recorder at a time.** Starting one stops the other. While either waits, neither shortcut is registered, so the keys reach Settings even when they are the other's.
 
 How it works:
 
-- The shortcut is a Carbon hot key, `RegisterEventHotKey`, which needs no permission, registered exclusively. Before registering, the app compares it with macOS's own enabled shortcuts (`CopySymbolicHotKeys`). If installing the handler for presses fails, the hot key is dropped and reported as not allowed. Each register, unregister and refusal is one line in the log's `shortcut` category. A change registers again at once.
-- **A known limit.** Another app that registered the same keys without asking for them exclusively can't be seen, and both then hold them. The hint covers that case. This is the owner's decision on card 61.
-- **Kept in the app's own defaults** as `commandBar.shortcutOn`, `commandBar.keyCode`, the Mac's virtual key code, and `commandBar.modifiers`, with the bits ⌃ 1, ⌥ 2, ⇧ 4 and ⌘ 8. A stored value that makes no valid shortcut falls back to ⌥ Space. Under `-DontBurnSampleData` all three stay in memory.
-- **On by default** in Release, and off in Dev, so by default the two builds never take the same keys. A Debug build never turns it on by default, even when its variant is missing ([releases.md](../process/releases.md#build-variants)).
-- The rules for valid keys live in `GlobalShortcut` in `DontBurnCore`, the hot key in `Apps/Mac/HotKey.swift`, and the setting in `Apps/Mac/CommandBarShortcut.swift`.
+- Each shortcut is a Carbon hot key, `RegisterEventHotKey`, which needs no permission, registered exclusively under its own id. Each one's handler passes on the presses of the other's id, so a press reaches only its own shortcut. Before registering, the app compares the keys with macOS's own enabled shortcuts (`CopySymbolicHotKeys`). If installing the handler for presses fails, the hot key is dropped and reported as not allowed. Each register, unregister and refusal is one line in the log's `shortcut` category that names the shortcut, such as "Registered the session switcher's shortcut ⌥⇥". A change registers both again at once, the command bar's first.
+- **A known limit.** Another app that registered the same keys without asking for them exclusively can't be seen, and both then hold them. The hints cover that case. This is the owner's decision on card 61.
+- **Kept in the app's own defaults** as `commandBar.shortcutOn`, `commandBar.keyCode`, the Mac's virtual key code, and `commandBar.modifiers`, with the bits ⌃ 1, ⌥ 2, ⇧ 4 and ⌘ 8, and the same three under `sessionSwitcher.` since card 54. A stored value that makes no valid shortcut falls back to ⌥ Space or ⌥ Tab. Under `-DontBurnSampleData` all six stay in memory.
+- **On by default** in Release, and off in Dev, so by default the two builds never take the same keys. A Debug build never turns either on by default, even when its variant is missing ([releases.md](../process/releases.md#build-variants)).
+- The rules for valid keys live in `GlobalShortcut` in `DontBurnCore`, the hot key in `Apps/Mac/HotKey.swift`, and the setting of both shortcuts, `ShortcutSetting`, in `Apps/Mac/ShortcutSetting.swift`, which was `CommandBarShortcut.swift` before card 54.
 
 The prototype names this tab but does not draw it.
 
@@ -702,7 +734,7 @@ Two alerts about agent sessions, with the same kind of switches as the timer's. 
 | Break gaps in the strip, "break in", the break that is due, the alert at the end of a focus interval, Settings: Rhythm, and the Rhythm rows in Workspaces and Custom block | 2 |
 | Command bar, also from the right-click menu, Settings: Shortcuts, week and month charts, last week's totals, splitting an entry, CSV export, the idle question, start at login | 2 |
 | Settings: the projects of a workspace, with their folders and the "Track time" switch | 3 |
-| Needs-you strip, expanded panel, session switcher, Settings: Sessions, the amber badge, "Focus the waiting session" in the right-click menu, the session alerts in Settings: General | 3 |
+| Needs-you strip, expanded panel, session switcher and its section in Settings: Shortcuts, Settings: Sessions, the amber badge, "Focus the waiting session" in the right-click menu, the session alerts in Settings: General | 3 |
 | Issue on a block, a project's tracker, time review, Settings: Trackers | 4 |
 | Day plan, next meeting, "free until", Out of office, the Off state, Settings: Calendars | 5 |
 | iPhone pages and the Live Activity | 6 |
