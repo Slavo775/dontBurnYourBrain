@@ -60,6 +60,20 @@ func `without the argument, or with any other value, the session scenario is the
     }
 }
 
+@Test(arguments: [SessionScenario.list, .many])
+func `in the sample list every Terminal and iTerm2 row has Focus, and no other row has`(
+    scenario: SessionScenario,
+) throws {
+    try withTemporaryFolder { temporary in
+        let list = try sampleList(scenario, root: temporary.url)
+
+        for row in list.rows {
+            #expect(row.canFocus == [.terminal, .iTerm2].contains(row.terminal))
+        }
+        #expect(list.sections.map { $0.rows.map(\.canFocus).contains(true) } == [true, false, true])
+    }
+}
+
 @Test func `the many sessions are the list five times over and one in a folder with a long name`() throws {
     try withTemporaryFolder { temporary in
         let list = try sampleList(.many, root: temporary.url)
@@ -111,8 +125,10 @@ func `the sample sessions lie below the root, and name no real process, tab or p
         #expect(session.profile?.hasPrefix("/sample/.claude-") ?? true)
         // macOS gives out process IDs up to 99,999.
         #expect(session.processID > 99999)
-        #expect(session.tty == nil)
-        #expect(session.tabID == nil)
+        // macOS gives out ttys up to ttys511 by default (kern.tty.ptmx_max).
+        #expect(session.tty.map { $0.wholeMatch(of: /ttys9\d\d/) != nil } ?? true)
+        // iTerm2 makes random UUIDs, never one that is all zeros but its version, variant and index.
+        #expect(session.tabID.map { $0.wholeMatch(of: /00000000-0000-4000-8000-0{10}\d\d/) != nil } ?? true)
         #expect(session.lastActivity <= now)
     }
     #expect(Set(sessions.map(\.processID)).count == sessions.count)
