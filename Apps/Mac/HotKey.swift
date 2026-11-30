@@ -9,12 +9,16 @@ enum HotKeyProblem: Error, Equatable {
     case inUse
     /// macOS keeps it for one of its own shortcuts, or refuses it.
     case notAllowed
+    /// The app's other global shortcut has the same keys.
+    case usedBy(ShortcutSetting.Kind)
 
     /// The one line Settings shows.
     var message: String {
         switch self {
         case .inUse: String(localized: "Another app already uses this shortcut.")
         case .notAllowed: String(localized: "macOS doesn't allow this shortcut.")
+        case .usedBy(.commandBar): String(localized: "The command bar uses this shortcut.")
+        case .usedBy(.sessionSwitcher): String(localized: "The session switcher uses this shortcut.")
         }
     }
 }
@@ -39,47 +43,61 @@ protocol HotKeyRegistering: AnyObject {
 /// An app that registered without asking for that cannot be seen, and both
 /// then hold it. A shortcut macOS uses itself, such as ⌘ Space for Spotlight,
 /// is refused before it is registered. Each register, unregister and refusal
-/// is logged in one line.
+/// is logged in one line, which names the shortcut.
 ///
-/// ponytail: the press handler takes every hot key of the app, which is right
-/// while this is the only one. A second hot key needs an id check in the handler.
+/// Each instance registers one shortcut under its own id, and its handler
+/// takes only the presses of that id, so the app's shortcuts never reach each
+/// other's callback.
 @MainActor
 final class CarbonHotKey: HotKeyRegistering {
+    /// The app's mark on its hot keys' ids, "DBYB".
+    private nonisolated static let signature: OSType = 0x4442_5942
+
+    private let id: UInt32
+    /// What the shortcut is for, in the log, such as "command bar".
+    private let name: String
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private var onPress: (@MainActor () -> Void)?
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "shortcut")
 
-    // The app keeps its one instance until it quits, so there is no deinit
+    /// A hot key registered under `id`, which no other hot key of the app may
+    /// use, and named `name` in the log.
+    init(id: UInt32, name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    // The app keeps each instance until it quits, so there is no deinit
     // that removes the handler, which points at this instance unretained.
 
     func register(_ shortcut: GlobalShortcut, onPress: @escaping @MainActor () -> Void) throws(HotKeyProblem) {
         unregister()
-        let name = shortcut.displayName
+        let subject = "the \(name)'s shortcut \(shortcut.displayName)"
         if Self.isUsedByMacOS(shortcut) {
-            log.info("The command bar's shortcut \(name, privacy: .public) was not registered: macOS uses it")
+            log.info("Did not register \(subject, privacy: .public): macOS uses it")
             throw .notAllowed
         }
         var reference: EventHotKeyRef?
         let status = RegisterEventHotKey(
             UInt32(shortcut.keyCode), Self.carbonModifiers(shortcut.modifiers),
-            EventHotKeyID(signature: 0x4442_5942, id: 1), GetApplicationEventTarget(),
+            EventHotKeyID(signature: Self.signature, id: id), GetApplicationEventTarget(),
             OptionBits(kEventHotKeyExclusive), &reference,
         )
         guard status == noErr, let reference else {
-            log.info("The command bar's shortcut \(name, privacy: .public) was not registered: status \(status)")
+            log.info("Did not register \(subject, privacy: .public): status \(status)")
             throw status == eventHotKeyExistsErr ? .inUse : .notAllowed
         }
         hotKey = reference
         self.onPress = onPress
-        // A shortcut that registered but would never open the bar is refused, so Settings shows it.
+        // A shortcut that registered but would never be heard is refused, so Settings shows it.
         let handlerStatus = installHandler()
         guard handlerStatus == noErr else {
             unregister()
-            log.error("Dropped the shortcut \(name, privacy: .public): no press handler, status \(handlerStatus)")
+            log.error("Dropped \(subject, privacy: .public): no press handler, status \(handlerStatus)")
             throw .notAllowed
         }
-        log.info("Registered the command bar's shortcut \(name, privacy: .public)")
+        log.info("Registered \(subject, privacy: .public)")
     }
 
     func unregister() {
@@ -91,18 +109,32 @@ final class CarbonHotKey: HotKeyRegistering {
         UnregisterEventHotKey(hotKey)
         self.hotKey = nil
         onPress = nil
-        log.info("Unregistered the command bar's shortcut")
+        log.info("Unregistered the \(self.name, privacy: .public)'s shortcut")
     }
 
-    /// Installs the handler for presses and returns Carbon's status.
+    /// Installs the handler for presses and returns Carbon's status. Every
+    /// handler on the application target sees every hot key of the app, so
+    /// it passes on the presses of another id.
     private func installHandler() -> OSStatus {
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        return InstallEventHandler(GetApplicationEventTarget(), { _, _, userData in
-            guard let userData else { return OSStatus(eventNotHandledErr) }
+        return InstallEventHandler(GetApplicationEventTarget(), { _, event, userData in
+            var pressed = EventHotKeyID()
+            guard let event, let userData,
+                  GetEventParameter(
+                      event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+                      MemoryLayout<EventHotKeyID>.size, nil, &pressed,
+                  ) == noErr,
+                  pressed.signature == CarbonHotKey.signature
+            else { return OSStatus(eventNotHandledErr) }
+            let pressedID = pressed.id
             let hotKey = Unmanaged<CarbonHotKey>.fromOpaque(userData).takeUnretainedValue()
             // Carbon calls the application target's handlers on the main thread.
-            MainActor.assumeIsolated { hotKey.onPress?() }
-            return noErr
+            let isOwn = MainActor.assumeIsolated {
+                guard pressedID == hotKey.id else { return false }
+                hotKey.onPress?()
+                return true
+            }
+            return isOwn ? noErr : OSStatus(eventNotHandledErr)
         }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
     }
 

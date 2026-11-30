@@ -116,7 +116,7 @@ private struct SessionGroupView: View {
     let sessions: SessionColumn
 
     var body: some View {
-        Text(title)
+        Text(section.group.title)
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(section.group == .needsYou ? Color.warn : Color.muted)
             .padding(.top, isFirst ? 0 : 14)
@@ -124,7 +124,8 @@ private struct SessionGroupView: View {
             .accessibilityAddTraits(.isHeader)
         ForEach(section.rows) { row in
             SessionRow(
-                row: row, group: section.group, note: sessions.notes[row.id], isFocusRunning: sessions.focusing != nil,
+                row: row, key: sessions.list.key(of: row.id), note: sessions.notes[row.id],
+                isFocusRunning: sessions.focusing != nil,
             ) { sessions.focus(row.id) }
                 .overlay(alignment: .top) {
                     if row != section.rows.first {
@@ -133,9 +134,12 @@ private struct SessionGroupView: View {
                 }
         }
     }
+}
 
-    private var title: LocalizedStringKey {
-        switch section.group {
+extension SessionGroup {
+    /// The group's name, as its heading in the column says it.
+    var title: LocalizedStringKey {
+        switch self {
         case .needsYou: "Needs you"
         case .working: "Working"
         case .idle: "Idle"
@@ -145,13 +149,14 @@ private struct SessionGroupView: View {
 
 /// One session: its tile with the state's dot, its project or folder, then
 /// its profile and terminal, or what the last Focus came to, its Focus button
-/// in Terminal, iTerm2, VS Code and Cursor, and for an idle one the time since
-/// its last event.
+/// in Terminal, iTerm2, VS Code and Cursor, for an idle one the time since
+/// its last event, and the ⌘1 to ⌘9 that focuses it.
 ///
 /// VoiceOver reads the row as one element, and Focus is its action.
 private struct SessionRow: View {
     let row: SessionList.Row
-    let group: SessionGroup
+    /// The n of the row's ⌘n, or `nil` past the ninth row.
+    let key: Int?
     /// What the last Focus came to, when the row says it.
     let note: FocusOutcome?
     /// Whether a Focus runs, this row's or another's. One runs at a time.
@@ -160,7 +165,7 @@ private struct SessionRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            SessionTile(color: row.color, group: group)
+            SessionTile(color: row.color, group: row.group)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: row.name)
                     .fontWeight(.semibold)
@@ -193,6 +198,9 @@ private struct SessionRow: View {
                     .monospacedDigit()
                     .foregroundStyle(Color.muted)
                     .fixedSize()
+            }
+            if let key {
+                KeyCap("⌘\(key)")
             }
         }
         .padding(.vertical, 6)
@@ -250,18 +258,27 @@ extension SessionList.Row {
 /// The terminal on the workspace's color, or on the prototype's neutral tile
 /// for a session in no project, with the state's dot at its corner.
 /// VoiceOver skips it, because the group's heading says the state.
-private struct SessionTile: View {
+struct SessionTile: View {
     /// The workspace's color, or `nil` for a session in no project.
     let color: WorkspaceColor?
     let group: SessionGroup
+    /// The tile's side: 30 pt in a row, larger in the session switcher.
+    var size: CGFloat = 30
+    /// Whether an idle session's tile is dimmed, as a row's is. The
+    /// switcher's strip draws it at full strength, as the prototype's `m-hud`
+    /// does, so only a tile it cannot jump to is dimmed there.
+    var dimsIdle = true
+    /// The tile of a session in no project: sunken on the surface, and the
+    /// surface on a sunken background, such as the strip's selected tile.
+    var neutral = Color.sunken
 
     var body: some View {
         Image(systemName: "terminal")
-            .font(.system(size: 14))
+            .font(.system(size: size * 7 / 15))
             .foregroundStyle(color == nil ? Color.ink : Color.surface)
-            .frame(width: 30, height: 30)
-            .background(color?.color ?? Color.sunken, in: .rect(cornerRadius: 8))
-            .opacity(group == .idle ? 0.45 : 1)
+            .frame(width: size, height: size)
+            .background(color?.color ?? neutral, in: .rect(cornerRadius: size * 4 / 15))
+            .opacity(dimsIdle && group == .idle ? 0.45 : 1)
             .overlay(alignment: .topTrailing) {
                 Circle()
                     .fill(dot)

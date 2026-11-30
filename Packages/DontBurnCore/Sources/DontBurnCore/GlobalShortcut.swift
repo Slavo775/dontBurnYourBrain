@@ -5,10 +5,11 @@
 public struct GlobalShortcut: Equatable, Sendable {
     /// The modifier keys held with the key.
     public struct Modifiers: OptionSet, Sendable {
-        /// The bits ⌃ 1, ⌥ 2, ⇧ 4 and ⌘ 8, which `commandBar.modifiers` stores, so they must never change.
+        /// The bits ⌃ 1, ⌥ 2, ⇧ 4 and ⌘ 8, which `commandBar.modifiers` and
+        /// `sessionSwitcher.modifiers` store, so they must never change.
         public let rawValue: Int
 
-        /// The modifiers of `rawValue`, in the bits `commandBar.modifiers` stores, so they must never change.
+        /// The modifiers of `rawValue`, in the bits the defaults store, so they must never change.
         public init(rawValue: Int) {
             self.rawValue = rawValue
         }
@@ -27,6 +28,9 @@ public struct GlobalShortcut: Equatable, Sendable {
 
     /// The command bar's shortcut when none is chosen: ⌥ Space.
     public static let commandBar = Self(validKeyCode: 49, modifiers: .option)
+
+    /// The session switcher's shortcut when none is chosen: ⌥ Tab.
+    public static let sessionSwitcher = Self(validKeyCode: 48, modifiers: .option)
 
     /// The virtual key codes of the modifier keys themselves, from right ⌘ to
     /// fn, which never make a shortcut on their own.
@@ -68,9 +72,18 @@ public struct GlobalShortcut: Equatable, Sendable {
     }
 
     /// The shortcut read back from outside, such as the defaults:
-    /// `keyCode` and `modifiers` when they make one, otherwise `fallback`.
-    public static func remembered(keyCode: Int?, modifiers: Int?, fallback: Self) -> Self {
-        guard let keyCode, let modifiers else { return fallback }
-        return Self(keyCode: keyCode, modifiers: Modifiers(rawValue: modifiers)) ?? fallback
+    /// `keyCode` and `modifiers` when they make one that is not `other`, the
+    /// app's other global shortcut, otherwise `fallback`.
+    public static func remembered(keyCode: Int?, modifiers: Int?, fallback: Self, besides other: Self? = nil) -> Self {
+        guard let keyCode, let modifiers,
+              let kept = Self(keyCode: keyCode, modifiers: Modifiers(rawValue: modifiers)), kept != other
+        else { return fallback }
+        return kept
+    }
+
+    /// Whether none of the shortcut's own modifiers is among `held`, so the
+    /// shortcut was let go. ⇧ held alone lets go of ⌥ Tab, but not of ⌃⇧F12.
+    public func isReleased(holding held: Modifiers) -> Bool {
+        modifiers.isDisjoint(with: held)
     }
 }

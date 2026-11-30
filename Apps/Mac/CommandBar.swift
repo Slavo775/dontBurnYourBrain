@@ -69,7 +69,7 @@ final class CommandBarModel {
 @MainActor
 final class CommandBarController: NSObject, NSWindowDelegate {
     /// The global shortcut that opens and closes the bar.
-    let shortcut: CommandBarShortcut
+    let shortcut: ShortcutSetting
 
     private let countdown: Countdown
     private let model: CommandBarModel
@@ -99,7 +99,7 @@ final class CommandBarController: NSObject, NSWindowDelegate {
 
     /// A bar over `countdown`, opened by `shortcut`, which it registers now
     /// when it is on.
-    init(countdown: Countdown, shortcut: CommandBarShortcut) {
+    init(countdown: Countdown, shortcut: ShortcutSetting) {
         self.countdown = countdown
         self.shortcut = shortcut
         model = CommandBarModel(countdown: countdown)

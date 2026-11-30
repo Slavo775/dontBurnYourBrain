@@ -25,6 +25,16 @@
     "%@ needs you" : {
 
     },
+    "%@ needs you, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ needs you, %2$@"
+          }
+        }
+      }
+    },
     "%@, %@" : {
       "localizations" : {
         "en" : {
@@ -427,6 +437,9 @@
     "Command bar" : {
 
     },
+    "Command bar shortcut" : {
+
+    },
     "Create a preset" : {
 
     },
@@ -524,6 +537,9 @@
 
     },
     "If the shortcut doesn't open the bar, another app may use it." : {
+
+    },
+    "If the shortcut doesn't open the switcher, another app may use it." : {
 
     },
     "Indigo" : {
@@ -808,6 +824,12 @@
     "Second part" : {
 
     },
+    "Session switcher" : {
+
+    },
+    "Session switcher shortcut" : {
+
+    },
     "Sessions" : {
 
     },
@@ -874,6 +896,9 @@
     "Switch" : {
 
     },
+    "Switch between sessions with a shortcut" : {
+
+    },
     "Switch to" : {
 
     },
@@ -914,6 +939,9 @@
 
     },
     "The command bar can't be used right now." : {
+
+    },
+    "The command bar uses this shortcut." : {
 
     },
     "The data could not be opened" : {
@@ -971,6 +999,9 @@
 
     },
     "The profile has no settings.json." : {
+
+    },
+    "The session switcher uses this shortcut." : {
 
     },
     "The stand-in refuses every registration." : {

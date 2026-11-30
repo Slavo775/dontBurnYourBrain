@@ -16,8 +16,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     private let needsYou: NeedsYou
     private let mainWindow: MainWindowController
     private let settings: SettingsNavigation
-    /// The command bar, or `nil` without a store.
-    private let commandBar: CommandBarController?
+    /// The command bar, whose shortcut Settings shares, or `nil` without a store.
+    let commandBar: CommandBarController?
     private let navigation = PanelNavigation()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     /// What the item's image shows: the label and the number of waiting sessions.
@@ -171,7 +171,9 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     /// preselected one. With nothing running, B opens "Break for", and ⌘N the
     /// custom block form, where Return starts and Escape goes back. Elsewhere
     /// Escape closes. ⌘O closes the panel and opens the window, and ⌘E widens
-    /// and collapses the panel, on every page. Returns whether the key was used.
+    /// and collapses the panel, on every page. In the wide panel, ⌘1 to ⌘9
+    /// focus the sessions in the order they are listed under the chosen chip.
+    /// Returns whether the key was used.
     ///
     /// A held key acts once. Repeats would extend again and again, pause and
     /// resume into near-empty entries, or start block after block.
@@ -200,6 +202,9 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             if !event.isARepeat {
                 navigation.isExpanded.toggle()
             }
+            return true
+        }
+        if modifiers == .command, navigation.isExpanded, focusSession(event) {
             return true
         }
         guard modifiers.isEmpty else { return false }
@@ -335,6 +340,20 @@ extension StatusItemController {
 }
 
 private extension StatusItemController {
+    /// ⌘1 to ⌘9, with ⌘ alone, in the wide panel: focuses the session listed
+    /// at that place under the chosen chip. A row without Focus does nothing,
+    /// and the column ignores it while another Focus runs. Returns whether
+    /// the key was one of them.
+    func focusSession(_ event: NSEvent) -> Bool {
+        guard !event.modifierFlags.contains(.shift), let number = event.charactersIgnoringModifiers.flatMap(Int.init),
+              (1 ... SessionList.keyedRowCount).contains(number)
+        else { return false }
+        if !event.isARepeat, let row = sessions.list.focusableRow(onKey: number) {
+            sessions.focus(row.id)
+        }
+        return true
+    }
+
     /// Sets the item's image, only when the label or the number of waiting sessions changed.
     func show() {
         let label = countdown.label

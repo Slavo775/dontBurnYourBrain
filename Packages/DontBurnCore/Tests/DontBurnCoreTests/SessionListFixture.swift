@@ -31,19 +31,37 @@ struct SessionDesk {
         try replay.send(seconds, name, fields.merging(["cwd": folder]) { $1 }, session: id)
     }
 
-    func list(at seconds: TimeInterval, filter: SessionFilter = .all) -> SessionList {
-        SessionList(sessions: replay.store.sessions, filter: filter, at: HookLine.time(seconds)) {
-            projects[$0.folder]
+    /// Adds the session `id` in `group` at `seconds`, which runs in `folder`:
+    /// in iTerm2 with Focus, or with `canFocus` false in no terminal the app
+    /// knows, so it has none.
+    mutating func add(
+        _ id: String,
+        _ group: SessionGroup,
+        at seconds: TimeInterval,
+        canFocus: Bool = true,
+        in folder: String = "/code/acme-web",
+    ) throws {
+        let events = switch group {
+        case .needsYou: ["UserPromptSubmit", "PermissionRequest"]
+        case .working: ["UserPromptSubmit"]
+        case .idle: ["SessionStart"]
         }
+        for name in events {
+            try send(seconds, name, id, in: folder, canFocus ? [:] : ["env": [String: String]()])
+        }
+    }
+
+    func list(
+        at seconds: TimeInterval, filter: SessionFilter = .all, automationDenied: Set<TerminalApp> = [],
+    ) -> SessionList {
+        SessionList(
+            sessions: replay.store.sessions, filter: filter, automationDenied: automationDenied,
+            at: HookLine.time(seconds),
+        ) { projects[$0.folder] }
     }
 }
 
 extension SessionList {
-    /// Every row under the filter, in the order shown.
-    var rows: [Row] {
-        sections.flatMap(\.rows)
-    }
-
     /// The ids of the rows in `group`, in order, or `nil` when the list leaves the group out.
     func ids(_ group: SessionGroup) -> [String]? {
         sections.first { $0.group == group }?.rows.map(\.id)

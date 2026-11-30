@@ -39,7 +39,9 @@ struct SettingsView: View {
     /// The question about time away from the Mac.
     let awaySettings: AwaySettings
     /// The command bar's shortcut, or `nil` without a store, when there is no bar.
-    let commandBarShortcut: CommandBarShortcut?
+    let commandBarShortcut: ShortcutSetting?
+    /// The session switcher's shortcut.
+    let switcherShortcut: ShortcutSetting
     /// The notifications, which installing the hook asks to allow, or `nil` when the time is fixed.
     let alerts: AlertCenter?
     @Bindable var navigation: SettingsNavigation
@@ -77,15 +79,7 @@ struct SettingsView: View {
                 SessionsPane(setup: hookSetup, terminalFocus: terminalFocus, alerts: alerts)
             }
             Tab("Shortcuts", systemImage: "keyboard", value: .shortcuts) {
-                if let commandBarShortcut {
-                    ShortcutsPane(shortcut: commandBarShortcut)
-                } else {
-                    ContentUnavailableView(
-                        "The data could not be opened",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text("The command bar can't be used right now."),
-                    )
-                }
+                ShortcutsPane(commandBar: commandBarShortcut, switcher: switcherShortcut)
             }
         }
         // One fixed size for every tab, the prototype's 760 pt, so the window
@@ -289,7 +283,7 @@ extension ModelContainer {
     SettingsView(
         container: container, localContainer: .sampleFolders(for: container), hookSetup: .sample,
         terminalFocus: TerminalFocus(isSample: true), awaySettings: AwaySettings(defaults: nil),
-        commandBarShortcut: nil, alerts: nil,
+        commandBarShortcut: .preview(.commandBar), switcherShortcut: .preview(.sessionSwitcher), alerts: nil,
         navigation: SettingsNavigation(),
     )
 }
@@ -297,7 +291,8 @@ extension ModelContainer {
 #Preview("No store") {
     SettingsView(
         container: nil, localContainer: nil, hookSetup: .sample, terminalFocus: TerminalFocus(isSample: true),
-        awaySettings: AwaySettings(defaults: nil), commandBarShortcut: nil, alerts: nil,
+        awaySettings: AwaySettings(defaults: nil), commandBarShortcut: nil,
+        switcherShortcut: .preview(.sessionSwitcher), alerts: nil,
         navigation: SettingsNavigation(),
     )
 }

@@ -57,6 +57,8 @@ public struct SessionList: Equatable, Sendable {
     public struct Row: Equatable, Identifiable, Sendable {
         /// The session's id.
         public let id: String
+        /// The group the row is listed in, which says the session's state.
+        public let group: SessionGroup
         /// The project's name, or the folder's name for a session in no
         /// project and for a project without a name. Empty when neither has one.
         public let title: String
@@ -132,6 +134,30 @@ public struct SessionList: Equatable, Sendable {
     /// Whether there is no session, under any filter.
     public var isEmpty: Bool {
         chips.isEmpty
+    }
+
+    /// How many rows ⌘1 to ⌘9 reach.
+    public static let keyedRowCount = 9
+
+    /// The rows in the order they are listed: Needs you, then Working, then Idle.
+    public var rows: [Row] {
+        sections.flatMap(\.rows)
+    }
+
+    /// The n of the ⌘n that jumps to the row `id`: its place in ``rows``,
+    /// counted from 1, or `nil` past the ninth and for a row not listed. A
+    /// row without Focus has its number too.
+    public func key(of id: Row.ID) -> Int? {
+        rows.prefix(Self.keyedRowCount).firstIndex { $0.id == id }.map { $0 + 1 }
+    }
+
+    /// The row ⌘`key` focuses: the one at that place in ``rows``, or `nil`
+    /// when there is none or it has no Focus.
+    public func focusableRow(onKey key: Int) -> Row? {
+        let rows = rows
+        guard (1 ... Self.keyedRowCount).contains(key), rows.indices.contains(key - 1) else { return nil }
+        let row = rows[key - 1]
+        return row.canFocus ? row : nil
     }
 
     /// The list of `sessions` at `now` under `filter`.
@@ -216,6 +242,7 @@ public struct SessionList: Equatable, Sendable {
             let idle = MenuBarLabel.wholeSeconds(now.timeIntervalSince(session.lastActivity)) / 60
             return Row(
                 id: session.id,
+                group: group,
                 title: name.isEmpty ? session.folderName : name,
                 color: project?.workspace?.color,
                 profile: Self.shortName(ofProfile: session.profileName),
