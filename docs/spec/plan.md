@@ -62,10 +62,10 @@ Length: 2 to 3 weeks. Runs side by side with phase 2.
 - Expanded panel with the session list in three state groups, Needs you, Working and Idle, and a filter chip per workspace that has sessions, found through the projects' folders. A session in no project's folder is listed under "Other". The list is the same with no block running, and it lists the sessions of projects whose time is not tracked
 - Focus adapters: Terminal, iTerm2, VS Code, Cursor, plus ⌘1 to ⌘9 and the keyboard session switcher
 - Terminal checks before every focus that the session's `claude` process still holds the tab's tty. No adapter focuses while the screen is locked
-- VS Code and Cursor get the session's folder only when it is likely the window's own folder, and are only brought forward otherwise. The rule is measured before it ships, because phase 0 only reasoned it. Nothing is sent to an editor that is not running
+- VS Code and Cursor get the session's folder only when it came from a `SessionStart` and itself holds a `.git` directory, and are only brought forward otherwise. The owner chose the rule on card 52, which measured it. Nothing is sent to an editor that is not running
 - The app asks for Automation itself, once per terminal app, with the reason in its Info.plist. No Focus button where it is denied
 - Needs-you alerts: the amber badge, the needs-you strip and a notification, also with no block running and for projects whose time is not tracked. Profile labels
-- The Focus button proven from the menu bar app with live sessions, the editors' case end to end
+- The Focus button proven from the menu bar app with live sessions, the editors' case end to end: on card 51 for the terminals, and on card 52 for the editors
 - A release, then a week of daily use
 - A spike: whether a workspace can name a Chrome profile and bring its window forward. The app can open a new window in a profile, but not bring the user's own window forward, and listing the profiles needs macOS's App Data permission for Chrome. A feature card is written only from what it finds and the owner's choice: [../spikes/chrome-profiles.md](../spikes/chrome-profiles.md)
 
@@ -130,6 +130,6 @@ Exit: a colleague installs it from a link and is tracking time within ten minute
 - Focus button reaches the right terminal at least 9 times out of 10
 - Daily Jira logging takes under 2 minutes
 
-Phase 0 measured only the focus command, sent from a script: 120 of 120 per terminal app, and 10 of 10 per editor when the session's folder is exactly the window's folder. It did not measure the button in the app, with live sessions, or over a month of use. Card 51 measured the button in the Dev build with live sessions: 20 of 20 in iTerm2 and in Terminal ([../spikes/terminal-focus.md](../spikes/terminal-focus.md#card-51-focus-from-the-menu-bar-app)). In VS Code and Cursor the line can hold only as often as a session's folder is its window's folder.
+Phase 0 measured only the focus command, sent from a script: 120 of 120 per terminal app, and 10 of 10 per editor when the session's folder is exactly the window's folder. It did not measure the button in the app, with live sessions, or over a month of use. Card 51 measured the button in the Dev build with live sessions: 20 of 20 in iTerm2 and in Terminal ([../spikes/terminal-focus.md](../spikes/terminal-focus.md#card-51-focus-from-the-menu-bar-app)). Card 52 measured it for the editors: 10 of 10 in VS Code and in Cursor when the session's repository is a window's own folder ([../spikes/editor-focus.md](../spikes/editor-focus.md#card-52-focus-from-the-menu-bar-app)). Elsewhere the editor comes forward with its last active window, or a folder no window has opens a second one, so for the editors the line can hold only as often as a session's folder is its window's folder.
 
 The tasks of phases 0 to 3 are cards on the Trello board. [../process/tasks.md](../process/tasks.md) lists them and says when later phases get theirs.

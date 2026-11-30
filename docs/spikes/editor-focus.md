@@ -9,6 +9,8 @@ Tested on macOS 27.2 with three displays, VS Code 1.145.0 and Cursor 3.27.22, wi
 - **The hook half**, in card #5 ([claude-hook.md](claude-hook.md)): a session in either editor's integrated terminal names its editor by `__CFBundleIdentifier` and reports its `cwd`.
 - **The focus half**, here: `open -b <bundle id> <folder>` brought the window on that folder forward, 10 of 10 per editor in the Tester's repeat.
 
+*30 Nov 2026:* card #52 ran the main case end to end from the menu bar app, 10 of 10 per editor ([below](#card-52-focus-from-the-menu-bar-app)).
+
 ## How sure each result is
 
 Every result below is one of four kinds, as in the spike's README:
@@ -171,15 +173,17 @@ The spike's Dev Container and its image were removed.
 
 ## What was not done
 
-- The main case end to end: a session in the integrated terminal, focused from its own `SessionStart` line.
-- The `cli` route and activate only, in any case.
-- A subfolder, a minimized window, a window on another desktop and the `/var` spelling of a folder, in either editor.
-- Two windows of one editor in Cursor.
-- A remote or container session. `probe.sh` was never run.
+*30 Nov 2026:* card #52 did several of these, as each item says ([below](#card-52-focus-from-the-menu-bar-app)).
+
+- The main case end to end: a session in the integrated terminal, focused from its own `SessionStart` line. *Done by card #52.*
+- The `cli` route and activate only, in any case. *Card #52 measured its own activate only, process activation with no reopen. The `app` route and the `cli` route were not tried.*
+- A subfolder, a minimized window, a window on another desktop and the `/var` spelling of a folder, in either editor. *Card #52 measured a subfolder and a minimized window in both. Another desktop and a symlinked path stay not measured.*
+- Two windows of one editor in Cursor. *Done by card #52, 10 of 10.*
+- A remote or container session. `probe.sh` was never run. *Still not run. The owner decided on card #52 that such a session has no Focus button.*
 - `window.openFoldersInNewWindow` set to `"off"`, and `window.nativeTabs`.
-- The root-marker rule for the subfolder case.
-- An editor that is not running.
-- The focus sent from the real menu bar app, or from a signed or hardened build.
+- The root-marker rule for the subfolder case. *Built and measured by card #52.*
+- An editor that is not running. *Card #52 accepted it on a reading of the code, not by hand.*
+- The focus sent from the real menu bar app, or from a signed or hardened build. *Card #52 sent it from the Dev build of the menu bar app. A signed, hardened build stays open.*
 - A reading of Cursor's own code.
 
 ## For card #8
@@ -229,9 +233,56 @@ Card #8 writes `docs/spikes/phase-0.md` across all the spikes and corrects the s
 
 **Still open:**
 
-- The main case end to end, sent from the menu bar app.
-- The subfolder rule, a minimized window and another desktop, measured.
-- Activate only and the `cli` route.
-- Cursor beyond the exact-folder case.
-- Remote and container sessions.
-- The `/var` spelling of a folder.
+- The main case end to end, sent from the menu bar app. *30 Nov 2026:* 10 of 10 per editor on card #52, [below](#card-52-focus-from-the-menu-bar-app).
+- The subfolder rule, a minimized window and another desktop, measured. *30 Nov 2026:* card #52 measured the owner's rule, a minimized window and a full-screen Space in both editors. Another normal desktop was not measured.
+- Activate only and the `cli` route. *30 Nov 2026:* card #52's bring-forward route, process activation with no reopen, worked from the panel. The `cli` route was not needed and was not tried.
+- Cursor beyond the exact-folder case. *30 Nov 2026:* card #52 ran Cursor through the same cases as VS Code, except the nested repository.
+- Remote and container sessions. *30 Nov 2026:* the owner decided on card #52: no Focus button. Not tried in a container.
+- The `/var` spelling of a folder. *30 Nov 2026:* a window opened through a symlinked path may get a second window. Not measured.
+
+## Card #52: Focus from the menu bar app
+
+*30 Nov 2026.* Card #52 built Focus for VS Code and Cursor into the app on this spike ([design.md](../spec/design.md#expanded-panel-on-the-mac)). The Tester checked it in the Dev build with live Claude Code sessions in each editor's integrated terminal, in scratch repositories whose hook used `--target dev`. Focus was pressed through the row's accessibility action, with another app in front. Each press was judged by the four signals [above](#how-an-attempt-was-counted): the front app according to LaunchServices, the editor's front window, the topmost window over it, and no new window, looked at again at 2 s. Windows were told apart by their number, never by their titles. The route of each press came from the `focus` log, and Space switches from the Dock's log.
+
+**The rule, the owner's answer to question 7 in [phase-0.md](phase-0.md#open-questions-for-the-owner):** the session's folder goes to the editor only when it came from a `SessionStart` and itself holds a real `.git` directory. Everything else only brings the editor forward: a worktree or a submodule, whose `.git` is a file, a `.git` symlink, a subfolder, a missing or malformed folder, and a session the app first saw through another event. The app never walks up to a parent.
+
+**How the app sends it:**
+
+1. **Is the editor running?** The app asks `NSRunningApplication`. If not, the row says "VS Code is not running.", or the same for Cursor, and nothing is sent, so LaunchServices never starts the editor.
+2. **The folder route:** `NSWorkspace.shared.open([folderURL], withApplicationAt:configuration:)` with the running editor's own bundle URL, with `addsToRecentItems` and `promptsUserIfNeeded` off. This is the same LaunchServices open as `open -b <bundle id> <folder>`, the `open` command above. No shell and no child process.
+3. **Bring forward only:** `NSApp.yieldActivation(to:)`, then `activate()` on the editor's process. It sends no Apple event and no reopen, so it differs from the `app` route above, which was never measured.
+
+One press sends one command: no retry and no timer. A known race, marked `ponytail:` in the code: an editor that quits in the milliseconds between the check and the open is started again by LaunchServices.
+
+**Results:**
+
+| Case | VS Code | Cursor |
+|---|---|---|
+| a. The main case: two repositories in two windows, alternating, another app in front | 10/10, folder route. Signals agreed at a median of 0.329 s (0.318 to 0.350) | 10/10, folder route. Median 0.331 s (0.322 to 0.355) |
+| b. A session in a subfolder | 2/2 bring forward only, about 0.15 s. The editor's last active window comes forward, not necessarily the session's | 2/2, the same |
+| c. A minimized window | 1/1, restored, 0.327 s | 1/1, restored, 0.365 s |
+| d. A window on another Space, full screen | 6/6, both directions, one Space switch per press | 6/6, the same |
+| d. A window on another normal desktop | optional, not measured | optional, not measured |
+| e. The editor is not running | accepted on a reading of the code, not by hand | the same |
+| f. A nested repository inside the window's folder | the known limit below: one new window | not run |
+
+- No counted press opened a new window, except case f.
+- **The bring-forward route works from the non-activating panel.** That was the open risk, because activation is cooperative since macOS 14 and the panel does not make the app active.
+- **Case e** was not pressed by hand, because both editors stayed running with the owner's own work. The owner accepted the code reading: the adapter asks `NSRunningApplication` before anything is opened and returns "not running".
+- **When an editor is missing:** the app's check for installed editors, run with bundle IDs that are not installed, gives no editor, so Settings, Sessions shows no editor row.
+- **Tests:** `EditorFolderTests.swift`, 19 tests, cover each condition of the rule, the `.git` directory, file and symlink on a temporary folder, and where a session's folder came from. The check on the card's last commit passed with 1007 tests and 98% coverage.
+
+**The known limit, in general:** a repository folder that no window has open under exactly that path gets a second window. With `window.openFoldersInNewWindow` set to `"off"`, it replaces the last window's folder instead. That covers:
+
+- a window open on a folder above the repository, case f;
+- a multi-root workspace;
+- `claude` started after a `cd` into another repository, whose folder is then that repository;
+- perhaps a window opened through a symlinked path, because the hook's `cwd` has its symlinks resolved. Not measured.
+
+**Still open after card #52:**
+
+- The focus from a signed, hardened build ([plan.md](../spec/plan.md), phase 6).
+- An editor that is not running, pressed by hand.
+- A window on another normal desktop.
+- A window opened through a symlinked path.
+- A remote or container session in a real container.

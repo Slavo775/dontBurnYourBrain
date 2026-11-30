@@ -39,7 +39,7 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 - **AwayWatcher**: Notices time away from the Mac. It reads how long the Mac has had no input through `IdleTimeReading`, with `CGEventSource.secondsSinceLastEventType` and no permission, or the Dev build's stand-in, and takes sleep and wake from `NSWorkspace`. `AwayQuestion` keeps the waiting question in memory. The rule for each answer is `TimeAway` in `DontBurnCore`
 - **HotKey**: The command bar's global shortcut, a Carbon hot key (`RegisterEventHotKey`) behind `HotKeyRegistering`, registered exclusively. It needs no permission, because it reads no other key. `CommandBarShortcut` keeps the setting and registers again on a change
 - **LoginItem**: The Start at login switch, through `SMAppService.mainApp` behind `LoginItemRegistering`. The system keeps whether the app starts at login, so the app stores nothing and reads the status again each time Settings shows it. The Dev build never registers, and its stand-ins for checks keep the status in memory
-- **TerminalFocus**: One adapter per terminal host behind `TerminalFocusing`. `ITerm2Focus` and `TerminalTabFocus` call a handler of a fixed AppleScript through `NSAppleScript`, with the handle as an Apple event parameter, and read the Automation permission with `AEDeterminePermissionToAutomateTarget`. The handle's rules, `FocusHandle`, are in `DontBurnCore`. VS Code and Cursor come with card 52
+- **TerminalFocus**: One adapter per terminal host behind `TerminalFocusing`. `ITerm2Focus` and `TerminalTabFocus` call a handler of a fixed AppleScript through `NSAppleScript`, with the handle as an Apple event parameter, and read the Automation permission with `AEDeterminePermissionToAutomateTarget`. The handle's rules, `FocusHandle`, are in `DontBurnCore`. `EditorWindowFocus` serves VS Code and Cursor: it checks that the editor runs, then hands it the session's folder through `NSWorkspace` when `AgentSession.editorFolder` gives one, or else activates the editor's process alone. It sends no Apple event and needs no permission
 - **CalendarService**: EventKit
 - **InsightFlowBridge**: Reads the current task per repo from the CLI
 - **Updater**: Sparkle, for builds that other people install
@@ -48,7 +48,7 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 
 - **SwiftData, synced**: Workspaces, projects, blocks, entries, focus presets, issue links
 - **SwiftData, local only**: The folders of each project, kept in a second store for this Mac only: `Local.store`, next to `DontBurn.store` in the folder named after the bundle identifier, with its own `LocalSchemaV1` and migration plan. It is never synced, and no relationship crosses the two stores: a folder names its project by the project's identifier
-- **A JSON file, this Mac only**: The agent sessions, with their terminal and tab, in `Sessions.json` next to `Local.store`. Not SwiftData, so it has no schema and no migration. A file that is missing, larger than 1 MiB or broken gives an empty list, because each session comes back with its next event. Card 47 built its loading and saving in `SessionStore`. Since card 48 the app loads it at launch and saves it after each hook event, and drops sessions whose `claude` process is gone. With the sample data the sessions are the sample ones, in memory, and no hook channel is opened
+- **A JSON file, this Mac only**: The agent sessions, with their terminal and tab, in `Sessions.json` next to `Local.store`. Not SwiftData, so it has no schema and no migration. A file that is missing, larger than 1 MiB or broken gives an empty list, because each session comes back with its next event. Card 47 built its loading and saving in `SessionStore`. Since card 48 the app loads it at launch and saves it after each hook event, and drops sessions whose `claude` process is gone. Since card 52 a session also records whether its folder came from a `SessionStart`, as an optional field, so an older file still decodes. With the sample data the sessions are the sample ones, in memory, and no hook channel is opened
 - **Keychain**: Issue tracker tokens
 - **The app's own defaults, this Mac only**: the alert switches, the last break length, the latest break with nothing running, which is never a time entry, whether the presets the app comes with were added, the Claude Code profile folders added by hand, as `ClaudeProfileFolders`, whether the app asks about time away and after how many minutes, as `away.ask` and `away.thresholdMinutes`, the command bar's shortcut, as `commandBar.shortcutOn`, `commandBar.keyCode` and `commandBar.modifiers`, and the Settings window's tab, by name, as `settings.tab`
 
@@ -58,7 +58,7 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 - **Issue trackers, Jira and Trello**: REST
 - **macOS Calendar**: Google accounts
 - **Terminal, iTerm2**: AppleScript
-- **VS Code, Cursor**: `open -b` through LaunchServices. Neither has an AppleScript dictionary, and their `code` and `cursor` commands were not tested in phase 0
+- **VS Code, Cursor**: LaunchServices, the same open as `open -b`, through `NSWorkspace`. Neither has an AppleScript dictionary, and their `code` and `cursor` commands are not used
 
 ## Data model, first cut
 
