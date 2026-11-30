@@ -2,21 +2,27 @@ import Foundation
 
 // The Focus button's rules. The handles come from the hook's event channel,
 // from outside the app, so only the shape a terminal itself gives out is
-// taken, and a Terminal tty only while the session's process still holds it.
-// The Apple events are sent by the app, in `Apps/Mac/TerminalFocus.swift`.
+// taken, a Terminal tty only while the session's process still holds it, and
+// an editor is sent only a folder the app is sure of. The app sends the Apple
+// events and opens the folders, in `Apps/Mac/TerminalFocus.swift`.
 
-/// What the Focus button finds a session's tab by.
+/// What the Focus button finds a session's tab or window by.
 public enum FocusHandle: Equatable, Sendable {
     /// iTerm2's unique ID of the session, a UUID.
     case iTerm2(sessionID: String)
     /// The name of the tab's tty in Terminal, such as `ttys004`.
     case terminal(tty: String)
+    /// VS Code or Cursor, which name no tab. The window is found by the
+    /// session's folder when ``AgentSession/editorFolder(isDirectory:)``
+    /// gives one, and otherwise only the editor comes forward.
+    case editor(TerminalApp)
 
-    /// The terminal app the handle belongs to.
+    /// The terminal app or editor the handle belongs to.
     public var terminal: TerminalApp {
         switch self {
         case .iTerm2: .iTerm2
         case .terminal: .terminal
+        case let .editor(editor): editor
         }
     }
 
@@ -31,17 +37,45 @@ public enum FocusHandle: Equatable, Sendable {
 }
 
 public extension AgentSession {
-    /// The handle the Focus button brings the session's tab forward by, or
-    /// `nil` when the session gets no Focus button: its terminal is neither
-    /// Terminal nor iTerm2, or the hook sent no handle of the right shape for it.
+    /// The handle the Focus button brings the session's tab or window forward
+    /// by, or `nil` when the session gets no Focus button: it names no
+    /// terminal or editor the app knows, as a remote or container session
+    /// does, or the hook sent no handle of the right shape for Terminal or
+    /// iTerm2. A session in VS Code or Cursor always has one.
     ///
     /// Checked here, where it is used, so a session read back from the file is checked too.
     var focusHandle: FocusHandle? {
         switch terminalBundleIdentifier.flatMap(TerminalApp.init(rawValue:)) {
         case .iTerm2: tabID.flatMap { UUID(uuidString: $0) == nil ? nil : .iTerm2(sessionID: $0) }
         case .terminal: tty.flatMap { FocusHandle.isTTYName($0) ? .terminal(tty: $0) : nil }
-        case .visualStudioCode, .cursor, nil: nil
+        case .visualStudioCode: .editor(.visualStudioCode)
+        case .cursor: .editor(.cursor)
+        case nil: nil
         }
+    }
+
+    /// The folder Focus opens in the session's editor, which brings forward
+    /// the window that has exactly this folder open, or `nil` when Focus only
+    /// brings the editor forward, because the app is not sure a window has it.
+    ///
+    /// Only the working folder of the `SessionStart` the session's process
+    /// began with, as an absolute path with no empty, `.` or `..` part and no
+    /// NUL, whose `.git` is a directory, as `isDirectory` tells for
+    /// `<folder>/.git`. So a worktree or a submodule, whose `.git` is a file,
+    /// any folder inside a repository, and a session the app first saw
+    /// through another event get `nil`. The folder above is never tried:
+    /// opening a folder no window has opens a new window, or, with the
+    /// editor's `window.openFoldersInNewWindow` set to `"off"`, puts it in
+    /// place of the folder of the user's last window.
+    ///
+    /// Asks `isDirectory` at most once, and only for a folder of that shape.
+    func editorFolder(isDirectory: (String) -> Bool) -> String? {
+        let parts = folder.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+        guard folderIsFromSessionStart == true, folder.hasPrefix("/"), !folder.utf8.contains(0),
+              !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }),
+              isDirectory(folder + "/.git")
+        else { return nil }
+        return folder
     }
 
     /// Whether the session's `claude` process still runs and still holds the
@@ -72,6 +106,15 @@ public enum TerminalDevice {
         // NODEV, (dev_t)-1, which Swift does not import.
         guard device != -1, let path = devname(device, S_IFCHR) else { return nil }
         return String(cString: path)
+    }
+}
+
+public extension FolderPath {
+    /// Whether `path` is a directory itself: not a file, and not a symlink to
+    /// a directory, since `lstat(2)` does not follow the last part.
+    static func isDirectory(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
     }
 }
 
@@ -114,6 +157,8 @@ public enum FocusOutcome: Equatable, Sendable {
     case denied
     /// The terminal did not answer in time, usually because a dialog is open on screen.
     case timedOut
+    /// The editor is not running. Nothing was sent, so it was not started.
+    case notRunning
     /// Nothing was sent: the screen is locked, the session has no handle, or
     /// the sample data is shown.
     case notSent

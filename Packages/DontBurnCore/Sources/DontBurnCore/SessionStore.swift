@@ -66,6 +66,11 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
     public private(set) var profile: String?
     /// The working folder the session started in, as the hook sent it. Empty when it sent none.
     public private(set) var folder = ""
+    /// Whether ``folder`` came from a `SessionStart`, the event a `claude`
+    /// process begins with, and not from a later event the app saw first, as
+    /// when the app started in the middle of a session. `nil` in a file an
+    /// older version wrote, which counts as `false`.
+    private(set) var folderIsFromSessionStart: Bool?
     /// The bundle identifier of the terminal app, or `nil` when the hook ran outside one it knows.
     public private(set) var terminalBundleIdentifier: String?
     /// The ID of the `claude` process. Together with ``tty`` and ``id`` it
@@ -131,6 +136,7 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
         self.processID = processID
         profile = event.profile
         folder = event.folder ?? ""
+        folderIsFromSessionStart = event.name == "SessionStart"
         terminalBundleIdentifier = event.environment?.bundleIdentifier
         tty = event.tty
         let afterColon = event.environment?.iTermSessionID?.split(separator: ":", maxSplits: 1).dropFirst().first

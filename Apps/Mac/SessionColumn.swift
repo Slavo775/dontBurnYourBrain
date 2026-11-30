@@ -12,9 +12,10 @@ import SwiftData
 /// when it is shown and with each event only, and the terminals' permissions
 /// when it is shown. Nothing runs while it is not shown.
 ///
-/// Focus brings a row's tab forward. When the tab is gone, the row says so for
-/// ``goneNoteLength``, then leaves. When the terminal does not answer, the row
-/// says so until the column is shown again.
+/// Focus brings a row's tab or editor window forward. When the tab is gone,
+/// the row says so for ``goneNoteLength``, then leaves. When the terminal does
+/// not answer or the editor is not running, the row says so until the column
+/// is shown again.
 @MainActor
 @Observable
 final class SessionColumn {
@@ -116,7 +117,7 @@ final class SessionColumn {
         case .gone:
             notes[id] = outcome
             leaving[id] = (fixedTime ?? .now).addingTimeInterval(Self.goneNoteLength)
-        case .timedOut, .failed:
+        case .timedOut, .notRunning, .failed:
             if isShown {
                 notes[id] = outcome
             }
