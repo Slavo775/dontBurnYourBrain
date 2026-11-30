@@ -130,3 +130,51 @@ func `shift alone or no modifier is not an app's command, though it makes no sho
     let commandF12 = try #require(GlobalShortcut(keyCode: f12, modifiers: .command))
     #expect(GlobalShortcut.remembered(keyCode: f12, modifiers: command, fallback: .commandBar) == commandF12)
 }
+
+// MARK: - The session switcher's shortcut
+
+/// The shortcut read back from `keyCode` and `modifiers` for the switcher, besides `other`.
+private func switcherKeys(_ keyCode: Int?, _ modifiers: Int?, besides other: GlobalShortcut?) -> GlobalShortcut {
+    GlobalShortcut.remembered(keyCode: keyCode, modifiers: modifiers, fallback: .sessionSwitcher, besides: other)
+}
+
+@Test func `the session switcher's shortcut is option Tab when none is chosen, and not the command bar's`() {
+    #expect(GlobalShortcut.sessionSwitcher.keyCode == 48)
+    #expect(GlobalShortcut.sessionSwitcher.modifiers == .option)
+    #expect(GlobalShortcut(keyCode: 48, modifiers: .option) == .sessionSwitcher)
+    #expect(GlobalShortcut.sessionSwitcher != .commandBar)
+}
+
+@Test func `remembered keys that are the other shortcut's fall back, both ways`() {
+    let option = ShortcutModifiers.option.rawValue
+    let bar = GlobalShortcut.remembered(
+        keyCode: 48, modifiers: option, fallback: .commandBar, besides: .sessionSwitcher,
+    )
+
+    #expect(switcherKeys(49, option, besides: .commandBar) == .sessionSwitcher)
+    #expect(bar == .commandBar)
+}
+
+@Test func `remembered keys that only share the key or the modifiers with the other shortcut are kept`() throws {
+    let controlOptionSpace = try #require(GlobalShortcut(keyCode: 49, modifiers: [.control, .option]))
+    let optionF12 = try #require(GlobalShortcut(keyCode: f12, modifiers: .option))
+    let kept = try #require(GlobalShortcut(keyCode: f12, modifiers: ShortcutModifiers(rawValue: controlOptionCommand)))
+
+    #expect(switcherKeys(49, 1 | 2, besides: .commandBar) == controlOptionSpace)
+    #expect(switcherKeys(f12, 2, besides: .commandBar) == optionF12)
+    #expect(switcherKeys(f12, controlOptionCommand, besides: .commandBar) == kept)
+}
+
+@Test func `without another shortcut, remembered keys are kept as before`() {
+    let option = ShortcutModifiers.option.rawValue
+
+    #expect(switcherKeys(49, option, besides: nil) == .commandBar)
+    #expect(GlobalShortcut.remembered(keyCode: 49, modifiers: option, fallback: .sessionSwitcher) == .commandBar)
+}
+
+@Test func `missing or invalid keys fall back even when the fallback is the other shortcut's`() {
+    // Keys kept before card 54 can give the command bar option Tab, and the
+    // switcher then gives way when it registers, not here.
+    #expect(switcherKeys(nil, nil, besides: .sessionSwitcher) == .sessionSwitcher)
+    #expect(switcherKeys(48, 0, besides: .sessionSwitcher) == .sessionSwitcher)
+}
