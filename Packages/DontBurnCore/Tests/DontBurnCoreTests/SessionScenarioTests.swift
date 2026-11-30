@@ -61,16 +61,17 @@ func `without the argument, or with any other value, the session scenario is the
 }
 
 @Test(arguments: [SessionScenario.list, .many])
-func `in the sample list every Terminal and iTerm2 row has Focus, and no other row has`(
+func `in the sample list every Terminal, iTerm2, VS Code and Cursor row has Focus, and no other row has`(
     scenario: SessionScenario,
 ) throws {
     try withTemporaryFolder { temporary in
         let list = try sampleList(scenario, root: temporary.url)
 
         for row in list.rows {
-            #expect(row.canFocus == [.terminal, .iTerm2].contains(row.terminal))
+            #expect(row.canFocus == [.terminal, .iTerm2, .visualStudioCode, .cursor].contains(row.terminal))
         }
-        #expect(list.sections.map { $0.rows.map(\.canFocus).contains(true) } == [true, false, true])
+        #expect(list.sections.map { $0.rows.map(\.canFocus).contains(true) } == [true, true, true])
+        #expect(list.rows.contains { !$0.canFocus })
     }
 }
 

@@ -66,14 +66,18 @@ func `a Terminal tab is found by its tty, and an inherited tab ID is ignored`(ta
     #expect(try session(in: terminalApp, tty: false).focusHandle == nil)
 }
 
-@Test(arguments: [visualStudioCodeApp, cursorApp, "com.example.terminal", "", nil] as [String?])
-func `a session in VS Code, Cursor, an unknown terminal or none has no handle, even with a tty and a tab ID`(
+@Test(arguments: [
+    (visualStudioCodeApp, FocusHandle.editor(.visualStudioCode)), (cursorApp, .editor(.cursor)),
+    ("com.example.terminal", nil), ("", nil), (nil, nil),
+] as [(String?, FocusHandle?)])
+func `a VS Code or Cursor session is found by its editor, and one in an unknown terminal or none has no handle`(
     bundleIdentifier: String?,
+    handle: FocusHandle?,
 ) throws {
     let session = try session(in: bundleIdentifier)
 
     #expect(session.tty == "ttys004")
-    #expect(session.focusHandle == nil)
+    #expect(session.focusHandle == handle)
 }
 
 @Test(arguments: [
@@ -143,7 +147,7 @@ func `a closed tab or a dead process, which has no tty, and a process on another
 @Test(arguments: [
     ("PermissionRequest", SessionGroup.needsYou), ("UserPromptSubmit", .working), ("SessionStart", .idle),
 ] as [(String, SessionGroup)])
-func `a row has Focus in every group, for Terminal and iTerm2 only, and not for a terminal macOS refused`(
+func `a row has Focus in every group, for Terminal, iTerm2, VS Code and Cursor, and not for an app macOS refused`(
     event: String,
     group: SessionGroup,
 ) throws {
@@ -165,14 +169,18 @@ func `a row has Focus in every group, for Terminal and iTerm2 only, and not for 
         return Dictionary(uniqueKeysWithValues: list.rows.map { ($0.id, $0.canFocus) })
     }
 
-    let none = ["vscode": false, "cursor": false, "none": false]
-    #expect(try canFocus(denied: []) == none.merging(["iterm2": true, "terminal": true]) { $1 })
-    #expect(try canFocus(denied: [.iTerm2]) == none.merging(["iterm2": false, "terminal": true]) { $1 })
-    #expect(try canFocus(denied: [.terminal]) == none.merging(["iterm2": true, "terminal": false]) { $1 })
-    #expect(try canFocus(denied: [.iTerm2, .terminal]) == none.merging(["iterm2": false, "terminal": false]) { $1 })
-    #expect(try canFocus(denied: [.visualStudioCode, .cursor]) == none.merging(["iterm2": true, "terminal": true]) {
+    // No Apple event goes to an editor, so macOS only ever refuses the app Terminal or iTerm2.
+    let editors = ["vscode": true, "cursor": true, "none": false]
+    #expect(try canFocus(denied: []) == editors.merging(["iterm2": true, "terminal": true]) { $1 })
+    #expect(try canFocus(denied: [.iTerm2]) == editors.merging(["iterm2": false, "terminal": true]) { $1 })
+    #expect(try canFocus(denied: [.terminal]) == editors.merging(["iterm2": true, "terminal": false]) { $1 })
+    #expect(try canFocus(denied: [.iTerm2, .terminal]) == editors.merging(["iterm2": false, "terminal": false]) {
         $1
     })
+    // The list's rule holds for any app it is given, and takes Focus from that app alone.
+    #expect(try canFocus(denied: [.visualStudioCode]) == editors.merging([
+        "iterm2": true, "terminal": true, "vscode": false,
+    ]) { $1 })
 }
 
 @Test func `a row whose session has no handle has no Focus, even in Terminal or iTerm2`() throws {

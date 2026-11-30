@@ -2,7 +2,8 @@ import DontBurnCore
 import SwiftUI
 
 /// The Terminals section of the Sessions tab: Terminal and iTerm2, each with
-/// whether macOS lets the app control it. VS Code and Cursor come with card #52.
+/// whether macOS lets the app control it, then VS Code and Cursor, each only
+/// when it is installed, with whether it runs.
 struct TerminalsSection: View {
     let terminalFocus: TerminalFocus
 
@@ -11,11 +12,42 @@ struct TerminalsSection: View {
             ForEach(TerminalFocus.terminals, id: \.self) { terminal in
                 TerminalRow(terminal: terminal, permission: terminalFocus.permission(of: terminal))
             }
+            ForEach(TerminalFocus.editors, id: \.self) { editor in
+                if let isRunning = terminalFocus.installedEditors[editor] {
+                    EditorRow(editor: editor, isRunning: isRunning)
+                }
+            }
         }
         // Read without asking. Back from System Settings, the rows follow the new answer.
-        .task { await terminalFocus.readPermissions() }
+        .task { await read() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await terminalFocus.readPermissions() }
+            Task { await read() }
+        }
+    }
+
+    private func read() async {
+        terminalFocus.readEditors()
+        await terminalFocus.readPermissions()
+    }
+}
+
+/// An editor Focus brings the window of forward, and whether it runs. It
+/// needs no permission, so it has no Allow button.
+private struct EditorRow: View {
+    let editor: TerminalApp
+    let isRunning: Bool
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            AgentIcon()
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: editor.name)
+                Text("Brings the window forward")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            StatusChip(text: isRunning ? "running" : "not running", isPositive: isRunning)
         }
     }
 }
@@ -83,6 +115,8 @@ private struct TerminalRow: View {
         ForEach(states.indices, id: \.self) { index in
             TerminalRow(terminal: .iTerm2, permission: states[index])
         }
+        EditorRow(editor: .visualStudioCode, isRunning: true)
+        EditorRow(editor: .cursor, isRunning: false)
     }
     .formStyle(.grouped)
     .frame(width: 760)

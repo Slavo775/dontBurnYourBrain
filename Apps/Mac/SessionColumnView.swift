@@ -145,7 +145,8 @@ private struct SessionGroupView: View {
 
 /// One session: its tile with the state's dot, its project or folder, then
 /// its profile and terminal, or what the last Focus came to, its Focus button
-/// in Terminal and iTerm2, and for an idle one the time since its last event.
+/// in Terminal, iTerm2, VS Code and Cursor, and for an idle one the time since
+/// its last event.
 ///
 /// VoiceOver reads the row as one element, and Focus is its action.
 private struct SessionRow: View {
@@ -213,6 +214,7 @@ private struct SessionRow: View {
         case .gone: return "This session's tab is gone."
         case .timedOut: return "\(terminal) didn't answer. A dialog may be open."
         case .failed: return "\(terminal) could not be brought forward."
+        case .notRunning: return "\(terminal) is not running."
         case .focused, .denied, .notSent, nil: return nil
         }
     }

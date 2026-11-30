@@ -16,6 +16,9 @@
     "%@ didn't answer. A dialog may be open." : {
 
     },
+    "%@ is not running." : {
+
+    },
     "%@, %@" : {
       "localizations" : {
         "en" : {
@@ -336,6 +339,9 @@
       }
     },
     "Breaks" : {
+
+    },
+    "Brings the window forward" : {
 
     },
     "Cancel" : {
@@ -1141,6 +1147,9 @@
 
     },
     "rounds" : {
+
+    },
+    "running" : {
 
     },
     "scratch project only" : {

@@ -4,15 +4,15 @@ import DontBurnCore
 import Observation
 import os
 
-/// Brings a session's own tab forward in the terminal that holds it. One
-/// adapter per terminal.
+/// Brings a session's own tab forward in the terminal that holds it, or its
+/// window in an editor. One adapter per terminal and per editor.
 protocol TerminalFocusing: Sendable {
-    /// The terminal it brings forward.
+    /// The terminal or editor it brings forward.
     var terminal: TerminalApp { get }
 
-    /// Brings `session`'s tab forward. macOS asks the user for Automation
-    /// first when it has not asked for this terminal yet. Sends nothing for a
-    /// tab that is gone.
+    /// Brings `session`'s tab or window forward. For a terminal, macOS asks
+    /// the user for Automation first when it has not asked for it yet. Sends
+    /// nothing for a tab that is gone, nor to an editor that is not running.
     func focus(_ session: AgentSession) async -> FocusOutcome
 }
 
@@ -145,6 +145,56 @@ struct TerminalTabFocus: TerminalFocusing {
     """
 }
 
+/// VS Code or Cursor, which have no AppleScript and name no tab: the window
+/// that has exactly the session's folder open when the app is sure of the
+/// folder, and otherwise the editor alone. No Apple event, so no permission.
+/// An editor that is not running is sent nothing, so it is never started.
+struct EditorWindowFocus: TerminalFocusing {
+    let terminal: TerminalApp
+    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "focus")
+
+    func focus(_ session: AgentSession) async -> FocusOutcome {
+        guard session.focusHandle == .editor(terminal) else { return .notSent }
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: terminal.rawValue)
+        guard let editor = running.first else { return .notRunning }
+        guard let folder = session.editorFolder(isDirectory: FolderPath.isDirectory) else {
+            log.info("Focus in \(terminal.name, privacy: .public) brings the editor forward only")
+            return await Self.bringForward(editor)
+        }
+        log.info("Focus in \(terminal.name, privacy: .public) opens the session's folder")
+        guard let app = editor.bundleURL else { return .failed(0) }
+        // What `open -b <bundle id> <folder>` does, the command the spike
+        // measured: LaunchServices hands the folder to the running editor,
+        // which focuses the window that has it open. With the running copy's
+        // own bundle, so no other copy is picked.
+        // ponytail: an editor that quits between the check above and this
+        // open, a few milliseconds, is started again by LaunchServices.
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.addsToRecentItems = false
+        configuration.promptsUserIfNeeded = false
+        do {
+            let url = URL(filePath: folder, directoryHint: .isDirectory)
+            _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
+            return .focused
+        } catch {
+            return .failed((error as NSError).code)
+        }
+    }
+
+    /// Activates `editor` with its own front window, by the process alone.
+    /// Never through `open -b` without a folder, `openApplication` or an
+    /// AppleScript `activate`: each can send a reopen event, which VS Code
+    /// answers with a new window when none of its windows shows.
+    @MainActor
+    private static func bringForward(_ editor: NSRunningApplication) -> FocusOutcome {
+        // Hands the active state over when this app has it, as Apple's
+        // cooperative activation asks. The panel does not make the app active,
+        // so the request then rests on the press that just reached the app.
+        NSApp.yieldActivation(to: editor)
+        return editor.activate() ? .focused : .failed(0)
+    }
+}
+
 /// The Apple events the adapters send. Each can block, so each runs off the main actor.
 enum AppleEvents {
     // AppleScript's codes for calling a handler, from Carbon's ASRegistry.h,
@@ -207,20 +257,27 @@ enum AppleEvents {
     }
 }
 
-/// Brings sessions' tabs forward, and knows which terminals macOS lets the app control.
+/// Brings sessions' tabs and editor windows forward, knows which terminals
+/// macOS lets the app control, and which editors are installed and running.
 ///
 /// It asks macOS for Automation only when Focus is pressed, once per
 /// terminal, and reads the answer without asking when the sessions or
-/// Settings show. With the sample data it sends no Apple event and reads
-/// nothing: every terminal reads as allowed, and Focus does nothing.
+/// Settings show. The editors need no permission. With the sample data it
+/// sends no Apple event and reads nothing: every terminal reads as allowed,
+/// both editors as installed and running, and Focus does nothing.
 @MainActor
 @Observable
 final class TerminalFocus {
-    /// The terminals with an adapter, in the order Settings lists them.
+    /// The terminals that need Automation, in the order Settings lists them.
     static let terminals: [TerminalApp] = [.iTerm2, .terminal]
+    /// The editors, in the order Settings lists them, after the terminals.
+    static let editors: [TerminalApp] = [.visualStudioCode, .cursor]
 
     /// Each terminal's permission as last read.
     private(set) var permissions: [TerminalApp: AutomationPermission] = [:]
+    /// Whether each installed editor runs, as last read. An editor that is
+    /// not installed is left out.
+    private(set) var installedEditors: [TerminalApp: Bool] = [:]
 
     private let adapters: [TerminalApp: any TerminalFocusing]
     private let isSample: Bool
@@ -229,10 +286,22 @@ final class TerminalFocus {
     init(isSample: Bool) {
         self.isSample = isSample
         let adapters: [any TerminalFocusing] = [ITerm2Focus(), TerminalTabFocus()]
+            + Self.editors.map { EditorWindowFocus(terminal: $0) }
         self.adapters = Dictionary(uniqueKeysWithValues: adapters.map { ($0.terminal, $0) })
         if isSample {
             permissions = Dictionary(uniqueKeysWithValues: Self.terminals.map { ($0, .allowed) })
+            installedEditors = Dictionary(uniqueKeysWithValues: Self.editors.map { ($0, true) })
         }
+    }
+
+    /// Reads again which editors are installed and which of them run.
+    func readEditors() {
+        guard !isSample else { return }
+        installedEditors = Dictionary(uniqueKeysWithValues: Self.editors.compactMap { editor in
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: editor.rawValue).map { _ in
+                (editor, !NSRunningApplication.runningApplications(withBundleIdentifier: editor.rawValue).isEmpty)
+            }
+        })
     }
 
     /// The terminals macOS refused the app, whose sessions get no Focus button.
@@ -253,7 +322,7 @@ final class TerminalFocus {
         }
     }
 
-    /// Brings `session`'s tab forward. Nothing is sent while the screen is locked.
+    /// Brings `session`'s tab or editor window forward. Nothing is sent while the screen is locked.
     func focus(_ session: AgentSession) async -> FocusOutcome {
         guard let terminal = session.focusHandle?.terminal, let adapter = adapters[terminal] else { return .notSent }
         guard !isSample else {
@@ -269,7 +338,7 @@ final class TerminalFocus {
         switch outcome {
         case .focused: permissions[terminal] = .allowed
         case .denied: permissions[terminal] = .denied
-        case .gone, .timedOut, .notSent, .failed: break
+        case .gone, .timedOut, .notRunning, .notSent, .failed: break
         }
         log.info("Focus in \(terminal.name, privacy: .public): \(String(describing: outcome), privacy: .public)")
         return outcome
