@@ -80,6 +80,7 @@ final class SessionMonitor {
     }
 
     private func receive(_ message: Data, at arrival: Date) {
+        let before = store
         let event: HookEvent
         do {
             event = try store.receive(message, at: arrival)
@@ -91,7 +92,10 @@ final class SessionMonitor {
         let name = Self.knownEventNames.contains(event.name) ? event.name : "an unknown event"
         log.info("Received \(name, privacy: .public)")
         prune()
-        save()
+        // A tool's end outside a wait changes nothing, and comes with every tool.
+        if store != before {
+            save()
+        }
         onEvent?()
     }
 

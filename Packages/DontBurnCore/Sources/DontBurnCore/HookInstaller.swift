@@ -143,7 +143,9 @@ public struct HookInstaller: Sendable {
     }
 
     /// Whether the hook is in the settings file at `path`, in any spelling,
-    /// and whether an install on record lacks an event the hook handles now.
+    /// and whether an install on record lacks an event the hook handles now
+    /// while the file still holds some of its groups. One whose groups are
+    /// all gone, as when they were taken out by hand, shows as installed.
     ///
     /// A file outside the allowed folder is ``HookStatus/outOfReach`` and is
     /// never read. One that cannot be read counts as not installed, and
@@ -153,7 +155,8 @@ public struct HookInstaller: Sendable {
         if let found = record(for: path) {
             // A file that cannot be read shows as installed. Uninstall then names the reason.
             guard let file = try? SettingsFile(path: path),
-                  HookSettings.lacksAnEvent(command: found.record.command, in: file.data)
+                  let events = HookSettings.events(runningOnly: found.record.command, in: file.data),
+                  !events.isEmpty, events.count < HookEvent.handledNames.count
             else { return .installed }
             return .outdated
         }

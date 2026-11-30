@@ -13,8 +13,12 @@ import UserNotifications
 @MainActor
 @Observable
 final class AlertCenter {
-    /// Whether the permission prompt is waiting for an answer. The panel then says why it was asked.
+    /// Whether the permission prompt is waiting for an answer. The panel and
+    /// Settings, Sessions then say why it was asked.
     private(set) var isAskingPermission = false
+    /// Whether macOS has not asked yet to allow notifications, so installing
+    /// the hook would ask. Settings, Sessions then says why.
+    private(set) var canAskPermission = false
 
     /// Called with a session's id when its notification's Focus is pressed.
     @ObservationIgnored var onFocus: ((AgentSession.ID) -> Void)?
@@ -54,6 +58,10 @@ final class AlertCenter {
                 self?.center.removeDeliveredNotifications(withIdentifiers: [Self.awayIdentifier])
             }
         }
+        // Only read: the launch never asks.
+        enqueue { [self] in
+            canAskPermission = await center.notificationSettings().authorizationStatus == .notDetermined
+        }
     }
 
     /// The switches from Settings, General.
@@ -82,6 +90,7 @@ final class AlertCenter {
             } catch {
                 log.error("Could not ask to notify: \(error.localizedDescription)")
             }
+            canAskPermission = await center.notificationSettings().authorizationStatus == .notDetermined
             isAskingPermission = false
             await replacePending(with: wanted)
         }
@@ -138,14 +147,14 @@ final class AlertCenter {
     /// ``AlertKind/sessionFinished``, when that switch is on, with a Focus
     /// action when the row has Focus.
     ///
-    /// The first one asks for the permission while macOS has not asked yet.
+    /// It shows only when notifications are allowed, and never asks for the
+    /// permission: installing the hook does, with its reason beside it.
     /// A session whose id is not plain gets none. It names the project or the
     /// folder and the profile and terminal, as the row does, and never a
     /// prompt, a command, a file or a path.
     func notify(_ kind: AlertKind, about row: SessionList.Row) {
         guard settings.notifications.contains(kind), let identifier = Self.identifier(of: kind, session: row.id)
         else { return }
-        askPermissionIfUndetermined()
         let title = kind == .sessionWaiting
             ? String(localized: "\(row.name) needs you")
             : String(localized: "\(row.name) finished")

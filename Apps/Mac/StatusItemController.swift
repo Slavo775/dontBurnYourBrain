@@ -77,6 +77,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         countdown.onLabelChange = { [weak self] _ in self?.show() }
         // At once, not on the item's next tick.
         needsYou.onCountChange = { [weak self] in self?.show() }
+        countdown.onTick = { [weak self] in self?.needsYou.lookWhileWaiting() }
     }
 
     @objc private func clicked() {
@@ -323,6 +324,13 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         guard panel.isVisible else { return }
         placePanel()
         panel.invalidateShadow()
+    }
+}
+
+extension StatusItemController {
+    /// The sounds and the notifications, or `nil` when the countdown is frozen.
+    var alerts: AlertCenter? {
+        countdown.alerts
     }
 }
 

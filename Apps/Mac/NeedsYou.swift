@@ -7,8 +7,9 @@ import Observation
 /// session starts waiting or its turn finishes.
 ///
 /// It looks at the sessions after each hook event and each Focus, when the
-/// panel or the menu opens, and once more when a turn that stopped is due to
-/// read as finished, so no timer runs while nothing is coming. The sessions
+/// panel or the menu opens, once more when a turn that stopped is due to
+/// read as finished, and at the menu bar item's redraw while a session
+/// waits, so no timer of its own runs while nothing is coming. The sessions
 /// there at launch raise no alert for a state they already had. Without the
 /// hook, without sessions or without a bundle
 /// identifier nothing waits, so nothing shows. With the sample data or a
@@ -85,6 +86,14 @@ final class NeedsYou {
             announce(change, rows: all.sections.flatMap(\.rows), with: alerts)
         }
         lookAgain(at: change.nextLook)
+    }
+
+    /// Looks again while a session waits, so one whose `claude` process is
+    /// gone without a `SessionEnd` leaves the badge. Otherwise it does
+    /// nothing, so no process is asked about.
+    func lookWhileWaiting() {
+        guard !rows.isEmpty else { return }
+        look()
     }
 
     /// The list of `sessions` at `now` under All.

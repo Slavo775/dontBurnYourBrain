@@ -205,10 +205,17 @@ public enum HookSettings {
     /// not a JSON object, since nothing can be told then.
     public static func lacksAnEvent(command: String, in data: Data) -> Bool {
         // Text that cannot be read tells nothing either way.
-        guard let members = data.isEmpty ? [] : (try? JSONValue(parsing: data))?.members else { return false }
+        events(runningOnly: command, in: data).map { $0.count < HookEvent.handledNames.count } ?? false
+    }
+
+    /// The events in ``HookEvent/handledNames`` whose list in the settings
+    /// `data` has a group that runs exactly `command`, or `nil` when `data` is
+    /// not a JSON object. Zero bytes count as an empty object.
+    static func events(runningOnly command: String, in data: Data) -> [String]? {
+        guard let members = data.isEmpty ? [] : (try? JSONValue(parsing: data))?.members else { return nil }
         let hooks = members["hooks"]?.members ?? []
-        return HookEvent.handledNames.contains { event in
-            !(hooks[event]?.values ?? []).contains { isOwn($0, command: command) }
+        return HookEvent.handledNames.filter { event in
+            (hooks[event]?.values ?? []).contains { isOwn($0, command: command) }
         }
     }
 

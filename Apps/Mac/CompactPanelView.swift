@@ -57,7 +57,7 @@ struct TimerPart: View {
         }
         if countdown.panel != nil, countdown.alerts?.isAskingPermission == true {
             // Below the actions, so they keep their places.
-            Text("Allow notifications to hear when a block or break ends")
+            Text("Allow notifications for blocks, breaks and agents")
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
                 .fixedSize(horizontal: false, vertical: true)

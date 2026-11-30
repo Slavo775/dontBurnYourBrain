@@ -266,7 +266,10 @@
     "Allow" : {
 
     },
-    "Allow notifications to hear when a block or break ends" : {
+    "Allow notifications for blocks, breaks and agents" : {
+
+    },
+    "Allow notifications to hear when an agent needs you." : {
 
     },
     "An entry can't reach into the future." : {

@@ -64,6 +64,8 @@ final class Countdown {
 
     /// Called with the new label each time it changes.
     @ObservationIgnored var onLabelChange: ((MenuBarLabel) -> Void)?
+    /// Called at each tick of the item's redraw: at least once a minute while there is a store.
+    @ObservationIgnored var onTick: (() -> Void)?
 
     /// The sounds and the notifications, or `nil` when the countdown is frozen.
     let alerts: AlertCenter?
@@ -135,9 +137,9 @@ final class Countdown {
 
         let timer = Timer(fire: next, interval: MenuBarLabel.untrackedThreshold, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                // The schedule runs on a clock that stops while the Mac sleeps,
-                // so every tick sets the next one from the wall clock again.
+                // The timer's clock stops while the Mac sleeps, so every tick sets the next from the wall clock.
                 self?.reschedule()
+                self?.onTick?()
             }
         }
         // Common modes, so it keeps ticking while a menu is open. The
