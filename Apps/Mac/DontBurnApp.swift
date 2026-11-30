@@ -18,8 +18,8 @@ struct DontBurnApp: App {
     @State private var settings: SettingsNavigation
     /// The question about time away, shared by the countdown and Settings.
     @State private var awaySettings: AwaySettings
-    /// The command bar's shortcut, shared by the bar and Settings, or `nil` without a store.
-    @State private var commandBarShortcut: CommandBarShortcut?
+    /// The session switcher and its shortcut, which Settings shares. Kept for the life of the app.
+    @State private var sessionSwitcher: SessionSwitcherController
     /// Focus for Terminal and iTerm2, shared by the sessions and Settings.
     @State private var terminalFocus: TerminalFocus
 
@@ -74,7 +74,7 @@ struct DontBurnApp: App {
             sampleSessions?.hooks ?? hookSetup.currentStatuses()
         }
         let commandBar = Self.commandBar(countdown: countdown, container: container, sampleData: sampleData)
-        _commandBarShortcut = State(initialValue: commandBar?.shortcut)
+        _sessionSwitcher = State(initialValue: Self.switcher(sessionColumn, after: commandBar, sampleData: sampleData))
         _statusItem = State(initialValue: StatusItemController(
             countdown: countdown, sessions: sessionColumn, mainWindow: mainWindow, settings: settings,
             commandBar: commandBar,
@@ -93,10 +93,24 @@ struct DontBurnApp: App {
         countdown: Countdown, container: ModelContainer?, sampleData: Bool,
     ) -> CommandBarController? {
         container.map { _ in
-            CommandBarController(countdown: countdown, shortcut: CommandBarShortcut(
-                defaults: sampleData ? nil : .standard, isOnByDefault: isShortcutOnByDefault,
+            CommandBarController(countdown: countdown, shortcut: ShortcutSetting(
+                kind: .commandBar, defaults: sampleData ? nil : .standard, isOnByDefault: isShortcutOnByDefault,
             ))
         }
+    }
+
+    /// The session switcher over `sessions`, made after `commandBar`, so
+    /// kept keys that are the bar's fall back to ⌥ Tab, and each shortcut
+    /// knows the other's keys. The sample data keeps its settings in memory.
+    private static func switcher(
+        _ sessions: SessionColumn, after commandBar: CommandBarController?, sampleData: Bool,
+    ) -> SessionSwitcherController {
+        let switcher = SessionSwitcherController(sessions: sessions, shortcut: ShortcutSetting(
+            kind: .sessionSwitcher, defaults: sampleData ? nil : .standard, isOnByDefault: isShortcutOnByDefault,
+            other: commandBar?.shortcut,
+        ))
+        commandBar?.shortcut.other = switcher.shortcut
+        return switcher
     }
 
     /// The appearance `-DontBurnAppearance light` or `dark` asks for, or the system's.
@@ -108,10 +122,11 @@ struct DontBurnApp: App {
         }
     }
 
-    /// Whether the command bar's shortcut is on until it is switched: in the
-    /// Release build only. Never in a Debug build, which is always Dev, so Dev
-    /// takes no shortcut by default even when its variant is missing, which
-    /// ``BuildInfo`` reads as Release.
+    /// Whether a global shortcut, the command bar's or the session
+    /// switcher's, is on until it is switched: in the Release build only.
+    /// Never in a Debug build, which is always Dev, so Dev takes no shortcut
+    /// by default even when its variant is missing, which ``BuildInfo`` reads
+    /// as Release.
     private static var isShortcutOnByDefault: Bool {
         #if DEBUG
             false
@@ -274,7 +289,8 @@ struct DontBurnApp: App {
         Settings {
             SettingsView(
                 container: container, localContainer: localContainer, hookSetup: hookSetup,
-                terminalFocus: terminalFocus, awaySettings: awaySettings, commandBarShortcut: commandBarShortcut,
+                terminalFocus: terminalFocus, awaySettings: awaySettings,
+                commandBarShortcut: statusItem.commandBar?.shortcut, switcherShortcut: sessionSwitcher.shortcut,
                 alerts: statusItem.alerts, navigation: settings,
             )
         }

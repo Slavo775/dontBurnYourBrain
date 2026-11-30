@@ -1,0 +1,133 @@
+import DontBurnCore
+import SwiftUI
+
+/// The session switcher's strip, the prototype's `m-hud`: one tile per
+/// session with its project and state, the selected one marked, and a line
+/// that names it, "needs you" for a waiting one. With no session, one line
+/// says so. Too many tiles for the screen scroll, keeping the selected one in view.
+///
+/// VoiceOver reads the strip as a whole, each tile with its state, and the
+/// selected tile as selected.
+struct SessionSwitcherView: View {
+    let strip: SwitcherStrip
+
+    private static let tileWidth: CGFloat = 92
+    private static let spacing: CGFloat = 8
+    private static let padding: CGFloat = 16
+
+    var body: some View {
+        let switcher = strip.switcher
+        let innerWidth = strip.maxWidth - 2 * Self.padding
+        VStack(spacing: 12) {
+            if switcher.rows.isEmpty {
+                Text("No sessions on this Mac.")
+                    .foregroundStyle(Color.muted)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        HStack(spacing: Self.spacing) {
+                            ForEach(switcher.rows) { row in
+                                SwitcherTile(row: row, isSelected: row.id == switcher.selected?.id)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.never)
+                    .frame(width: min(tilesWidth(switcher.rows.count), innerWidth))
+                    // As tall as the tiles, so the panel's fitting size holds them.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: switcher, initial: true) {
+                        if let id = switcher.selected?.id {
+                            proxy.scrollTo(id)
+                        }
+                    }
+                }
+                if let selected = switcher.selected {
+                    caption(selected)
+                        .foregroundStyle(Color.muted)
+                        .lineLimit(1)
+                        .frame(maxWidth: innerWidth)
+                }
+            }
+        }
+        .padding(Self.padding)
+        .panelSurface()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Session switcher")
+    }
+
+    private func tilesWidth(_ count: Int) -> CGFloat {
+        CGFloat(count) * (Self.tileWidth + Self.spacing) - Self.spacing
+    }
+
+    private func caption(_ row: SessionList.Row) -> Text {
+        let name = Text(verbatim: row.name).fontWeight(.semibold).foregroundStyle(Color.ink)
+        return row.group == .needsYou ? Text("\(name) needs you, \(row.source)") : Text("\(name), \(row.source)")
+    }
+}
+
+/// One session in the strip: its tile with the state's dot, and its project
+/// or folder under it.
+private struct SwitcherTile: View {
+    let row: SessionList.Row
+    let isSelected: Bool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            SessionTile(color: row.color, group: row.group, size: 46)
+            Text(verbatim: row.name)
+                .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 4)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        .frame(width: 92)
+        .background(isSelected ? Color.sunken : Color.clear, in: .rect(cornerRadius: 12))
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 12).strokeBorder(row.color?.color ?? Color.ink, lineWidth: 2)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: row.name))
+        .accessibilityValue(Text(row.group.title))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+extension SessionList.Row {
+    /// The line that names the selected session in the switcher, such as
+    /// "acme-web needs you, Claude (acme) in iTerm2", for VoiceOver.
+    var switcherCaption: String {
+        group == .needsYou
+            ? String(localized: "\(name) needs you, \(source)")
+            : String(localized: "\(name), \(source)")
+    }
+}
+
+@MainActor
+private func switcherStrip(_ scenario: SessionScenario, steps: Int = 0) -> some View {
+    let strip = SwitcherStrip()
+    strip.switcher = SessionSwitcher(list: SessionColumn.preview(scenario).listUnderAll())
+    for _ in 0 ..< steps {
+        strip.switcher.step(.forward)
+    }
+    return SessionSwitcherView(strip: strip)
+        .padding()
+}
+
+#Preview("Sessions") {
+    switcherStrip(.list)
+}
+
+#Preview("Stepped") {
+    switcherStrip(.list, steps: 2)
+}
+
+#Preview("Many sessions") {
+    switcherStrip(.many, steps: 7)
+}
+
+#Preview("No sessions") {
+    switcherStrip(.empty)
+}

@@ -187,6 +187,15 @@ final class SessionColumn {
         }
     }
 
+    /// Every session at this moment under All, whatever chip is chosen, with
+    /// the projects looked up again, as the session switcher lists them.
+    func listUnderAll() -> SessionList {
+        lookUpProjects()
+        return SessionList(
+            sessions: monitor?.currentSessions() ?? [], automationDenied: terminalFocus.denied, at: fixedTime ?? .now,
+        ) { sessionProjects[$0.id] }
+    }
+
     /// Finds each session's project in the stores. When they cannot be read,
     /// every session is listed under Other until the next lookup.
     func lookUpProjects() {
