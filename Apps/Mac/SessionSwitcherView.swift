@@ -50,7 +50,7 @@ struct SessionSwitcherView: View {
             }
         }
         .padding(Self.padding)
-        .panelSurface()
+        .panelSurface(cornerRadius: 18)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Session switcher")
     }
@@ -66,14 +66,18 @@ struct SessionSwitcherView: View {
 }
 
 /// One session in the strip: its tile with the state's dot, and its project
-/// or folder under it.
+/// or folder under it. A session without Focus, which stepping passes over,
+/// is dimmed as the prototype's `m-row.dim` is, so the skip is expected.
 private struct SwitcherTile: View {
     let row: SessionList.Row
     let isSelected: Bool
 
     var body: some View {
         VStack(spacing: 8) {
-            SessionTile(color: row.color, group: row.group, size: 46)
+            SessionTile(
+                color: row.color, group: row.group, size: 46, dimsIdle: false,
+                neutral: isSelected ? Color.surface : Color.sunken,
+            )
             Text(verbatim: row.name)
                 .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
                 .lineLimit(1)
@@ -88,6 +92,7 @@ private struct SwitcherTile: View {
                 RoundedRectangle(cornerRadius: 12).strokeBorder(row.color?.color ?? Color.ink, lineWidth: 2)
             }
         }
+        .opacity(row.canFocus ? 1 : 0.55)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: row.name))
         .accessibilityValue(Text(row.group.title))

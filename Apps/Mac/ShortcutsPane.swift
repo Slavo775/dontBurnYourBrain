@@ -20,8 +20,12 @@ struct ShortcutsPane: View {
                     hint: "If the shortcut doesn't open the bar, another app may use it.",
                 )
             } else {
-                Section("Command bar") {
+                // What follows from the problem stands where the other section has its hint.
+                Section {
                     Label("The data could not be opened", systemImage: "exclamationmark.triangle")
+                } header: {
+                    Text("Command bar")
+                } footer: {
                     Text("The command bar can't be used right now.")
                         .foregroundStyle(.secondary)
                 }

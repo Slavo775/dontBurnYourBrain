@@ -252,6 +252,8 @@ struct KeyCap: View {
         Text(verbatim: key)
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(Color.muted)
+            // Every ⌘1 to ⌘9 as wide as the others, so the Focus buttons beside them line up.
+            .monospacedDigit()
             .padding(.horizontal, 6)
             .frame(minWidth: 22, minHeight: 22)
             .background(Color.keyBackground, in: .rect(cornerRadius: 6))

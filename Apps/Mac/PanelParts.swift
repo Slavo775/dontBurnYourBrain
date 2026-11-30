@@ -3,12 +3,14 @@ import SwiftUI
 
 extension View {
     /// The panel's text, and its background with its corners and hairline.
-    func panelSurface() -> some View {
+    /// The corners are 16 pt, as the panels', or 18 pt for the session
+    /// switcher's strip, the prototype's `m-hud`.
+    func panelSurface(cornerRadius: CGFloat = 16) -> some View {
         font(.system(size: 13))
             .foregroundStyle(Color.ink)
-            .background(Color.surface, in: .rect(cornerRadius: 16))
+            .background(Color.surface, in: .rect(cornerRadius: cornerRadius))
             .overlay {
-                RoundedRectangle(cornerRadius: 16).strokeBorder(Color.ring)
+                RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(Color.ring)
             }
     }
 }
