@@ -85,6 +85,9 @@ private func keys(of data: Data) throws -> Set<String> {
     #"{"hook_event_name":"Stop","session_id":"s","background_tasks":{"type":"subagent"}}"#,
     #"{"hook_event_name":"Stop","session_id":"s","background_tasks":[{"type":7}]}"#,
     #"{"hook_event_name":"Stop","session_id":"s","env":"CLAUDE_CONFIG_DIR=~/.claude-acme"}"#,
+    #"{"hook_event_name":"Stop","session_id":"s","env":{"inside_multiplexer":"/tmp/made-up-tmux,4242,0"}}"#,
+    #"{"hook_event_name":"Stop","session_id":"s","env":{"inside_multiplexer":"true"}}"#,
+    #"{"hook_event_name":"Stop","session_id":"s","env":{"inside_multiplexer":1}}"#,
     #"{"hook_event_name":"Stop","session_id":"s","cwd":["/code/acme-web"]}"#,
     #"{"hook_event_name":"Stop","session_id":"s""#,
 ])
@@ -186,6 +189,25 @@ func `an event that is not a JSON object of the expected shape is refused`(line:
     #expect(environment.iTermSessionID == "w0t1p0:\(HookLine.acmeTab)")
     #expect(try !text(of: environment).contains("made-up"))
     #expect(try text(of: HookEnvironment([:])) == "{}")
+}
+
+@Test(arguments: [
+    (["TMUX": "/tmp/made-up-tmux,4242,0"], true),
+    (["STY": "4242.made-up-screen"], true),
+    (["TMUX": "/tmp/made-up-tmux,4242,0", "STY": "4242.made-up-screen"], true),
+    (["TMUX": ""], true),
+    (["STY": ""], true),
+    ([:], false),
+] as [([String: String], Bool)])
+func `inside tmux or screen is whether TMUX or STY is set, even empty, and only that is sent, never a value`(
+    variables: [String: String],
+    inside: Bool,
+) throws {
+    let environment = HookEnvironment(variables)
+
+    #expect(environment.isInsideMultiplexer == (inside ? true : nil))
+    // Outside one, the environment is sent as an older hook tool sent it.
+    #expect(try text(of: environment) == (inside ? #"{"inside_multiplexer":true}"# : "{}"))
 }
 
 // MARK: - The profile
