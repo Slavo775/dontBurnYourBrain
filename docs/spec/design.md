@@ -455,11 +455,11 @@ A list of the day's entries instead of the timeline, and corrections by hand. Th
 
 - **Opening.** ⌘O in the compact panel closes the panel and opens the window, once per press. The right-click menu has "Open the window" on ⌘O. The app stays an accessory app with no Dock icon. The window follows `-DontBurnAppearance`.
 - **The sidebar** is 210 pt and holds Today and History. Card 60 added last week's totals at its bottom ([below](#what-phase-2-builds)). The timeline comes in phase 5, and Sessions and Time review with their phases.
-- **A day** shows its total and one total per workspace: active ones in the order from Settings, then archived ones, each only when it has time that day. Below them a list with a column header: Time, Workspace with its dot, Kind, Length and Note.
+- **A day** opens with the same table as Week and Month, since card 83: a row per workspace with its dot, its projects indented under it, the columns Work, Breaks and Total, then a Total row. It counts the one day by the rules of [the Week and Month table](#what-phase-2-builds), with active workspaces in the order from Settings, then archived ones, each only when it has time that day. The table is the list's first row, so a day with many projects scrolls as one. Below it a column header: Time, Workspace with its dot, Kind, Length and Note. The subtitle names the day alone.
 - **Lengths** are whole minutes, rounded down per entry, and every total is the sum of the rows.
 - **The running entry** reads "21:31–now" and counts up.
 - **An entry across midnight** shows on both days with its part, "23:30–0:00" and "0:00–0:30", and is stored once.
-- **Nothing on the day:** "Nothing tracked".
+- **Nothing on the day:** "Nothing tracked" alone, with no table, as in Week and Month.
 - **Editing.** A click on a row edits it, and its context menu has Edit…, Split… and Delete…. Split… came with card 60 ([below](#what-phase-2-builds)). The sheet has Start, End, Workspace, Kind and Note. Kind offers work and break, plus meeting for a meeting. The workspace picker lists the active workspaces, plus the entry's own one if it is archived. Changing the workspace clears the entry's project.
 - **Add (+)** stores a manual entry with no block. It starts as the latest free half hour before now on Today, and the latest free hour ending by 10:00 on an earlier day.
 - **Delete** asks once.
@@ -484,7 +484,7 @@ Card 60 built History's week and month, last week's totals, splitting an entry a
 - **Split…** in an entry's context menu, on Today and on a day in History, opens the "Split entry" sheet: the entry, "Split at" in clock minutes, and the first and second part it makes. Only an ended entry splits, so Split… is disabled for the running entry, for the entries of a running block, paused ones included, and for an entry too short to leave a minute on each side. Both parts keep the workspace, project, kind, note, source and block, and each can then be changed. A split loses no minute, by the rule in [features.md](features.md#rules-worth-fixing-early).
 - **Export…** saves the shown day, week or month as a CSV file. The save panel is a sheet on the window, and nothing is written until Save. The file is named after the range, such as `2026-11-16–2026-11-22.csv`, or `2026-11-19.csv` for a day. When the file cannot be written, an alert says "The file could not be saved".
 - **The file** starts with a UTF-8 byte-order mark, ends each row with CRLF and quotes as RFC 4180 says. Its columns are date, start, end, minutes, kind, workspace, project, note and source. An entry belongs to the range it starts in, and its row has the real start and end, in ISO 8601 with the offset, and the whole entry's whole minutes. The date is the start's local day. The running entry has an empty end and empty minutes. A text field (kind, workspace, project, note or source) that begins with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet reads it as text.
-- **Not yet:** the Day view still shows totals per workspace only, with breaks inside them. Card 83 gives it totals per project, with breaks apart.
+- **A day's table.** Card 83 put this table above the list of Today and of a day in History, over that one day ([above](#what-phase-1-builds)).
 
 The owner approved the look, with three deliberate differences from the prototype: the subtitle gives the total in h:mm ("27:45 tracked"), the day labels carry the date ("Mon 16"), and a week still to come cannot be clicked.
 
