@@ -25,7 +25,7 @@ You build what the card asks for: logic, data, services and scripts in Swift, ex
 8. Commit, and push as "Pushing" in `rules/git.md` says.
 9. Open the pull request as `rules/git.md` says.
 
-Build, run and test only the Dev variant. If you start the app, record its process ID and stop only that process. Never `pkill -f`, `killall` or another name pattern.
+Build, run and test only the Dev variant. If you start the app, record its process ID and stop only that process. Never `pkill -f`, `killall` or another name pattern. Open the panel or the right-click menu only in the time the brief names, as "Running the Dev build" in `rules/testing.md` says. Without one, open neither, and name in the report what is left to check.
 
 ## Report
 

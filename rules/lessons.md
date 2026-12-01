@@ -118,6 +118,12 @@ These were learned in the reference flow before this project started. All are `a
 - **Root cause:** checklist 1 of `rules/definition-of-done.md` checks neither that the pull request can merge, nor that a pull request named earlier in the merge order has merged.
 - **Proposed change:** one item in `rules/definition-of-done.md`, checklist 1.
 
+## 2026-11-25 · The open panel takes the owner's keys · accepted
+
+- **What happened:** on card #50 (PR #59), at least three keys that no agent sent reached the Dev build's open panel while the Developer checked it: an E ended the sample block, and an S opened "Switch to" twice. Most likely the maintainer typed them in another app. The data was the in-memory sample. After a check for recent input was added, one S still got through. The same happened on cards #14 and #44.
+- **Root cause:** the panel takes the keyboard as soon as it opens. "Running the Dev build" says to open it only for the check that needs it, but not to agree a time with the maintainer, so an agent opens it while he works.
+- **Proposed change:** one rule in `rules/testing.md`, "Running the Dev build".
+
 ## 2026-11-28 · Start each card with the AI Session Lab brief · accepted
 
 - **What happened:** In the 30 days up to 28 November 2026, the same Trello tool error, a rejected `boardId` on `trelloReadList`, came back in 40 sessions, and roles stopped for a decision or failed (tester: 14 asked, 16 failed; developer: 18 asked, 0 failed).
