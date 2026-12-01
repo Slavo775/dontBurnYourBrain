@@ -109,8 +109,9 @@ struct DayView: View {
     private func content(day: Date, now: Date) -> some View {
         // A failed read shows a note instead of the list; the log has the reason.
         if let log = try? DayLog(day: day, in: context, now: now, calendar: .current) {
+            let tally = RangeTotals.tally([log])
             VStack(alignment: .leading, spacing: 0) {
-                DayTotals(log: log)
+                RangeTable(totals: tally.totals, total: tally.total)
                     .padding()
                 Color.line.frame(height: 1)
                 if log.items.isEmpty {
@@ -166,31 +167,6 @@ struct DayView: View {
                 .error("Could not delete an entry: \(error.localizedDescription)")
         }
         onChange()
-    }
-}
-
-/// The day's total and one total per workspace.
-private struct DayTotals: View {
-    let log: DayLog
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 20) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Total")
-                    .foregroundStyle(Color.muted)
-                Text(MenuBarLabel.hoursAndMinutes(log.total))
-                    .font(.title2.weight(.semibold).monospacedDigit())
-            }
-            ForEach(log.totals) { total in
-                VStack(alignment: .leading, spacing: 2) {
-                    WorkspaceName(workspace: total.workspace)
-                        .foregroundStyle(Color.muted)
-                    Text(MenuBarLabel.hoursAndMinutes(total.tracked))
-                        .font(.title3.weight(.semibold).monospacedDigit())
-                }
-            }
-            Spacer()
-        }
     }
 }
 

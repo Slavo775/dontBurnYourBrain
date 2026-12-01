@@ -45,7 +45,7 @@ struct RangeView: View {
                         VStack(alignment: .leading, spacing: 26) {
                             RangeChart(totals: totals, now: now, open: open)
                                 .frame(height: 250)
-                            RangeTable(totals: totals)
+                            RangeTable(totals: totals.totals, total: totals.total)
                         }
                         .padding(.horizontal, 28)
                         .padding(.top, 24)
@@ -215,10 +215,12 @@ private struct BarButton: View {
 }
 
 /// The totals per workspace and, below each, per project: work, breaks and
-/// their sum. Entries without a project count under the workspace alone. The
-/// table names every number the chart shows in color.
-private struct RangeTable: View {
-    let totals: RangeTotals
+/// their sum. Entries without a project count under the workspace alone. In
+/// Week and Month it names every number the chart shows in color, and the Day
+/// view shows it for one day.
+struct RangeTable: View {
+    let totals: [RangeTotals.WorkspaceTotal]
+    let total: Tally
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -234,7 +236,7 @@ private struct RangeTable: View {
             .frame(minHeight: 22, alignment: .top)
             // Each row names its columns for VoiceOver.
             .accessibilityHidden(true)
-            ForEach(totals.totals) { total in
+            ForEach(totals) { total in
                 Color.line.frame(height: 1)
                 TallyLine(time: total.time, name: total.workspace.name) {
                     WorkspaceName(workspace: total.workspace)
@@ -253,7 +255,7 @@ private struct RangeTable: View {
                 Spacer().frame(height: 4)
             }
             Color.line.frame(height: 1)
-            TallyLine(time: totals.total, name: String(localized: "Total")) {
+            TallyLine(time: total, name: String(localized: "Total")) {
                 Text("Total")
             }
             .fontWeight(.semibold)

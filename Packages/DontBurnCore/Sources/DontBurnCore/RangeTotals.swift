@@ -109,7 +109,9 @@ public struct RangeTotals {
     }
 
     /// The time per workspace and project, and over all, of every item in `logs`.
-    private static func tally(_ logs: [DayLog]) -> ([WorkspaceTotal], Tally) {
+    ///
+    /// The one rule behind every total: Week and Month use it per bar and per range, the Day view over one day.
+    public static func tally(_ logs: [DayLog]) -> (totals: [WorkspaceTotal], total: Tally) {
         var total = Tally()
         var workspaces: [PersistentIdentifier: (workspace: Workspace, time: Tally)] = [:]
         var projects: [PersistentIdentifier: [PersistentIdentifier: (project: Project, time: Tally)]] = [:]
