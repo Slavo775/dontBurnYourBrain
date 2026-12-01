@@ -162,28 +162,29 @@ func `a month's bars are its weeks cut to the month, each day in exactly one`(ca
     #expect(HistoryRange.lastWeek(now: friday, calendar: sundayFirst).end == local(11, 15))
 }
 
-@Test func `last week turns at Monday's midnight, a second after Sunday 23:59:59`() {
-    let sunday = local(11, 22, 23, 59, second: 59)
-    let monday = local(11, 23)
-
-    #expect(HistoryRange.lastWeekTurn(after: sunday, calendar: prague) == monday)
-    #expect(HistoryRange.lastWeekTurn(after: monday, calendar: prague) == local(11, 30))
-    #expect(HistoryRange.lastWeek(now: monday, calendar: prague) == week(local(11, 16)))
-    #expect(HistoryRange.lastWeek(now: monday.addingTimeInterval(-1), calendar: prague) == week(local(11, 9)))
-    #expect(HistoryRange.lastWeekTurn(after: friday, calendar: sundayFirst) == local(11, 22))
-    // Sunday 25 October has 25 hours, and the turn is still Monday's midnight.
-    #expect(HistoryRange.lastWeekTurn(after: local(10, 25, 12), calendar: prague) == local(10, 26))
+@Test func `last week turns at the next week's first midnight: Sunday first, a long Sunday, a year's end`() {
+    // Sunday first: Saturday 23:59:59 still shows 8 to 14 November, Sunday's midnight 15 to 21.
+    #expect(HistoryRange.lastWeek(now: local(11, 21, 23, 59, second: 59), calendar: sundayFirst).start == local(11, 8))
+    #expect(HistoryRange.lastWeek(now: local(11, 22), calendar: sundayFirst).start == local(11, 15))
+    // Sunday 25 October has 25 hours, and the week still turns at Monday's midnight.
+    #expect(HistoryRange.lastWeek(now: local(10, 25, 23, 59, second: 59), calendar: prague) == week(local(10, 12)))
+    #expect(HistoryRange.lastWeek(now: local(10, 26), calendar: prague) == week(local(10, 19)))
+    // The week of New Year's Eve runs into 2027 and turns on Monday 4 January.
+    let lastSecond = local(1, 3, 23, 59, second: 59, year: 2027)
+    #expect(HistoryRange.lastWeek(now: lastSecond, calendar: prague) == week(local(12, 21)))
+    #expect(HistoryRange.lastWeek(now: local(1, 4, year: 2027), calendar: prague) == week(local(12, 28)))
 }
 
 @Test(arguments: [prague, sundayFirst])
-func `last week stays the same up to the turn and changes at it`(calendar: Calendar) {
+func `last week stays the same up to the end of the week that holds now and becomes that week at its end`(
+    calendar: Calendar,
+) {
     for now in [friday, local(11, 22, 23, 59, second: 59), local(11, 23), local(10, 25, 12), local(12, 31, 23)] {
-        let turn = HistoryRange.lastWeekTurn(after: now, calendar: calendar)
+        let current = week(now, calendar)
         let shown = HistoryRange.lastWeek(now: now, calendar: calendar)
 
-        #expect(turn > now)
-        #expect(HistoryRange.lastWeek(now: turn.addingTimeInterval(-1), calendar: calendar) == shown)
-        #expect(HistoryRange.lastWeek(now: turn, calendar: calendar) != shown)
+        #expect(HistoryRange.lastWeek(now: current.end.addingTimeInterval(-1), calendar: calendar) == shown)
+        #expect(HistoryRange.lastWeek(now: current.end, calendar: calendar) == current)
     }
 }
 
