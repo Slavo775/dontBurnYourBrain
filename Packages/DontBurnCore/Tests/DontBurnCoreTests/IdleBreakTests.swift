@@ -346,8 +346,8 @@ func `a break with nothing running of zero minutes or less, or longer than a day
     try QuickAction.extend.perform(with: desk.engine, idleBreak: &resting, at: at(40))
     try desk.engine.settle(at: at(110))
 
+    #expect(totalBefore == 30 * 60)
     #expect(try DayLog(day: at(110), in: desk.context, now: at(110), calendar: utc).total == totalBefore)
-    #expect(try DayLog(day: nine, in: desk.context, now: at(110), calendar: utc).total == 30 * 60)
     #expect(try entries(desk.context).map(\.kind) == [.work])
     #expect(try entries(desk.context).first?.end == at(30))
 }

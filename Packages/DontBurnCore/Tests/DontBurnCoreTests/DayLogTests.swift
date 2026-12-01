@@ -170,17 +170,6 @@ private func hours(_ value: Double, from date: Date) -> Date {
     #expect(today.totals.map(\.workspace.name) == ["Globex"])
 }
 
-@Test func `the panel's tracked today is the day log's total`() throws {
-    let container = try ModelStore.inMemory()
-    let context = ModelContext(container)
-    try SampleData.seed(into: context, now: nine)
-
-    let tracked = try DayLog(day: nine, in: context, now: nine, calendar: utc).total
-
-    #expect(try tracked == (DayLog(day: nine, in: context, now: nine, calendar: utc).total))
-    #expect(tracked > 0)
-}
-
 @Test func `the sample data has one manual entry on the day before`() throws {
     let container = try ModelStore.inMemory()
     let context = ModelContext(container)
@@ -297,7 +286,6 @@ private func hours(_ value: Double, from date: Date) -> Date {
     #expect(today.items.map(\.length) == rows)
     #expect(today.totals.map(\.tracked) == totals)
     #expect(today.total == 130 * 60)
-    #expect(try DayLog(day: nine, in: desk.context, now: nine, calendar: utc).total == 130 * 60)
 }
 
 @Test func `a running entry counts in whole minutes up to now`() throws {

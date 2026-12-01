@@ -161,3 +161,48 @@ func `a month's bars are its weeks cut to the month, each day in exactly one`(ca
     #expect(HistoryRange.lastWeek(now: friday, calendar: sundayFirst).start == local(11, 8))
     #expect(HistoryRange.lastWeek(now: friday, calendar: sundayFirst).end == local(11, 15))
 }
+
+@Test func `last week turns at Monday's midnight, a second after Sunday 23:59:59`() {
+    let sunday = local(11, 22, 23, 59, second: 59)
+    let monday = local(11, 23)
+
+    #expect(HistoryRange.lastWeekTurn(after: sunday, calendar: prague) == monday)
+    #expect(HistoryRange.lastWeekTurn(after: monday, calendar: prague) == local(11, 30))
+    #expect(HistoryRange.lastWeek(now: monday, calendar: prague) == week(local(11, 16)))
+    #expect(HistoryRange.lastWeek(now: monday.addingTimeInterval(-1), calendar: prague) == week(local(11, 9)))
+    #expect(HistoryRange.lastWeekTurn(after: friday, calendar: sundayFirst) == local(11, 22))
+    // Sunday 25 October has 25 hours, and the turn is still Monday's midnight.
+    #expect(HistoryRange.lastWeekTurn(after: local(10, 25, 12), calendar: prague) == local(10, 26))
+}
+
+@Test(arguments: [prague, sundayFirst])
+func `last week stays the same up to the turn and changes at it`(calendar: Calendar) {
+    for now in [friday, local(11, 22, 23, 59, second: 59), local(11, 23), local(10, 25, 12), local(12, 31, 23)] {
+        let turn = HistoryRange.lastWeekTurn(after: now, calendar: calendar)
+        let shown = HistoryRange.lastWeek(now: now, calendar: calendar)
+
+        #expect(turn > now)
+        #expect(HistoryRange.lastWeek(now: turn.addingTimeInterval(-1), calendar: calendar) == shown)
+        #expect(HistoryRange.lastWeek(now: turn, calendar: calendar) != shown)
+    }
+}
+
+// MARK: - Redrawing
+
+@Test func `a range is redrawn every second while it holds now, at its end in its last second, then never`() {
+    let current = week(friday)
+
+    #expect(current.nextRedraw(after: current.start) == current.start.addingTimeInterval(1))
+    #expect(current.nextRedraw(after: friday) == friday.addingTimeInterval(1))
+    #expect(current.nextRedraw(after: current.end.addingTimeInterval(-1)) == current.end)
+    #expect(current.nextRedraw(after: current.end.addingTimeInterval(-0.25)) == current.end)
+    #expect(current.nextRedraw(after: current.end) == nil)
+    #expect(current.nextRedraw(after: current.end.addingTimeInterval(3600)) == nil)
+    #expect(month(friday).nextRedraw(after: friday) == friday.addingTimeInterval(1))
+}
+
+@Test func `an ended week or month is never redrawn by the clock`() {
+    #expect(week(local(11, 9)).nextRedraw(after: friday) == nil)
+    #expect(month(local(10, 5)).nextRedraw(after: friday) == nil)
+    #expect(month(local(10, 5)).nextRedraw(after: local(11, 1)) == nil)
+}
