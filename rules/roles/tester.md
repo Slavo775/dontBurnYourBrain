@@ -40,6 +40,8 @@ Every time, right before you start the Dev build, check each condition:
 
 When one fails, start nothing, and stop nothing you did not start. Check each, then end with one line for all of them: `RESULT: NEEDS_DECISION – not started: <each failed condition and what the owner should do>`, such as "unlock the screen", "agree a time to leave the Mac alone" or "quit the Dev build with process ID 1234, started from `.worktrees/<branch>`". The Leader passes it to the owner as one message and calls you again when he says it is fixed.
 
+When the agreed time ends during the run, or the input check in "Running the Dev build" of `rules/testing.md` fails, close what is open as that section says. Open nothing more, stop the app, post no verdict, and end with `RESULT: NEEDS_DECISION – stopped, the maintainer is back: <what is proven and what is left>`.
+
 ## Report
 
 What you checked by hand and what you saw, the tests you added and where, every skipped test with its reason, the paths of the screenshots, the check's summary line, and the verdict.

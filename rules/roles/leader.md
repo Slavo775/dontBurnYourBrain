@@ -29,7 +29,7 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
 8. Choose the branch and the worktree as `rules/git.md` says.
 9. Comment on the card: `**Leader**: <plan, who works on it> → <next>`.
 
-**A brief** to a subagent holds: the card number, title and link (for reference, since subagents never touch Trello), the goal, the done-when list, the branch, the worktree path, what to do, the reports of the roles before it in full, the findings of earlier rounds and the round number. For a role that will open the panel or the right-click menu, the brief also holds the time the owner agreed to leave the Mac alone. Ask him right before the call, and write its start and end in the brief and on the card. Paste the card text into the brief. The subagent cannot read Trello.
+**A brief** to a subagent holds: the card number, title and link (for reference, since subagents never touch Trello), the goal, the done-when list, the branch, the worktree path, what to do, the reports of the roles before it in full, the findings of earlier rounds and the round number. For a role that will open the panel or the right-click menu, the brief also holds the time the owner agreed to leave the Mac alone. Ask him right before the call, and write its start and its end, each with its date, in the brief and on the card. Paste the card text into the brief. The subagent cannot read Trello.
 
 ## 3. Routing
 
@@ -44,7 +44,7 @@ The card's list is its status. Move the card before you call the next role.
 | Developer or Designer `DONE` | Tester | In testing |
 | Developer or Designer `DONE`, committed but not pushed because tests fail on purpose | Tester, only to update those tests and push. Then the author opens the pull request if there is none, then the Tester's full check | In testing |
 | Tester `DONE` after that push-only step | The author, to open the pull request when there is none. Then the Tester's full check | In testing |
-| Tester `NEEDS_DECISION` that starts "not started" (its test conditions, in `rules/roles/tester.md`) | The owner, with the Tester's message as one message. When he says it is fixed, the Tester again. Not a failed round | Stays in In testing |
+| Tester `NEEDS_DECISION` that starts "not started" (its test conditions, in `rules/roles/tester.md`) or "stopped, the maintainer is back" | The owner, with the Tester's message as one message. When he says it is fixed, or gives a new time, the Tester again, with that time in the brief. Not a failed round | Stays in In testing |
 | Tester `PASS` | Reviewer | In review |
 | Tester `FAIL` or Reviewer `REJECTED` | Whoever owns the finding | Changes requested, then In development or In design |
 | Reviewer `APPROVE` | Documenter | In docs |
