@@ -110,7 +110,6 @@ struct DayView: View {
         // A failed read shows a note instead of the list; the log has the reason.
         if let log = try? DayLog(day: day, in: context, now: now, calendar: .current) {
             let tally = RangeTotals.tally([log])
-            let name = day.formatted(.dateTime.weekday(.wide).day().month(.wide))
             Group {
                 // As in Week and Month, an empty day shows the note alone.
                 if log.items.isEmpty {
@@ -155,8 +154,7 @@ struct DayView: View {
                     .scrollContentBackground(.hidden)
                 }
             }
-            // The day and its total, as Week and Month name theirs.
-            .navigationSubtitle(Text("\(name), \(MenuBarLabel.hoursAndMinutes(tally.total.tracked)) tracked"))
+            .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
         } else {
             ContentUnavailableView("The entries could not be read", systemImage: "exclamationmark.triangle")
         }
