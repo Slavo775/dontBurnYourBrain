@@ -28,7 +28,7 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 
 **Shared package**
 
-- **DontBurnCore**: Data model, timer engine, rounding rules, week and month totals (`HistoryRange`, `RangeTotals`), splitting an entry, the CSV export (`EntryExport`), what the command bar reads from typed text (`BarCommand`), the keys a global shortcut may use (`GlobalShortcut`) and what the Start at login switch shows (`LoginItemSwitch`), session states from hook events, the session list's chips, groups and rows (`SessionList`), the session switcher's order and stepping (`SessionSwitcher`), the hook installer, the issue tracker protocol and one adapter per tracker. Pure Swift, fully unit tested.
+- **DontBurnCore**: Data model, timer engine, rounding rules, day, week and month totals (`HistoryRange`, `RangeTotals`), splitting an entry, the CSV export (`EntryExport`), what the command bar reads from typed text (`BarCommand`), the keys a global shortcut may use (`GlobalShortcut`) and what the Start at login switch shows (`LoginItemSwitch`), session states from hook events, the session list's chips, groups and rows (`SessionList`), the session switcher's order and stepping (`SessionSwitcher`), the hook installer, the issue tracker protocol and one adapter per tracker. Pure Swift, fully unit tested.
 
 **Mac-only services**
 

@@ -109,10 +109,9 @@ struct DayView: View {
     private func content(day: Date, now: Date) -> some View {
         // A failed read shows a note instead of the list; the log has the reason.
         if let log = try? DayLog(day: day, in: context, now: now, calendar: .current) {
-            VStack(alignment: .leading, spacing: 0) {
-                DayTotals(log: log)
-                    .padding()
-                Color.line.frame(height: 1)
+            let tally = RangeTotals.tally([log])
+            Group {
+                // As in Week and Month, an empty day shows the note alone.
                 if log.items.isEmpty {
                     ContentUnavailableView(
                         "Nothing tracked",
@@ -121,6 +120,11 @@ struct DayView: View {
                     )
                 } else {
                     List {
+                        // In the list, so a day with many projects scrolls as one.
+                        RangeTable(totals: tally.totals, total: tally.total)
+                            .padding(.top, 8)
+                            .padding(.bottom, 20)
+                            .listRowSeparator(.hidden)
                         Section {
                             ForEach(log.items) { item in
                                 Button {
@@ -166,31 +170,6 @@ struct DayView: View {
                 .error("Could not delete an entry: \(error.localizedDescription)")
         }
         onChange()
-    }
-}
-
-/// The day's total and one total per workspace.
-private struct DayTotals: View {
-    let log: DayLog
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 20) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Total")
-                    .foregroundStyle(Color.muted)
-                Text(MenuBarLabel.hoursAndMinutes(log.total))
-                    .font(.title2.weight(.semibold).monospacedDigit())
-            }
-            ForEach(log.totals) { total in
-                VStack(alignment: .leading, spacing: 2) {
-                    WorkspaceName(workspace: total.workspace)
-                        .foregroundStyle(Color.muted)
-                    Text(MenuBarLabel.hoursAndMinutes(total.tracked))
-                        .font(.title3.weight(.semibold).monospacedDigit())
-                }
-            }
-            Spacer()
-        }
     }
 }
 
