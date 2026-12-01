@@ -37,12 +37,6 @@ public struct HistoryRange: Hashable, Sendable {
         HistoryRange(.week, containing: now, calendar: calendar).previous(calendar: calendar)
     }
 
-    /// When ``lastWeek(now:calendar:)`` next changes after `now`: the start
-    /// of the next week.
-    public static func lastWeekTurn(after now: Date, calendar: Calendar) -> Date {
-        HistoryRange(.week, containing: now, calendar: calendar).end
-    }
-
     /// When History draws the range again after `now`, with nothing saved in
     /// between: a second later while the range holds `now`, so its totals
     /// count up, then its end, so its last minute counts, and `nil` once it

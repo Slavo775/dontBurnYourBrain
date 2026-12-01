@@ -116,53 +116,56 @@ struct LastWeekTotals: View {
     let context: ModelContext
     let fixedTime: Date?
 
-    /// When the store last saved, so a correction to last week shows at once.
-    @State private var savedAt = Date.distantPast
+    /// The latest save of the store or change of day: the moment last week
+    /// is taken from. Only these change last week, so the sidebar never ticks.
+    @State private var changedAt = Date.now
 
     var body: some View {
-        // Again when the week turns and after each save, never every second.
-        TimelineView(SteppedSchedule { HistoryRange.lastWeekTurn(after: $0, calendar: .current) }) { timeline in
-            // Read before `fixedTime`, so a save draws a fixed time again too.
-            let latest = max(timeline.date, savedAt)
-            let now = fixedTime ?? latest
-            // The prototype's "Last week" group: 12 pt muted title, then 26 pt rows.
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Last week")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(Color.muted)
-                    .padding(.bottom, 4)
-                    .accessibilityAddTraits(.isHeader)
-                // A failed read reads as nothing tracked; History says why.
-                let week = HistoryRange.lastWeek(now: now, calendar: .current)
-                let totals = try? RangeTotals(week, in: context, now: now, calendar: .current)
-                if let totals, !totals.totals.isEmpty {
-                    ForEach(totals.totals) { total in
-                        HStack(spacing: 8) {
-                            // A long name is cut, so the time always shows.
-                            WorkspaceName(workspace: total.workspace)
-                            Spacer(minLength: 0)
-                            Text(verbatim: MenuBarLabel.hoursAndMinutes(total.time.tracked))
-                                .fontWeight(.semibold)
-                                .monospacedDigit()
-                                .fixedSize()
-                        }
-                        .frame(height: 26)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityAddTraits(.isStaticText)
-                        .accessibilityLabel(Text("\(total.workspace.name), \(spokenTime(total.time.tracked))"))
+        // Read before `fixedTime`, so a save draws a fixed time again too.
+        let latest = changedAt
+        let now = fixedTime ?? latest
+        // The prototype's "Last week" group: 12 pt muted title, then 26 pt rows.
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Last week")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Color.muted)
+                .padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+            // A failed read reads as nothing tracked; History says why.
+            let week = HistoryRange.lastWeek(now: now, calendar: .current)
+            let totals = try? RangeTotals(week, in: context, now: now, calendar: .current)
+            if let totals, !totals.totals.isEmpty {
+                ForEach(totals.totals) { total in
+                    HStack(spacing: 8) {
+                        // A long name is cut, so the time always shows.
+                        WorkspaceName(workspace: total.workspace)
+                        Spacer(minLength: 0)
+                        Text(verbatim: MenuBarLabel.hoursAndMinutes(total.time.tracked))
+                            .fontWeight(.semibold)
+                            .monospacedDigit()
+                            .fixedSize()
                     }
-                } else {
-                    Text("Nothing tracked")
-                        .foregroundStyle(Color.muted)
-                        .frame(height: 26)
+                    .frame(height: 26)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isStaticText)
+                    .accessibilityLabel(Text("\(total.workspace.name), \(spokenTime(total.time.tracked))"))
                 }
+            } else {
+                Text("Nothing tracked")
+                    .foregroundStyle(Color.muted)
+                    .frame(height: 26)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
-            savedAt = .now
+            changedAt = .now
+        }
+        // The week turns only at a midnight. Foundation posts this then, and on
+        // wake when the day changed during sleep, when a timer would be late.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            changedAt = .now
         }
     }
 }

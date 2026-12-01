@@ -98,7 +98,7 @@ struct RangeView: View {
 /// the one before. Once `next` gives none it waits for good rather than run
 /// out: a TimelineView on macOS whose schedule ran out was reported to keep
 /// redrawing.
-struct SteppedSchedule: TimelineSchedule {
+private struct SteppedSchedule: TimelineSchedule {
     let next: (Date) -> Date?
 
     func entries(from start: Date, mode _: TimelineScheduleMode) -> some Sequence<Date> {
