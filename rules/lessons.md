@@ -112,6 +112,12 @@ These were learned in the reference flow before this project started. All are `a
 - **Root cause:** no rule says that a spike's author runs every written step as written, on a fresh folder, before the Tester. No rule says that a proof that code refuses the owner's real data uses a stand-in at another path. No rule says how an agent starts another app.
 - **Proposed change:** three rules. Running a spike's steps before the Tester, in `rules/roles/developer.md`, "Workflow". Another app's real data and a stand-in for a refusal proof, in `rules/safety-and-privacy.md`, "Builds and data". Starting another app with `open`, in `rules/safety-and-privacy.md`, "Permissions and the system".
 
+## 2026-11-25 · Ready to merge before the pull request named first had merged · accepted
+
+- **What happened:** at intake, the Leader named the merge order on card #49 (PR #58): PR #57 (card #58) first, then this branch merges `main`. The Leader still moved the card to Ready to merge while #57 was open. #57 merged five minutes later. PR #58 then conflicted in `Apps/Mac/SettingsView.swift` and `Apps/Mac/Localizable.xcstrings`, and the Release master moved the card to Merge blocked.
+- **Root cause:** checklist 1 of `rules/definition-of-done.md` checks neither that the pull request can merge, nor that a pull request named earlier in the merge order has merged.
+- **Proposed change:** one item in `rules/definition-of-done.md`, checklist 1.
+
 ## 2026-11-28 · Start each card with the AI Session Lab brief · accepted
 
 - **What happened:** In the 30 days up to 28 November 2026, the same Trello tool error, a rejected `boardId` on `trelloReadList`, came back in 40 sessions, and roles stopped for a decision or failed (tester: 14 asked, 16 failed; developer: 18 asked, 0 failed).
