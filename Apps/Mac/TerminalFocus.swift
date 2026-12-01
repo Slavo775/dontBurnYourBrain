@@ -31,28 +31,31 @@ struct ITerm2Focus: TerminalFocusing {
 
     /// Selects the window, the tab and the session, un-minimizing the window
     /// when needed, and activates iTerm2. Reads only the unique ID of other
-    /// sessions. Answers whether it found the session.
+    /// sessions, and skips a window without an id, which `window id` cannot
+    /// name. Answers whether it found the session.
     private static let script = """
     on focussession(target)
         if application id "com.googlecode.iterm2" is not running then return false
         tell application id "com.googlecode.iterm2"
             with timeout of 5 seconds
                 repeat with winId in (get id of windows)
-                    set idsPerTab to unique ID of sessions of tabs of window id winId
-                    repeat with t from 1 to count of idsPerTab
-                        set ids to item t of idsPerTab
-                        repeat with s from 1 to count of ids
-                            if item s of ids is target then
-                                set w to window id winId
-                                if miniaturized of w then set miniaturized of w to false
-                                select w
-                                select tab t of w
-                                select session s of tab t of w
-                                activate
-                                return true
-                            end if
+                    if contents of winId is not missing value then
+                        set idsPerTab to unique ID of sessions of tabs of window id winId
+                        repeat with t from 1 to count of idsPerTab
+                            set ids to item t of idsPerTab
+                            repeat with s from 1 to count of ids
+                                if item s of ids is target then
+                                    set w to window id winId
+                                    if miniaturized of w then set miniaturized of w to false
+                                    select w
+                                    select tab t of w
+                                    select session s of tab t of w
+                                    activate
+                                    return true
+                                end if
+                            end repeat
                         end repeat
-                    end repeat
+                    end if
                 end repeat
             end timeout
         end tell
@@ -144,25 +147,29 @@ struct TerminalTabFocus: TerminalFocusing {
 
     /// Selects the tab, brings its window to the front, un-minimizing it when
     /// needed, and activates Terminal. Each tab is a window of its own in
-    /// Terminal's AppleScript. Reads only the tty of other tabs. Answers
-    /// whether it found the tab.
+    /// Terminal's AppleScript. Reads only the tty of other tabs. Skips a
+    /// window without an id, such as a hidden one Terminal can keep, which
+    /// `window id` cannot name and which would end the search before windows
+    /// listed after it. Answers whether it found the tab.
     private static let script = """
     on focustty(target)
         if application id "com.apple.Terminal" is not running then return false
         tell application id "com.apple.Terminal"
             with timeout of 5 seconds
                 repeat with winId in (get id of windows)
-                    set ttys to tty of tabs of window id winId
-                    repeat with i from 1 to count of ttys
-                        if item i of ttys is target then
-                            set w to window id winId
-                            if miniaturized of w then set miniaturized of w to false
-                            set selected of tab i of w to true
-                            set index of w to 1
-                            activate
-                            return true
-                        end if
-                    end repeat
+                    if contents of winId is not missing value then
+                        set ttys to tty of tabs of window id winId
+                        repeat with i from 1 to count of ttys
+                            if item i of ttys is target then
+                                set w to window id winId
+                                if miniaturized of w then set miniaturized of w to false
+                                set selected of tab i of w to true
+                                set index of w to 1
+                                activate
+                                return true
+                            end if
+                        end repeat
+                    end if
                 end repeat
             end timeout
         end tell
