@@ -110,10 +110,9 @@ struct DayView: View {
         // A failed read shows a note instead of the list; the log has the reason.
         if let log = try? DayLog(day: day, in: context, now: now, calendar: .current) {
             let tally = RangeTotals.tally([log])
-            VStack(alignment: .leading, spacing: 0) {
-                RangeTable(totals: tally.totals, total: tally.total)
-                    .padding()
-                Color.line.frame(height: 1)
+            let name = day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+            Group {
+                // As in Week and Month, an empty day shows the note alone.
                 if log.items.isEmpty {
                     ContentUnavailableView(
                         "Nothing tracked",
@@ -122,6 +121,11 @@ struct DayView: View {
                     )
                 } else {
                     List {
+                        // In the list, so a day with many projects scrolls as one.
+                        RangeTable(totals: tally.totals, total: tally.total)
+                            .padding(.top, 8)
+                            .padding(.bottom, 20)
+                            .listRowSeparator(.hidden)
                         Section {
                             ForEach(log.items) { item in
                                 Button {
@@ -151,7 +155,8 @@ struct DayView: View {
                     .scrollContentBackground(.hidden)
                 }
             }
-            .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+            // The day and its total, as Week and Month name theirs.
+            .navigationSubtitle(Text("\(name), \(MenuBarLabel.hoursAndMinutes(tally.total.tracked)) tracked"))
         } else {
             ContentUnavailableView("The entries could not be read", systemImage: "exclamationmark.triangle")
         }
