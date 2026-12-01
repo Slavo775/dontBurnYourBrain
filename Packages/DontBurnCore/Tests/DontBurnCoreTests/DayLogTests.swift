@@ -105,6 +105,34 @@ private func hours(_ value: Double, from date: Date) -> Date {
     #expect(today.total == 600)
 }
 
+@Test func `a meeting entered by hand counts like a timed one, and one entered for later counts nothing yet`() throws {
+    let desk = try Desk()
+    // 08:00 to 08:15, entered by hand.
+    desk.context.insert(TimeEntry(
+        workspace: desk.globex, start: at(-60), end: at(-45), kind: .meeting, source: .manual,
+    ))
+    // 10:00 to 10:30, entered by hand ahead of time.
+    desk.context.insert(TimeEntry(
+        workspace: desk.globex, start: at(60), end: at(90), kind: .meeting, source: .manual,
+    ))
+    try desk.context.save()
+
+    let today = try DayLog(day: nine, in: desk.context, now: nine, calendar: utc)
+
+    #expect(today.items.map(\.length) == [15 * 60])
+    #expect(today.total == 15 * 60)
+}
+
+@Test func `an entry running since yesterday counts nothing at midnight and a minute just after`() throws {
+    let desk = try Desk()
+    desk.context.insert(TimeEntry(workspace: desk.acme, start: hours(-1, from: midnight), end: nil))
+    try desk.context.save()
+    let minuteLater = midnight.addingTimeInterval(60)
+
+    #expect(try DayLog(day: midnight, in: desk.context, now: midnight, calendar: utc).total == 0)
+    #expect(try DayLog(day: minuteLater, in: desk.context, now: minuteLater, calendar: utc).total == 60)
+}
+
 @Test func `a day after today is empty`() throws {
     let desk = try Desk()
     try desk.engine.start(desk.acme, minutes: 120, at: at(-30))
@@ -168,17 +196,6 @@ private func hours(_ value: Double, from date: Date) -> Date {
     let today = try DayLog(day: nine, in: desk.context, now: nine, calendar: utc)
     #expect(today.total == 2700)
     #expect(today.totals.map(\.workspace.name) == ["Globex"])
-}
-
-@Test func `the panel's tracked today is the day log's total`() throws {
-    let container = try ModelStore.inMemory()
-    let context = ModelContext(container)
-    try SampleData.seed(into: context, now: nine)
-
-    let tracked = try CompactPanel.trackedToday(in: context, now: nine, calendar: utc)
-
-    #expect(try tracked == (DayLog(day: nine, in: context, now: nine, calendar: utc).total))
-    #expect(tracked > 0)
 }
 
 @Test func `the sample data has one manual entry on the day before`() throws {
@@ -297,7 +314,6 @@ private func hours(_ value: Double, from date: Date) -> Date {
     #expect(today.items.map(\.length) == rows)
     #expect(today.totals.map(\.tracked) == totals)
     #expect(today.total == 130 * 60)
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: nine, calendar: utc) == 130 * 60)
 }
 
 @Test func `a running entry counts in whole minutes up to now`() throws {

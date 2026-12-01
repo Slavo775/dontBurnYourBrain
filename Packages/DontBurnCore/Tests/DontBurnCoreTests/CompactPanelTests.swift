@@ -3,12 +3,6 @@ import Foundation
 import SwiftData
 import Testing
 
-private var utc: Calendar {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = .gmt
-    return calendar
-}
-
 private func working(left: TimeInterval) -> TimerStatus {
     TimerStatus(state: .working, plannedEnd: nil, blockTimeLeft: left, breakTimeLeft: nil)
 }
@@ -203,72 +197,4 @@ func `progress stays between zero and one`(planned: Int, left: TimeInterval, exp
     let next = try #require(CompactPanel.nextRedraw(status: working(left: 0), after: nine))
     #expect(next > nine)
     #expect(next.timeIntervalSince(nine) < 0.1)
-}
-
-// MARK: - Today's tracked total
-
-@Test func `tracked today counts only the part of each entry since midnight and up to now`() throws {
-    let desk = try Desk()
-    let midnight = utc.startOfDay(for: nine)
-    // 23:30 yesterday to 00:30 today: half an hour today.
-    desk.context.insert(TimeEntry(
-        workspace: desk.acme, start: midnight.addingTimeInterval(-1800), end: midnight.addingTimeInterval(1800),
-    ))
-    // Wholly yesterday.
-    desk.context.insert(TimeEntry(
-        workspace: desk.acme, start: midnight.addingTimeInterval(-7200), end: midnight.addingTimeInterval(-3600),
-    ))
-    // Running since 08:30: half an hour.
-    desk.context.insert(TimeEntry(workspace: desk.acme, start: at(-30), end: nil))
-    // A meeting from 08:00 to 08:15, entered by hand: a quarter of an hour.
-    desk.context.insert(TimeEntry(
-        workspace: desk.globex, start: at(-60), end: at(-45), kind: .meeting, source: .manual,
-    ))
-    // A meeting later today has not happened yet.
-    desk.context.insert(TimeEntry(workspace: desk.globex, start: at(60), end: at(90), kind: .meeting, source: .manual))
-    // A meeting from 08:50 to 09:30 counts up to now only.
-    desk.context.insert(TimeEntry(workspace: desk.globex, start: at(-10), end: at(30), kind: .meeting, source: .manual))
-    try desk.context.save()
-
-    let tracked = try CompactPanel.trackedToday(in: desk.context, now: nine, calendar: utc)
-
-    #expect(tracked == (30 + 30 + 15 + 10) * 60)
-}
-
-@Test func `tracked today counts a break only when its workspace counts breaks`() throws {
-    let desk = try Desk()
-    desk.globex.breaksCount = false
-    desk.context.insert(TimeEntry(workspace: desk.acme, start: at(-60), end: at(-50), kind: .break))
-    desk.context.insert(TimeEntry(workspace: desk.globex, start: at(-40), end: at(-35), kind: .break))
-    desk.context.insert(TimeEntry(workspace: desk.globex, start: at(-30), end: at(-20)))
-    try desk.context.save()
-
-    let tracked = try CompactPanel.trackedToday(in: desk.context, now: nine, calendar: utc)
-
-    #expect(tracked == (10 + 10) * 60)
-}
-
-@Test func `tracked today is zero with no entries and just after midnight`() throws {
-    let desk = try Desk()
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: nine, calendar: utc) == 0)
-
-    let midnight = utc.startOfDay(for: nine)
-    desk.context.insert(TimeEntry(workspace: desk.acme, start: midnight.addingTimeInterval(-3600), end: nil))
-    try desk.context.save()
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: midnight, calendar: utc) == 0)
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: midnight.addingTimeInterval(60), calendar: utc) == 60)
-}
-
-@Test func `tracked today follows the calendar's time zone`() throws {
-    let desk = try Desk()
-    // 07:00 to 09:00 UTC. In UTC+3 today began at 21:00 UTC yesterday, so all of it counts.
-    desk.context.insert(TimeEntry(workspace: desk.acme, start: at(-120), end: nine))
-    // 22:00 to 23:00 UTC yesterday: today in UTC+3, yesterday in UTC.
-    desk.context.insert(TimeEntry(workspace: desk.acme, start: at(-660), end: at(-600)))
-    try desk.context.save()
-    var plusThree = Calendar(identifier: .gregorian)
-    plusThree.timeZone = try #require(TimeZone(secondsFromGMT: 3 * 3600))
-
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: nine, calendar: utc) == 120 * 60)
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: nine, calendar: plusThree) == 180 * 60)
 }

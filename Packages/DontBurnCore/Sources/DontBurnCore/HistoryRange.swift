@@ -37,6 +37,14 @@ public struct HistoryRange: Hashable, Sendable {
         HistoryRange(.week, containing: now, calendar: calendar).previous(calendar: calendar)
     }
 
+    /// When History draws the range again after `now`, with nothing saved in
+    /// between: a second later while the range holds `now`, so its totals
+    /// count up, then its end, so its last minute counts, and `nil` once it
+    /// has ended, since only a change to the store can change it then.
+    public func nextRedraw(after now: Date) -> Date? {
+        now < end ? min(now.addingTimeInterval(1), end) : nil
+    }
+
     /// The range of the same span just before this one.
     public func previous(calendar: Calendar) -> HistoryRange {
         HistoryRange(span, containing: calendar.date(byAdding: .day, value: -1, to: start) ?? start, calendar: calendar)

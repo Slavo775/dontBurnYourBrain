@@ -108,10 +108,7 @@ public struct DayLog {
     }
 
     private static func ordered(_ totals: [Total]) -> [Total] {
-        totals.sorted {
-            ($0.workspace.isArchived ? 1 : 0, $0.workspace.sortOrder, $0.workspace.name)
-                < ($1.workspace.isArchived ? 1 : 0, $1.workspace.sortOrder, $1.workspace.name)
-        }
+        totals.sorted { $0.workspace.isListed(before: $1.workspace) }
     }
 
     /// Midnight at the start of the day before `day`.
@@ -134,5 +131,23 @@ public extension TimeEntry {
     /// workspace counts breaks (``SchemaV2/Workspace/breaksCount``).
     var countsAsTracked: Bool {
         !(kind == .break && workspace?.breaksCount == false)
+    }
+}
+
+extension Workspace {
+    /// Whether the workspace's totals are listed before `other`'s: active
+    /// workspaces in their order, then archived ones, by name where the order
+    /// ties. The one order of the Day view, Week, Month and the panel.
+    func isListed(before other: Workspace) -> Bool {
+        (isArchived ? 1 : 0, sortOrder, name) < (other.isArchived ? 1 : 0, other.sortOrder, other.name)
+    }
+}
+
+extension Project {
+    /// Whether the project's totals are listed before `other`'s: active
+    /// projects in their order, then archived ones, by name where the order
+    /// ties. The one order of the Day view, Week and Month.
+    func isListed(before other: Project) -> Bool {
+        (isArchived ? 1 : 0, sortOrder, name) < (other.isArchived ? 1 : 0, other.sortOrder, other.name)
     }
 }

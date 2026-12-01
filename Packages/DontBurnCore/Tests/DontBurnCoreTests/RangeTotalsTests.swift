@@ -229,6 +229,43 @@ func `with the sample history every week and month equals the sum of its day vie
     #expect(week.bars.first?.totals.map(\.workspace.name) == ["Acme", "Globex", "Personal"])
 }
 
+@Test func `the Day view, the panel's footer, Week and Month list workspaces and projects in one order`() throws {
+    let desk = try Desk()
+    // Globex ties with Acme on the order, so only the names put Acme first.
+    desk.globex.sortOrder = 0
+    // Archived and first in the order, so only the archive rule puts it last.
+    desk.personal.isArchived = true
+    desk.personal.sortOrder = -1
+    let webShop = Project(name: "Web shop", workspace: desk.acme)
+    let mobileApp = Project(name: "Mobile app", workspace: desk.acme)
+    let oldSite = Project(name: "Old site", workspace: desk.acme, sortOrder: -1)
+    oldSite.isArchived = true
+    for project in [webShop, mobileApp, oldSite] {
+        desk.context.insert(project)
+    }
+    try insert(desk.context, desk.personal, local(11, 16, 8), local(11, 16, 9))
+    try insert(desk.context, desk.globex, local(11, 16, 9), local(11, 16, 10))
+    try insert(desk.context, desk.acme, local(11, 16, 10), local(11, 16, 11), project: oldSite)
+    try insert(desk.context, desk.acme, local(11, 16, 11), local(11, 16, 12), project: webShop)
+    try insert(desk.context, desk.acme, local(11, 16, 12), local(11, 16, 13), project: mobileApp)
+    // A day without Acme, which the footer adds with zero.
+    try insert(desk.context, desk.globex, local(11, 17, 9), local(11, 17, 10))
+
+    let monday = try DayLog(day: local(11, 16), in: desk.context, now: friday, calendar: prague)
+    let tuesday = try DayLog(day: local(11, 17), in: desk.context, now: friday, calendar: prague)
+    let dayView = RangeTotals.tally([monday]).totals
+    let week = try totals(.week, friday, in: desk.context).totals
+    let month = try totals(.month, friday, in: desk.context).totals
+    let workspaces = ["Acme", "Globex", "Personal"]
+
+    #expect(monday.totals.map(\.workspace.name) == workspaces)
+    #expect(tuesday.totals(including: [desk.globex, desk.acme]).map(\.workspace.name) == ["Acme", "Globex"])
+    for totals in [dayView, week, month] {
+        #expect(totals.map(\.workspace.name) == workspaces)
+        #expect(totals.first?.projects.map(\.project.name) == ["Mobile app", "Web shop", "Old site"])
+    }
+}
+
 // MARK: - Empty ranges and now
 
 @Test func `a range with no entries is empty and still has a bar for every day`() throws {

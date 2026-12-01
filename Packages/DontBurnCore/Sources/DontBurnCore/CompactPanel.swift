@@ -1,5 +1,4 @@
 import Foundation
-import SwiftData
 
 /// What the compact panel shows while a block or a break runs, at one moment.
 ///
@@ -60,8 +59,8 @@ public struct CompactPanel: Equatable, Sendable {
     ///
     /// `block` is the running block, see ``TimerEngine/runningBlock()``, and
     /// `rhythm` where it stands in its rhythm, if it has one, see
-    /// ``TimerEngine/rhythm(at:)``. `tracked` is today's tracked time, see
-    /// ``trackedToday(in:now:calendar:)``. Every time is rounded down to the
+    /// ``TimerEngine/rhythm(at:)``. `tracked` is today's tracked time, the
+    /// day's ``DayLog/total``. Every time is rounded down to the
     /// whole second, as in the menu bar, and those in the line to the whole minute.
     public init?(status: TimerStatus, block: TimeBlock?, rhythm: FocusRhythm? = nil, tracked: TimeInterval) {
         guard status.state != .idle, let block, let blockLeft = status.blockTimeLeft else { return nil }
@@ -135,16 +134,6 @@ public struct CompactPanel: Equatable, Sendable {
         case .working: status.blockTimeLeft
         }
         return left.map { MenuBarLabel.nextCountDown(left: $0, step: 1, after: now) }
-    }
-
-    /// Today's tracked time up to `now`: every entry's part between the start
-    /// of today and `now`, running ones included.
-    ///
-    /// The same total as the window's Today, see ``DayLog/total``. Work and
-    /// meetings always count. A break counts only when its workspace counts
-    /// breaks (``SchemaV2/Workspace/breaksCount``).
-    public static func trackedToday(in context: ModelContext, now: Date, calendar: Calendar) throws -> TimeInterval {
-        try DayLog(day: now, in: context, now: now, calendar: calendar).total
     }
 
     /// `h:mm` and `:ss` from one hour on, `m` and `:ss` below it, rounded down.
