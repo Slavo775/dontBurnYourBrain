@@ -36,11 +36,13 @@ func `a missing, unknown or malformed variant counts as Release`(value: (any Sen
 }
 
 @Test(arguments: [nil, "", 7] as [(any Sendable)?])
-func `a missing, empty or non-string commit is nil`(value: (any Sendable)?) {
+func `a missing, empty or non-string commit is nil, and the build stays Dev`(value: (any Sendable)?) {
     var dictionary: [String: Any] = ["DontBurnVariant": "Dev"]
     dictionary["DontBurnCommit"] = value
+    let info = BuildInfo(infoDictionary: dictionary)
 
-    #expect(BuildInfo(infoDictionary: dictionary).commit == nil)
+    #expect(info.commit == nil)
+    #expect(info.variant == .dev)
 }
 
 @Test func `a version or build that is not a string counts as empty`() {

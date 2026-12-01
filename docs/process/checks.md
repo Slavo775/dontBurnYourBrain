@@ -22,20 +22,25 @@ One command, `./scripts/check`, runs everything in this order and stops at the f
 2. SwiftLint, strict, with the rules in `.swiftlint.yml`
 3. `xcodegen generate`
 4. Build of the Mac app and the hook tool in Swift 6 mode, with warnings treated as errors
-5. The string catalog against the strings the build extracted, described below
-6. Unit tests of `DontBurnCore`, with code coverage
-7. The privacy scan, described below
+5. The variant and commit of the built Dev app, described below
+6. The string catalog against the strings the build extracted, described below
+7. Unit tests of `DontBurnCore`, with code coverage
+8. The privacy scan, described below
 
 It ends with one summary line:
 
 ```
-check: PASS | format 0s · lint 0s · generate 0s · build 3s · catalog 0s · tests 5s · privacy 0s | coverage 100% | total 8s
-check: FAIL at tests | format 0s · lint 0s · generate 0s · build 2s · catalog 0s · tests failed
+check: PASS | format 0s · lint 0s · generate 0s · build 3s · variant 0s · catalog 0s · tests 5s · privacy 0s | coverage 100% | total 8s
+check: FAIL at tests | format 0s · lint 0s · generate 0s · build 2s · variant 0s · catalog 0s · tests failed
 ```
 
 The coverage is the share of lines in `DontBurnCore`'s sources that the tests run. The target is 80%. It is printed but does not fail the check yet.
 
 `./scripts/bootstrap` prepares a fresh clone. It points git at the hooks in `.githooks/`, names the tools that are missing, and says whether a private word list is set.
+
+### The variant and commit
+
+The step reads `DontBurnVariant` and `DontBurnCommit` from the Info.plist of the Dev app the check just built, and writes nothing. It fails with one line, such as `The Dev build's Info.plist has DontBurnVariant 'none', not Dev.`, when the variant is not `Dev` or the commit is not the short hash of the checked-out commit. Without it, a build that lost the keys would pass, because the app reads a missing variant as Release. How the keys get there is in [releases.md](releases.md#how-the-build-knows-its-variant).
 
 ### The string catalog
 
