@@ -36,11 +36,12 @@ Every time, right before you start the Dev build, check each condition:
 
 - **The screen is unlocked.** `printf '%s\n' 'import CoreGraphics' 'print((CGSessionCopyCurrentDictionary() as? [String: Any]).map { String($0["CGSSessionScreenIsLocked"] as? Bool ?? false) } ?? "no session")' | swift -` prints `false`. It reads the key that "Running the Dev build" in `rules/testing.md` names, and prints `no session` when there is no screen session to read, which fails the condition too.
 - **No other Dev build is running.** `pgrep -fl '/Build/Products/Debug/DontBurn.app/Contents/MacOS/DontBurn'` prints nothing. It finds a Dev build started from any worktree or the main checkout, and never the installed Release app. Stop your own earlier run first, by its process ID.
-- **A time is agreed, when the check opens the panel or the right-click menu.** The brief names its start and its end, and the end has not passed, as "Running the Dev build" in `rules/testing.md` says.
 
-When one fails, start nothing, and stop nothing you did not start. Check each, then end with one line for all of them: `RESULT: NEEDS_DECISION – not started: <each failed condition and what the owner should do>`, such as "unlock the screen", "agree a time to leave the Mac alone" or "quit the Dev build with process ID 1234, started from `.worktrees/<branch>`". The Leader passes it to the owner as one message and calls you again when he says it is fixed.
+No time with the owner is needed: no role waits for him, as "Running the Dev build" in `rules/testing.md` says.
 
-When the agreed time ends during the run, or the input check in "Running the Dev build" of `rules/testing.md` fails, close what is open as that section says. Open nothing more, stop the app, post no verdict, and end with `RESULT: NEEDS_DECISION – stopped, the maintainer is back: <what is proven and what is left>`. When only stopping the app is left, stop it with `kill <pid>`, as "Stopping the app" in `rules/testing.md` says, and go on to the verdict.
+When one fails, start nothing, and stop nothing you did not start. Look again every minute, for up to 60 minutes. A screen that unlocks, or another Dev build that stops, lets you start. When one still fails after that, end with one line for all of them: `RESULT: NEEDS_DECISION – not started: <each failed condition and what the owner should do>`, such as "unlock the screen" or "quit the Dev build with process ID 1234, started from `.worktrees/<branch>`". The Leader passes it to the owner as one message and calls you again when he says it is fixed.
+
+When you have waited 30 minutes in all during the run for the Mac to be free, as "Running the Dev build" in `rules/testing.md` says, close what is open as that section says. Open nothing more, stop the app, post no verdict, and end with `RESULT: NEEDS_DECISION – stopped, the Mac was not free: <what is proven and what is left>`. When only stopping the app is left, stop it with `kill <pid>`, as "Stopping the app" in `rules/testing.md` says, and go on to the verdict.
 
 ## Report
 
