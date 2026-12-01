@@ -297,7 +297,8 @@ struct OpenSettingsButton: View {
     }
 
     /// Keeps `appBefore` up to date while `window` is open, and when it closes,
-    /// hands the front back to that app if this app still has the front.
+    /// hands the front back to that app if this app still has the front and
+    /// no other window of it is open to work in.
     ///
     /// The user can leave for another app and come back, by choosing Settings
     /// again or by clicking its window, so the app before is the one that was
@@ -324,7 +325,13 @@ struct OpenSettingsButton: View {
                 break
             }
             activations.cancel()
-            if NSApplication.shared.isActive {
+            // Another window the user works in, such as the main window, keeps
+            // the front. Panels never become main, and the menu bar item's
+            // window has no title bar, so neither counts.
+            let otherWindowOpen = NSApplication.shared.windows.contains {
+                $0 !== window && $0.isVisible && $0.canBecomeMain
+            }
+            if NSApplication.shared.isActive, !otherWindowOpen {
                 appBefore?.activate(from: .current)
             }
             appBefore = nil
