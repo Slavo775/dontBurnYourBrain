@@ -30,6 +30,8 @@ final class SessionColumn {
     private(set) var notes: [AgentSession.ID: FocusOutcome] = [:]
     /// The session whose Focus runs, if any. One at a time.
     private(set) var focusing: AgentSession.ID?
+    /// Called when a Focus starts, from any of the places that press it.
+    @ObservationIgnored var onFocusStart: (() -> Void)?
     /// Called after Focus brought a tab forward.
     @ObservationIgnored var onFocused: (() -> Void)?
     /// Called after each hook event and each Focus, once the column has
@@ -105,6 +107,7 @@ final class SessionColumn {
         guard focusing == nil, let session = monitor?.currentSessions().first(where: { $0.id == id }) else { return }
         focusing = id
         notes[id] = nil
+        onFocusStart?()
         // The button cannot wait: a focus takes about 0.3 s in iTerm2 and up to
         // about 1 s in Terminal, longer for a minimized window, and as long as
         // the user takes over macOS's prompt.

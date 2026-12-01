@@ -66,6 +66,7 @@ struct ITerm2Focus: TerminalFocusing {
 /// tab at once.
 struct TerminalTabFocus: TerminalFocusing {
     let terminal = TerminalApp.terminal
+    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "focus")
 
     func focus(_ session: AgentSession) async -> FocusOutcome {
         guard case let .terminal(tty)? = session.focusHandle, session.stillHoldsTTY(lookingUp: Self.tty) else {
@@ -79,6 +80,9 @@ struct TerminalTabFocus: TerminalFocusing {
         let spaceChanges = NSWorkspace.shared.notificationCenter.notifications(
             named: NSWorkspace.activeSpaceDidChangeNotification,
         )
+        let terminals = Set(NSRunningApplication.runningApplications(withBundleIdentifier: terminal.rawValue)
+            .map(\.processIdentifier))
+        let windowsBefore = Self.onScreenWindows()
         let outcome = await AppleEvents.call(Self.script, handler: "focustty", with: "/dev/" + tty)
         // Activating Terminal brings forward the window that was in front when
         // it was last active. When that window is on another Space, such as
@@ -86,6 +90,15 @@ struct TerminalTabFocus: TerminalFocusing {
         // bringing the tab's window forward again moves on to the tab's own
         // Space, so the screen jumps twice. Before the move ends, it does nothing.
         guard outcome == .focused, await Self.arrives(spaceChanges, within: Self.spaceMoveLength) else {
+            return outcome
+        }
+        // The user switching Space during the wait is a Space change too, and a
+        // second script from a Space without Terminal's windows would move on
+        // to its other full-screen window. macOS's move brings a window of
+        // Terminal's on screen that was not before. One on another display, on
+        // screen all along, does not count.
+        guard Self.onScreenWindows().showsNewWindow(of: terminals, since: windowsBefore) else {
+            log.info("Focus in \(terminal.name, privacy: .public) skips the second step: not its own Space change")
             return outcome
         }
         guard session.stillHoldsTTY(lookingUp: Self.tty) else { return .gone }
@@ -98,6 +111,19 @@ struct TerminalTabFocus: TerminalFocusing {
 
     private static func tty(ofProcess processID: Int32) -> String? {
         TerminalDevice.name(ofProcess: processID)
+    }
+
+    /// The windows on screen now, by number, owner and layer. No name is read.
+    private static func onScreenWindows() -> [ScreenWindow] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        return list.compactMap { info in
+            guard let number = info[kCGWindowNumber as String] as? Int,
+                  let owner = info[kCGWindowOwnerPID as String] as? Int32,
+                  let layer = info[kCGWindowLayer as String] as? Int
+            else { return nil }
+            return ScreenWindow(number: number, processID: owner, layer: layer)
+        }
     }
 
     /// Whether one of `posts` arrives before `limit` ends. It counts those
@@ -232,10 +258,19 @@ enum AppleEvents {
         }
     }
 
+    /// Whether the screen is locked now. On an unlocked screen the key is missing.
+    nonisolated static var isScreenLocked: Bool {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return session?["CGSSessionScreenIsLocked"] as? Bool == true
+    }
+
     /// Calls `handler` in `source` with `argument`, which goes in as an Apple
-    /// event parameter, never into the script's text.
+    /// event parameter, never into the script's text. Sends nothing while the
+    /// screen is locked, read for each script, because Terminal's second one
+    /// can follow the first by up to a second.
     @concurrent
     nonisolated static func call(_ source: String, handler: String, with argument: String) async -> FocusOutcome {
+        guard !isScreenLocked else { return .notSent }
         guard let script = NSAppleScript(source: source) else { return .failed(0) }
         let call = NSAppleEventDescriptor(
             eventClass: appleScriptSuite,
@@ -330,7 +365,7 @@ final class TerminalFocus {
             return .notSent
         }
         // While it is locked, activating a terminal blocks for about 2 s and brings nothing forward.
-        guard !Self.isScreenLocked else {
+        guard !AppleEvents.isScreenLocked else {
             log.info("Focus while the screen is locked sends nothing")
             return .notSent
         }
@@ -342,10 +377,5 @@ final class TerminalFocus {
         }
         log.info("Focus in \(terminal.name, privacy: .public): \(String(describing: outcome), privacy: .public)")
         return outcome
-    }
-
-    private static var isScreenLocked: Bool {
-        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        return session?["CGSSessionScreenIsLocked"] as? Bool == true
     }
 }
