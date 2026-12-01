@@ -36,6 +36,22 @@ build() {
         -derivedDataPath DerivedData build 2>&1 | xcbeautify --quiet
 }
 
+# The built Dev app must carry its variant and this commit. BuildInfo reads a
+# missing variant as Release, so nothing else would fail when the keys are lost.
+variant() {
+    local plist=DerivedData/Build/Products/Debug/DontBurn.app/Contents/Info.plist found commit
+    found=$(plutil -extract DontBurnVariant raw -o - "$plist" 2>/dev/null)
+    commit=$(plutil -extract DontBurnCommit raw -o - "$plist" 2>/dev/null)
+    if [ "$found" != Dev ]; then
+        echo "The Dev build's Info.plist has DontBurnVariant '${found:-none}', not Dev."
+        return 1
+    fi
+    if [ "$commit" != "$(git rev-parse --short HEAD)" ]; then
+        echo "The Dev build's Info.plist has DontBurnCommit '${commit:-none}', not $(git rev-parse --short HEAD)."
+        return 1
+    fi
+}
+
 # Runs Xcode's own catalog sync, as a build in the Xcode app does, on a copy fed
 # the strings this build extracted, and fails when the copy differs from the
 # tracked catalog. The build system deletes the .stringsdata of a source that is
@@ -111,6 +127,7 @@ run format format
 run lint lint
 run generate generate
 run build build
+run variant variant
 run catalog catalog
 run tests tests
 run privacy privacy
