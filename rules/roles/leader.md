@@ -29,7 +29,7 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
 8. Choose the branch and the worktree as `rules/git.md` says.
 9. Comment on the card: `**Leader**: <plan, who works on it> → <next>`.
 
-**A brief** to a subagent holds: the card number, title and link (for reference, since subagents never touch Trello), the goal, the done-when list, the branch, the worktree path, what to do, the reports of the roles before it in full, the findings of earlier rounds and the round number. For a role that will open the panel or the right-click menu, the brief also holds the time the owner agreed to leave the Mac alone. Ask him right before the call, and write its start and its end, each with its date, in the brief and on the card. Paste the card text into the brief. The subagent cannot read Trello.
+**A brief** to a subagent holds: the card number, title and link (for reference, since subagents never touch Trello), the goal, the done-when list, the branch, the worktree path, what to do, the reports of the roles before it in full, the findings of earlier rounds and the round number. For a role that will open the panel or the right-click menu, the brief also holds the time the owner agreed to leave the Mac alone. Ask him right before the call, tell him the screen must stay unlocked during it, and write its start and its end, each with its date, in the brief and on the card. Paste the card text into the brief. The subagent cannot read Trello.
 
 ## 3. Routing
 
