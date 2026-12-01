@@ -125,19 +125,13 @@ public struct RangeTotals {
             }
         }
         let totals = workspaces.values
-            .sorted {
-                ($0.workspace.isArchived ? 1 : 0, $0.workspace.sortOrder, $0.workspace.name)
-                    < ($1.workspace.isArchived ? 1 : 0, $1.workspace.sortOrder, $1.workspace.name)
-            }
+            .sorted { $0.workspace.isListed(before: $1.workspace) }
             .map { workspace, time in
                 WorkspaceTotal(
                     workspace: workspace,
                     time: time,
                     projects: (projects[workspace.persistentModelID] ?? [:]).values
-                        .sorted {
-                            ($0.project.isArchived ? 1 : 0, $0.project.sortOrder, $0.project.name)
-                                < ($1.project.isArchived ? 1 : 0, $1.project.sortOrder, $1.project.name)
-                        }
+                        .sorted { $0.project.isListed(before: $1.project) }
                         .map { ProjectTotal(project: $0.project, time: $0.time) },
                 )
             }

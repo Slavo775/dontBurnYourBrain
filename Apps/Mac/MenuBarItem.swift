@@ -305,14 +305,13 @@ final class Countdown {
             announce(status, rhythm: rhythm, workspace: block?.workspace?.name ?? "", at: now)
             away?.follow(status.state)
             label = MenuBarLabel(status: status, workspace: block?.workspace, untrackedSince: since, at: now)
-            let tracked = try CompactPanel.trackedToday(in: context, now: now, calendar: .current)
-            panel = running.map { CompactPanel(idleBreak: $0, at: now, tracked: tracked) }
-                ?? CompactPanel(status: status, block: block, rhythm: rhythm, tracked: tracked)
-            trackedToday = MenuBarLabel.hoursAndMinutes(tracked)
+            // Read once, for the tracked time and the totals alike.
+            let today = try DayLog(day: now, in: context, now: now, calendar: .current)
+            panel = running.map { CompactPanel(idleBreak: $0, at: now, tracked: today.total) }
+                ?? CompactPanel(status: status, block: block, rhythm: rhythm, tracked: today.total)
+            trackedToday = MenuBarLabel.hoursAndMinutes(today.total)
             workspaces = try WorkspaceRoster(context: context).activeWorkspaces()
-            totals = try isPanelOpen
-                ? DayLog(day: now, in: context, now: now, calendar: .current).totals(including: workspaces)
-                : []
+            totals = isPanelOpen ? today.totals(including: workspaces) : []
             presets = try PresetRoster(context: context).presets().map(PresetName.init)
             saveBreaks()
             let next = MenuBarLabel.nextRedraw(status: status, rhythm: rhythm, untrackedSince: since, after: now)

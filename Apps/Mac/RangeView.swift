@@ -1,5 +1,6 @@
 import Charts
 import DontBurnCore
+import os
 import SwiftData
 import SwiftUI
 
@@ -11,10 +12,20 @@ struct RangeView: View {
     @Binding var range: HistoryRange
     let open: (RangeTotals.Bar) -> Void
 
+    /// When the store last saved, so a range that no longer ticks shows each change.
+    @State private var savedAt = Date.distantPast
+
     var body: some View {
-        // Every second, so today's bar and the totals count up.
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            content(now: fixedTime ?? timeline.date)
+        // Every second while the range holds now, so today's bar and the
+        // totals count up, and once at its end for its last minute. A range
+        // that has ended is built once, and again after each save.
+        TimelineView(SteppedSchedule { range.nextRedraw(after: $0) }) { timeline in
+            // Read before `fixedTime`, so a save draws a fixed time again too.
+            let latest = max(timeline.date, savedAt)
+            content(now: fixedTime ?? latest)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
+            savedAt = .now
         }
         .navigationTitle("History")
         .toolbar {
@@ -35,7 +46,7 @@ struct RangeView: View {
     @ViewBuilder
     private func content(now: Date) -> some View {
         // A failed read shows a note instead of the chart; the log has the reason.
-        if let totals = try? RangeTotals(range, in: context, now: now, calendar: .current) {
+        if let totals = totals(at: now) {
             Group {
                 if totals.isEmpty {
                     ContentUnavailableView("Nothing tracked", systemImage: "chart.bar")
@@ -61,6 +72,17 @@ struct RangeView: View {
         }
     }
 
+    /// The range's totals at `now`, or `nil` once the reason they could not be read is logged.
+    private func totals(at now: Date) -> RangeTotals? {
+        do {
+            return try RangeTotals(range, in: context, now: now, calendar: .current)
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                .error("Could not read a range's entries: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
     /// `12 – 18 Jan 2026` for a week, `January 2026` for a month.
     private static func name(of range: HistoryRange) -> String {
         switch range.span {
@@ -69,6 +91,18 @@ struct RangeView: View {
         case .month:
             range.start.formatted(.dateTime.month(.wide).year())
         }
+    }
+}
+
+/// A timeline that draws at its start, then at each date `next` gives after
+/// the one before. Once `next` gives none it waits for good rather than run
+/// out: a TimelineView on macOS whose schedule ran out was reported to keep
+/// redrawing.
+struct SteppedSchedule: TimelineSchedule {
+    let next: (Date) -> Date?
+
+    func entries(from start: Date, mode _: TimelineScheduleMode) -> some Sequence<Date> {
+        sequence(first: start) { next($0) ?? .distantFuture }
     }
 }
 

@@ -116,10 +116,15 @@ struct LastWeekTotals: View {
     let context: ModelContext
     let fixedTime: Date?
 
+    /// When the store last saved, so a correction to last week shows at once.
+    @State private var savedAt = Date.distantPast
+
     var body: some View {
-        // Every second, so a correction to last week shows at once.
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            let now = fixedTime ?? timeline.date
+        // Again when the week turns and after each save, never every second.
+        TimelineView(SteppedSchedule { HistoryRange.lastWeekTurn(after: $0, calendar: .current) }) { timeline in
+            // Read before `fixedTime`, so a save draws a fixed time again too.
+            let latest = max(timeline.date, savedAt)
+            let now = fixedTime ?? latest
             // The prototype's "Last week" group: 12 pt muted title, then 26 pt rows.
             VStack(alignment: .leading, spacing: 0) {
                 Text("Last week")
@@ -155,6 +160,9 @@ struct LastWeekTotals: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
+            savedAt = .now
         }
     }
 }
