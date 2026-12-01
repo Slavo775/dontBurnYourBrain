@@ -175,7 +175,7 @@ private func hours(_ value: Double, from date: Date) -> Date {
     let context = ModelContext(container)
     try SampleData.seed(into: context, now: nine)
 
-    let tracked = try CompactPanel.trackedToday(in: context, now: nine, calendar: utc)
+    let tracked = try DayLog(day: nine, in: context, now: nine, calendar: utc).total
 
     #expect(try tracked == (DayLog(day: nine, in: context, now: nine, calendar: utc).total))
     #expect(tracked > 0)
@@ -297,7 +297,7 @@ private func hours(_ value: Double, from date: Date) -> Date {
     #expect(today.items.map(\.length) == rows)
     #expect(today.totals.map(\.tracked) == totals)
     #expect(today.total == 130 * 60)
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: nine, calendar: utc) == 130 * 60)
+    #expect(try DayLog(day: nine, in: desk.context, now: nine, calendar: utc).total == 130 * 60)
 }
 
 @Test func `a running entry counts in whole minutes up to now`() throws {

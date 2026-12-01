@@ -339,14 +339,14 @@ func `a break with nothing running of zero minutes or less, or longer than a day
     let desk = try Desk()
     try desk.engine.start(desk.acme, minutes: 30, at: nine)
     try desk.engine.settle(at: at(30))
-    let totalBefore = try CompactPanel.trackedToday(in: desk.context, now: at(30), calendar: utc)
+    let totalBefore = try DayLog(day: at(30), in: desk.context, now: at(30), calendar: utc).total
     var resting: IdleBreak?
 
     try QuickAction.startBreak(minutes: 60, with: desk.engine, idleBreak: &resting, at: at(30))
     try QuickAction.extend.perform(with: desk.engine, idleBreak: &resting, at: at(40))
     try desk.engine.settle(at: at(110))
 
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: at(110), calendar: utc) == totalBefore)
+    #expect(try DayLog(day: at(110), in: desk.context, now: at(110), calendar: utc).total == totalBefore)
     #expect(try DayLog(day: nine, in: desk.context, now: at(110), calendar: utc).total == 30 * 60)
     #expect(try entries(desk.context).map(\.kind) == [.work])
     #expect(try entries(desk.context).first?.end == at(30))

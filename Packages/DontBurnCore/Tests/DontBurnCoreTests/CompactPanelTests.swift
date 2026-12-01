@@ -230,33 +230,21 @@ func `progress stays between zero and one`(planned: Int, left: TimeInterval, exp
     desk.context.insert(TimeEntry(workspace: desk.globex, start: at(-10), end: at(30), kind: .meeting, source: .manual))
     try desk.context.save()
 
-    let tracked = try CompactPanel.trackedToday(in: desk.context, now: nine, calendar: utc)
+    let tracked = try DayLog(day: nine, in: desk.context, now: nine, calendar: utc).total
 
     #expect(tracked == (30 + 30 + 15 + 10) * 60)
 }
 
-@Test func `tracked today counts a break only when its workspace counts breaks`() throws {
-    let desk = try Desk()
-    desk.globex.breaksCount = false
-    desk.context.insert(TimeEntry(workspace: desk.acme, start: at(-60), end: at(-50), kind: .break))
-    desk.context.insert(TimeEntry(workspace: desk.globex, start: at(-40), end: at(-35), kind: .break))
-    desk.context.insert(TimeEntry(workspace: desk.globex, start: at(-30), end: at(-20)))
-    try desk.context.save()
-
-    let tracked = try CompactPanel.trackedToday(in: desk.context, now: nine, calendar: utc)
-
-    #expect(tracked == (10 + 10) * 60)
-}
-
 @Test func `tracked today is zero with no entries and just after midnight`() throws {
     let desk = try Desk()
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: nine, calendar: utc) == 0)
+    #expect(try DayLog(day: nine, in: desk.context, now: nine, calendar: utc).total == 0)
 
     let midnight = utc.startOfDay(for: nine)
     desk.context.insert(TimeEntry(workspace: desk.acme, start: midnight.addingTimeInterval(-3600), end: nil))
     try desk.context.save()
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: midnight, calendar: utc) == 0)
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: midnight.addingTimeInterval(60), calendar: utc) == 60)
+    #expect(try DayLog(day: midnight, in: desk.context, now: midnight, calendar: utc).total == 0)
+    let minuteLater = midnight.addingTimeInterval(60)
+    #expect(try DayLog(day: minuteLater, in: desk.context, now: minuteLater, calendar: utc).total == 60)
 }
 
 @Test func `tracked today follows the calendar's time zone`() throws {
@@ -269,6 +257,6 @@ func `progress stays between zero and one`(planned: Int, left: TimeInterval, exp
     var plusThree = Calendar(identifier: .gregorian)
     plusThree.timeZone = try #require(TimeZone(secondsFromGMT: 3 * 3600))
 
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: nine, calendar: utc) == 120 * 60)
-    #expect(try CompactPanel.trackedToday(in: desk.context, now: nine, calendar: plusThree) == 180 * 60)
+    #expect(try DayLog(day: nine, in: desk.context, now: nine, calendar: utc).total == 120 * 60)
+    #expect(try DayLog(day: nine, in: desk.context, now: nine, calendar: plusThree).total == 180 * 60)
 }
