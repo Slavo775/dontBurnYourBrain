@@ -244,7 +244,7 @@ Card #8 writes `docs/spikes/phase-0.md` across all the spikes and corrects the s
 - Error −1712, with a dialog open: the row's note was read at about 5.3 s, after the script's 5-second timeout.
 - With neither terminal in use, the sessions were listed without Focus.
 - A locked screen was not tried by hand. The Reviewer read the guard in the code. The lock is read once per press, so Terminal's second run, up to 1 s later, is not checked again.
-- A session inside tmux was not tried. The Reviewer reasoned from tmux's defaults that its handle is wrong: in Terminal the tab looks gone, and in iTerm2 Focus can bring forward the tab where the tmux server started.
+- A session inside tmux was not tried. The Reviewer reasoned from tmux's defaults that its handle is wrong: in Terminal the tab looks gone, and in iTerm2 Focus can bring forward the tab where the tmux server started. *1 Dec 2026:* card #89 tried it with GNU screen, and such a session now has no Focus, [below](#card-89-sessions-inside-tmux-or-screen).
 
 **For whoever checks the next round:**
 
@@ -252,3 +252,25 @@ Card #8 writes `docs/spikes/phase-0.md` across all the spikes and corrects the s
 - In Terminal, AppleScript's `front window` can name another window in full screen even when the right one is key. Round 2 read Terminal's focused window through accessibility instead.
 
 **Still open after card #51:** the focus from a signed, hardened build. The Dev build is signed to run locally, without the hardened runtime ([plan.md](../spec/plan.md), phase 6). Whether `activate` raises every window, and another Space with the Space setting off, stay open too.
+
+## Card #89: sessions inside tmux or screen
+
+*1 Dec 2026.* The Developer tried the unchanged code (e4d0421) in the Dev build, with a stand-in home and the session stand-in of [rules/testing.md](../../rules/testing.md): a shell in a window the Developer opened, which sent one `SessionStart` through `dontburn-hook --target dev`. screen was the real `/usr/bin/screen` 4.00.03. tmux is not installed, and by the owner's decision at intake nothing was installed, so tmux was the same stand-in with a made-up `TMUX`. Each Focus was pressed through the row's accessibility action.
+
+| Case | What the hook sent | What Focus did |
+|---|---|---|
+| screen in Terminal | Terminal's bundle id, and screen's own pty as the tty, which no tab holds | Nothing came forward. The row read "Terminal could not be brought forward." (−1700), because Terminal had a window whose `id` is `missing value`. Card #90, in PR #81, fixes that error. Without that fix, the row would read "This session's tab is gone." and drop a live session |
+| screen in iTerm2, started in window A, reattached from window B with `screen -d -r` | Window A's `ITERM_SESSION_ID` | Window A came forward, not B, which showed the session. This confirms the Reviewer's reasoning on card #51 |
+| tmux stand-in, in Terminal and in iTerm2 | Its own tab's handle, and the flag | Only shows that the flag reaches the hook. No real tmux stood behind it |
+| Outside a multiplexer, in Terminal and in iTerm2 | Its own tab's handle | Its own window came forward |
+
+**What card #89 does.** The hook sends `inside_multiplexer`, `true` when `TMUX` or `STY` is set, even to an empty value. Their values are never read, stored, sent or logged. A session with the flag has no Focus handle, in Terminal, iTerm2, VS Code and Cursor, because its `__CFBundleIdentifier` and `ITERM_SESSION_ID` are the ones the multiplexer's server started with. They can name another tab, or even another app. An older `Sessions.json`, or an event from an older hook, has no flag and keeps Focus ([design.md](../spec/design.md#expanded-panel-on-the-mac)).
+
+**Checked after the change.** The Tester saw no Focus for screen in Terminal and in iTerm2, and for the tmux stand-in in both. Sessions outside kept Focus and brought their own windows forward. The sample data's rows kept Focus.
+
+**Still open:**
+
+- Focusing the right tmux pane or window, a layer on top of the outer terminal's adapter, as the table of other terminals above says.
+- A shell inside tmux that unsets `TMUX` reads as outside, and keeps the wrong handle.
+- zellij, which sets `ZELLIJ`, is not covered.
+- A row's terminal label also comes from the inherited `__CFBundleIdentifier`, so inside a multiplexer it can name the terminal where the server started.

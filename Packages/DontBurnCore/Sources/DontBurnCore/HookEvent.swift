@@ -169,11 +169,22 @@ public struct HookEnvironment: Codable, Equatable, Sendable {
     public var bundleIdentifier: String?
     /// `ITERM_SESSION_ID`, shaped `w0t0p0:<UUID>`, set only in iTerm2.
     public var iTermSessionID: String?
+    /// `true` when `TMUX` or `STY` is set, even to an empty value, which
+    /// means the hook runs inside tmux or GNU screen. `nil` otherwise, so an
+    /// event from outside one, like one from an older hook tool, carries no
+    /// such field. Only whether they are set is kept, never their values.
+    ///
+    /// Empty counts as set. Neither tool sets an empty value, so one was set
+    /// by hand, most likely inside a multiplexer, such as `export TMUX=` to
+    /// start a nested tmux. A Focus button lost by mistake is better than a
+    /// wrong tab brought forward.
+    public var isInsideMultiplexer: Bool?
 
     enum CodingKeys: String, CodingKey {
         case configDirectory = "CLAUDE_CONFIG_DIR"
         case bundleIdentifier = "__CFBundleIdentifier"
         case iTermSessionID = "ITERM_SESSION_ID"
+        case isInsideMultiplexer = "inside_multiplexer"
     }
 
     /// The app's variables among `variables`, such as a process's whole
@@ -182,5 +193,6 @@ public struct HookEnvironment: Codable, Equatable, Sendable {
         configDirectory = variables["CLAUDE_CONFIG_DIR"]
         bundleIdentifier = variables["__CFBundleIdentifier"]
         iTermSessionID = variables["ITERM_SESSION_ID"]
+        isInsideMultiplexer = variables["TMUX"] != nil || variables["STY"] != nil ? true : nil
     }
 }

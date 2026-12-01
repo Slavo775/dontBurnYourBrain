@@ -83,6 +83,10 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
     /// whatever the terminal. The variable is inherited, by tmux for one, so
     /// only the iTerm2 adapter reads it.
     public private(set) var tabID: String?
+    /// Whether the `claude` process runs inside tmux or GNU screen, as
+    /// ``HookEnvironment/isInsideMultiplexer`` says. `nil` in a file an older
+    /// version wrote, or from an older hook tool, which counts as `false`.
+    private(set) var isInsideMultiplexer: Bool?
     /// When the last event that showed activity came. A `Notification` with
     /// `idle_prompt` reports the lack of it, so it does not count.
     public private(set) var lastActivity: Date
@@ -151,6 +155,7 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
         tty = event.tty
         let afterColon = event.environment?.iTermSessionID?.split(separator: ":", maxSplits: 1).dropFirst().first
         tabID = afterColon.map(String.init).flatMap { UUID(uuidString: $0) == nil ? nil : $0 }
+        isInsideMultiplexer = event.environment?.isInsideMultiplexer
     }
 
     fileprivate mutating func apply(_ effect: Effect, at now: Date) {
