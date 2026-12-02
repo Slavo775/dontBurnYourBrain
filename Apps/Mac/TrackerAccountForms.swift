@@ -74,7 +74,8 @@ struct NewJiraAccountForm: View {
                         CheckResult(state: check)
                         if let addError {
                             Label(addError, systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.red)
+                                .font(.callout)
+                                .foregroundStyle(Color.bad)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -189,7 +190,7 @@ private enum CheckState: Equatable {
     case failed(String)
 }
 
-/// The result of a Test, under its button.
+/// The result of a Test, under its button, in the design's ok and bad colours.
 private struct CheckResult: View {
     let state: CheckState
 
@@ -203,10 +204,12 @@ private struct CheckResult: View {
                 .accessibilityLabel("Testing")
         case .passed:
             Label("Connected", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .font(.callout)
+                .foregroundStyle(Color.good)
         case let .failed(message):
             Label(message, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.red)
+                .font(.callout)
+                .foregroundStyle(Color.bad)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

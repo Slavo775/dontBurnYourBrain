@@ -166,17 +166,18 @@ struct TrackersPane: View {
     }
 }
 
-/// The Trackers tab with no account: one line, and a way to add the first.
+/// The Trackers tab with no account: one line, and a way to add the first,
+/// as the Workspaces and Rhythm tabs show theirs.
 private struct NoTrackersView: View {
     let add: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text("No tracker is connected.")
-                .foregroundStyle(.secondary)
+        ContentUnavailableView {
+            Label("No tracker connected", systemImage: "checklist")
+        } actions: {
             Button("Add a Jira account", action: add)
+                .buttonStyle(.borderedProminent)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

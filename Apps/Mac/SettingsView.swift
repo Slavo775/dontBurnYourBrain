@@ -81,7 +81,8 @@ struct SettingsView: View {
             Tab("Sessions", systemImage: "terminal", value: .sessions) {
                 SessionsPane(setup: hookSetup, terminalFocus: terminalFocus, alerts: alerts)
             }
-            Tab("Trackers", systemImage: "ticket", value: .trackers) {
+            // The prototype's check mark, as a list of issues.
+            Tab("Trackers", systemImage: "checklist", value: .trackers) {
                 if let container, let trackers {
                     TrackersPane(connections: trackers)
                         .modelContainer(container)

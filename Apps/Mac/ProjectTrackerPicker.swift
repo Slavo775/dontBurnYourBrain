@@ -91,7 +91,7 @@ private struct TrackerScopePicker: View {
             if case let .failed(message) = loading {
                 Text(message)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.bad)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Try again") { loadRequest += 1 }
             }
