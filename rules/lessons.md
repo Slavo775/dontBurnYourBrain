@@ -159,3 +159,11 @@ These were learned in the reference flow before this project started. All are `a
 - **What happened:** on card #90 (PR #81), the hand test needed the owner at the Mac for 30 to 40 minutes, to press Focus and swipe between Spaces, as card #51 had. The flow stopped twice to ask him for a time. He decided in the chat that no test waits for him any more.
 - **Root cause:** the agreed time from the entry of 2026-11-25, "The open panel takes the owner's keys", made every check that opens the panel or the menu wait for him. Card texts gave him hand steps, such as his own full-screen window and his swipes, that a role can do with its own windows and the Space shortcuts.
 - **Proposed change:** in `rules/testing.md`, "Running the Dev build": no agreed time, a 10-second input check before each opening and each key posted to the whole Mac, and stand-ins for the owner's hand steps. Its parts in `rules/roles/tester.md`, `rules/roles/leader.md`, `rules/roles/developer.md`, `rules/roles/designer.md` and `rules/safety-and-privacy.md`.
+
+## 2026-12-01 · A changelog left out what a user cannot do and must do first · accepted
+
+- **What happened:** on card #55 (PR #72), the 0.3.0 changelog failed two rounds. Every sentence was true each time, but each finding was something missing:
+  - The Tester, on 1bc8f3e: line 13 read as if every session row had Focus, though only Terminal, iTerm2, VS Code and Cursor rows do. Line 33 left out the editors' `window.openFoldersInNewWindow` limit from `docs/spec/design.md`.
+  - The Reviewer, on 5c35449: line 31 never said to uninstall the hook before deleting the app. Without that, the hook's lines stay in a Claude Code profile and may show hook errors. No doc said this.
+- **Root cause:** the Leader's brief listed the notes to cover from `docs/spec/plan.md` and left the rest to the Developer. It did not ask, for each feature, who or what it does not reach, which of its limits are in `docs/spec/design.md`, and what the app writes outside its own data folder, with how a user removes it.
+- **Proposed change:** one rule in `rules/roles/leader.md`, section 2 "Intake and brief".

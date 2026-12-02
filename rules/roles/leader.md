@@ -26,9 +26,13 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
 5. When a task adds or moves something in a shared element (the menu bar item, the panel, the window sidebar), write that element's documented limits from `docs/spec/design.md` on the card and into the brief.
 6. When a task adds a dependency, the card names it with its license and the reason before work starts. The owner says yes, and the Reviewer checks both.
 7. When a task makes the app ask for a permission at a new moment, its first ask included, the brief names that moment and where the app shows the reason at that moment, as "Permissions one at a time" in `rules/safety-and-privacy.md` requires. When the card, the spec and the rules leave either open, ask the owner at intake.
-8. List the open pull requests and the files they change: `gh pr list --json number,title,files`. When one touches the same files, name it on the card with the merge order.
-9. Choose the branch and the worktree as `rules/git.md` says.
-10. Comment on the card: `**Leader**: <plan, who works on it> → <next>`.
+8. When a task writes a section of `CHANGELOG.md`, the brief asks the author to find three things for each feature in it, to say them in the section, and to list them in its report:
+   - who or what the feature does not reach;
+   - its limits, as `docs/spec/design.md` names them;
+   - everything the app writes outside its own data folder, such as a hook in another tool's settings file, and the steps that remove it before the app is deleted.
+9. List the open pull requests and the files they change: `gh pr list --json number,title,files`. When one touches the same files, name it on the card with the merge order.
+10. Choose the branch and the worktree as `rules/git.md` says.
+11. Comment on the card: `**Leader**: <plan, who works on it> → <next>`.
 
 **A brief** to a subagent holds: the card number, title and link (for reference, since subagents never touch Trello), the goal, the done-when list, the branch, the worktree path, what to do, the reports of the roles before it in full, the findings of earlier rounds and the round number. Never ask the owner for a time or a hand step before a role checks the card in the Dev build: no role waits for him. A step the card gives him is done with the stand-ins of "Running the Dev build" in `rules/testing.md`, and the brief says which. Paste the card text into the brief. The subagent cannot read Trello.
 
