@@ -151,7 +151,7 @@ These were learned in the reference flow before this project started. All are `a
 ## 2026-11-30 · The brief chose when a permission is asked, without its reason · accepted
 
 - **What happened:** on card #53 (PR #70), the Leader's brief told the Developer to ask for the notification permission at the first session alert. The Reviewer rejected `e8a46fd`: the question came with the panel closed and often with no block running, so no reason was shown, against "Permissions one at a time, each asked when it is first needed, with the reason" in `rules/safety-and-privacy.md`. The owner moved the question to Install in Settings → Sessions, and the fix took another round of the Developer, the Tester and the Reviewer.
-- **Root cause:** section 2 of `rules/roles/leader.md` asks the Leader to challenge a card, but nothing makes the brief name, for a permission the change asks at a new moment, that moment and where the app shows the reason. The Leader filled the gap with "the same way the first block asks", which held for blocks only because the panel is open then.
+- **Root cause:** section 2 of `rules/roles/leader.md` asks the Leader to challenge a card, but nothing makes the brief name, for a permission the change asks at a new moment, that moment and where the app shows the reason. The Leader filled the gap with "the same way the first block asks", which held for blocks started from the panel only, because the panel is open then.
 - **Proposed change:** one item in `rules/roles/leader.md`, section 2 "Intake and brief".
 
 ## 2026-12-01 · Tests waited for the owner · accepted

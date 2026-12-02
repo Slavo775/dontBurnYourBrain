@@ -25,7 +25,7 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
 4. The first card that adds a window or panel confirms that `-DontBurnAppearance`, the launch argument for the mode named in "Checking a screen" of `rules/testing.md`, reaches it, and puts that into its done-when list.
 5. When a task adds or moves something in a shared element (the menu bar item, the panel, the window sidebar), write that element's documented limits from `docs/spec/design.md` on the card and into the brief.
 6. When a task adds a dependency, the card names it with its license and the reason before work starts. The owner says yes, and the Reviewer checks both.
-7. When a task makes the app ask for a permission at a new moment, its first ask included, the brief names that moment and where the app shows the reason at that moment, as "Permissions one at a time" in `rules/safety-and-privacy.md` requires. When the card leaves either open, ask the owner at intake.
+7. When a task makes the app ask for a permission at a new moment, its first ask included, the brief names that moment and where the app shows the reason at that moment, as "Permissions one at a time" in `rules/safety-and-privacy.md` requires. When the card, the spec and the rules leave either open, ask the owner at intake.
 8. List the open pull requests and the files they change: `gh pr list --json number,title,files`. When one touches the same files, name it on the card with the merge order.
 9. Choose the branch and the worktree as `rules/git.md` says.
 10. Comment on the card: `**Leader**: <plan, who works on it> → <next>`.
