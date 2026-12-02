@@ -62,8 +62,10 @@ struct NewJiraAccountForm: View {
                         .accessibilityLabel("Name")
                 }
                 GridRow {
+                    // An empty cell. Unsized, it would keep the fields
+                    // narrower than on the Rhythm tab.
                     Color.clear
-                        .gridCellUnsizedAxes([.horizontal, .vertical])
+                        .frame(width: 0, height: 0)
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Button("Test") { checkRequest += 1 }
@@ -150,10 +152,14 @@ struct TrackerAccountForm: View {
                     Text("Email and API token, kept in the Keychain on this Mac.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        // Measured at its full width, so the row is no taller than its lines.
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 GridRow {
+                    // An empty cell. Unsized, it would keep the fields
+                    // narrower than on the Rhythm tab.
                     Color.clear
-                        .gridCellUnsizedAxes([.horizontal, .vertical])
+                        .frame(width: 0, height: 0)
                     VStack(alignment: .leading, spacing: 8) {
                         Button("Test") { checkRequest += 1 }
                             .disabled(check == .checking)
