@@ -91,6 +91,116 @@ func `the project's tracker scope is never checked`(kind: IssueOwnerKind) throws
     #expect(throws: Never.self) { try IssueLink.checkLinkable(setup.acm412, from: setup.acmeJira, for: setup.webShop) }
 }
 
+// MARK: - The tracker kind
+
+/// A Trello issue, which no Jira account may give.
+private let trelloCard = DontBurnCore.Issue(
+    trackerKind: .trello, key: "a1B2c3D4", title: "Launch banner copy",
+    webAddress: URL(string: "https://trello.example/c/a1B2c3D4"),
+)
+
+@Test(arguments: IssueOwnerKind.allCases)
+func `an issue typed by hand is refused with the project's own account, and the old link stays`(
+    kind: IssueOwnerKind,
+) throws {
+    let setup = IssueLinkSetup()
+    let owner = try setup.owner(kind, on: setup.webShop)
+    try owner.link(setup.acm412, from: setup.acmeJira)
+    let earlier = try #require(owner.issueLink)
+
+    #expect(throws: IssueLinkError.trackerKindMismatch) { try owner.link(setup.typed, from: setup.acmeJira) }
+
+    #expect(owner.issueLink === earlier)
+    #expect(earlier.issue == setup.acm412)
+    #expect(earlier.trackerAccount === setup.acmeJira)
+}
+
+@Test(arguments: IssueOwnerKind.allCases)
+func `a Trello issue is refused with the project's Jira account, and the old link stays`(kind: IssueOwnerKind) throws {
+    let setup = IssueLinkSetup()
+    let owner = try setup.owner(kind, on: setup.webShop)
+    try owner.link(setup.acm412, from: setup.acmeJira)
+    let earlier = try #require(owner.issueLink)
+
+    #expect(throws: IssueLinkError.trackerKindMismatch) { try owner.link(trelloCard, from: setup.acmeJira) }
+
+    #expect(owner.issueLink === earlier)
+    #expect(earlier.issue == setup.acm412)
+}
+
+@Test(arguments: IssueOwnerKind.allCases)
+func `a tracker's issue with no account is refused with no project or none on the project, and the old link stays`(
+    kind: IssueOwnerKind,
+) throws {
+    let setup = IssueLinkSetup()
+    let loose = try setup.owner(kind, on: nil)
+    let onMobile = try setup.owner(kind, on: setup.mobileApp)
+    try loose.link(setup.typed, from: nil)
+    try onMobile.link(setup.typedToo, from: nil)
+    let earlier = try [#require(loose.issueLink), #require(onMobile.issueLink)]
+
+    #expect(throws: IssueLinkError.trackerKindMismatch) { try loose.link(setup.acm412, from: nil) }
+    #expect(throws: IssueLinkError.trackerKindMismatch) { try onMobile.link(setup.acm412, from: nil) }
+    #expect(throws: IssueLinkError.trackerKindMismatch) { try onMobile.link(trelloCard, from: nil) }
+
+    #expect(loose.issueLink === earlier[0])
+    #expect(onMobile.issueLink === earlier[1])
+    #expect(earlier.map(\.issue) == [setup.typed, setup.typedToo])
+}
+
+@Test(arguments: IssueOwnerKind.allCases)
+func `a fitting kind is still linked: typed by hand with no account, Jira with the project's Jira account`(
+    kind: IssueOwnerKind,
+) throws {
+    let setup = IssueLinkSetup()
+    let loose = try setup.owner(kind, on: nil)
+    let onMobile = try setup.owner(kind, on: setup.mobileApp)
+    let onWebShop = try setup.owner(kind, on: setup.webShop)
+
+    try loose.link(setup.typed, from: nil)
+    try onMobile.link(setup.typedToo, from: nil)
+    try onWebShop.link(setup.acm415, from: setup.acmeJira)
+
+    #expect(loose.issueLink?.issue == setup.typed)
+    #expect(onMobile.issueLink?.issue == setup.typedToo)
+    #expect(onWebShop.issueLink?.issue == setup.acm415)
+    #expect(onWebShop.issueLink?.trackerKind == .jira)
+}
+
+@Test(arguments: IssueOwnerKind.allCases)
+func `a Trello issue is linked with the project's own Trello account`(kind: IssueOwnerKind) throws {
+    let setup = IssueLinkSetup()
+    let board = TrackerAccount(kind: .trello, baseAddress: "https://trello.example", displayName: "Acme Trello")
+    setup.mobileApp.trackerAccount = board
+    let owner = try setup.owner(kind, on: setup.mobileApp)
+
+    #expect(throws: IssueLinkError.trackerKindMismatch) { try owner.link(setup.acm412, from: board) }
+    try owner.link(trelloCard, from: board)
+
+    #expect(owner.issueLink?.trackerKind == .trello)
+    #expect(owner.issueLink?.trackerAccount === board)
+}
+
+@Test func `the account is checked before the tracker kind`() {
+    let setup = IssueLinkSetup()
+
+    // Another account and the wrong kind: the account answers.
+    #expect(throws: IssueLinkError.notFromProjectTracker) {
+        try IssueLink.checkLinkable(trelloCard, from: setup.globexJira, for: setup.webShop)
+    }
+    // No account where the project has one, with a kind that needs one.
+    #expect(throws: IssueLinkError.notFromProjectTracker) {
+        try IssueLink.checkLinkable(setup.acm412, from: nil, for: setup.webShop)
+    }
+    // An account where the project has none, with no kind.
+    #expect(throws: IssueLinkError.noProjectTracker) {
+        try IssueLink.checkLinkable(setup.typed, from: setup.acmeJira, for: setup.mobileApp)
+    }
+    #expect(throws: IssueLinkError.noProjectTracker) {
+        try IssueLink.checkLinkable(trelloCard, from: setup.acmeJira, for: nil)
+    }
+}
+
 // MARK: - Changing a link
 
 @Test(arguments: IssueOwnerKind.allCases)
