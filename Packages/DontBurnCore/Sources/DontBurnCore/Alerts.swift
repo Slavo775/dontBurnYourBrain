@@ -193,15 +193,28 @@ public struct PlannedAlert: Equatable, Sendable {
     /// and it stays in the pending plan while it is on its way, unless `plan`
     /// holds its kind, whose new request replaces it. Once shown, it is no
     /// longer pending, so sparing it costs nothing.
+    ///
+    /// A kind that `plan` holds at the same whole second as `pending` is
+    /// spared too, whatever its text. Its add, which waits for the
+    /// notification center, either replaces the request in time, or comes
+    /// once that second has begun and is skipped, and the old request then
+    /// shows it, with its old text rather than none.
     public static func replacing(
         _ pending: [Self], with plan: [Self], at now: Date,
     ) -> (pending: [Self], spared: Set<AlertKind>) {
         let onTheirWay = pending.filter { alert in
-            alert.date.timeIntervalSinceReferenceDate.rounded(.down) <= now.timeIntervalSinceReferenceDate
-                && now.timeIntervalSince(alert.date) < 1
+            alert.wholeSecond <= now.timeIntervalSinceReferenceDate && now.timeIntervalSince(alert.date) < 1
+        }
+        let unmoved = pending.filter { alert in
+            plan.contains { $0.kind == alert.kind && $0.wholeSecond == alert.wholeSecond }
         }
         let kept = onTheirWay.filter { alert in !plan.contains { $0.kind == alert.kind } }
-        return (kept + plan, Set(onTheirWay.map(\.kind)))
+        return (kept + plan, Set((onTheirWay + unmoved).map(\.kind)))
+    }
+
+    /// The second its notification shows in, as the trigger keeps it, in seconds since the reference date.
+    private var wholeSecond: TimeInterval {
+        date.timeIntervalSinceReferenceDate.rounded(.down)
     }
 
     private func showsSame(as other: Self) -> Bool {
