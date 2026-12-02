@@ -47,11 +47,15 @@ The step reads `DontBurnVariant` and `DontBurnCommit` from the Info.plist of the
 
 A build in the Xcode app rewrites `Apps/Mac/Localizable.xcstrings`: it adds the strings the code uses and deletes the keys it believes are unused. A build with `xcodebuild` never rewrites the catalog.
 
-The app target sets `SWIFT_EMIT_LOC_STRINGS: YES` in `project.yml`, so the compiler reports every interface string the code uses. The catalog step copies the catalog into a temporary folder and runs `xcrun xcstringstool sync` on the copy, fed the strings from the check's own build, as a build in the Xcode app would. If the copy differs from the tracked file, the check fails and prints `add key:` and `remove key:` lines, or a short diff when the keys are the same but the content differs. The tracked file is never written. The step takes about a tenth of a second.
+The app target sets `SWIFT_EMIT_LOC_STRINGS: YES` in `project.yml`, so the compiler reports every interface string the code uses. The catalog step copies the catalog into a temporary folder and runs `xcrun xcstringstool sync` on the copy, fed the strings from the check's own build, as a build in the Xcode app would. If the copy differs from the tracked file, the check fails and prints `add key:` and `remove key:` lines, or a short diff when the keys are the same but the content differs. The tracked file is never written. The temporary folder is removed when the step ends, whether it passes, fails or is interrupted with Ctrl-C. The step takes about a tenth of a second.
 
-It catches a key the code uses that is missing from the catalog, a key the code no longer uses, and a changed key. It does not catch a formatting change, such as a missing final newline, because `sync` keeps the file's formatting. If extraction is turned off, every key shows as removed.
+It catches a key the code uses that is missing from the catalog, a key the code no longer uses, and a changed key. It does not catch a formatting change, such as a missing final newline, because `sync` keeps the file's formatting.
 
-`xcstringstool` comes with Xcode. Without it, the step says it was skipped and the rest of the check runs. Such a machine usually stops earlier anyway, because SwiftLint needs Xcode too.
+The step reads the strings only for the architectures of the binary the build just linked, found with `lipo -archs`. The build system keeps the folder of another architecture from an earlier build, and its old strings would hide a key removed from the code.
+
+If the build extracted no strings, the step fails before `sync` with `The build extracted no strings, so string extraction is probably off.` and a line saying the app target needs `SWIFT_EMIT_LOC_STRINGS: YES` in `project.yml`. Without that check, every key would show as removed.
+
+`xcstringstool` and `lipo` come with Xcode, and the step needs `jq` too. Without `xcstringstool`, the step says it was skipped and the rest of the check runs. Such a machine usually stops earlier anyway, because SwiftLint needs Xcode too.
 
 After a build in the Xcode app, still look at `git status` before committing.
 
