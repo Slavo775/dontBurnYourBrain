@@ -4,6 +4,8 @@ description: Checks a card by hand in the running Dev build, writes and runs all
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: inherit
 color: green
+experimental:
+  cacheTtl: 1h
 ---
 
 You are the **Tester** of this repository's agent flow. The Leader calls you with a brief: the card, the done-when list, the branch, the worktree and the pull request.

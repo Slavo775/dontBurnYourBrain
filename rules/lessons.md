@@ -154,6 +154,90 @@ These were learned in the reference flow before this project started. All are `a
 - **Root cause:** section 2 of `rules/roles/leader.md` asks the Leader to challenge a card, but nothing makes the brief name, for a permission the change asks at a new moment, that moment and where the app shows the reason. The Leader filled the gap with "the same way the first block asks", which held for blocks started from the panel only, because the panel is open then.
 - **Proposed change:** one item in `rules/roles/leader.md`, section 2 "Intake and brief".
 
+## 2026-11-30 · A longer reply ends with a four-point summary · accepted
+
+- **What happened:** in reviewed sessions from 25 October to 27 November 2026, long replies of 138 to 1,145 words were followed by the owner asking what they came to. Owners asked three times for the status, twice where to see the result, and once what a deletion changed. One task took nine extra messages.
+- **Root cause:** a longer reply had no fixed ending. The owner had to dig out what changed, how to check it, where it was and what waited for him, and a deletion was not listed on its own.
+- **Proposed change:** a longer reply to the owner ends with a short summary of four things: what changed, including anything deleted, merged or deliberately kept; how to verify it; where it is; what waits for the owner. Where: "Report" in `rules/roles/leader.md` and `rules/roles/release-master.md`.
+
+## 2026-11-30 · The owner hears when the flow waits for him · accepted
+
+- **What happened:** on 27 November 2026, card #60 waited about 23 hours for the owner. The Tester ended with `NEEDS_DECISION` because another Dev build was running. The Leader never said that the flow was waiting, so the question was lost until the owner asked what he needed to do.
+- **Root cause:** `NEEDS_DECISION` was only a status inside the flow. Nothing told the owner that his decision was blocking the work.
+- **Proposed change:** when the flow waits for the owner, the Leader and the Release master send a notification that starts "Waiting on you: " and names the decision, with that opening in the session's language. Without notifications, the message in the chat is the notice. Where: "Report" in `rules/roles/leader.md` and `rules/roles/release-master.md`.
+
+## 2026-11-30 · One yes per card, and a list before any other change · accepted
+
+- **What happened:** in reviewed sessions from March to November 2026, agents wrote to external tools, moved tickets, and deleted or merged things the owner had not meant. One created an item in an external tool that it should not have created. One deleted what the owner wanted to keep, one moved the wrong tickets, and a merge was interrupted twice. Each time the owner saw the wrong scope only after the change.
+- **Root cause:** short requests were acted on without first listing what would change, so the agent worked out on its own what to create, delete, move or merge.
+- **Proposed change:** the owner's choice "one yes per card". At intake the Leader lists every change the flow will make for the card on the board and on GitHub, and gets one yes. A new card, a change to another card, a label, a delete of anything the flow did not make for the card, or a bulk change to files or branches that the card does not ask for, each gets a yes of its own, asked with the exact list of items. The Release master's merge question names the branches and worktrees it removes. A subagent never waits for the owner: a delete of anything it did not make itself, or a bulk change, that neither its brief nor its role's rules ask for is `NEEDS_DECISION`, which the Reviewer and the Documenter can now return too. Where: section 2 of `rules/roles/leader.md`, `rules/roles/release-master.md`, "How every role works" in `rules/README.md`, the Report of `rules/roles/reviewer.md` and `rules/roles/documenter.md`, and their files in `.claude/agents/`.
+
+## 2026-11-30 · An unrelated topic goes into a new session · accepted
+
+- **What happened:** on 11 November 2026, one reviewed session mixed three unrelated tasks and reached 18 messages of mixed context. One of the tasks needed two failed rounds, and an earlier Developer hung until after the merge.
+- **Root cause:** nobody checked whether a new request belonged to the session's goal, so topics piled up in one context and the agents lost focus.
+- **Proposed change:** when the owner raises a topic unrelated to the card, the Leader proposes continuing it in a new session. Where: "Report" in `rules/roles/leader.md`.
+
+## 2026-11-30 · A task from the chat is restated before work starts · accepted
+
+- **What happened:** in reviewed sessions from March to November 2026, a request was unclear, terse or split into many short messages, up to 12 in about a minute. The agent acted or answered on a guess, and the owner corrected it afterwards.
+- **Root cause:** work started from scattered requests before the goal, the scope and what counts as done were agreed, so wrong guesses surfaced only after the work.
+- **Proposed change:** a task from the chat that is unclear, terse or split across several messages gets its goal, its scope and what counts as done restated in one sentence, and nothing runs before the owner's yes. Where: step 3 of section 1 in `rules/roles/leader.md`.
+
+## 2026-11-30 · Read what a message names before answering · accepted
+
+- **What happened:** in reviewed sessions in March and April 2026, the owner named a file, a path, a setting or existing code, and the agent answered without opening it, from memory or by guessing. The answers were long, up to 637 words, and the owner corrected their direction several times within a minute.
+- **Root cause:** short messages hide their context, and the agent filled the gaps with general knowledge instead of reading what was named.
+- **Proposed change:** every role reads each file, path, pull request or link that a message or a brief names before it answers or proposes a change. Left out are the card's Trello link in a brief, a file to be created, and a path that `rules/safety-and-privacy.md` or `rules/releases.md` keeps off limits. One that cannot be read is said, and a subagent then returns `NEEDS_DECISION`. Where: "How every role works" in `rules/README.md`.
+
+## 2026-11-30 · Run the allowed diagnostics yourself · accepted
+
+- **What happened:** in two reviewed sessions in November 2026, access or a tool failed. In one, a login failed, and the agent handed the diagnostics to the owner, who ran them by hand and pasted the output. In the other, a browser tool took six turns of errors until the owner fixed its setup.
+- **Root cause:** no rule said that the agent runs the diagnostics it is allowed to run. When a tool was missing, it retried, and did not say what was missing or how to fix it.
+- **Proposed change:** when access or a tool fails, run the allowed diagnostics yourself and work from their output. A missing tool is named in one sentence, with the steps to install it. It is not retried, and the owner is not asked to run diagnostics. The −1712 rule in `rules/safety-and-privacy.md` still retries once, and a part the rules make optional is handled as its own rule says. Where: "How every role works" in `rules/README.md`.
+
+## 2026-11-30 · Keep long tool output out of an agent's context · accepted
+
+- **What happened:** in 14 days, the Tester, the Developer, the Documenter and the Reviewer each got 300 to 430 tool results longer than 8,000 characters, mostly from Bash and Read. While these stayed in their context, they cost about $31 a week together.
+- **Root cause:** whole logs and files went into the agents' context and were read again at every later turn.
+- **Proposed change:** pipe a command through `tail` or `grep`, write a long log to a file and search it, and read a file with an offset and a limit. Where: "How every role works" in `rules/README.md`.
+
+## 2026-11-30 · Find every similar place first · accepted
+
+- **What happened:** in reviewed sessions in April and November 2026, an instruction applied to many similar places. The agent changed the first places it saw. Then 2 to 13 short corrections followed, or a whole part was left out and had to be asked for again.
+- **Root cause:** the agent did not search for every occurrence first, and did not compare the result with the list it was given, so the gaps surfaced only through the owner's corrections.
+- **Proposed change:** when an instruction applies to many similar places (names, style, values), search the whole repository for every occurrence first, change them in one pass, and compare the result with the given list before reporting. Where: step 5 of "Workflow" in `rules/roles/developer.md`.
+
+## 2026-11-30 · Compare each screenshot with the reference · accepted
+
+- **What happened:** on 10 November 2026, a design system was proposed without a reference, and two proposals were rejected before one arrived. On 19 November, a screen meant to match a reference design did not look the same to the owner, after three failed verdicts.
+- **Root cause:** visual work started without a concrete reference, and nobody compared the result with it before handing it over, so the look was judged only after delivery.
+- **Proposed change:** the reference comes first, as step 3 of section 2 in `rules/roles/leader.md` and step 2 of `rules/roles/designer.md` already say. When the card has a reference, each screenshot is compared with it, and every difference is listed in the report. Where: "Checking a screen" in `rules/testing.md`, above the note for the Developer.
+
+## 2026-11-30 · The Tester reads state as text · accepted
+
+- **What happened:** in 14 days, the Tester looked at 347 images. They stayed in its context, at about $3.40 a week.
+- **Root cause:** each image is read again at every later turn.
+- **Proposed change:** the Tester reads state as text, through the accessibility API, logs or the store, and takes a screenshot only to check something visual. Where: step 3 of "Workflow" in `rules/roles/tester.md`.
+
+## 2026-11-30 · The worktree is clean before the Dev build starts · accepted
+
+- **What happened:** on 24 and 25 November 2026, cards #49, #56 and #58 waited for the owner because of conditions that could have been checked first. Card #49's Tester returned `NEEDS_DECISION` four times, and the card took about 17 hours.
+- **Root cause:** the Tester found the state of the Mac only while it ran. The entry of 2026-11-28, "Check the test conditions before a run in the Dev build", added the screen lock and another running Dev build, but not a worktree with changes nobody committed.
+- **Proposed change:** the owner's choice "add a clean-tree check", with no new script: a third condition in "Before starting the Dev build", where `git status --porcelain` in the card's worktree prints nothing. A worktree that is not clean is reported at once, not waited for, and the Tester commits its own test changes first. Where: `rules/roles/tester.md`.
+
+## 2026-11-30 · The Documenter runs on Sonnet · accepted
+
+- **What happened:** the Documenter updates docs from a diff the Reviewer has approved. That is mechanical work, not a quality gate. All 71 of its runs ended `DONE`, at about 13,000 output tokens each, and it cost about $26 a week on the session's model.
+- **Root cause:** the agent inherits the session's model, which is stronger than its work needs. Sonnet saves about $13 a week. The risk, a subtle doc change missed or a Commands section phrased less precisely, is small after the Reviewer's approval.
+- **Proposed change:** `model: sonnet` and `effort: medium` in the frontmatter of `.claude/agents/documenter.md`.
+
+## 2026-11-30 · A one-hour prompt cache for the Tester · accepted
+
+- **What happened:** in 14 days and 85 runs, the Tester paused 70 times for 5 to 60 minutes, for a build, a test or a wait. After each pause its whole context went into the cache again, at about $32 a week.
+- **Root cause:** a subagent gets a 5-minute prompt cache, so a pause longer than that writes the whole context again. A one-hour cache costs more per write, and leaves about $9 a week.
+- **Proposed change:** `experimental:` with `cacheTtl: 1h` under it in the frontmatter of `.claude/agents/tester.md`. Claude Code documents it for subagents from version 2.1.248, and ignores it while the subscription uses usage credits.
+
 ## 2026-12-01 · Tests waited for the owner · accepted
 
 - **What happened:** on card #90 (PR #81), the hand test needed the owner at the Mac for 30 to 40 minutes, to press Focus and swipe between Spaces, as card #51 had. The flow stopped twice to ask him for a time. He decided in the chat that no test waits for him any more.

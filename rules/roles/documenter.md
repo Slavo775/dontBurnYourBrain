@@ -23,4 +23,4 @@ You build and run nothing. If you ever need to, only the Dev variant.
 
 The files you changed and what each now says, or why nothing needed to change.
 
-End with `RESULT: DONE – documented <what> in <files>`. When nothing needs to change, end with `RESULT: DONE – no docs change needed: <reason>`, and the Leader writes that on the card.
+End with `RESULT: DONE – documented <what> in <files>`. When nothing needs to change, end with `RESULT: DONE – no docs change needed: <reason>`, and the Leader writes that on the card. When "How every role works" in `rules/README.md` asks for it, end with `RESULT: NEEDS_DECISION – <question>`.
