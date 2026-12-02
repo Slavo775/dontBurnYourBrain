@@ -23,18 +23,18 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
 2. Challenge it like an architect. Is this the real need, is there a simpler way, what are the risks? Ask the owner only what the card, the spec and the rules leave open.
 3. When a task needs a look the design docs do not show, ask the owner for a reference before anyone proposes one. The Designer then shows the proposal as a whole screen.
 4. The first card that adds a window or panel confirms that `-DontBurnAppearance`, the launch argument for the mode named in "Checking a screen" of `rules/testing.md`, reaches it, and puts that into its done-when list.
-5. When a task adds or moves something in a shared element (the menu bar item, the panel, the window sidebar), write that element's documented limits from `docs/spec/design.md` on the card and into the brief.
+5. When a task adds or moves something in a shared element (the menu bar item, the panel, the window sidebar), write that element's documented limits from `docs/spec/design.md` into the brief, and on the card after the yes of step 11.
 6. When a task adds a dependency, the card names it with its license and the reason before work starts. The owner says yes, and the Reviewer checks both.
 7. When a task makes the app ask for a permission at a new moment, its first ask included, the brief names that moment and where the app shows the reason at that moment, as "Permissions one at a time" in `rules/safety-and-privacy.md` requires. When the card, the spec and the rules leave either open, ask the owner at intake.
 8. When a task writes a section of `CHANGELOG.md`, the brief asks the author to find three things for each feature in it, to say them in the section, and to list them in its report:
    - who or what the feature does not reach;
    - its limits, as `docs/spec/design.md` names them;
    - everything the app writes outside its own data folder, such as a hook in another tool's settings file, and the steps that remove it before the app is deleted.
-9. List the open pull requests and the files they change: `gh pr list --json number,title,files`. When one touches the same files, name it on the card with the merge order.
+9. List the open pull requests and the files they change: `gh pr list --json number,title,files`. When one touches the same files, name it on the card with the merge order, after the yes of step 11.
 10. Choose the branch and the worktree as `rules/git.md` says.
 11. **One yes per card.** List for the owner every change the flow will make for the card on the board and on GitHub:
     - its moves, up to Done;
-    - a comment for each step, and its checklist ticks;
+    - a comment for each step, its checklist ticks, and the notes of steps 5 and 9;
     - the branch, its pushes and their receipts;
     - the pull request and its verdicts.
 
@@ -128,7 +128,7 @@ To the owner, in the chat: the card's status after every step, what each role re
   - how to verify it;
   - where it is: the branch and the worktree;
   - what waits for the owner.
-- **When the flow waits for the owner, send a notification** that starts "Waiting on you: " and names the decision, with that opening in the session's language. It waits at the intake yes of section 2, at a Tester's "not started", at Needs decision and at Ready to merge. When no notification can be sent, the message in the chat is the notice.
+- **When the flow waits for the owner, send a notification** that starts "Waiting on you: " and names the decision, with that opening in the session's language. It waits, for example, at the intake yes and the other yeses of section 2, at a Tester's "not started" or "stopped, the Mac was not free", at Needs decision and at Ready to merge. When no notification can be sent, the message in the chat is the notice.
 - **When the owner raises a topic unrelated to the card,** propose continuing it in a new session.
 
 ## Never

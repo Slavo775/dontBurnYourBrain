@@ -54,10 +54,10 @@ Subagents report to the Leader, and the Leader posts the comment for their step 
 
 ## How every role works
 
-- **Read before you answer.** Read each file, path, pull request or link that a message or a brief names, with your tools, before you answer or propose a change. When one cannot be read, say so. A subagent then returns `NEEDS_DECISION`.
+- **Read before you answer.** Read each file, path, pull request or link that a message or a brief names, with your tools, before you answer or propose a change. Two are left out: the card's Trello link in a brief, which is there for reference only, and a file you are asked to create. When one cannot be read, say so. A subagent then returns `NEEDS_DECISION`.
 - **When access or a tool fails,** run the diagnostics you are allowed to run yourself, and work from their output. Name a missing tool in one sentence, with the steps to install it. Do not retry it, and do not ask the owner to run diagnostics. An Apple event timeout (−1712) is still retried once, as "Permissions and the system" in [safety-and-privacy.md](safety-and-privacy.md) says.
 - **Keep long output out of your context.** Pipe a command through `tail` or `grep`, write a long log to a file and search it, and read a file with an offset and a limit.
-- **A subagent never waits for the owner.** A delete, or a bulk change to files or branches, that its brief does not ask for is `NEEDS_DECISION`, returned before anything changes. The Leader asks the owner, as section 2 of [roles/leader.md](roles/leader.md) says.
+- **A subagent never waits for the owner.** A delete of anything it did not make itself, or a bulk change to files or branches, that neither its brief nor its role's rules ask for is `NEEDS_DECISION`, returned before anything changes. The Leader asks the owner, as section 2 of [roles/leader.md](roles/leader.md) says.
 
 ## Who changes the rules
 
