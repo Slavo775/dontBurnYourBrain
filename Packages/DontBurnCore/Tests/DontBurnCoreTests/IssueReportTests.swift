@@ -80,10 +80,37 @@ func `a title with a control character, a line or paragraph separator or a direc
     #expect(throws: IssueReportError.title) { try IssueReport(key: "ACM-412", title: "Invented \(mark)title") }
 }
 
-@Test func `a title in another script, with accents and emoji, is accepted as plain text`() throws {
-    let title = "Pr\u{ED}klad \u{10D}\u{E9}\u{161}tiny <b>not markup</b> \u{1F680}"
+@Test(arguments: [
+    "\u{200B}", "\u{2060}", "\u{FEFF}", "\u{00AD}", "\u{180E}", "\u{2061}", "\u{202E}",
+    "\u{E0000}", "\u{E0001}", "\u{E0010}", "\u{E0041}", "\u{E007F}",
+    // England's flag ends in tags, so it is refused too.
+    "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+])
+func `a title with an invisible format character or anything in the tag block is refused, by the tool and the app`(
+    mark: String,
+) throws {
+    let title = "Invented \(mark)title"
+    let report = try JSONSerialization.data(withJSONObject: ["key": "ACM-412", "title": title])
+
+    #expect(throws: IssueReportError.title) { try IssueReport(key: "ACM-412", title: title) }
+    #expect(throws: IssueReportError.title) { try JSONDecoder().decode(IssueReport.self, from: report) }
+    #expect(throws: HookEventError.malformed) { try HookEvent.decode(message(["key": "ACM-412", "title": title])) }
+}
+
+@Test(arguments: [
+    "Pr\u{ED}klad \u{10D}\u{E9}\u{161}tiny <b>not markup</b> \u{1F680}",
+    // A joiner in an emoji sequence and a non-joiner in a word both stay.
+    "Invented \u{1F469}\u{200D}\u{1F4BB} title",
+    "Invented \u{0645}\u{06CC}\u{200C}\u{062E}\u{0648}\u{0627}\u{0645} title",
+    "Invented \u{2764}\u{FE0F} title",
+])
+func `a title in another script, with accents, emoji and the two joiners, is accepted as plain text`(
+    title: String,
+) throws {
+    let report = try JSONSerialization.data(withJSONObject: ["key": "ACM-412", "title": title])
 
     #expect(try IssueReport(key: "ACM-412", title: title).title == title)
+    #expect(try JSONDecoder().decode(IssueReport.self, from: report).title == title)
 }
 
 // MARK: - The address
