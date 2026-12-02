@@ -2,8 +2,8 @@ import Foundation
 
 // Sessions belong to this Mac and change by the second, so they live in a
 // small JSON file next to the local store, never in a synced store. A file
-// that cannot be read loses nothing that matters: each session comes back
-// with its next hook event.
+// that cannot be read gives back no session until its next hook event, and
+// no issue at all, so a save never writes more than a load reads.
 
 /// The agent tool a session runs in.
 public enum AgentTool: String, Codable, Sendable {
@@ -374,7 +374,7 @@ public struct SessionStore: Codable, Equatable, Sendable {
     /// Fields the file holds beyond the session's own are dropped.
     public static func load(in directory: URL) -> SessionStore {
         let url = directory.appending(path: fileName, directoryHint: .notDirectory)
-        // A missing or unreadable file only loses sessions that come back with their next event.
+        // A missing or unreadable file gives no session until its next event, and no issue.
         guard let handle = try? FileHandle(forReadingFrom: url) else { return SessionStore() }
         // Closing a file that was only read can lose nothing.
         defer { try? handle.close() }
@@ -387,10 +387,13 @@ public struct SessionStore: Codable, Equatable, Sendable {
     }
 
     /// Writes the sessions to ``fileName`` inside `directory`, at once or not
-    /// at all. Creates `directory` when it is missing.
+    /// at all, without the issues ``fitFile()`` drops, so ``load(in:)`` reads
+    /// it back. Creates `directory` when it is missing.
     public func save(in directory: URL) throws {
+        var fitted = self
+        let data = try fitted.fitFile()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appending(path: Self.fileName, directoryHint: .notDirectory)
-        try JSONEncoder().encode(self).write(to: url, options: .atomic)
+        try data.write(to: url, options: .atomic)
     }
 }

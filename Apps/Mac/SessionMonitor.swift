@@ -103,6 +103,9 @@ final class SessionMonitor {
     private func save() {
         guard let directory else { return }
         do {
+            // The file never holds more than a load reads. Dropping what does
+            // not fit here too keeps the sessions in memory the ones saved.
+            try store.fitFile()
             try store.save(in: directory)
         } catch {
             // The error's description holds the path, so only its code is logged.

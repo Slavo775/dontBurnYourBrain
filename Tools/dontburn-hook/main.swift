@@ -53,7 +53,8 @@ func explanation(of error: IssueCommandError) -> String {
     case .issue(.key):
         "the key must be 1 to \(IssueReport.maximumKeyLength) ASCII letters, digits or - _ # . /"
     case .issue(.title):
-        "the title must be at most \(IssueReport.maximumTitleLength) characters, with no control characters"
+        "the title must be at most \(IssueReport.maximumTitleLength) characters,"
+            + " with no control or invisible characters"
     case .issue(.address):
         "the address must be an https address with a host and no user name,"
             + " at most \(IssueReport.maximumAddressLength) characters"

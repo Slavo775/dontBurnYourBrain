@@ -1,111 +1,5 @@
 import Foundation
 
-// A session's agent tells the app which issue it works on with the hook
-// tool's `issue` command. Any local process can run that command, so a report
-// is only ever a label on a session: it starts nothing, sends nothing to a
-// tracker and opens no address.
-
-/// Why an issue report was refused.
-public enum IssueReportError: Error, Equatable, Sendable {
-    /// The key is empty, longer than ``IssueReport/maximumKeyLength``, or
-    /// holds a character other than an ASCII letter, a digit or one of `-_#./`.
-    case key
-    /// The title is longer than ``IssueReport/maximumTitleLength`` once
-    /// trimmed, or holds a control character.
-    case title
-    /// The address is not an `https` address with a host and without a user
-    /// name, or is longer than ``IssueReport/maximumAddressLength``.
-    case address
-}
-
-/// An issue as a session's agent reports it from outside the app, checked
-/// before it is trusted.
-///
-/// The hook tool checks it before it sends the report, and the app checks it
-/// again when it decodes the report, so both refuse the same.
-public struct IssueReport: Codable, Equatable, Sendable {
-    /// The longest key, in characters.
-    public static let maximumKeyLength = 40
-    /// The longest title once trimmed, in Unicode scalars, so a title of
-    /// combining marks counts every mark.
-    public static let maximumTitleLength = 255
-    /// The longest address, in bytes of UTF-8.
-    public static let maximumAddressLength = 2048
-    private static let keyPunctuation: Set<Character> = ["-", "_", "#", ".", "/"]
-    /// The marks that reorder text from right to left, so a title could read
-    /// as something other than it is.
-    private static let directionMarks = Set<UInt32>([0x061C, 0x200E, 0x200F])
-        .union(0x202A ... 0x202E).union(0x2066 ... 0x2069)
-
-    /// The issue's key in its tracker, such as `ACM-412`.
-    public let key: String
-    /// The issue's title as the agent gave it, trimmed, or `nil` for none.
-    /// Plain text, never markup.
-    public let title: String?
-    /// The issue's `https` address as the agent gave it, or `nil` for none.
-    public let address: URL?
-
-    enum CodingKeys: String, CodingKey {
-        case key, title
-        case address = "url"
-    }
-
-    /// The issue `key`, with `title` and `address` when the agent gave them.
-    ///
-    /// Throws the ``IssueReportError`` of the first part that is refused, in
-    /// the order key, title, address. An empty title counts as none.
-    public init(key: String, title: String? = nil, address: String? = nil) throws(IssueReportError) {
-        guard key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) || Self.keyPunctuation.contains($0) }),
-              (1 ... Self.maximumKeyLength).contains(key.count)
-        else { throw .key }
-        let title = title?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let title {
-            guard title.unicodeScalars.count <= Self.maximumTitleLength,
-                  !title.unicodeScalars.contains(where: Self.isControl)
-            else { throw .title }
-        }
-        self.key = key
-        self.title = title?.isEmpty == false ? title : nil
-        self.address = try address.map(Self.checkedAddress)
-    }
-
-    /// The report in `decoder`, checked as ``init(key:title:address:)``
-    /// checks it, so a report the app receives is refused as the tool refuses it.
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        try self.init(
-            key: container.decode(String.self, forKey: .key),
-            title: container.decodeIfPresent(String.self, forKey: .title),
-            address: container.decodeIfPresent(String.self, forKey: .address),
-        )
-    }
-
-    /// Writes the report as ``init(from:)`` reads it, with the address as text.
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(key, forKey: .key)
-        try container.encodeIfPresent(title, forKey: .title)
-        try container.encodeIfPresent(address?.absoluteString, forKey: .address)
-    }
-
-    private static func isControl(_ scalar: Unicode.Scalar) -> Bool {
-        switch scalar.properties.generalCategory {
-        case .control, .lineSeparator, .paragraphSeparator: true
-        default: directionMarks.contains(scalar.value)
-        }
-    }
-
-    private static func checkedAddress(_ text: String) throws(IssueReportError) -> URL {
-        // A user name before the host can make an address read as another host's.
-        guard text.utf8.count <= maximumAddressLength,
-              let address = URL(string: text, encodingInvalidCharacters: false),
-              address.scheme?.lowercased() == "https", address.host()?.isEmpty == false,
-              address.user() == nil, address.password() == nil
-        else { throw .address }
-        return address
-    }
-}
-
 /// An issue a session works on, or worked on before.
 public struct SessionIssue: Codable, Equatable, Sendable {
     /// Who set an issue on a session.
@@ -230,6 +124,21 @@ public struct SessionIssues: Codable, Equatable, Sendable {
         current?.isNotFound = answer.isNotFound
     }
 
+    /// Drops the oldest earlier issue for good and returns it, or `nil` when
+    /// there is none.
+    mutating func dropOldestEarlier() -> SessionIssue? {
+        earlier.popLast()
+    }
+
+    /// Drops the current issue for good, without keeping it among the
+    /// earlier ones, and returns it, or `nil` when there is none.
+    mutating func dropCurrent() -> SessionIssue? {
+        let dropped = current
+        current = nil
+        currentReplacedOwnersChoice = false
+        return dropped
+    }
+
     private mutating func makeCurrent(_ issue: SessionIssue?) {
         var keys: Set = issue.map { [$0.key] } ?? []
         let candidates = (current.map { [$0] } ?? []) + earlier
@@ -247,11 +156,9 @@ struct EndedIssues: Codable, Equatable, Sendable {
     static let keepingTime: TimeInterval = 7 * 24 * 60 * 60
     /// The most sessions whose issues are kept. The oldest go first.
     ///
-    /// ponytail: a count, not a size. With titles and addresses of a usual
-    /// length it keeps ``SessionStore/fileName`` far below
-    /// ``SessionStore/maximumFileSize``, but sessions that all hold the
-    /// longest ones could pass it, and the file would then load empty. Count
-    /// bytes if that ever matters.
+    /// ponytail: a count, which keeps the memory small. The file's size is
+    /// bounded on its own: ``SessionStore/fitFile()`` drops the oldest when
+    /// the file would pass ``SessionStore/maximumFileSize``.
     static let limit = 200
 
     private struct Entry: Codable, Equatable {
@@ -285,6 +192,27 @@ struct EndedIssues: Codable, Equatable, Sendable {
     mutating func dropExpired(at now: Date) {
         entries = entries.filter { now.timeIntervalSince($0.value.since) < Self.keepingTime }
     }
+
+    /// Drops the oldest entries until those dropped took at least `bytes` of
+    /// `encoder`'s text, or none is left.
+    mutating func dropOldest(worth bytes: Int, in encoder: JSONEncoder) {
+        var freed = 0
+        for (id, entry) in entries.sorted(by: { $0.value.since < $1.value.since }) where freed < bytes {
+            entries[id] = nil
+            freed += encodedSize(of: entry, key: id, in: encoder)
+        }
+    }
+}
+
+/// About how many bytes leaving `value`, under `key`, out of `encoder`'s text
+/// saves. Only a guide to how much to drop at once: ``SessionStore/fitFile()``
+/// encodes again to check.
+private func encodedSize(of value: some Encodable, key: String, in encoder: JSONEncoder) -> Int {
+    // What cannot be encoded counts as nothing, so more is dropped before the next check, never less.
+    let value = (try? encoder.encode(value))?.count ?? 0
+    let key = (try? encoder.encode(key))?.count ?? 0
+    // The colon after the key, and the comma between entries.
+    return key + value + 2
 }
 
 public extension SessionStore {
@@ -306,9 +234,56 @@ public extension SessionStore {
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
         sessions[index].issues?.takeLookUp(answer)
     }
+
+    /// Drops the issues that would take ``fileName`` past
+    /// ``maximumFileSize``, and returns the file's text, which
+    /// ``save(in:)`` writes.
+    ///
+    /// Issues go in this order, each step only once the one before has
+    /// nothing left: those kept for ended sessions, oldest first; then the
+    /// earlier issues of live sessions, oldest first; then their current
+    /// issues. Within a step, the session whose last activity is oldest goes
+    /// first. Sessions themselves are never dropped, so only rows that pass
+    /// the limit with no issue at all, which no issue can cause, still would.
+    @discardableResult
+    mutating func fitFile() throws -> Data {
+        let encoder = JSONEncoder()
+        var text = try encoder.encode(self)
+        while text.count > Self.maximumFileSize, dropIssues(worth: text.count - Self.maximumFileSize, in: encoder) {
+            text = try encoder.encode(self)
+        }
+        return text
+    }
 }
 
 extension SessionStore {
+    /// Drops issues in the order ``fitFile()`` names until those dropped took
+    /// at least `bytes` of `encoder`'s text, or the step runs out. Returns
+    /// `false` when there was no issue left to drop.
+    private mutating func dropIssues(worth bytes: Int, in encoder: JSONEncoder) -> Bool {
+        guard endedIssues.isEmpty else {
+            endedIssues.dropOldest(worth: bytes, in: encoder)
+            return true
+        }
+        let oldestFirst = sessions.indices.sorted { sessions[$0].lastActivity < sessions[$1].lastActivity }
+        let steps: [(inout SessionIssues) -> SessionIssue?] = [{ $0.dropOldestEarlier() }, { $0.dropCurrent() }]
+        for drop in steps {
+            var freed = 0
+            var dropped = false
+            for index in oldestFirst {
+                while freed < bytes, var issues = sessions[index].issues, let issue = drop(&issues) {
+                    sessions[index].issues = issues.isEmpty ? nil : issues
+                    freed += encodedSize(of: issue, key: "", in: encoder)
+                    dropped = true
+                }
+            }
+            if dropped {
+                return true
+            }
+        }
+        return false
+    }
+
     /// The issues of sessions whose rows went, kept as `nil` when there are
     /// none, so a file without any reads and writes as before.
     var endedIssues: EndedIssues {
