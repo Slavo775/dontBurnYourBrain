@@ -121,9 +121,7 @@ targets:
     type: bundle.unit-test
     platform: macOS
     sources:
-      # Missing until the first test lands. Without it the bundle runs no test.
-      - path: Apps/MacTests
-        optional: true
+      - Apps/MacTests
       - Apps/Mac/SessionColumn.swift
       - Apps/Mac/SessionMonitor.swift
       - Apps/Mac/HookSocket.swift
