@@ -145,7 +145,7 @@ func `the sample data stays off without the argument or with any other value`(ra
     for link in links {
         let owner = link.block?.project ?? link.entry?.project
         #expect(owner?.name == "Web shop")
-        #expect(throws: Never.self) { try IssueLink.checkLinkable(from: link.trackerAccount, for: owner) }
+        #expect(throws: Never.self) { try IssueLink.checkLinkable(link.issue, from: link.trackerAccount, for: owner) }
     }
 }
 

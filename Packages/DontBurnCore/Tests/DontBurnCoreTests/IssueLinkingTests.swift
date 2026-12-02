@@ -86,9 +86,9 @@ func `the project's tracker scope is never checked`(kind: IssueOwnerKind) throws
     let twin = TrackerAccount(kind: .jira, baseAddress: "https://acme.example", displayName: "Acme Jira")
 
     #expect(throws: IssueLinkError.notFromProjectTracker) {
-        try IssueLink.checkLinkable(from: twin, for: setup.webShop)
+        try IssueLink.checkLinkable(setup.acm412, from: twin, for: setup.webShop)
     }
-    #expect(throws: Never.self) { try IssueLink.checkLinkable(from: setup.acmeJira, for: setup.webShop) }
+    #expect(throws: Never.self) { try IssueLink.checkLinkable(setup.acm412, from: setup.acmeJira, for: setup.webShop) }
 }
 
 // MARK: - Changing a link
