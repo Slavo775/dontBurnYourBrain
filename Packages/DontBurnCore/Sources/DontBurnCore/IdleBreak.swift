@@ -46,12 +46,6 @@ public struct IdleBreak: Equatable, Sendable {
         return min(1, max(0, now.timeIntervalSince(start) / length))
     }
 
-    /// Moves its end `minutes` later, with no ceiling. +15 through
-    /// ``QuickAction/perform(with:idleBreak:at:)`` refuses to pass ``maximumLength``.
-    public mutating func extend(by minutes: Int) {
-        end = end.addingTimeInterval(TimeInterval(minutes) * 60)
-    }
-
     /// The timer's report for this break at `now`: ``TimerState/idleBreak``
     /// with the break's time left and no block.
     public func status(at now: Date) -> TimerStatus {
