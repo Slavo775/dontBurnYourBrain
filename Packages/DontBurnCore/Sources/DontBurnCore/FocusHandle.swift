@@ -187,3 +187,35 @@ public enum FocusOutcome: Equatable, Sendable {
         }
     }
 }
+
+/// A window the window server lists as on screen, in plain values.
+public struct ScreenWindow: Equatable, Sendable {
+    /// The window server's number for the window, which it keeps while the window exists.
+    public var number: Int
+    /// The process that owns the window.
+    public var processID: Int32
+    /// The window's layer: 0 for normal windows, more for panels, menus and the menu bar.
+    public var layer: Int
+
+    /// A window numbered `number`, owned by `processID`, at `layer`.
+    public init(number: Int, processID: Int32, layer: Int) {
+        self.number = number
+        self.processID = processID
+        self.layer = layer
+    }
+}
+
+public extension [ScreenWindow] {
+    /// Whether a normal window of one of `processIDs` is on screen here that was not in `earlier`.
+    ///
+    /// After Terminal's first focus script, a Space change with such a window
+    /// is taken as Terminal's own move. The user's swipe to a Space without
+    /// Terminal's windows shows none, and a window of Terminal's that stayed on
+    /// screen, as on another display, says nothing about the change.
+    func showsNewWindow(of processIDs: Set<Int32>, since earlier: [ScreenWindow]) -> Bool {
+        func normal(_ windows: [ScreenWindow]) -> Set<Int> {
+            Set(windows.filter { $0.layer == 0 && processIDs.contains($0.processID) }.map(\.number))
+        }
+        return !normal(self).isSubset(of: normal(earlier))
+    }
+}
