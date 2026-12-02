@@ -182,36 +182,38 @@ private struct AddTrackerAccountSheet: View {
     @State private var failure: Text?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Form {
-                Section {
-                    // Prompts, so the two empty fields read as places to type.
-                    TextField("API key", text: $key, prompt: Text("Paste your API key"))
-                    HStack {
-                        Text("Trello shows a token once you allow read-only access.")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Get a token") {
-                            if let page {
-                                openURL(page)
-                            }
-                        }
-                        .disabled(page == nil)
-                    }
-                    SecureField("Token", text: $token, prompt: Text("Paste the token"))
-                } header: {
-                    Text("Add a Trello account")
-                } footer: {
-                    Text("The key comes from the Power-Up you registered in Trello's admin portal.")
+        Form {
+            Section {
+                // Prompts, so the two empty fields read as places to type.
+                TextField("API key", text: $key, prompt: Text("Paste your API key"))
+                HStack {
+                    Text("Trello shows a token once you allow read-only access.")
                         .foregroundStyle(.secondary)
-                }
-                if let failure {
-                    Section {
-                        Label { failure } icon: { Image(systemName: "exclamationmark.triangle") }
+                    Spacer()
+                    Button("Get a token") {
+                        if let page {
+                            openURL(page)
+                        }
                     }
+                    .disabled(page == nil)
+                }
+                SecureField("Token", text: $token, prompt: Text("Paste the token"))
+            } header: {
+                Text("Add a Trello account")
+            } footer: {
+                Text("The key comes from the Power-Up you registered in Trello's admin portal.")
+                    .foregroundStyle(.secondary)
+            }
+            if let failure {
+                Section {
+                    Label { failure } icon: { Image(systemName: "exclamationmark.triangle") }
                 }
             }
-            .formStyle(.grouped)
+        }
+        .formStyle(.grouped)
+        // An inset rather than a row under the form, so the form's background
+        // runs on under the buttons, with no seam in dark.
+        .safeAreaInset(edge: .bottom) {
             HStack {
                 Spacer()
                 if isAdding {
