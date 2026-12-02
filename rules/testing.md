@@ -62,6 +62,7 @@ For the Tester, and for a Developer or Designer who starts the app.
 - Go through every done-when item by hand, and through the case where an optional part is missing.
 - **Light and dark are each checked on a fresh launch with the mode already set for that launch.** Never by switching the mode while the app is open, and never by changing the system's appearance. The Dev build takes the mode as a launch argument: `open -g <app> --args -DontBurnAppearance light` or `dark`. It sets the app's appearance (`NSApp.appearance`). The menu bar item and the menu it opens do not follow it: they are drawn in the menu bar's appearance, which follows the system. A screen the argument does not reach is checked in the system's current mode, and the other mode is reported as not checked, never as a pass.
 - **A screen test proves that the screen reacts.** It performs at least one real interaction, such as a click, typed text or a shortcut, and checks what changed.
+- **When the card has a reference,** the prototype screen or the owner's reference, compare each screenshot with it, and list every difference in the report.
 
 The points below also bind a Developer who starts the app, as `rules/roles/developer.md` says. A new point a Developer must follow goes below this note, and one only for the Tester and the Designer goes above it.
 

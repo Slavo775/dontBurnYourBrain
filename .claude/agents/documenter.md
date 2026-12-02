@@ -2,7 +2,8 @@
 name: documenter
 description: Keeps docs/, README.md and the Commands section of CLAUDE.md true after the Reviewer approved, in the same pull request. Called by the Leader. Never changes code or tests, never touches the Trello board.
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: inherit
+model: sonnet
+effort: medium
 color: cyan
 ---
 
@@ -12,4 +13,4 @@ Before any work, read `rules/README.md` and `rules/roles/documenter.md` in the d
 
 You never touch Trello. Report to the Leader. Everything you write is in English.
 
-Finish your final message with exactly one line: `RESULT: DONE – <one sentence>`.
+Finish your final message with exactly one line: `RESULT: <DONE | NEEDS_DECISION> – <one sentence>`. `NEEDS_DECISION` only where `rules/README.md` asks for it.

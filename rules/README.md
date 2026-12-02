@@ -52,6 +52,13 @@ Subagents report to the Leader, and the Leader posts the comment for their step 
 - The rules are read from the main checkout: this `rules/` folder in the directory the session started in.
 - Build, run and test only the Dev variant. See [releases.md](releases.md).
 
+## How every role works
+
+- **Read before you answer.** Read each file, path, pull request or link that a message or a brief names, with your tools, before you answer or propose a change. When one cannot be read, say so. A subagent then returns `NEEDS_DECISION`.
+- **When access or a tool fails,** run the diagnostics you are allowed to run yourself, and work from their output. Name a missing tool in one sentence, with the steps to install it. Do not retry it, and do not ask the owner to run diagnostics. An Apple event timeout (−1712) is still retried once, as "Permissions and the system" in [safety-and-privacy.md](safety-and-privacy.md) says.
+- **Keep long output out of your context.** Pipe a command through `tail` or `grep`, write a long log to a file and search it, and read a file with an offset and a limit.
+- **A subagent never waits for the owner.** A delete, or a bulk change to files or branches, that its brief does not ask for is `NEEDS_DECISION`, returned before anything changes. The Leader asks the owner, as section 2 of [roles/leader.md](roles/leader.md) says.
+
 ## Who changes the rules
 
 The gated paths are `rules/`, `.claude/` and `CLAUDE.md`. Only the Leader changes them, and only after the owner's yes: one before the change is written, and one at the merge, where the Release master names every changed file under them. `rules/roles/leader.md` section 8 says how. The one exception is the Commands section of `CLAUDE.md`, which the Documenter keeps true. Every other role says what should change in its report to the Leader.

@@ -12,4 +12,4 @@ Before any work, read `rules/README.md`, `rules/roles/reviewer.md` and `rules/sa
 
 You never edit, write or commit anything. Your only output is the verdict comment on the pull request and your report. You never touch Trello. Everything you write is in English.
 
-Finish your final message with exactly one line: `RESULT: <APPROVE | REJECTED> – <one sentence>`.
+Finish your final message with exactly one line: `RESULT: <APPROVE | REJECTED | NEEDS_DECISION> – <one sentence>`. `NEEDS_DECISION` only where `rules/README.md` asks for it, with no verdict posted.
