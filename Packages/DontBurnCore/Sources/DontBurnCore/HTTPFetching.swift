@@ -16,10 +16,15 @@ public protocol HTTPFetching: Sendable {
 public final class URLSessionFetcher: HTTPFetching {
     private let session: URLSession
 
-    /// A fetcher that gives up on a request after `timeout` seconds without
-    /// data, and after twice that in all.
-    public init(timeout: TimeInterval = 15) {
-        let configuration = URLSessionConfiguration.ephemeral
+    /// A fetcher on a copy of `configuration` that gives up on a request after
+    /// `timeout` seconds without data, and after twice that in all.
+    ///
+    /// The copy keeps no cookies, cache or credentials, whatever
+    /// `configuration` says. A test passes one whose `protocolClasses` answer
+    /// with no network.
+    public init(configuration: URLSessionConfiguration = .ephemeral, timeout: TimeInterval = 15) {
+        // A copy, so the caller's configuration is not changed.
+        let configuration = (configuration.copy() as? URLSessionConfiguration) ?? .ephemeral
         configuration.timeoutIntervalForRequest = timeout
         configuration.timeoutIntervalForResource = timeout * 2
         configuration.httpCookieStorage = nil

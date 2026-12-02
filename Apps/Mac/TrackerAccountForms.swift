@@ -115,6 +115,9 @@ struct NewJiraAccountForm: View {
             )
             added(account)
         } catch {
+            // One message at a time: a Test's result, or a running Test's, would say the same again.
+            check = .idle
+            checkRequest = 0
             addError = error.trackerMessage
         }
     }

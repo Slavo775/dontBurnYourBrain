@@ -79,13 +79,17 @@ public struct TrackerAccountRoster {
         return account
     }
 
-    /// Removes `account`: its Keychain item first, then the account, which
-    /// clears it from its projects and issue links.
+    /// Removes `account`: its Keychain item first, then the account. Its
+    /// projects lose it and their scope, and its issue links lose it.
     ///
-    /// When the item cannot be removed, the account stays, so it can be
-    /// removed again.
+    /// When the item cannot be removed, the account and its projects stay as
+    /// they were, so it can be removed again.
     public func remove(_ account: TrackerAccount) throws {
         try secrets.removeSecret(for: account.keychainItemID)
+        // The delete rule clears only the account, and a scope without it means nothing.
+        for project in account.projects ?? [] {
+            project.useTracker(nil)
+        }
         context.delete(account)
         try context.save()
     }

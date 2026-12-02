@@ -19,7 +19,6 @@ struct ProjectTrackerPicker: View {
                 }
             }
             .labelsHidden()
-            .accessibilityLabel("Tracker")
             .buttonSizing(.fitted)
             if let chosen = project.trackerAccount {
                 TrackerScopePicker(project: project, account: chosen, connections: connections)
@@ -80,7 +79,6 @@ private struct TrackerScopePicker: View {
                     }
                 }
                 .labelsHidden()
-                .accessibilityLabel("Issues from")
                 .buttonSizing(.fitted)
                 if case .loading = loading, isEnabled {
                     ProgressView()
