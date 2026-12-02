@@ -117,11 +117,6 @@ struct ProjectFolderList: View {
     }
 }
 
-/// `path` with the home folder written as `~`.
-private func displayPath(_ path: String) -> String {
-    (path as NSString).abbreviatingWithTildeInPath
-}
-
 /// The last part of `path`, the folder's own name.
 private func folderName(_ path: String) -> String {
     (path as NSString).lastPathComponent

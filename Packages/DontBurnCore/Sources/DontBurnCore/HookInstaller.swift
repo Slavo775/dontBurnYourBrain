@@ -10,6 +10,10 @@ public enum HookStatus: Equatable, Sendable {
     /// events, so an event's list lacks the hook. Uninstalling and installing
     /// again adds it.
     case outdated
+    /// Installed by this app and on record, but with the command of a copy of
+    /// the app at another place, as after the app was moved or renamed, so
+    /// the file may run a command that is gone. Installing again points it at this copy.
+    case stale
     /// A hook of this app's tool is in the file, but no install of it is on
     /// record, as when it was added by hand. It is removed by hand too.
     case foundWithoutRecord
@@ -143,9 +147,10 @@ public struct HookInstaller: Sendable {
     }
 
     /// Whether the hook is in the settings file at `path`, in any spelling,
-    /// and whether an install on record lacks an event the hook handles now
-    /// while the file still holds some of its groups. One whose groups are
-    /// all gone, as when they were taken out by hand, shows as installed.
+    /// whether an install on record has another command than this copy's,
+    /// and whether one lacks an event the hook handles now while the file
+    /// still holds some of its groups. One whose groups are all gone, as when
+    /// they were taken out by hand, shows as installed.
     ///
     /// A file outside the allowed folder is ``HookStatus/outOfReach`` and is
     /// never read. One that cannot be read counts as not installed, and
@@ -153,6 +158,8 @@ public struct HookInstaller: Sendable {
     public func status(ofSettingsFile path: String) -> HookStatus {
         guard let path = scope.resolve(path) else { return .outOfReach }
         if let found = record(for: path) {
+            // The command names the app's path, so a copy at another place has another one.
+            guard found.record.command == command.text else { return .stale }
             // A file that cannot be read shows as installed. Uninstall then names the reason.
             guard let file = try? SettingsFile(path: path),
                   let events = HookSettings.events(runningOnly: found.record.command, in: file.data),
@@ -166,38 +173,65 @@ public struct HookInstaller: Sendable {
         return isFound ? .foundWithoutRecord : .notInstalled
     }
 
+    /// The command the install on record for the settings file at `path`
+    /// wrote, or `nil` when none is on record or the file is out of reach.
+    /// It differs from this copy's command when the install is ``HookStatus/stale``.
+    public func recordedCommand(ofSettingsFile path: String) -> String? {
+        scope.resolve(path).flatMap { record(for: $0)?.record.command }
+    }
+
     /// The install into the settings file at `path`, for the user to confirm. Writes nothing.
     ///
-    /// Throws ``HookInstallError/outsideAllowedFolder``,
+    /// When the install on record is ``HookStatus/stale``, the plan replaces
+    /// it: its groups are taken out as ``uninstall(settingsFile:)`` takes them
+    /// out, and this copy's are added as a first install adds them, so only
+    /// the command differs. Throws ``HookInstallError/outsideAllowedFolder``,
     /// ``HookInstallError/toolMissing`` when the command's tool is not an
     /// executable file, ``HookInstallError/alreadyInstalled`` when an install
-    /// into the file is on record, ``HookInstallError/hardLinked``, the
-    /// errors of reading it, and those of
+    /// of this command into the file is on record, ``HookInstallError/hardLinked``,
+    /// the errors of reading it, and those of
     /// ``HookSettings/installing(command:marker:into:)``.
     public func plan(forSettingsFile path: String) throws -> HookInstallPlan {
         guard let path = scope.resolve(path) else { throw HookInstallError.outsideAllowedFolder }
         guard FileManager.default.isExecutableFile(atPath: command.toolPath) else { throw HookInstallError.toolMissing }
-        guard record(for: path) == nil else { throw HookInstallError.alreadyInstalled }
+        let stale = record(for: path)?.record
+        guard stale?.command != command.text else { throw HookInstallError.alreadyInstalled }
         let file = try SettingsFile.writable(path)
-        let edit = try HookSettings.installing(command: command.text, marker: command.toolName, into: file.data)
+        let current = try stale?.removed(from: file.data) ?? file.data
+        let edit = try HookSettings.installing(command: command.text, marker: command.toolName, into: current)
         return HookInstallPlan(settingsFile: path, original: file.data, edit: edit)
     }
 
     /// Writes `plan`, which the user confirmed.
     ///
     /// Keeps a backup and a record first, then renames the new file over the
-    /// settings file. Throws ``HookInstallError/changedMeanwhile`` when the
-    /// file no longer holds what the plan read, and
-    /// ``HookInstallError/writeFailed`` when a file cannot be written. Either
-    /// way the settings file is unchanged, and the backup and record are gone.
+    /// settings file. A plan that replaces a ``HookStatus/stale`` install
+    /// keeps that install's backup from before the first install, and points
+    /// its record at this copy's command and the new file. Throws
+    /// ``HookInstallError/changedMeanwhile`` when the file no longer holds
+    /// what the plan read, and ``HookInstallError/writeFailed`` when a file
+    /// cannot be written. Either way the settings file is unchanged, and so
+    /// are the records and backups, with one exception: when a stale
+    /// install's new record cannot be renamed over the old one after the
+    /// settings file was written, which only a disk error causes, it throws
+    /// ``HookInstallError/writeFailed`` with the file already holding this
+    /// copy's command and the record still naming the old one.
     public func install(_ plan: HookInstallPlan) throws {
         guard let path = scope.resolve(plan.settingsFile) else { throw HookInstallError.outsideAllowedFolder }
         guard FileManager.default.isExecutableFile(atPath: command.toolPath) else { throw HookInstallError.toolMissing }
-        guard record(for: path) == nil else { throw HookInstallError.alreadyInstalled }
+        let stale = record(for: path)
+        guard stale?.record.command != command.text else { throw HookInstallError.alreadyInstalled }
         let file = try SettingsFile.writable(path)
+        // This also covers a record that came or went since the plan: one that
+        // came changed the file, and one that went leaving the file as it was
+        // had no groups in it, so the plan is what a first install's would be.
         guard file.data == plan.original else { throw HookInstallError.changedMeanwhile }
-        let id = UUID().uuidString
         let staged = try file.stage(plan.edit.data)
+        if let stale {
+            try replace(stale, in: file, with: staged, creating: plan.edit)
+            return
+        }
+        let id = UUID().uuidString
         do {
             try FileManager.default.createDirectory(at: records, withIntermediateDirectories: true)
             // The settings can hold tokens in `env`, so only this user may read the backup.
@@ -241,13 +275,7 @@ public struct HookInstaller: Sendable {
         guard let found = record(for: path) else { throw HookInstallError.notInstalled }
         let id = found.id
         let file = try SettingsFile.writable(path)
-        let updated = try HookSettings.uninstalling(
-            command: found.record.command,
-            createdHooks: found.record.createdHooks,
-            createdEvents: found.record.createdEvents,
-            wasEmpty: found.record.wasEmpty,
-            from: file.data,
-        )
+        let updated = try found.record.removed(from: file.data)
         if updated != file.data {
             let staged = try file.stage(updated)
             do {
@@ -272,6 +300,47 @@ public struct HookInstaller: Sendable {
         )
     }
 
+    /// Renames `staged` over the settings file, then a record with this
+    /// copy's command and the new inode over the `stale` one.
+    ///
+    /// The backup from before the first install stays. The record keeps what
+    /// that install created and adds what `edit` created, as the lists of
+    /// events the stale install's version did not handle, so an uninstall
+    /// takes out both and still compares the file with what it was before the
+    /// first install. When the settings file cannot be written, it and the
+    /// record are unchanged.
+    private func replace(
+        _ stale: (id: String, record: HookInstallRecord),
+        in file: SettingsFile,
+        with staged: SettingsFile.Staged,
+        creating edit: HookSettingsEdit,
+    ) throws {
+        var record = stale.record
+        record.command = command.text
+        record.inode = staged.inode
+        record.createdHooks = record.createdHooks || edit.createdHooks
+        record.wasEmpty = record.wasEmpty || edit.wasEmpty
+        record.createdEvents += edit.createdEvents.filter { !stale.record.createdEvents.contains($0) }
+        let next = records.appending(path: "\(stale.id).\(UUID().uuidString).tmp").path(percentEncoded: false)
+        do {
+            _ = try writeNewFile(JSONEncoder().encode(record), at: next, mode: 0o600)
+            try file.replace(with: staged)
+        } catch {
+            unlink(staged.path)
+            unlink(next)
+            throw error as? HookInstallError ?? .writeFailed
+        }
+        // ponytail: when this rename fails, after the settings file was
+        // written, the file runs this copy's command while the record keeps
+        // the old one, so the row stays stale, Install again is refused, and
+        // Uninstall only clears the record. A rename in the app's own folder fails only on a disk error. Write
+        // the old text back here if it is ever seen.
+        guard rename(next, recordFile(stale.id).path(percentEncoded: false)) == 0 else {
+            unlink(next)
+            throw HookInstallError.writeFailed
+        }
+    }
+
     private func record(for path: String) -> (id: String, record: HookInstallRecord)? {
         // No folder yet means no install yet.
         let names = (try? FileManager.default.contentsOfDirectory(atPath: records.path(percentEncoded: false))) ?? []
@@ -293,5 +362,15 @@ public struct HookInstaller: Sendable {
 
     private func backup(_ id: String) -> URL {
         records.appending(path: "\(id).backup", directoryHint: .notDirectory)
+    }
+}
+
+private extension HookInstallRecord {
+    /// The settings `data` without this install's groups, and without the
+    /// containers it created once they are empty.
+    func removed(from data: Data) throws -> Data {
+        try HookSettings.uninstalling(
+            command: command, createdHooks: createdHooks, createdEvents: createdEvents, wasEmpty: wasEmpty, from: data,
+        )
     }
 }
