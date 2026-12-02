@@ -5,8 +5,9 @@ public enum HookEventError: Error, Equatable, Sendable {
     /// The event is larger than ``HookEvent/maximumSize``.
     case tooLarge
     /// The event is not a JSON object of the expected shape, or lacks its
-    /// name or session id, or names a process ID below 1, or, in the hook
-    /// tool, comes without a valid `CLAUDE_PID`.
+    /// name or session id, or names a process ID below 1, or holds an issue
+    /// that is refused or does not belong there, or, in the hook tool, comes
+    /// without a valid `CLAUDE_PID` or under the issue report's name.
     case malformed
 }
 
@@ -18,6 +19,10 @@ public enum HookEventError: Error, Equatable, Sendable {
 /// reads from its environment and its parent process, and sends the result to
 /// the app, which reads it with ``decode(_:)``. See "The event format and the
 /// fields the app uses" in `docs/spikes/claude-hook.md`.
+///
+/// The tool's `issue` command sends this type too, named
+/// ``issueReportName``, so a report takes the same channel, the same size
+/// limit and the same checks as an event.
 public struct HookEvent: Codable, Equatable, Sendable {
     /// The largest event ``decode(_:)`` accepts, in bytes. A trimmed event
     /// takes a few hundred.
@@ -42,6 +47,10 @@ public struct HookEvent: Codable, Equatable, Sendable {
         "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd", "PostToolUse", "PostToolUseFailure",
     ]
 
+    /// The name of the hook tool's own message that reports a session's
+    /// issue. Claude Code never sends it. See ``issue``.
+    public static let issueReportName = "DontBurnIssue"
+
     /// The event's name, such as `Stop`, from `hook_event_name`.
     public var name: String
     /// The session's identifier, from `session_id`.
@@ -54,6 +63,10 @@ public struct HookEvent: Codable, Equatable, Sendable {
     /// How a `SessionStart` came about: `startup`, `resume`, `clear`,
     /// `compact` or `fork`.
     public var source: String?
+    /// Why a `SessionEnd` came, such as `prompt_input_exit`, `other`, or
+    /// `clear` and `resume`, after which the same `claude` process goes on
+    /// with another session.
+    public var reason: String?
     /// The kind of a `Notification`, such as `permission_prompt` or `idle_prompt`.
     public var notificationType: String?
     /// The subagent's type for `SubagentStart` and `SubagentStop`, empty for
@@ -70,6 +83,11 @@ public struct HookEvent: Codable, Equatable, Sendable {
     public var processID: Int32?
     /// The tty of the `claude` process, such as `ttys004`, added by the hook tool.
     public var tty: String?
+    /// The issue an ``issueReportName`` message reports, or `nil` when it
+    /// clears the session's issue. Only the hook tool's `issue` command sets
+    /// it: it is never taken from Claude Code's event, and any other message
+    /// that holds it is refused.
+    public var issue: IssueReport?
 
     enum CodingKeys: String, CodingKey {
         case name = "hook_event_name"
@@ -77,6 +95,7 @@ public struct HookEvent: Codable, Equatable, Sendable {
         case folder = "cwd"
         case transcriptPath = "transcript_path"
         case source
+        case reason
         case notificationType = "notification_type"
         case agentType = "agent_type"
         case agentID = "agent_id"
@@ -84,6 +103,7 @@ public struct HookEvent: Codable, Equatable, Sendable {
         case environment = "env"
         case processID = "claude_pid"
         case tty
+        case issue = "dontburn_issue"
     }
 
     /// One piece of work still running, of which only its type is kept.
@@ -97,12 +117,24 @@ public struct HookEvent: Codable, Equatable, Sendable {
     /// Throws ``HookEventError/tooLarge`` before decoding anything when `data`
     /// is larger than ``maximumSize``. Throws ``HookEventError/malformed``
     /// when it is not a JSON object with the fields' types, when the name or
-    /// the session id is empty, or when the process ID is below 1. Fields
-    /// outside this type are dropped.
+    /// the session id is empty, when the process ID is below 1, and when it
+    /// holds an ``issue`` that ``IssueReport`` refuses or that comes on any
+    /// message but ``issueReportName``. Fields outside this type are dropped.
     public static func decode(_ data: Data) throws -> HookEvent {
         let event = try decoded(data, maximumSize: maximumSize)
-        guard event.processID ?? 1 > 0 else { throw HookEventError.malformed }
+        guard event.processID ?? 1 > 0, event.issue == nil || event.name == issueReportName else {
+            throw HookEventError.malformed
+        }
         return event
+    }
+
+    /// The hook tool's report that the session `sessionID` of the `claude`
+    /// process `processID` works on `issue`, or on no issue when it is `nil`.
+    public init(issue: IssueReport?, sessionID: String, processID: Int32) {
+        name = Self.issueReportName
+        self.sessionID = sessionID
+        self.processID = processID
+        self.issue = issue
     }
 
     /// Claude Code's `event`, trimmed to the fields the app may keep, with
@@ -114,14 +146,18 @@ public struct HookEvent: Codable, Equatable, Sendable {
     /// `event` is larger than ``maximumClaudeEventSize``. Throws
     /// ``HookEventError/malformed`` when `CLAUDE_PID` is missing or not a
     /// number above 0, which `tty` is then never asked about, and when `event`
-    /// is not a JSON object with the fields' types, or its name or session id
-    /// is empty. `env`, `claude_pid` and `tty` in `event` are never taken.
+    /// is not a JSON object with the fields' types, its name or session id
+    /// is empty, or its name is ``issueReportName``. `env`, `claude_pid`,
+    /// `tty` and an issue in `event` are never taken.
     public init(claudeEvent event: Data, environment: [String: String], tty: (Int32) -> String?) throws {
         guard event.count <= Self.maximumClaudeEventSize else { throw HookEventError.tooLarge }
         guard let processID = environment["CLAUDE_PID"].flatMap(Int32.init), processID > 0 else {
             throw HookEventError.malformed
         }
         self = try Self.decoded(event, maximumSize: Self.maximumClaudeEventSize)
+        // Only the issue command reports an issue, never an event.
+        guard name != Self.issueReportName else { throw HookEventError.malformed }
+        issue = nil
         self.environment = HookEnvironment(environment)
         self.processID = processID
         self.tty = tty(processID)

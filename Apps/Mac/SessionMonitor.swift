@@ -9,8 +9,9 @@ import os
 /// app runs on without sessions.
 @MainActor
 final class SessionMonitor {
-    /// The events the hook is installed for, the only names the log shows.
-    private static let knownEventNames = Set(HookEvent.handledNames)
+    /// The events the hook is installed for and the issue command's report,
+    /// the only names the log shows. A report's key, title and address never go to the log.
+    private static let knownEventNames = Set(HookEvent.handledNames + [HookEvent.issueReportName])
 
     /// Called after each event that was received.
     var onEvent: (() -> Void)?
