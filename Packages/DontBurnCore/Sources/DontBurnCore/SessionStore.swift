@@ -161,10 +161,11 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
     fileprivate mutating func apply(_ effect: Effect, at now: Date) {
         switch effect {
         case .idle:
-            // ponytail: the only end of a turn that sent no Stop. After a
-            // denied permission it comes about a minute later. After an Esc
-            // none came within two minutes in the spike, so such a session
-            // stays working until its next event.
+            // ponytail: the only end of a turn that sent no Stop, whenever it
+            // comes. After a deny none came within 7 minutes in card 53's real
+            // test, so such a session stays waiting until its next event.
+            // After an Esc none came within two minutes in the spike, so such
+            // a session stays working until its next event.
             if state == .working || state == .waitingForYou {
                 state = .finished
                 workingUntil = nil

@@ -199,15 +199,6 @@ public enum HookSettings {
         try SettingsText(data).data
     }
 
-    /// Whether the list of an event in ``HookEvent/handledNames`` in the
-    /// settings `data` has no group that runs exactly `command`, as after an
-    /// install by a version that handled fewer events. `false` when `data` is
-    /// not a JSON object, since nothing can be told then.
-    public static func lacksAnEvent(command: String, in data: Data) -> Bool {
-        // Text that cannot be read tells nothing either way.
-        events(runningOnly: command, in: data).map { $0.count < HookEvent.handledNames.count } ?? false
-    }
-
     /// The events in ``HookEvent/handledNames`` whose list in the settings
     /// `data` has a group that runs exactly `command`, or `nil` when `data` is
     /// not a JSON object. Zero bytes count as an empty object.
