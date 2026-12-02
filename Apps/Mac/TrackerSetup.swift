@@ -9,7 +9,7 @@ import SwiftUI
 /// accounts' trackers.
 ///
 /// A secret is read only when the user acts in the tracker settings: Test,
-/// or a project's Board row, and always off the main actor.
+/// or a project's place row, such as Board, and always off the main actor.
 @MainActor
 struct TrackerSetup {
     /// Where the accounts' secrets are kept.

@@ -51,7 +51,7 @@ struct ProjectsPane: View {
     let workspace: Workspace
     /// The open local store, or `nil` when it could not be opened.
     let localContainer: ModelContainer?
-    /// The issue trackers, for a project's Board row.
+    /// The issue trackers, for a project's place row, such as Board.
     let trackers: TrackerSetup
 
     @Environment(\.modelContext) private var context

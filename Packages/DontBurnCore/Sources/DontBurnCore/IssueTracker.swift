@@ -14,6 +14,16 @@ public enum TrackerKind: String, CaseIterable, Sendable {
         case .trello: "Trello"
         }
     }
+
+    /// What a place that a project's issues come from is called in this kind
+    /// of tracker, such as a Trello board. It is in English, and it is the
+    /// string catalog's key, so the interface translates it.
+    public var placeName: String {
+        switch self {
+        case .jira: "Project"
+        case .trello: "Board"
+        }
+    }
 }
 
 /// One issue in a tracker, as a plain value.

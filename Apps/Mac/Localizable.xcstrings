@@ -361,7 +361,8 @@
 
     },
     "Board" : {
-
+      "comment" : "Label of a project's place in Trello. TrackerKind.placeName gives it as a key that is not a literal, so it is kept by hand.",
+      "extractionState" : "manual"
     },
     "Both parts keep the workspace, project, kind and note, and each can then be changed." : {
 

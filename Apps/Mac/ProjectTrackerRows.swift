@@ -2,9 +2,9 @@ import DontBurnCore
 import SwiftData
 import SwiftUI
 
-/// A project's Tracker and Board rows, in the project form's grid. They show
-/// only once a tracker is connected, so without one nothing in the form
-/// mentions trackers.
+/// A project's Tracker row and its place row, such as Board, in the project
+/// form's grid. They show only once a tracker is connected, so without one
+/// nothing in the form mentions trackers.
 struct ProjectTrackerRows: View {
     @Bindable var project: Project
     let trackers: TrackerSetup
@@ -26,9 +26,12 @@ struct ProjectTrackerRows: View {
                 .fixedSize()
             }
             if let account = project.trackerAccount {
+                // The kind names its place, such as Board or Project. The key is not a
+                // literal here, so the catalog keeps both words by hand.
+                let placeName = LocalizedStringKey(account.kind.placeName)
                 GridRow {
-                    label("Board")
-                    PlacePicker(project: project, account: account, trackers: trackers, save: save)
+                    label(placeName)
+                    PlacePicker(project: project, account: account, trackers: trackers, title: placeName, save: save)
                 }
             }
         }
@@ -51,14 +54,16 @@ struct ProjectTrackerRows: View {
     }
 }
 
-/// The Board row: a pop-up of the places the project's tracker lists, loaded
-/// when the row shows, which reads the account's secret, off the main actor.
-/// While it loads, and when it fails, the row is one line, and the rest of the
-/// form works as before.
+/// The place row, such as Board: a pop-up of the places the project's
+/// tracker lists, loaded when the row shows, which reads the account's
+/// secret, off the main actor. While it loads, and when it fails, the row is
+/// one line, and the rest of the form works as before.
 private struct PlacePicker: View {
     @Bindable var project: Project
     let account: TrackerAccount
     let trackers: TrackerSetup
+    /// The row's label, which VoiceOver reads for the pop-up too.
+    let title: LocalizedStringKey
     let save: () -> Void
 
     @State private var places: [TrackerPlace]?
@@ -67,7 +72,7 @@ private struct PlacePicker: View {
     var body: some View {
         Group {
             if let places {
-                Picker("Board", selection: scope) {
+                Picker(title, selection: scope) {
                     Text("None").tag(String?.none)
                     ForEach(places) { place in
                         Text(verbatim: place.name).tag(String?.some(place.id))
