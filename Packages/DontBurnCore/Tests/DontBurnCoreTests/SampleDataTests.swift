@@ -108,26 +108,36 @@ func `the sample data stays off without the argument or with any other value`(ra
 
 // MARK: - The sample tracker
 
-@Test func `the sample set has one tracker account, on Acme's Web shop alone`() throws {
+@Test func `the sample set has two tracker accounts, Jira on Web shop and Trello on Side project`() throws {
     let context = try seeded()
-    let accounts = try context.fetch(FetchDescriptor<TrackerAccount>())
+    let accounts = try context.fetch(FetchDescriptor<TrackerAccount>(sortBy: [SortDescriptor(\.displayName)]))
     let projects = try context.fetch(FetchDescriptor<Project>(sortBy: [SortDescriptor(\.name)]))
 
-    #expect(accounts.count == 1)
-    let account = try #require(accounts.first)
-    #expect(account.kind == .jira)
-    #expect(account.baseAddress == "https://acme.example")
-    #expect(account.displayName == "Acme Jira")
-    #expect(account.projects?.map(\.name) == ["Web shop"])
+    #expect(accounts.map(\.displayName) == ["Acme Jira", "Personal Trello"])
+    let acme = try #require(accounts.first)
+    let trello = try #require(accounts.last)
+    #expect(acme.kind == .jira)
+    #expect(acme.baseAddress == "https://acme.example")
+    #expect(acme.keychainItemID == "sample.acme-jira")
+    #expect(acme.projects?.map(\.name) == ["Web shop"])
+    #expect(trello.kind == .trello)
+    #expect(trello.baseAddress == TrelloTracker.defaultAddress)
+    #expect(trello.keychainItemID == "sample.personal-trello")
+    #expect(trello.projects?.map(\.name) == ["Side project"])
+    // Every sample account is served by a sample tracker, with no secret and no network.
+    #expect(Set(accounts.map(\.keychainItemID)) == Set(SampleData.trackers.keys))
     #expect(projects.map(\.name) == ["Data platform", "Mobile app", "Reading", "Side project", "Web shop"])
-    #expect(projects.map { $0.trackerAccount?.id } == [nil, nil, nil, nil, account.id])
-    #expect(projects.map(\.trackerScope) == [nil, nil, nil, nil, "ACM"])
-    #expect(projects.filter { $0.trackerAccount != nil }.allSatisfy { $0.workspace?.name == "Acme" })
+    #expect(projects.map { $0.trackerAccount?.id } == [nil, nil, nil, trello.id, acme.id])
+    #expect(projects.map(\.trackerScope) == [nil, nil, nil, "5a0000000000000000000b01", "ACM"])
+    #expect(SampleData.trelloBoards.first { $0.id == "5a0000000000000000000b01" }?.name == "Side project")
+    #expect(projects.map { $0.trackerAccount == nil ? nil : $0.workspace?.name } == [
+        nil, nil, nil, "Personal", "Acme",
+    ])
 }
 
 @Test func `the sample links are on the done Acme block and its two work entries, from the Acme account`() throws {
     let context = try seeded()
-    let account = try #require(context.fetch(FetchDescriptor<TrackerAccount>()).first)
+    let account = try #require(context.fetch(FetchDescriptor<TrackerAccount>()).first { $0.displayName == "Acme Jira" })
     let sampleBlocks = try context.fetch(FetchDescriptor<TimeBlock>(sortBy: [SortDescriptor(\.plannedStart)]))
     let sampleEntries = try context.fetch(FetchDescriptor<TimeEntry>(sortBy: [SortDescriptor(\.start)]))
 
@@ -149,13 +159,13 @@ func `the sample data stays off without the argument or with any other value`(ra
     }
 }
 
-@Test func `the sample set with its history keeps the same three links`() throws {
+@Test func `the sample set with its history keeps the same three links and two accounts`() throws {
     let context = try seeded()
 
     try SampleData.seedHistory(into: context, now: now, calendar: prague)
 
     #expect(try context.fetchCount(FetchDescriptor<IssueLink>()) == 3)
-    #expect(try context.fetchCount(FetchDescriptor<TrackerAccount>()) == 1)
+    #expect(try context.fetchCount(FetchDescriptor<TrackerAccount>()) == 2)
 }
 
 // MARK: - The sample folders
