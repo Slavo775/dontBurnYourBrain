@@ -346,7 +346,8 @@ public enum SchemaV3: VersionedSchema {
         /// The issue's web address as text, or `nil` for none.
         public internal(set) var webAddress: String?
 
-        /// The account the issue came from, or `nil` for an issue typed by hand.
+        /// The account the issue came from, or `nil` for an issue typed by hand
+        /// or one whose account was deleted since.
         public internal(set) var trackerAccount: TrackerAccount?
         /// The block the link belongs to, or `nil` when it belongs to an entry.
         public internal(set) var block: TimeBlock?
