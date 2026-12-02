@@ -9,6 +9,7 @@ enum SettingsTab: String {
     case workspaces
     case rhythm
     case sessions
+    case trackers
     case shortcuts
 }
 
@@ -26,7 +27,7 @@ final class SettingsNavigation {
     }
 }
 
-/// The Settings window: General, Workspaces, Rhythm, Sessions and Shortcuts for now.
+/// The Settings window: General, Workspaces, Rhythm, Sessions, Trackers and Shortcuts for now.
 struct SettingsView: View {
     /// The open store, or `nil` when it could not be opened.
     let container: ModelContainer?
@@ -44,6 +45,8 @@ struct SettingsView: View {
     let switcherShortcut: ShortcutSetting
     /// The notifications, which installing the hook asks to allow, or `nil` when the time is fixed.
     let alerts: AlertCenter?
+    /// The issue trackers' sign-ins and adapters, or `nil` without a bundle identifier.
+    let trackers: TrackerConnections?
     @Bindable var navigation: SettingsNavigation
 
     var body: some View {
@@ -78,10 +81,24 @@ struct SettingsView: View {
             Tab("Sessions", systemImage: "terminal", value: .sessions) {
                 SessionsPane(setup: hookSetup, terminalFocus: terminalFocus, alerts: alerts)
             }
+            Tab("Trackers", systemImage: "ticket", value: .trackers) {
+                if let container, let trackers {
+                    TrackersPane(connections: trackers)
+                        .modelContainer(container)
+                } else {
+                    ContentUnavailableView(
+                        "The data could not be opened",
+                        systemImage: "exclamationmark.triangle",
+                        description: Text("Trackers can't be shown or changed right now."),
+                    )
+                }
+            }
             Tab("Shortcuts", systemImage: "keyboard", value: .shortcuts) {
                 ShortcutsPane(commandBar: commandBarShortcut, switcher: switcherShortcut)
             }
         }
+        // The project form's Tracker row reads it too, under Workspaces.
+        .environment(trackers)
         // One fixed size for every tab, the prototype's 760 pt, so the window
         // neither jumps between launches nor between tabs.
         .frame(width: 760, height: 470)
@@ -340,47 +357,13 @@ struct OpenSettingsButton: View {
     }
 }
 
-@MainActor
-extension ModelContainer {
-    /// The sample data in memory, for previews, or `nil` when it could not be made.
-    static var sample: ModelContainer? {
-        do {
-            let container = try ModelStore.inMemory()
-            // 2026-01-15 08:41:30 UTC, as in the clock's preview.
-            let now = Date(timeIntervalSince1970: 1_768_466_490)
-            try SampleData.seed(into: container.mainContext, now: now)
-            try SampleData.seedHistory(into: container.mainContext, now: now, calendar: .current)
-            return container
-        } catch {
-            return nil
-        }
-    }
-
-    /// A local store in memory with the sample folders of the projects in
-    /// `projects`, for previews, or `nil` when it could not be made.
-    ///
-    /// The folders are made in a temporary folder named after the bundle
-    /// identifier, as the app's own sample folders are. Without a bundle
-    /// identifier there is none to name it after, so nothing is made.
-    static func sampleFolders(for projects: ModelContainer?) -> ModelContainer? {
-        guard let projects, let root = Bundle.main.sampleRoot else { return nil }
-        do {
-            let container = try ModelStore.localInMemory()
-            try SampleData.seedFolders(into: container.mainContext, projects: projects.mainContext, root: root)
-            return container
-        } catch {
-            return nil
-        }
-    }
-}
-
 #Preview("Sample data") {
     let container = ModelContainer.sample
     SettingsView(
         container: container, localContainer: .sampleFolders(for: container), hookSetup: .sample,
         terminalFocus: TerminalFocus(isSample: true), awaySettings: AwaySettings(defaults: nil),
         commandBarShortcut: .preview(.commandBar), switcherShortcut: .preview(.sessionSwitcher), alerts: nil,
-        navigation: SettingsNavigation(),
+        trackers: .sample, navigation: SettingsNavigation(),
     )
 }
 
@@ -388,7 +371,7 @@ extension ModelContainer {
     SettingsView(
         container: nil, localContainer: nil, hookSetup: .sample, terminalFocus: TerminalFocus(isSample: true),
         awaySettings: AwaySettings(defaults: nil), commandBarShortcut: nil,
-        switcherShortcut: .preview(.sessionSwitcher), alerts: nil,
+        switcherShortcut: .preview(.sessionSwitcher), alerts: nil, trackers: nil,
         navigation: SettingsNavigation(),
     )
 }
