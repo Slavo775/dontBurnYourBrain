@@ -265,14 +265,3 @@ public enum SchemaV2: VersionedSchema {
         }
     }
 }
-
-/// A separate area of work. See ``SchemaV2/Workspace``.
-public typealias Workspace = SchemaV2.Workspace
-/// A piece of work inside a workspace. See ``SchemaV2/Project``.
-public typealias Project = SchemaV2.Project
-/// Planned time for one workspace. See ``SchemaV2/TimeBlock``.
-public typealias TimeBlock = SchemaV2.TimeBlock
-/// One real interval of tracked time. See ``SchemaV2/TimeEntry``.
-public typealias TimeEntry = SchemaV2.TimeEntry
-/// A rhythm of focus intervals and breaks. See ``SchemaV2/FocusPreset``.
-public typealias FocusPreset = SchemaV2.FocusPreset

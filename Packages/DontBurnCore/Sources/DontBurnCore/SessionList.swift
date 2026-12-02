@@ -4,7 +4,7 @@ import Foundation
 public enum SessionFilter: Hashable, Sendable {
     /// Every session.
     case all
-    /// The sessions in the projects of the workspace with this ``SchemaV2/Workspace/id``.
+    /// The sessions in the projects of the workspace with this ``SchemaV3/Workspace/id``.
     case workspace(UUID)
     /// The sessions in no project's folder.
     case other

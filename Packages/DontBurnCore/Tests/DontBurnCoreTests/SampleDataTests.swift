@@ -106,6 +106,58 @@ func `the sample data stays off without the argument or with any other value`(ra
     #expect(second == first.map { $0.addingTimeInterval(86400) })
 }
 
+// MARK: - The sample tracker
+
+@Test func `the sample set has one tracker account, on Acme's Web shop alone`() throws {
+    let context = try seeded()
+    let accounts = try context.fetch(FetchDescriptor<TrackerAccount>())
+    let projects = try context.fetch(FetchDescriptor<Project>(sortBy: [SortDescriptor(\.name)]))
+
+    #expect(accounts.count == 1)
+    let account = try #require(accounts.first)
+    #expect(account.kind == .jira)
+    #expect(account.baseAddress == "https://acme.example")
+    #expect(account.displayName == "Acme Jira")
+    #expect(account.projects?.map(\.name) == ["Web shop"])
+    #expect(projects.map(\.name) == ["Data platform", "Mobile app", "Reading", "Side project", "Web shop"])
+    #expect(projects.map { $0.trackerAccount?.id } == [nil, nil, nil, nil, account.id])
+    #expect(projects.map(\.trackerScope) == [nil, nil, nil, nil, "ACM"])
+    #expect(projects.filter { $0.trackerAccount != nil }.allSatisfy { $0.workspace?.name == "Acme" })
+}
+
+@Test func `the sample links are on the done Acme block and its two work entries, from the Acme account`() throws {
+    let context = try seeded()
+    let account = try #require(context.fetch(FetchDescriptor<TrackerAccount>()).first)
+    let sampleBlocks = try context.fetch(FetchDescriptor<TimeBlock>(sortBy: [SortDescriptor(\.plannedStart)]))
+    let sampleEntries = try context.fetch(FetchDescriptor<TimeEntry>(sortBy: [SortDescriptor(\.start)]))
+
+    #expect(try context.fetchCount(FetchDescriptor<IssueLink>()) == 3)
+    #expect(sampleBlocks.map { $0.issueLink?.key } == ["ACM-412", nil, nil])
+    #expect(sampleBlocks[0].state == .done)
+    #expect(sampleBlocks[0].workspace?.name == "Acme")
+    // Earliest first: the manual entry a day before, work, the break, more work, the meeting.
+    #expect(sampleEntries.map { $0.issueLink?.key } == [nil, "ACM-412", nil, "ACM-415", nil])
+    #expect(sampleEntries[1].block === sampleBlocks[0])
+    #expect(sampleEntries[3].block === sampleBlocks[0])
+    let links = try context.fetch(FetchDescriptor<IssueLink>())
+    #expect(links.allSatisfy { $0.trackerAccount === account })
+    #expect(Set(links.map(\.issue)) == Set(SampleData.issues.prefix(2)))
+    for link in links {
+        let owner = link.block?.project ?? link.entry?.project
+        #expect(owner?.name == "Web shop")
+        #expect(throws: Never.self) { try IssueLink.checkLinkable(link.issue, from: link.trackerAccount, for: owner) }
+    }
+}
+
+@Test func `the sample set with its history keeps the same three links`() throws {
+    let context = try seeded()
+
+    try SampleData.seedHistory(into: context, now: now, calendar: prague)
+
+    #expect(try context.fetchCount(FetchDescriptor<IssueLink>()) == 3)
+    #expect(try context.fetchCount(FetchDescriptor<TrackerAccount>()) == 1)
+}
+
 // MARK: - The sample folders
 
 /// The sample set in memory with its folders below `root`, in a local store in memory.

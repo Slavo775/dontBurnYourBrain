@@ -40,7 +40,7 @@ public struct FocusInterval: Equatable, Sendable {
 /// - A planned break that is due only tells. Taking a break then takes it.
 ///   When he keeps working for its planned length instead, it is skipped: it
 ///   leaves no entry, and the next focus interval starts there.
-/// - Every ``SchemaV2/TimeBlock/roundsBeforeLongBreak``th break is the long one.
+/// - Every ``SchemaV3/TimeBlock/roundsBeforeLongBreak``th break is the long one.
 /// - A planned break that would end at or after the block's end is left out,
 ///   so the last focus interval runs on to the end. Since the plan is derived,
 ///   an extension can bring such a break back.
