@@ -260,9 +260,11 @@ struct AlertPlanTests {
     }
 
     @Test func `a break with nothing running plans the moved end after +15`() throws {
-        var resting = try #require(IdleBreak(start: nine, end: at(5)))
-        resting.extend(by: 15)
-        let plan = PlannedAlert.plan(for: resting.status(at: at(3)), workspace: "", settings: .standard, at: at(3))
+        let desk = try Desk()
+        var resting = IdleBreak(start: nine, end: at(5))
+        try QuickAction.extend.perform(with: desk.engine, idleBreak: &resting, at: at(3))
+        let status = try #require(resting).status(at: at(3))
+        let plan = PlannedAlert.plan(for: status, workspace: "", settings: .standard, at: at(3))
         #expect(plan.map(\.date) == [at(20)])
     }
 
