@@ -100,6 +100,32 @@ func `the countdown shows hours and minutes from one hour on, minutes alone belo
     #expect(panel.line == .onBreak(returnTo: "Globex"))
 }
 
+/// The panel on a five-minute break, a minute in, in Globex renamed to `name`.
+private func onBreak(inGlobexNamed name: String) throws -> CompactPanel {
+    let desk = try Desk()
+    desk.globex.name = name
+    try desk.engine.start(desk.globex, minutes: 120, at: nine)
+    try desk.engine.startBreak(minutes: 5, at: at(30))
+    return try #require(try CompactPanel(
+        status: desk.engine.settle(at: at(31)), block: desk.engine.runningBlock(), tracked: 0,
+    ))
+}
+
+@Test(arguments: ["", "   ", "\t", "\n"])
+func `a workspace with a blank name gives the panel no name, in the header and the break line`(name: String) throws {
+    let panel = try onBreak(inGlobexNamed: name)
+
+    #expect(panel.name == "")
+    #expect(panel.line == .onBreak(returnTo: ""))
+}
+
+@Test func `a workspace name with spaces around it is shown as typed`() throws {
+    let panel = try onBreak(inGlobexNamed: " Globex ")
+
+    #expect(panel.name == " Globex ")
+    #expect(panel.line == .onBreak(returnTo: " Globex "))
+}
+
 @Test func `on a break without a planned length the countdown counts the block`() throws {
     let desk = try Desk()
     let block = TimeBlock(workspace: desk.acme, plannedStart: nine, plannedMinutes: 60, state: .running)

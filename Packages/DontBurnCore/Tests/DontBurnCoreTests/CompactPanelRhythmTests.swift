@@ -134,6 +134,14 @@ func `while a break is due the line names its planned length, and Break starts t
     #expect(try line(waiting, at: at(26)) == .rhythmBreakThenPaused(minutes: 5))
 }
 
+@Test func `on a planned break in a workspace with a blank name the line names no workspace`() throws {
+    let desk = try runningOn25()
+    desk.acme.name = "   "
+    try desk.engine.startBreak(minutes: 5, at: at(25))
+
+    #expect(try line(desk, at: at(26)) == .rhythmBreak(minutes: 5, returnTo: ""))
+}
+
 @Test func `a break taken by hand says the length it was given, and +15 the longer one`() throws {
     let desk = try runningOn25(minutes: 120)
     try desk.engine.startBreak(minutes: 30, at: at(10))

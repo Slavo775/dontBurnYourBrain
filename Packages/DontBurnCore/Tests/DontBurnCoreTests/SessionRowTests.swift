@@ -45,13 +45,23 @@ private func stored(_ fields: String) throws -> SessionStore {
     #expect(row.color == nil)
 }
 
-@Test func `a project without a name gives the folder's name and still its workspace's color`() throws {
+@Test(arguments: ["", "   ", "\t", "\n"])
+func `a project without a name, or with a blank one, gives the folder's name and still its workspace's color`(
+    name: String,
+) throws {
     let desk = SessionDesk()
-    desk.projects["/code/acme-web"]?.name = ""
+    desk.projects["/code/acme-web"]?.name = name
     let row = try row(of: desk)
 
     #expect(row.title == "acme-web")
     #expect(row.color == .teal)
+}
+
+@Test func `a project name with spaces around it is the title as typed`() throws {
+    let desk = SessionDesk()
+    desk.projects["/code/acme-web"]?.name = " Web shop "
+
+    #expect(try row(of: desk).title == " Web shop ")
 }
 
 @Test func `a project without a workspace counts as none`() throws {
