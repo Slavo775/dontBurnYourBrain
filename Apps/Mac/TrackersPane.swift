@@ -185,7 +185,8 @@ private struct AddTrackerAccountSheet: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    TextField("API key", text: $key)
+                    // Prompts, so the two empty fields read as places to type.
+                    TextField("API key", text: $key, prompt: Text("Paste your API key"))
                     HStack {
                         Text("Trello shows a token once you allow read-only access.")
                             .foregroundStyle(.secondary)
@@ -197,7 +198,7 @@ private struct AddTrackerAccountSheet: View {
                         }
                         .disabled(page == nil)
                     }
-                    SecureField("Token", text: $token)
+                    SecureField("Token", text: $token, prompt: Text("Paste the token"))
                 } header: {
                     Text("Add a Trello account")
                 } footer: {
