@@ -15,7 +15,8 @@ let madeUpContent = [
 ]
 
 /// Every content field and every variable the hook must never send, as
-/// Claude Code would hand them to it.
+/// Claude Code would hand them to it, and `reason`, which it sends since
+/// card #106 and the app only compares.
 var everythingClaudeCodeSends: [String: Any] {
     [
         "prompt": madeUpContent[0],
