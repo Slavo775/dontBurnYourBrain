@@ -178,6 +178,7 @@ private struct AddTrackerAccountSheet: View {
     @State private var key = ""
     @State private var token = ""
     @State private var isAdding = false
+    @State private var adding: Task<Void, Never>?
     /// Why the last attempt to add failed, or `nil`.
     @State private var failure: Text?
 
@@ -224,7 +225,8 @@ private struct AddTrackerAccountSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Add") {
                     // The button's action cannot wait, and adding reaches the network.
-                    Task { await add() }
+                    // Kept, so closing the sheet stops it.
+                    adding = Task { await add() }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(credentials == nil || isAdding)
@@ -233,6 +235,9 @@ private struct AddTrackerAccountSheet: View {
         }
         // The Sessions tab's sheet width, which keeps the token hint on one line.
         .frame(width: 600)
+        // However the sheet closes, Cancel or Escape, an Add under way stops
+        // and saves nothing.
+        .onDisappear { adding?.cancel() }
     }
 
     private var credentials: TrelloCredentials? {

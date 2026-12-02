@@ -52,12 +52,16 @@ struct TrackerSetup {
 
     /// Adds a Trello account for `credentials` to `context` once Trello
     /// accepts them, named after the user, with its secret in one item.
+    /// Cancelled before the account is saved, it leaves nothing behind.
     func addTrello(_ credentials: TrelloCredentials, to context: ModelContext) async throws {
         let name = try await TrelloTracker(address: trelloAddress, credentials: credentials).accountName()
         let account = TrackerAccount(kind: .trello, baseAddress: trelloAddress, displayName: name)
         try await secrets.saveOffMainActor(credentials.secret, for: account.keychainItemID)
         context.insert(account)
         do {
+            // Here, after the last wait, so a cancel that came during the
+            // Keychain save is undone too.
+            try Task.checkCancellation()
             try context.save()
         } catch {
             context.delete(account)
