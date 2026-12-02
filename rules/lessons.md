@@ -124,6 +124,12 @@ These were learned in the reference flow before this project started. All are `a
 - **Root cause:** the panel takes the keyboard as soon as it opens. "Running the Dev build" says to open it only for the check that needs it, but not to agree a time with the maintainer, so an agent opens it while he works.
 - **Proposed change:** one rule in `rules/testing.md`, "Running the Dev build".
 
+## 2026-11-27 · A Dev build read as Release and took a global shortcut · accepted
+
+- **What happened:** on card #61 (PR #62), several Dev runs registered ⌥ Space for the whole system, between about 08:14 and 08:24, although Dev registers no global shortcut by default. Incremental builds had dropped `DontBurnVariant` from the built `Info.plist`, and a missing variant reads as Release. The bug had been known since card #46 and waited on card #70. No key was pressed by script. While a run was up, the maintainer's ⌥ Space may have gone to the Dev bar.
+- **Root cause:** every Dev-only default rests on the variant key, and no rule made an agent confirm that the running build reads as Dev before it checks anything.
+- **Proposed change:** one rule in `rules/testing.md`, "Running the Dev build".
+
 ## 2026-11-28 · Start each card with the AI Session Lab brief · accepted
 
 - **What happened:** In the 30 days up to 28 November 2026, the same Trello tool error, a rejected `boardId` on `trelloReadList`, came back in 40 sessions, and roles stopped for a decision or failed (tester: 14 asked, 16 failed; developer: 18 asked, 0 failed).
