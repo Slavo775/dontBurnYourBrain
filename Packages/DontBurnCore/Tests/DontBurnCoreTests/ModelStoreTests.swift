@@ -251,6 +251,60 @@ private func syncViolations(in schema: Schema) -> [String] {
     #expect(DontBurnMigrationPlan.stages.count == 2)
 }
 
+// MARK: - No secret reaches the store
+
+/// Every attribute of `schema` whose name holds token, password, secret or
+/// email as a whole word, in the singular or plural. A key or a Keychain
+/// item's name is not a secret, so `key` and `keychainItemID` pass.
+private func secretAttributes(in schema: Schema) -> [String] {
+    let secretWords: Set = ["token", "password", "secret", "email"]
+    return schema.entities.flatMap { entity in
+        entity.attributes
+            .filter { attribute in
+                attribute.name.matches(of: /[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+/).contains { match in
+                    let word = match.output.lowercased()
+                    let singular = word.hasSuffix("s") ? String(word.dropLast()) : word
+                    return secretWords.contains(word) || secretWords.contains(singular)
+                }
+            }
+            .map { "\(entity.name).\($0.name)" }
+    }
+}
+
+@Test func `no attribute of either store could hold a token, a password, a secret or an email`() {
+    #expect(secretAttributes(in: ModelStore.schema) == [])
+    #expect(secretAttributes(in: ModelStore.localSchema) == [])
+}
+
+@Test func `the tracker account keeps only a reference to its Keychain item`() throws {
+    let account = try #require(ModelStore.schema.entities.first { $0.name == "TrackerAccount" })
+
+    #expect(Set(account.attributes.map(\.name)) == ["id", "kindRaw", "baseAddress", "displayName", "keychainItemID"])
+}
+
+/// A model with every kind of name the secret walk must catch, and two it must let pass.
+@Model private final class SecretHolder {
+    var apiToken = ""
+    var password = ""
+    var clientSecrets = ""
+    var accountEmail = ""
+    var refreshTOKEN = ""
+    var key = ""
+    var keychainItemID = ""
+    var tokenizer = ""
+
+    init() {}
+}
+
+@Test func `the secret walk catches whole words in any case and lets a key and a Keychain item name pass`() {
+    let found = secretAttributes(in: Schema([SecretHolder.self]))
+
+    #expect(Set(found) == [
+        "SecretHolder.apiToken", "SecretHolder.password", "SecretHolder.clientSecrets",
+        "SecretHolder.accountEmail", "SecretHolder.refreshTOKEN",
+    ])
+}
+
 /// Models that break every sync rule, so the walk is shown to catch each one.
 @Model private final class BrokenOwner {
     @Attribute(.unique) var key = ""
