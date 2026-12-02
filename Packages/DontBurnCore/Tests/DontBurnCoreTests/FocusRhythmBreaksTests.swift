@@ -16,14 +16,6 @@ private func gaps(_ desk: Desk, at now: Date, of minutes: Double) throws -> [[Do
     }
 }
 
-/// A desk whose Acme follows a waiting 25/5 and runs a block of `minutes` from nine.
-private func runningOnWaiting(minutes: Int = 60) throws -> Desk {
-    let desk = try Desk()
-    try desk.acmeFollows(waitingPreset())
-    try desk.engine.start(desk.acme, minutes: minutes, at: nine)
-    return desk
-}
-
 // MARK: - The gaps
 
 @Test func `the strip shows every planned break, and none that the block's end leaves out`() throws {

@@ -168,4 +168,59 @@ public struct PlannedAlert: Equatable, Sendable {
             )
         }
     }
+
+    /// Whether `plan`, made for `now`, needs other notifications than
+    /// `previous`, the plan asked for before it.
+    ///
+    /// One of `previous` whose moment came less than a second before `now` is
+    /// left out: the plan for `now` no longer holds it, but its notification
+    /// may still be on its way to the screen. So when nothing else changed,
+    /// its removal waits for a later change. Two alerts give the same
+    /// notification when they have the same kind, the same text, which the
+    /// workspace, the break's minutes and the wait for Resume make, and the
+    /// same rounded second, which is all a notification keeps.
+    public static func isChange(from previous: [Self], to plan: [Self], at now: Date) -> Bool {
+        let left = previous.filter { !(0 ..< 1).contains(now.timeIntervalSince($0.date)) }
+        return !left.elementsEqual(plan) { $0.showsSame(as: $1) }
+    }
+
+    /// What replacing the requests of `pending` with those of `plan` at `now`
+    /// leaves pending, and the kinds whose requests the removal must spare.
+    ///
+    /// A notification shows as its whole second begins, and the app counts it
+    /// as on its way from then until a second after its moment. Removing its
+    /// request then could take it away before it shows, so its kind is spared,
+    /// and it stays in the pending plan while it is on its way, unless `plan`
+    /// holds its kind, whose new request replaces it. Once shown, it is no
+    /// longer pending, so sparing it costs nothing.
+    ///
+    /// A kind that `plan` holds at the same whole second as `pending` is
+    /// spared too, whatever its text. Its add, which waits for the
+    /// notification center, either replaces the request in time, or comes
+    /// once that second has begun and is skipped, and the old request then
+    /// shows it, with its old text rather than none.
+    public static func replacing(
+        _ pending: [Self], with plan: [Self], at now: Date,
+    ) -> (pending: [Self], spared: Set<AlertKind>) {
+        let onTheirWay = pending.filter { alert in
+            alert.wholeSecond <= now.timeIntervalSinceReferenceDate && now.timeIntervalSince(alert.date) < 1
+        }
+        let unmoved = pending.filter { alert in
+            plan.contains { $0.kind == alert.kind && $0.wholeSecond == alert.wholeSecond }
+        }
+        let kept = onTheirWay.filter { alert in !plan.contains { $0.kind == alert.kind } }
+        return (kept + plan, Set((onTheirWay + unmoved).map(\.kind)))
+    }
+
+    /// The second its notification shows in, as the trigger keeps it, in seconds since the reference date.
+    private var wholeSecond: TimeInterval {
+        date.timeIntervalSinceReferenceDate.rounded(.down)
+    }
+
+    private func showsSame(as other: Self) -> Bool {
+        // Rounded, not cut to the second, as the plans were always compared.
+        kind == other.kind && workspace == other.workspace && breakMinutes == other.breakMinutes
+            && waitsForResume == other.waitsForResume
+            && date.timeIntervalSinceReferenceDate.rounded() == other.date.timeIntervalSinceReferenceDate.rounded()
+    }
 }

@@ -26,8 +26,11 @@ final class AlertCenter {
     @ObservationIgnored private let center = UNUserNotificationCenter.current()
     /// The notification center's delegate, which it does not keep itself.
     @ObservationIgnored private var presenter: ForegroundPresenter?
-    /// The plan last asked for, compared to whole seconds, which is all a notification keeps.
+    /// The plan last asked for, which the next one is compared to.
     @ObservationIgnored private var wanted: [PlannedAlert] = []
+    /// The plan last handed to the notification center, with the alerts on their way that it spared.
+    /// Only the changes in the queue read and write it.
+    @ObservationIgnored private var pending: [PlannedAlert] = []
     /// Each change waits for the one before, so a removal never overtakes an earlier add.
     @ObservationIgnored private var lastChange: Task<Void, Never>?
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "alerts")
@@ -96,14 +99,13 @@ final class AlertCenter {
         }
     }
 
-    /// Replaces the app's pending notifications with `plan`, the one for `now`, when it changed.
+    /// Replaces the app's pending notifications with `plan`, the one for `now`,
+    /// when it changed, as ``PlannedAlert/isChange(from:to:at:)`` says.
     ///
     /// ponytail: a permission given later in System Settings takes effect at
     /// the next change of the plan, such as the next start or pause.
     func schedule(_ plan: [PlannedAlert], at now: Date) {
-        // One whose moment has just come may still be on its way to the screen, so its removal waits for a later tick.
-        let old = wanted.filter { !(0 ..< 1).contains(now.timeIntervalSince($0.date)) }
-        guard plan.map(\.key) != old.map(\.key) else { return }
+        guard PlannedAlert.isChange(from: wanted, to: plan, at: now) else { return }
         wanted = plan
         enqueue { [self] in await replacePending(with: plan) }
     }
@@ -209,8 +211,15 @@ final class AlertCenter {
         }
     }
 
+    /// Replaces the pending notifications with `plan`, but leaves those that
+    /// may be on their way to the screen, as ``PlannedAlert/replacing(_:with:at:)`` says.
     private func replacePending(with plan: [PlannedAlert]) async {
-        center.removePendingNotificationRequests(withIdentifiers: AlertKind.allCases.map(\.identifier))
+        // The clock is read as the removal runs, which an earlier change in the queue can make later than the tick.
+        let spared: Set<AlertKind>
+        (pending, spared) = PlannedAlert.replacing(pending, with: plan, at: .now)
+        center.removePendingNotificationRequests(
+            withIdentifiers: AlertKind.allCases.filter { !spared.contains($0) }.map(\.identifier),
+        )
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else { return }
         for alert in plan {
@@ -301,12 +310,6 @@ extension AlertKind {
 }
 
 private extension PlannedAlert {
-    /// What makes two plans the same notifications: the kind, the second and what the text says.
-    var key: String {
-        // The rounded seconds stay a Double: a far date must not trap in a conversion to Int.
-        "\(kind.rawValue) \(date.timeIntervalSinceReferenceDate.rounded()) \(text)"
-    }
-
     /// The title and the body.
     var text: (String, String) {
         // A workspace may have an empty or blank name, and the text then names none.
