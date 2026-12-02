@@ -242,7 +242,7 @@ private struct BarButton: View {
     /// One sentence per workspace, because a spoken time holds commas itself.
     private var label: Text {
         let parts = bar.totals.filter { $0.time.tracked > 0 }
-            .map { String(localized: "\($0.workspace.name), \(spokenTime($0.time.tracked)).") }
+            .map { String(localized: "\($0.workspace.name.shownName), \(spokenTime($0.time.tracked)).") }
         guard !parts.isEmpty else { return Text("\(name). Nothing tracked.") }
         return Text("\(name). \(parts.joined(separator: " ")) In all, \(spokenTime(bar.total.tracked)).")
     }
@@ -272,15 +272,15 @@ struct RangeTable: View {
             .accessibilityHidden(true)
             ForEach(totals) { total in
                 Color.line.frame(height: 1)
-                TallyLine(time: total.time, name: total.workspace.name) {
+                TallyLine(time: total.time, name: total.workspace.name.shownName) {
                     WorkspaceName(workspace: total.workspace)
                 }
                 .fontWeight(.semibold)
                 .frame(minHeight: 34)
                 ForEach(total.projects) { project in
-                    TallyLine(time: project.time, name: project.project.name) {
+                    TallyLine(time: project.time, name: project.project.name.shownName) {
                         // Under the workspace's name, past its dot.
-                        Text(project.project.name)
+                        Text(project.project.name.shownName)
                             .lineLimit(1)
                             .padding(.leading, 14)
                     }

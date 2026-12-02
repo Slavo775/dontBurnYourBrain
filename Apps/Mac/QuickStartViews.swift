@@ -116,7 +116,7 @@ struct WorkspaceList: View {
                     StartRow(key: WorkspaceRoster.quickStartKey(at: position).map { "\($0)" }) {
                         WorkspaceDot(color: workspace.color)
                         HStack(spacing: 4) {
-                            Text(workspace.name)
+                            Text(workspace.name.shownName)
                                 .fontWeight(.semibold)
                                 .lineLimit(1)
                             Text(blockLength(workspace.defaultBlockMinutes))
@@ -290,7 +290,7 @@ struct CustomBlockForm: View {
                 Spacer(minLength: 0)
                 Picker("Workspace", selection: $navigation.customWorkspace) {
                     ForEach(countdown.workspaces) { workspace in
-                        Text(workspace.name).tag(Optional(workspace))
+                        Text(workspace.name.shownName).tag(Optional(workspace))
                     }
                 }
                 .labelsHidden()
@@ -307,7 +307,7 @@ struct CustomBlockForm: View {
                     Picker("Project", selection: $navigation.customProject) {
                         Text("None").tag(Project?.none)
                         ForEach(projects) { project in
-                            Text(verbatim: project.name).tag(Optional(project))
+                            Text(verbatim: project.name.shownName).tag(Optional(project))
                         }
                     }
                     .labelsHidden()

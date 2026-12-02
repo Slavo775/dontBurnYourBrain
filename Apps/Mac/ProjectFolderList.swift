@@ -93,8 +93,7 @@ struct ProjectFolderList: View {
             do {
                 try store.add(path, to: project, among: projects)
             } catch let ProjectFolderError.taken(name) {
-                let holder = name.isEmpty ? String(localized: "Unnamed") : name
-                refusals.append(Refusal(path: displayPath(path), holder: holder))
+                refusals.append(Refusal(path: displayPath(path), holder: name.shownName))
             } catch {
                 logFailure(to: "add a folder", error)
             }

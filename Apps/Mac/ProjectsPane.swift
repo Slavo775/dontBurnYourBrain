@@ -80,7 +80,7 @@ struct ProjectsPane: View {
 
     private var archiveCandidateName: String {
         guard let archiveCandidate else { return "" }
-        return archiveCandidate.name.isEmpty ? String(localized: "Unnamed") : archiveCandidate.name
+        return archiveCandidate.name.shownName
     }
 
     var body: some View {
@@ -247,11 +247,7 @@ private struct ProjectRow: View {
     let project: Project
 
     var body: some View {
-        if project.name.isEmpty {
-            Text("Unnamed")
-        } else {
-            Text(verbatim: project.name)
-        }
+        Text(verbatim: project.name.shownName)
     }
 }
 
@@ -292,6 +288,7 @@ private struct ProjectForm: View {
                         label("Name")
                         TextField("Name", text: $project.name)
                             .labelsHidden()
+                            .accessibilityLabel("Name")
                             .focused($isNameFocused)
                     }
                     GridRow {

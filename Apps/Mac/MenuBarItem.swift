@@ -389,11 +389,11 @@ extension Countdown {
 /// A preset as a pop-up lists it.
 struct PresetName: Identifiable, Equatable {
     let id: FocusPreset.ID
-    /// The name shown: the preset's own, or "Unnamed" when it has none.
+    /// The name shown, see ``Swift/String/shownName``.
     let name: String
 
     init(_ preset: FocusPreset) {
         id = preset.id
-        name = preset.name.isEmpty ? String(localized: "Unnamed") : preset.name
+        name = preset.name.shownName
     }
 }
