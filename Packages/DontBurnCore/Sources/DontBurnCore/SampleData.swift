@@ -28,13 +28,48 @@ public enum SampleData {
         ),
     ]
 
+    /// The places of Acme's Jira, which ``SampleIssueTracker`` lists by default.
+    public static let places = [
+        TrackerPlace(id: "ACM", name: "Acme web shop"),
+        TrackerPlace(id: "APP", name: "Acme mobile app"),
+    ]
+
+    /// The cards of the sample Trello account, all on its Side project board.
+    public static let trelloCards = [
+        Issue(
+            trackerKind: .trello, key: "#12", title: "Sketch the landing page",
+            webAddress: URL(string: "https://trello.com/c/SmpLe012"),
+        ),
+        Issue(
+            trackerKind: .trello, key: "#14", title: "Write the onboarding notes",
+            webAddress: URL(string: "https://trello.com/c/SmpLe014"),
+        ),
+    ]
+
+    /// The boards of the sample Trello account, by name.
+    public static let trelloBoards = [
+        TrackerPlace(id: "5a0000000000000000000b02", name: "Reading list"),
+        TrackerPlace(id: "5a0000000000000000000b01", name: "Side project"),
+    ]
+
+    /// The trackers of the sample accounts, under their Keychain item names,
+    /// so they are served with no secret and no network. See
+    /// ``TrackerConnection/tracker(scope:secrets:samples:transport:)``.
+    public static let trackers: [String: any IssueTracking] = [
+        "sample.acme-jira": SampleIssueTracker(),
+        "sample.personal-trello": SampleIssueTracker(
+            capabilities: [.listMyIssues, .search, .lookUp, .linkTime], issues: trelloCards, places: trelloBoards,
+        ),
+    ]
+
     /// Inserts the sample set into `context` and saves it.
     ///
     /// Every block and entry is placed relative to `now`: finished entries in
     /// the hours before it, one manual entry a day before it, and planned
     /// blocks after it. Nothing is running. The presets the app comes with are
-    /// there too, and no workspace names one. Web shop alone has a tracker
-    /// account, and its done block and two work entries link ``issues``.
+    /// there too, and no workspace names one. Web shop has a Jira account, and
+    /// its done block and two work entries link ``issues``. Side project has a
+    /// Trello account on its board, and links nothing.
     public static func seed(into context: ModelContext, now: Date) throws {
         try FocusPreset.seedDefaults(into: context)
         func minutes(_ value: Int) -> Date {
@@ -51,10 +86,7 @@ public enum SampleData {
         let dataPlatform = Project(name: "Data platform", workspace: globex)
         let sideProject = Project(name: "Side project", workspace: personal)
         let reading = Project(name: "Reading", workspace: personal, isTimeTracked: false, sortOrder: 1)
-        // Only Web shop has a tracker, so the other projects keep the case without one.
-        let acmeTracker = TrackerAccount(kind: .jira, baseAddress: "https://acme.example", displayName: "Acme Jira")
-        webShop.trackerAccount = acmeTracker
-        webShop.trackerScope = "ACM"
+        let (acmeTracker, personalTrello) = trackerAccounts(for: webShop, sideProject)
 
         let acmeBlock = TimeBlock(workspace: acme, plannedStart: minutes(-180), plannedMinutes: 90, state: .done)
         try acmeBlock.assign(webShop)
@@ -87,7 +119,7 @@ public enum SampleData {
 
         let models: [any PersistentModel] = [
             acme, globex, personal,
-            acmeTracker,
+            acmeTracker, personalTrello,
             webShop, mobileApp, dataPlatform, sideProject, reading,
             acmeBlock, globexBlock, personalBlock,
             work, pause, moreWork, meeting, manual,
@@ -96,6 +128,25 @@ public enum SampleData {
             context.insert(model)
         }
         try context.save()
+    }
+
+    /// The sample accounts, given to their projects: Acme's Jira to `webShop`,
+    /// on its ACM project, and a Trello account to `sideProject`, on its
+    /// board. The other projects keep the case without a tracker.
+    private static func trackerAccounts(
+        for webShop: Project, _ sideProject: Project,
+    ) -> (acme: TrackerAccount, personal: TrackerAccount) {
+        let acme = TrackerAccount(kind: .jira, baseAddress: "https://acme.example", displayName: "Acme Jira")
+        acme.keychainItemID = "sample.acme-jira"
+        webShop.trackerAccount = acme
+        webShop.trackerScope = "ACM"
+        let personal = TrackerAccount(
+            kind: .trello, baseAddress: TrelloTracker.defaultAddress, displayName: "Personal Trello",
+        )
+        personal.keychainItemID = "sample.personal-trello"
+        sideProject.trackerAccount = personal
+        sideProject.trackerScope = trelloBoards[1].id
+        return (acme, personal)
     }
 
     /// The sample projects' folders, below the sample root, by project name.

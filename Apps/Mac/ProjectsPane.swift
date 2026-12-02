@@ -51,6 +51,8 @@ struct ProjectsPane: View {
     let workspace: Workspace
     /// The open local store, or `nil` when it could not be opened.
     let localContainer: ModelContainer?
+    /// The issue trackers, for a project's Board row.
+    let trackers: TrackerSetup
 
     @Environment(\.modelContext) private var context
     /// Every project of every workspace: a folder is checked against all of them.
@@ -183,6 +185,7 @@ struct ProjectsPane: View {
                 isWorkspaceArchived: workspace.isArchived,
                 projects: projects,
                 localContainer: localContainer,
+                trackers: trackers,
                 nameFocusRequest: $nameFocusRequest,
                 save: save,
                 restore: { restore(selected) },
@@ -258,6 +261,7 @@ private struct ProjectForm: View {
     /// Every project of every workspace.
     let projects: [Project]
     let localContainer: ModelContainer?
+    let trackers: TrackerSetup
     @Binding var nameFocusRequest: Project.ID?
     let save: () -> Void
     let restore: () -> Void
@@ -305,6 +309,7 @@ private struct ProjectForm: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    ProjectTrackerRows(project: project, trackers: trackers, save: save)
                     GridRow {
                         label("Folders")
                         if let localContainer {
@@ -367,9 +372,12 @@ private func projectsPreview(withLocalStore: Bool) -> some View {
     )).first
     return Group {
         if let container, let acme {
-            ProjectsPane(workspace: acme, localContainer: withLocalStore ? .sampleFolders(for: container) : nil)
-                .modelContainer(container)
-                .frame(width: 539, height: 420)
+            ProjectsPane(
+                workspace: acme, localContainer: withLocalStore ? .sampleFolders(for: container) : nil,
+                trackers: .sample,
+            )
+            .modelContainer(container)
+            .frame(width: 539, height: 420)
         }
     }
 }

@@ -1,0 +1,246 @@
+import DontBurnCore
+import SwiftData
+import SwiftUI
+
+/// The Trackers tab, or why it can't be shown when the store could not be opened.
+struct TrackersTab: View {
+    let container: ModelContainer?
+    let setup: TrackerSetup
+
+    var body: some View {
+        if let container {
+            TrackersPane(setup: setup)
+                .modelContainer(container)
+        } else {
+            ContentUnavailableView(
+                "The data could not be opened",
+                systemImage: "exclamationmark.triangle",
+                description: Text("Trackers can't be shown or changed right now."),
+            )
+        }
+    }
+}
+
+/// The Trackers tab: a section per connected account, with Test and Remove,
+/// and "Add account…", which opens the sheet for a new one.
+private struct TrackersPane: View {
+    let setup: TrackerSetup
+
+    @Environment(\.modelContext) private var context
+    @Query(sort: \TrackerAccount.displayName) private var accounts: [TrackerAccount]
+    @State private var isAdding = false
+    @State private var removal: TrackerAccount?
+    /// Why the last removal failed, or `nil`.
+    @State private var removalError: Text?
+
+    var body: some View {
+        Form {
+            if accounts.isEmpty {
+                Section {
+                    Text("No trackers connected.")
+                    addButton
+                }
+            } else {
+                ForEach(accounts) { account in
+                    AccountSection(account: account, setup: setup) { removal = account }
+                }
+                Section {
+                    addButton
+                } footer: {
+                    Text("""
+                    After each update, macOS asks once for your login password so the app can read the token. \
+                    Choose Always Allow.
+                    """)
+                    .foregroundStyle(.secondary)
+                }
+            }
+            if let removalError {
+                Section {
+                    Label { removalError } icon: { Image(systemName: "exclamationmark.triangle") }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .sheet(isPresented: $isAdding) {
+            AddTrackerAccountSheet(setup: setup)
+        }
+        .confirmationDialog(
+            "Remove “\(removal?.displayName ?? "")”?",
+            isPresented: Binding { removal != nil } set: { _ in removal = nil },
+            presenting: removal,
+        ) { account in
+            Button("Remove", role: .destructive) {
+                // The button's action cannot wait, and the Keychain is reached off the main actor.
+                Task { await remove(account) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("""
+            Its token leaves the Keychain, and its projects lose their tracker. Linked issues stay in the history.
+            """)
+        }
+    }
+
+    private var addButton: some View {
+        Button("Add account…") { isAdding = true }
+    }
+
+    private func remove(_ account: TrackerAccount) async {
+        let kind = account.kind
+        do {
+            try await setup.remove(account, from: context)
+            removalError = nil
+        } catch {
+            removalError = trackerMessage(error, kind: kind)
+        }
+    }
+}
+
+/// One account: its name, its kind, Test with its result in one line, and Remove.
+private struct AccountSection: View {
+    let account: TrackerAccount
+    let setup: TrackerSetup
+    let remove: () -> Void
+
+    @State private var result: TestResult?
+
+    var body: some View {
+        Section {
+            HStack {
+                Text(verbatim: account.kind.name)
+                Spacer()
+                Button("Test") {
+                    // The button's action cannot wait, and the test reaches the network.
+                    Task { await test() }
+                }
+                .disabled(result == .testing)
+                Button("Remove", action: remove)
+            }
+            switch result {
+            case .testing: Text("Testing…").foregroundStyle(.secondary)
+            case let .passed(name): Label("Connected as \(name).", systemImage: "checkmark.circle")
+            case let .failed(message): Label { message } icon: { Image(systemName: "exclamationmark.triangle") }
+            case nil: EmptyView()
+            }
+        } header: {
+            Text(verbatim: account.displayName)
+        }
+    }
+
+    private func test() async {
+        result = .testing
+        do {
+            let tracker = try await setup.tracker(for: account)
+            result = try await .passed(tracker.accountName())
+        } catch {
+            result = .failed(trackerMessage(error, kind: account.kind))
+        }
+    }
+}
+
+/// What the last Test of an account showed.
+private enum TestResult: Equatable {
+    case testing
+    case passed(String)
+    case failed(Text)
+}
+
+/// The sheet that adds a Trello account: its API key, a way to get a token,
+/// and the token. Adding tests the two first.
+///
+/// Trello is the only tracker that can be added so far, so its fields are the
+/// sheet's. This is the one view whose fields depend on the kind of tracker.
+private struct AddTrackerAccountSheet: View {
+    let setup: TrackerSetup
+
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var key = ""
+    @State private var token = ""
+    @State private var isAdding = false
+    /// Why the last attempt to add failed, or `nil`.
+    @State private var failure: Text?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    TextField("API key", text: $key)
+                    HStack {
+                        Text("Trello shows a token once you allow read-only access.")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Get a token") {
+                            if let page {
+                                openURL(page)
+                            }
+                        }
+                        .disabled(page == nil)
+                    }
+                    SecureField("Token", text: $token)
+                } header: {
+                    Text("Add a Trello account")
+                } footer: {
+                    Text("The key comes from the Power-Up you registered in Trello's admin portal.")
+                        .foregroundStyle(.secondary)
+                }
+                if let failure {
+                    Section {
+                        Label { failure } icon: { Image(systemName: "exclamationmark.triangle") }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            HStack {
+                Spacer()
+                if isAdding {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Add") {
+                    // The button's action cannot wait, and adding reaches the network.
+                    Task { await add() }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(credentials == nil || isAdding)
+            }
+            .padding([.horizontal, .bottom], 20)
+        }
+        .frame(width: 480)
+    }
+
+    private var credentials: TrelloCredentials? {
+        TrelloCredentials(key: key, token: token)
+    }
+
+    /// Trello's page for a read-only token that never expires, for the key typed.
+    private var page: URL? {
+        TrelloCredentials.authorizationPage(key: key, appName: Bundle.main.displayName)
+    }
+
+    private func add() async {
+        guard let credentials else { return }
+        isAdding = true
+        defer { isAdding = false }
+        do {
+            try await setup.addTrello(credentials, to: context)
+            dismiss()
+        } catch {
+            failure = trackerMessage(error, kind: .trello)
+        }
+    }
+}
+
+#Preview("Sample accounts") {
+    TrackersTab(container: .sample, setup: .sample)
+        .frame(width: 760, height: 470)
+}
+
+#Preview("No account") {
+    // Without its store the preview shows the tab's own line for that, which is all a failure means here.
+    TrackersTab(container: try? ModelStore.inMemory(), setup: .sample)
+        .frame(width: 760, height: 470)
+}

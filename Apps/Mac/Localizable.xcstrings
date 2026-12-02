@@ -7,7 +7,16 @@
     "%@ (archived)" : {
 
     },
+    "%@ answered in a way the app doesn't understand." : {
+
+    },
+    "%@ asks to slow down. Try again in a minute." : {
+
+    },
     "%@ block finished" : {
+
+    },
+    "%@ can't be reached. Check the connection and try again." : {
 
     },
     "%@ could not be brought forward." : {
@@ -34,6 +43,9 @@
           }
         }
       }
+    },
+    "%@ refused the key or the token." : {
+
     },
     "%@, %@" : {
       "localizations" : {
@@ -222,10 +234,16 @@
     "A workspace is one area of work, such as one client." : {
 
     },
+    "API key" : {
+
+    },
     "Add" : {
 
     },
     "Add 15 minutes" : {
+
+    },
+    "Add a Trello account" : {
 
     },
     "Add a note" : {
@@ -244,6 +262,9 @@
 
     },
     "Add a workspace in Settings to start a block." : {
+
+    },
+    "Add account…" : {
 
     },
     "Add an entry by hand with the + button." : {
@@ -268,6 +289,9 @@
 
     },
     "After a break" : {
+
+    },
+    "After each update, macOS asks once for your login password so the app can read the token. Choose Always Allow." : {
 
     },
     "After you move or rename the app, install the hook again." : {
@@ -334,6 +358,9 @@
 
     },
     "Blocks that already follow it keep their rhythm." : {
+
+    },
+    "Board" : {
 
     },
     "Both parts keep the workspace, project, kind and note, and each can then be changed." : {
@@ -443,6 +470,9 @@
     "Command bar shortcut" : {
 
     },
+    "Connected as %@." : {
+
+    },
     "Create a preset" : {
 
     },
@@ -530,6 +560,9 @@
     "General" : {
 
     },
+    "Get a token" : {
+
+    },
     "History" : {
 
     },
@@ -578,6 +611,9 @@
     "Its history and its folders stay. You can restore it from the Archived list." : {
 
     },
+    "Its token leaves the Keychain, and its projects lose their tracker. Linked issues stay in the history." : {
+
+    },
     "Jumps to the exact tab" : {
 
     },
@@ -594,6 +630,9 @@
 
     },
     "Length" : {
+
+    },
+    "Loading the list…" : {
 
     },
     "Long break" : {
@@ -659,10 +698,16 @@
     "No sessions on this Mac." : {
 
     },
+    "No trackers connected." : {
+
+    },
     "No workspaces yet" : {
 
     },
     "None" : {
+
+    },
+    "Not in the list" : {
 
     },
     "Note" : {
@@ -872,6 +917,9 @@
     "Slate" : {
 
     },
+    "Something went wrong. Try again." : {
+
+    },
     "Sound (%@)" : {
 
     },
@@ -926,6 +974,12 @@
     "Terminals" : {
 
     },
+    "Test" : {
+
+    },
+    "Testing…" : {
+
+    },
     "The %@ block ends soon." : {
 
     },
@@ -936,6 +990,12 @@
 
     },
     "The Dev build never starts at login." : {
+
+    },
+    "The Keychain refused, so nothing changed." : {
+
+    },
+    "The app can't reach this tracker." : {
 
     },
     "The app's path can't go into a hook command safely. Move the app to another folder." : {
@@ -1010,6 +1070,9 @@
     "The hooks in settings.json are not in the form Claude Code writes." : {
 
     },
+    "The key comes from the Power-Up you registered in Trello's admin portal." : {
+
+    },
     "The profile has no settings.json." : {
 
     },
@@ -1017,6 +1080,9 @@
 
     },
     "The stand-in refuses every registration." : {
+
+    },
+    "The token could not be read from the Keychain." : {
 
     },
     "These lines change. Nothing else in the file does." : {
@@ -1052,10 +1118,25 @@
     "Today: %@ tracked" : {
 
     },
+    "Token" : {
+
+    },
     "Total" : {
 
     },
     "Track time" : {
+
+    },
+    "Tracker" : {
+
+    },
+    "Trackers" : {
+
+    },
+    "Trackers can't be shown or changed right now." : {
+
+    },
+    "Trello shows a token once you allow read-only access." : {
 
     },
     "Turn on %@ for %@ in System Settings → Privacy & Security → Automation." : {

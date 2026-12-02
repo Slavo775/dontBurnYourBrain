@@ -8,6 +8,8 @@ import SwiftUI
 struct WorkspacesPane: View {
     /// The open local store, or `nil` when it could not be opened.
     let localContainer: ModelContainer?
+    /// The issue trackers, for a project's Board row.
+    let trackers: TrackerSetup
 
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<Workspace> { !$0.isArchived }, sort: \Workspace.sortOrder)
@@ -132,7 +134,7 @@ struct WorkspacesPane: View {
                     restore: { restore(selected) },
                 )
             } projects: {
-                ProjectsPane(workspace: selected, localContainer: localContainer)
+                ProjectsPane(workspace: selected, localContainer: localContainer, trackers: trackers)
             }
             .id(selected.id)
         } else {
@@ -370,7 +372,7 @@ private struct NoWorkspacesView: View {
 
 #Preview("Sample data") {
     if let container = ModelContainer.sample {
-        WorkspacesPane(localContainer: .sampleFolders(for: container))
+        WorkspacesPane(localContainer: .sampleFolders(for: container), trackers: .sample)
             .modelContainer(container)
             .frame(width: 760, height: 470)
     }
@@ -379,7 +381,7 @@ private struct NoWorkspacesView: View {
 #Preview("No workspaces") {
     // A preview without a store simply shows nothing.
     if let container = try? ModelStore.inMemory() {
-        WorkspacesPane(localContainer: nil)
+        WorkspacesPane(localContainer: nil, trackers: .sample)
             .modelContainer(container)
             .frame(width: 760, height: 470)
     }

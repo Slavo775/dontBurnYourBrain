@@ -1,0 +1,27 @@
+#!/bin/bash
+# A stand-in for Trello's REST API, for the Dev build: serves the neutral
+# answers in responses/ on 127.0.0.1 only, so macOS asks nothing about the
+# local network. A request for /1/members/me gets responses/1/members/me.json;
+# the query and the Authorization header are ignored, so any key and token
+# work. Prints the address and the process ID, then serves until stopped by
+# that ID. Usage: scripts/trello-stand-in/serve [port], a free port by default.
+# Start the Dev build with -DontBurnTrelloAddress and the printed address.
+set -euo pipefail
+if ! command -v python3 >/dev/null; then
+    echo "The stand-in needs python3, which comes with Xcode's command line tools: xcode-select --install" >&2
+    exit 1
+fi
+root="$(cd "$(dirname "$0")" && pwd)/responses"
+# exec, so the printed process ID is the server's own.
+exec python3 -I -c '
+import functools, http.server, os, sys
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        return super().translate_path(path) + ".json"
+
+server = http.server.ThreadingHTTPServer(
+    ("127.0.0.1", int(sys.argv[2])), functools.partial(Handler, directory=sys.argv[1]))
+print(f"Trello stand-in on http://127.0.0.1:{server.server_port}, process {os.getpid()}", flush=True)
+server.serve_forever()
+' "$root" "${1:-0}"

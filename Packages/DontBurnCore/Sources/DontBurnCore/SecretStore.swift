@@ -22,6 +22,27 @@ public protocol SecretStoring: Sendable {
     func removeSecret(for reference: String) throws
 }
 
+public extension SecretStoring {
+    /// The secret kept under `reference`, read off the main actor, so a
+    /// Keychain prompt never freezes the interface.
+    @concurrent
+    func secretOffMainActor(for reference: String) async throws -> String? {
+        try secret(for: reference)
+    }
+
+    /// Keeps `secret` under `reference`, off the main actor.
+    @concurrent
+    func saveOffMainActor(_ secret: String, for reference: String) async throws {
+        try save(secret, for: reference)
+    }
+
+    /// Removes the secret kept under `reference`, off the main actor.
+    @concurrent
+    func removeSecretOffMainActor(for reference: String) async throws {
+        try removeSecret(for: reference)
+    }
+}
+
 /// The secrets in the Keychain, as generic passwords of one service.
 ///
 /// The items are in the login keychain, not the data protection keychain,

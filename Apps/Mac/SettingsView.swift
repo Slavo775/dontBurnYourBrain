@@ -9,6 +9,7 @@ enum SettingsTab: String {
     case workspaces
     case rhythm
     case sessions
+    case trackers
     case shortcuts
 }
 
@@ -26,7 +27,7 @@ final class SettingsNavigation {
     }
 }
 
-/// The Settings window: General, Workspaces, Rhythm, Sessions and Shortcuts for now.
+/// The Settings window: General, Workspaces, Rhythm, Sessions, Trackers and Shortcuts for now.
 struct SettingsView: View {
     /// The open store, or `nil` when it could not be opened.
     let container: ModelContainer?
@@ -36,6 +37,8 @@ struct SettingsView: View {
     let hookSetup: HookSetup
     /// Whether macOS lets the app control each terminal.
     let terminalFocus: TerminalFocus
+    /// The issue trackers: their secrets and how they are reached.
+    let trackers: TrackerSetup
     /// The question about time away from the Mac.
     let awaySettings: AwaySettings
     /// The command bar's shortcut, or `nil` without a store, when there is no bar.
@@ -53,7 +56,7 @@ struct SettingsView: View {
             }
             Tab("Workspaces", systemImage: "square.grid.2x2", value: .workspaces) {
                 if let container {
-                    WorkspacesPane(localContainer: localContainer)
+                    WorkspacesPane(localContainer: localContainer, trackers: trackers)
                         .modelContainer(container)
                 } else {
                     ContentUnavailableView(
@@ -77,6 +80,9 @@ struct SettingsView: View {
             }
             Tab("Sessions", systemImage: "terminal", value: .sessions) {
                 SessionsPane(setup: hookSetup, terminalFocus: terminalFocus, alerts: alerts)
+            }
+            Tab("Trackers", systemImage: "checklist", value: .trackers) {
+                TrackersTab(container: container, setup: trackers)
             }
             Tab("Shortcuts", systemImage: "keyboard", value: .shortcuts) {
                 ShortcutsPane(commandBar: commandBarShortcut, switcher: switcherShortcut)
@@ -378,7 +384,7 @@ extension ModelContainer {
     let container = ModelContainer.sample
     SettingsView(
         container: container, localContainer: .sampleFolders(for: container), hookSetup: .sample,
-        terminalFocus: TerminalFocus(isSample: true), awaySettings: AwaySettings(defaults: nil),
+        terminalFocus: TerminalFocus(isSample: true), trackers: .sample, awaySettings: AwaySettings(defaults: nil),
         commandBarShortcut: .preview(.commandBar), switcherShortcut: .preview(.sessionSwitcher), alerts: nil,
         navigation: SettingsNavigation(),
     )
@@ -387,7 +393,7 @@ extension ModelContainer {
 #Preview("No store") {
     SettingsView(
         container: nil, localContainer: nil, hookSetup: .sample, terminalFocus: TerminalFocus(isSample: true),
-        awaySettings: AwaySettings(defaults: nil), commandBarShortcut: nil,
+        trackers: .sample, awaySettings: AwaySettings(defaults: nil), commandBarShortcut: nil,
         switcherShortcut: .preview(.sessionSwitcher), alerts: nil,
         navigation: SettingsNavigation(),
     )
