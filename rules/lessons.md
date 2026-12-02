@@ -148,6 +148,12 @@ These were learned in the reference flow before this project started. All are `a
 - **Root cause:** The only board id in the repository is the link in `CLAUDE.md`, and the first step of `/next` and of the Leader is a list read that needs the ARI. The rule to take ids from read results cannot help before the first read.
 - **Proposed change:** Keep the board's ARI in `CLAUDE.md` beside its link and pass it as `boardId`; when it is missing or rejected, get it once with `trelloReadBoard` `get` and the link. Where: rule 1 of `CLAUDE.md` for the ARI; step 1 of `.claude/skills/next/SKILL.md` and step 2 of `rules/roles/leader.md` for its use.
 
+## 2026-11-30 · The brief chose when a permission is asked, without its reason · accepted
+
+- **What happened:** on card #53 (PR #70), the Leader's brief told the Developer to ask for the notification permission at the first session alert. The Reviewer rejected `e8a46fd`: the question came with the panel closed and often with no block running, so no reason was shown, against "Permissions one at a time, each asked when it is first needed, with the reason" in `rules/safety-and-privacy.md`. The owner moved the question to Install in Settings → Sessions, and the fix took another round of the Developer, the Tester and the Reviewer.
+- **Root cause:** section 2 of `rules/roles/leader.md` asks the Leader to challenge a card, but nothing makes the brief name, for a permission the change asks at a new moment, that moment and where the app shows the reason. The Leader filled the gap with "the same way the first block asks", which held for blocks started from the panel only, because the panel is open then.
+- **Proposed change:** one item in `rules/roles/leader.md`, section 2 "Intake and brief".
+
 ## 2026-12-01 · Tests waited for the owner · accepted
 
 - **What happened:** on card #90 (PR #81), the hand test needed the owner at the Mac for 30 to 40 minutes, to press Focus and swipe between Spaces, as card #51 had. The flow stopped twice to ask him for a time. He decided in the chat that no test waits for him any more.
