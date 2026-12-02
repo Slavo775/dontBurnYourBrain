@@ -6,8 +6,10 @@ struct SessionsSheet: Identifiable {
     enum Content {
         /// An install to confirm, and the names of every profile it affects.
         case confirm(HookInstallPlan, affected: [String])
-        /// An install or uninstall that was refused, for the settings file `file`.
-        case refused(HookInstallError, file: String, isUninstall: Bool)
+        /// An install or uninstall that was refused, for the settings file
+        /// `file`, with the lines of a stale install on record there, which
+        /// run the old copy's command.
+        case refused(HookInstallError, file: String, isUninstall: Bool, staleLines: String? = nil)
         /// An uninstall that was done.
         case uninstalled(HookUninstallResult, file: String)
     }
@@ -32,7 +34,8 @@ struct SessionsSheetView: View {
         VStack(alignment: .leading, spacing: 12) {
             switch sheet.content {
             case let .confirm(plan, affected): confirmation(plan, affected: affected)
-            case let .refused(error, file, isUninstall): refusal(error, file: file, isUninstall: isUninstall)
+            case let .refused(error, file, isUninstall, staleLines):
+                refusal(error, file: file, isUninstall: isUninstall, staleLines: staleLines)
             case let .uninstalled(result, file): uninstalled(result, file: file)
             }
         }
@@ -70,7 +73,7 @@ struct SessionsSheetView: View {
     }
 
     @ViewBuilder
-    private func refusal(_ error: HookInstallError, file: String, isUninstall: Bool) -> some View {
+    private func refusal(_ error: HookInstallError, file: String, isUninstall: Bool, staleLines: String?) -> some View {
         Group {
             if isUninstall {
                 Text("The hook was not removed")
@@ -81,13 +84,19 @@ struct SessionsSheetView: View {
         .font(.headline)
         Text(error.message)
         LabeledContent("File") { Text(verbatim: displayPath(file)) }
+        // A stale install's groups run the old copy's command, so those are the ones to take out.
         if error.offersManualLines, let manualLines {
             if isUninstall {
                 Text("Take each group with this command out of the file by hand:")
+                LinesView(text: staleLines ?? manualLines)
             } else {
+                if let staleLines {
+                    Text("Take each group with this command out of the file by hand:")
+                    LinesView(text: staleLines)
+                }
                 Text("Add these entries to the file by hand:")
+                LinesView(text: manualLines)
             }
-            LinesView(text: manualLines)
         }
         HStack {
             Spacer()

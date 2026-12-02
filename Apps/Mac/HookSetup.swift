@@ -100,6 +100,16 @@ final class HookSetup {
         installer.map { HookSettings.manualLines(command: $0.command.text) }
     }
 
+    /// The lines of the stale install on record for the settings file `file`,
+    /// with the command of the copy that made it, to take out by hand, or
+    /// `nil` when the install there is not stale.
+    func staleLines(forSettingsFile file: String) -> String? {
+        guard let installer, let command = installer.recordedCommand(ofSettingsFile: file),
+              command != installer.command.text
+        else { return nil }
+        return HookSettings.manualLines(command: command)
+    }
+
     /// The lines for a scratch project, in the Dev build when it has no
     /// stand-in folder or a profile lies outside it, otherwise `nil`.
     var scratchLines: String? {

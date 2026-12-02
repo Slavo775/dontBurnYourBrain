@@ -102,7 +102,7 @@ struct SessionsPane: View {
             let affected = [profile] + setup.sharers(of: profile)
             sheet = SessionsSheet(.confirm(plan, affected: affected.map(\.name)))
         case let .failure(error):
-            sheet = SessionsSheet(.refused(error, file: profile.settingsFile ?? profile.folder, isUninstall: false))
+            sheet = refusal(error, file: profile.settingsFile ?? profile.folder, isUninstall: false)
         }
     }
 
@@ -115,7 +115,7 @@ struct SessionsPane: View {
     private func install(_ plan: HookInstallPlan) {
         sheet = nil
         if let error = setup.install(plan) {
-            sheet = SessionsSheet(.refused(error, file: plan.settingsFile, isUninstall: false))
+            sheet = refusal(error, file: plan.settingsFile, isUninstall: false)
         } else {
             // The hook brings the session alerts, so their permission is asked here, the footer saying why.
             alerts?.askPermissionIfUndetermined()
@@ -126,8 +126,16 @@ struct SessionsPane: View {
         let file = profile.settingsFile ?? profile.folder
         switch setup.uninstall(profile) {
         case let .success(result): sheet = SessionsSheet(.uninstalled(result, file: file))
-        case let .failure(error): sheet = SessionsSheet(.refused(error, file: file, isUninstall: true))
+        case let .failure(error): sheet = refusal(error, file: file, isUninstall: true)
         }
+    }
+
+    /// A refused install or uninstall, with the lines of the stale install on
+    /// record, which run the old copy's command, when the file has one.
+    private func refusal(_ error: HookInstallError, file: String, isUninstall: Bool) -> SessionsSheet {
+        SessionsSheet(.refused(
+            error, file: file, isUninstall: isUninstall, staleLines: setup.staleLines(forSettingsFile: file),
+        ))
     }
 }
 
@@ -181,6 +189,7 @@ private struct ProfileRow: View {
                 StatusChip(text: "hook installed", isPositive: true)
             case .stale:
                 Button("Install again", action: install)
+                Button("Uninstall", action: uninstall)
             case .notInstalled:
                 Button("Install hook", action: install)
             case .outOfReach:

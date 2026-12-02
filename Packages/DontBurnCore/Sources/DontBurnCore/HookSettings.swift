@@ -42,7 +42,11 @@ public enum HookInstallError: Error, Equatable, Sendable {
     /// an app opened where it was downloaded, so a hook's command would be gone
     /// once the app quits.
     case translocated
-    /// A file could not be written. The settings file is unchanged.
+    /// A file could not be written. The settings file is unchanged, except in
+    /// one case: when installing again over a stale install, the new record
+    /// could not be renamed over the old one after the settings file was
+    /// written, which only a disk error causes. The file then already runs
+    /// this copy's command, while the record still names the old one.
     case writeFailed
 
     /// Whether the user is shown the lines to change by hand.

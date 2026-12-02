@@ -173,6 +173,13 @@ public struct HookInstaller: Sendable {
         return isFound ? .foundWithoutRecord : .notInstalled
     }
 
+    /// The command the install on record for the settings file at `path`
+    /// wrote, or `nil` when none is on record or the file is out of reach.
+    /// It differs from this copy's command when the install is ``HookStatus/stale``.
+    public func recordedCommand(ofSettingsFile path: String) -> String? {
+        scope.resolve(path).flatMap { record(for: $0)?.record.command }
+    }
+
     /// The install into the settings file at `path`, for the user to confirm. Writes nothing.
     ///
     /// When the install on record is ``HookStatus/stale``, the plan replaces
@@ -204,7 +211,11 @@ public struct HookInstaller: Sendable {
     /// ``HookInstallError/changedMeanwhile`` when the file no longer holds
     /// what the plan read, and ``HookInstallError/writeFailed`` when a file
     /// cannot be written. Either way the settings file is unchanged, and so
-    /// are the records and backups.
+    /// are the records and backups, with one exception: when a stale
+    /// install's new record cannot be renamed over the old one after the
+    /// settings file was written, which only a disk error causes, it throws
+    /// ``HookInstallError/writeFailed`` with the file already holding this
+    /// copy's command and the record still naming the old one.
     public func install(_ plan: HookInstallPlan) throws {
         guard let path = scope.resolve(plan.settingsFile) else { throw HookInstallError.outsideAllowedFolder }
         guard FileManager.default.isExecutableFile(atPath: command.toolPath) else { throw HookInstallError.toolMissing }
@@ -308,6 +319,7 @@ public struct HookInstaller: Sendable {
         record.command = command.text
         record.inode = staged.inode
         record.createdHooks = record.createdHooks || edit.createdHooks
+        record.wasEmpty = record.wasEmpty || edit.wasEmpty
         record.createdEvents += edit.createdEvents.filter { !stale.record.createdEvents.contains($0) }
         let next = records.appending(path: "\(stale.id).\(UUID().uuidString).tmp").path(percentEncoded: false)
         do {
@@ -320,8 +332,8 @@ public struct HookInstaller: Sendable {
         }
         // ponytail: when this rename fails, after the settings file was
         // written, the file runs this copy's command while the record keeps
-        // the old one, so the row stays stale and Install again is refused.
-        // A rename in the app's own folder fails only on a disk error. Write
+        // the old one, so the row stays stale, Install again is refused, and
+        // Uninstall only clears the record. A rename in the app's own folder fails only on a disk error. Write
         // the old text back here if it is ever seen.
         guard rename(next, recordFile(stale.id).path(percentEncoded: false)) == 0 else {
             unlink(next)
