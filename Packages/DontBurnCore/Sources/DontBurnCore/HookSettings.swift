@@ -38,6 +38,10 @@ public enum HookInstallError: Error, Equatable, Sendable {
     case unsafeToolPath
     /// The hook tool is missing from this copy of the app.
     case toolMissing
+    /// macOS runs this copy of the app from a temporary place, as it does for
+    /// an app opened where it was downloaded, so a hook's command would be gone
+    /// once the app quits.
+    case translocated
     /// A file could not be written. The settings file is unchanged.
     case writeFailed
 
@@ -47,7 +51,7 @@ public enum HookInstallError: Error, Equatable, Sendable {
         case .missing, .notAFile, .unreadable, .tooLarge, .notJSONObject, .unusualFormatting,
              .hooksNotObjectOfLists, .hardLinked, .writeFailed: true
         case .alreadyInstalled, .notInstalled, .outsideAllowedFolder, .changedMeanwhile, .unsafeToolPath,
-             .toolMissing: false
+             .toolMissing, .translocated: false
         }
     }
 }
@@ -66,12 +70,19 @@ public struct HookCommand: Equatable, Sendable {
     ///
     /// Release names no target, so the hook reaches the daily copy. Throws
     /// ``HookInstallError/unsafeToolPath`` when `toolPath` is not absolute,
-    /// has no file name, or holds a control character such as a newline.
+    /// has no file name, or holds a control character such as a newline, and
+    /// ``HookInstallError/translocated`` when a folder on it is named
+    /// `AppTranslocation`, as in every path macOS runs a translocated app from.
     public init(toolPath: String, target: HookTarget) throws {
         let name = (toolPath as NSString).lastPathComponent
         guard toolPath.hasPrefix("/"), !name.isEmpty, name != "/",
               !toolPath.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F })
         else { throw HookInstallError.unsafeToolPath }
+        // No public API tells a translocated app, but every path it runs from
+        // passes through a folder of this name.
+        guard !toolPath.split(separator: "/").contains("AppTranslocation") else {
+            throw HookInstallError.translocated
+        }
         // Inside single quotes only a single quote is special. It closes the
         // quotes, adds an escaped quote, and opens them again.
         let quoted = "'" + toolPath.replacing("'", with: #"'\''"#) + "'"

@@ -270,6 +270,9 @@
     "After a break" : {
 
     },
+    "After you move or rename the app, install the hook again." : {
+
+    },
     "All %lld" : {
 
     },
@@ -548,6 +551,9 @@
     "Install" : {
 
     },
+    "Install again" : {
+
+    },
     "Install hook" : {
 
     },
@@ -555,6 +561,9 @@
 
     },
     "Installed by an older version. Uninstall it, then install it again." : {
+
+    },
+    "Installed for a copy of the app at another place. Install again to use this copy." : {
 
     },
     "It leaves every menu, and its history stays. You can restore it from the Archived list." : {
@@ -1221,6 +1230,9 @@
 
     },
     "macOS refused the change: %@" : {
+
+    },
+    "macOS runs this copy from a temporary place, so a hook would stop working. Move the app to Applications, then open it again." : {
 
     },
     "min" : {
