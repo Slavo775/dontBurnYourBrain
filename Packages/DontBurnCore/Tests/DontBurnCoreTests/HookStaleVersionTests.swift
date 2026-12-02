@@ -133,6 +133,28 @@ func `a stale install by a version with more events installs again without that 
     }
 }
 
+@Test func `uninstalling such a stale install takes out what it can and leaves the rest to remove by hand`() throws {
+    try withTemporaryFolder { temporary in
+        let desk = try HookDesk(temporary)
+        let original = SettingsSample.lines("{", "  \"hooks\": {", "    \"FutureEvent\": []", "  }", "}")
+        let file = try desk.profile(".claude-acme", settings: original)
+        try desk.install(file)
+        try reshape(desk, file: file) { hooks in
+            hooks["FutureEvent"] = .array([HookSettings.group(command: desk.command)])
+        } created: { _ in }
+        let moved = try movedCopy(of: desk)
+
+        let result = try moved.uninstall(settingsFile: file)
+        let left = try desk.read(file)
+
+        #expect(!result.isIdentical)
+        #expect(result.keptBackup != nil)
+        #expect(HookSettings.commands(in: left) == [desk.command])
+        #expect(try JSONValue(parsing: left).members?["hooks"]?.members?.map(\.key) == ["FutureEvent"])
+        #expect(moved.status(ofSettingsFile: file) == .foundWithoutRecord)
+    }
+}
+
 @Test func `uninstall takes only the recorded command's own groups out of a list the install created`() throws {
     let command = "'/Applications/DontBurn.app/Contents/Helpers/dontburn-hook'"
     let own = HookSettings.group(command: command)
