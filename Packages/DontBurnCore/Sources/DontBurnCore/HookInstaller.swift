@@ -217,7 +217,7 @@ public struct HookInstaller: Sendable {
         guard file.data == plan.original else { throw HookInstallError.changedMeanwhile }
         let staged = try file.stage(plan.edit.data)
         if let stale {
-            try replace(stale, in: file, with: staged)
+            try replace(stale, in: file, with: staged, creating: plan.edit)
             return
         }
         let id = UUID().uuidString
@@ -292,18 +292,23 @@ public struct HookInstaller: Sendable {
     /// Renames `staged` over the settings file, then a record with this
     /// copy's command and the new inode over the `stale` one.
     ///
-    /// The backup from before the first install stays, and so does what the
-    /// record says that install created, so an uninstall still compares the
-    /// file with what it was before the first install. When the settings file
-    /// cannot be written, it and the record are unchanged.
+    /// The backup from before the first install stays. The record keeps what
+    /// that install created and adds what `edit` created, as the lists of
+    /// events the stale install's version did not handle, so an uninstall
+    /// takes out both and still compares the file with what it was before the
+    /// first install. When the settings file cannot be written, it and the
+    /// record are unchanged.
     private func replace(
         _ stale: (id: String, record: HookInstallRecord),
         in file: SettingsFile,
         with staged: SettingsFile.Staged,
+        creating edit: HookSettingsEdit,
     ) throws {
         var record = stale.record
         record.command = command.text
         record.inode = staged.inode
+        record.createdHooks = record.createdHooks || edit.createdHooks
+        record.createdEvents += edit.createdEvents.filter { !stale.record.createdEvents.contains($0) }
         let next = records.appending(path: "\(stale.id).\(UUID().uuidString).tmp").path(percentEncoded: false)
         do {
             _ = try writeNewFile(JSONEncoder().encode(record), at: next, mode: 0o600)

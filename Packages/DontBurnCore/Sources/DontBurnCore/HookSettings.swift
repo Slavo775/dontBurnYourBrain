@@ -162,10 +162,11 @@ public enum HookSettings {
     /// the containers that install created once they are empty.
     ///
     /// A group is removed only from the list of an event in
-    /// ``HookEvent/handledNames``, the lists the install writes to, and only
-    /// when every hook in it runs exactly `command`.
+    /// ``HookEvent/handledNames`` or `createdEvents`, the lists the install
+    /// writes to, and only when every hook in it runs exactly `command`.
     /// An event list is removed only when it is in `createdEvents` and is
-    /// empty, and `hooks` only when `createdHooks` and it is empty. When
+    /// empty, and `hooks` only when `createdHooks` and it is empty. A name in
+    /// `createdEvents` without a list is passed over. When
     /// `wasEmpty` and nothing else is left, the result has zero bytes. Every
     /// other key, list and group is kept as it is. When no group runs
     /// `command`, `data` comes back unchanged. Throws the errors of ``checked(_:)``.
@@ -179,9 +180,12 @@ public enum HookSettings {
         var text = try SettingsText(data)
         guard var hooks = text.members["hooks"]?.members else { return data }
         var removed = 0
-        // Only the lists the install writes to. ponytail: an event dropped
-        // from the list later keeps an older install's group there.
-        let events = Set(HookEvent.handledNames.map { Array($0.utf8) })
+        // Only the lists the install writes to. A list it created counts too,
+        // for an install by a version that handled an event this one does not.
+        // ponytail: such a version's group in a list it did not create stays,
+        // and installing again then refuses the file. Recording every event an
+        // install writes to would lift it.
+        let events = Set((HookEvent.handledNames + createdEvents).map { Array($0.utf8) })
         for index in hooks.indices where events.contains(Array(hooks[index].key.utf8)) {
             if let groups = hooks[index].value.values {
                 let kept = groups.filter { !isOwn($0, command: command) }
