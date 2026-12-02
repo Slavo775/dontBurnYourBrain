@@ -3,7 +3,8 @@ import Foundation
 import Testing
 
 // Card #76: when a new plan needs other notifications, and which pending ones
-// a replacement leaves alone because they may be on their way to the screen.
+// a replacement leaves alone, because they may be on their way to the screen
+// or because the new plan keeps them in the same second.
 
 /// An Acme alert of `kind` whose moment is `seconds` after nine, a whole second.
 private func alert(
@@ -125,6 +126,40 @@ struct AlertReplacementTests {
         let (pending, spared) = PlannedAlert.replacing(first.pending, with: [blockEnd], at: second(30))
         #expect(spared.isEmpty)
         #expect(pending == [blockEnd])
+    }
+
+    /// Before its second begins, so only the plan keeping it decides.
+    @Test(arguments: [30, 1499.98])
+    func `a kind the plan keeps in the same whole second is spared, whatever its text`(now: TimeInterval) {
+        let focusEnd = alert(.focusEnd, 1500.3, breakMinutes: 5)
+        let kept = [
+            alert(.focusEnd, 1500.7, breakMinutes: 5),
+            alert(.focusEnd, 1500.3, workspace: "Globex", breakMinutes: 5),
+            alert(.focusEnd, 1500.3, breakMinutes: 15),
+        ]
+        for other in kept {
+            let (pending, spared) = PlannedAlert.replacing([blockEnd, focusEnd], with: [later, other], at: second(now))
+            #expect(spared == [.focusEnd])
+            #expect(pending == [later, other])
+        }
+    }
+
+    /// 60.95 and 61.05 round to the same second, but the trigger keeps them in two.
+    @Test(arguments: [60.95, 62, 1501.05])
+    func `a kind the plan moves to another whole second is not spared`(seconds: TimeInterval) {
+        let focusEnd = alert(.focusEnd, 61.05, breakMinutes: 5)
+        let moved = alert(.focusEnd, seconds, breakMinutes: 5)
+        let (pending, spared) = PlannedAlert.replacing([focusEnd], with: [moved], at: second(30))
+        #expect(spared.isEmpty)
+        #expect(pending == [moved])
+    }
+
+    @Test func `a kind the plan does not hold is not spared, even with another kind in its second`() {
+        let focusEnd = alert(.focusEnd, 1500.3, breakMinutes: 5)
+        let sameSecond = alert(.warning, 1500.3)
+        let (pending, spared) = PlannedAlert.replacing([focusEnd], with: [sameSecond], at: second(1499.98))
+        #expect(spared.isEmpty)
+        #expect(pending == [sameSecond])
     }
 
     @Test func `nothing pending spares nothing and leaves the plan pending`() {
