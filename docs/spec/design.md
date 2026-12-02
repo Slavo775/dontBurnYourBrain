@@ -503,7 +503,7 @@ An Out of office entry in a calendar is not a meeting. It says the user is not w
 
 ## Settings
 
-Seven tabs: General, Workspaces, Rhythm, Sessions, Trackers, Calendars, Shortcuts.
+Six tabs: General, Workspaces, Rhythm, Sessions, Trackers, Shortcuts. Calendars arrives in phase 5, after Trackers.
 
 **Names.** The name of a workspace, a project or a preset is stored as typed. One that is empty or holds only whitespace, such as spaces, tabs or line breaks, counts as no name, and only what is shown changes. It reads "Unnamed" in the lists and pop-ups here, the confirmations, the panel, the right-click menu, the command bar and the window. A few places have their own wording instead: the menu bar item shows only the time, the panel's header only the dot, a session row its folder's name, and the notifications and the panel's break line leave the name out or say "work", such as "Block finished" and "5 min break, then back to work". A name with spaces around its words is shown as typed, except in the menu bar item, which trims them. Export, sorting, the names of new items and the command bar's search use the name as typed. Since card 79, the rule is `String.isBlank` in `DontBurnCore`.
 
@@ -555,7 +555,7 @@ The chosen workspace lists its projects.
 - A session started in a project's folder, or below it, shows up under that project and its workspace. When two project folders hold it, the deepest one wins.
 - Folder paths belong to this Mac and are never synced.
 - Switching "Track time" off keeps the entries the project already has, and a note next to the switch says so.
-- From phase 4, a project also names its issue tracker and the project or board there. A project without a tracker that keeps time never appears in time review.
+- Since card 105, a project has a Tracker row and a place row, shown only when an account exists. Tracker is a pop-up of the accounts, starting on None. The place row is "Board" for Trello and "Project" for Jira, a pop-up loaded from the tracker. Choosing None hides the place row. Removing an account clears it from its projects. The Board list reads the account's secret from the Keychain when the rows appear. A project without a tracker that keeps time never appears in time review.
 - A workspace without projects works as in phase 1, and nothing asks for one.
 
 What phase 3 builds:
@@ -635,7 +635,15 @@ The prototype draws no Uninstall, no shared settings file and no sheets. The row
 
 ### Trackers
 
-The issue trackers the user connected, Jira and Trello first, each with its account. The token goes to the Keychain. A project chooses its tracker under Workspaces. This arrives in phase 4.
+The issue trackers the user connected, Jira and Trello first. A project chooses its tracker under Workspaces. Card 105 builds the tab for Trello. The tab comes after Sessions.
+
+- One section per account: its name as the header, its kind, Test and Remove. Test asks the tracker for the account's name and says whether it worked.
+- **Add account…** opens a sheet with the API key, a "Get a token" button that opens Trello's authorize page in the browser, and a secure token field, each with a prompt. Add tests the credentials first and adds nothing when they fail. Closing the sheet cancels an Add under way.
+- The token asks for read access only, and never expires until the user removes it at Trello.
+- Each secret is one Keychain item, named by the account's id. With the sample data, secrets stay in memory. The sample data has a "Personal Trello" account on Side project.
+- A muted line: "After each update, macOS asks once for your login password so the app can read the token. Choose Always Allow."
+- With no account: "No trackers connected." and "Add account…". Nothing else in the app asks for one.
+- Trello's cards are read only: the cards the member is on in open lists, a search on a board, and a lookup by `#44` or `44` (needs the project's board), an 8-character short link or a `trello.com/c/…` address. A card's key is `#<number>`. Trello keeps no time, so it never appears in time review.
 
 ### Shortcuts
 

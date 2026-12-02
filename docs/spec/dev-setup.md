@@ -39,11 +39,16 @@ The app reads these arguments from the command line, so a check or a screenshot 
 | `-DontBurnAwayMinutes 1` | The threshold for time away, in minutes, for that launch. It is not stored, and Settings shows it. Only ASCII digits, at most six of them, from 1 to 60. Anything else is ignored. |
 | `-DontBurnSimulatedIdle 90` | Replaces the real idle reading: input comes once every that many seconds from launch, so each cycle is a time away that ends in a return. It repeats, so a second cycle before the answer widens the question. Use a cycle longer than the threshold, such as 90 with `-DontBurnAwayMinutes 1`. Only ASCII digits, at most six of them, from 1 to 86400. Anything else is ignored. It cannot simulate a sleep. With `-DontBurnFixedTime` the clock stands still, and no time away is noticed at all. |
 | `-DontBurnExportFolder <folder>` | The folder History's save panel opens in for Export…. The value must be an absolute path of at most 1024 bytes to a folder that exists, or it is ignored. It only sets where the panel opens: nothing is written until Save. |
+| `-DontBurnTrelloAddress http://127.0.0.1:8099` | Points the Trello adapter at a local stand-in instead of `api.trello.com`. Only plain http to a loopback address works, at most 64 characters. Anything else is ignored. See [Trello stand-in](#trello-stand-in). |
 | `-DontBurnLoginItem stand-in` | Shows the Start at login switch in Settings → General, which the Dev build otherwise leaves out. Dev never registers with the system either way. Values: `system` (the Dev app's own status, read from the system, with the switch disabled), `stand-in` (a login item in memory that starts off and follows the switch for the life of the app), `refuse` (in memory, and every registration fails with "macOS refused the change: The stand-in refuses every registration."), and `approval` (in memory, already switched off in System Settings, so the note and the Open button show). An unknown value, or one longer than 16 bytes, is ignored, and the section stays hidden. |
 
 ```sh
 open -g DerivedData/Build/Products/Debug/DontBurn.app --args -DontBurnFixedTime 2026-01-15T09:41:30+01:00 -DontBurnAppearance dark -DontBurnSampleData YES
 ```
+
+### Trello stand-in
+
+`scripts/trello-stand-in/serve [port]` serves neutral Trello answers from `scripts/trello-stand-in/responses/` on 127.0.0.1 only, so macOS asks nothing about the local network. It prints its address and process ID, and runs until stopped by that ID. It ignores the query and the `Authorization` header, so any key and token work. Start the Dev build with `-DontBurnTrelloAddress` and the printed address. A Release build ignores the argument.
 
 Without `-DontBurnSampleData`, the Dev build keeps its data in `~/Library/Application Support/io.github.slavo775.dontburn.dev/DontBurn.store`, the projects' folders in `Local.store` next to it, and the agent sessions in `Sessions.json`. Its hook channel, `Hook.socket`, sits in the same folder, and is not opened with the sample data. The hook installer's records and backups, in `HookInstalls/`, sit there too, with the sample data as well. The folder is named after the bundle identifier, so the Release app's data is never touched.
 

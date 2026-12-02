@@ -49,6 +49,7 @@ Each of these has a moment when it gets checked.
 | Assumption | Checked |
 |---|---|
 | Both organizations use Jira Cloud with native worklogs | When phase 4 starts |
+| Trello's REST API gives a member's cards, boards and search with a key and a read-only token | Checked on 2 Dec, card 105: it does, with no call by card number and a key from a Power-Up. See [feasibility.md](feasibility.md) and Trello's [REST API guide](https://developer.atlassian.com/cloud/trello/guides/rest-api/api-introduction/) |
 | macOS passes along nothing that marks an Out of office entry | In phase 5 |
 | The app can ask macOS for a fresh fetch of a calendar account | In phase 5 |
 | iCloud sync behaves in a signed, notarized build the way it does from Xcode | Early in phase 6 |
