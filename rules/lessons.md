@@ -156,7 +156,7 @@ These were learned in the reference flow before this project started. All are `a
 
 ## 2026-11-30 · A longer reply ends with a four-point summary · accepted
 
-- **What happened:** in reviewed sessions from 25 October to 27 November 2026, long replies of 138 to 1,145 words were followed by "so what exactly?". Owners asked three times for the status, twice where to see the result, and once what a deletion changed. One task took nine extra messages.
+- **What happened:** in reviewed sessions from 25 October to 27 November 2026, long replies of 138 to 1,145 words were followed by the owner asking what they came to. Owners asked three times for the status, twice where to see the result, and once what a deletion changed. One task took nine extra messages.
 - **Root cause:** a longer reply had no fixed ending. The owner had to dig out what changed, how to check it, where it was and what waited for him, and a deletion was not listed on its own.
 - **Proposed change:** a longer reply to the owner ends with a short summary of four things: what changed, including anything deleted, merged or deliberately kept; how to verify it; where it is; what waits for the owner. Where: "Report" in `rules/roles/leader.md` and `rules/roles/release-master.md`.
 
@@ -170,7 +170,7 @@ These were learned in the reference flow before this project started. All are `a
 
 - **What happened:** in reviewed sessions from March to November 2026, agents wrote to external tools, moved tickets, and deleted or merged things the owner had not meant. One created an item in an external tool that it should not have created. One deleted what the owner wanted to keep, one moved the wrong tickets, and a merge was interrupted twice. Each time the owner saw the wrong scope only after the change.
 - **Root cause:** short requests were acted on without first listing what would change, so the agent worked out on its own what to create, delete, move or merge.
-- **Proposed change:** the owner's choice "one yes per card". At intake the Leader lists every change the flow will make for the card on the board and on GitHub, and gets one yes. A new card, a change to another card, a label, a delete, or a bulk change to files or branches each gets a yes of its own, asked with the exact list of items. The Release master's merge question names the branches and worktrees it removes. A subagent never waits for the owner: a delete of anything it did not make itself, or a bulk change, that neither its brief nor its role's rules ask for is `NEEDS_DECISION`, which the Reviewer and the Documenter can now return too. Where: section 2 of `rules/roles/leader.md`, `rules/roles/release-master.md`, "How every role works" in `rules/README.md`, the Report of `rules/roles/reviewer.md` and `rules/roles/documenter.md`, and their files in `.claude/agents/`.
+- **Proposed change:** the owner's choice "one yes per card". At intake the Leader lists every change the flow will make for the card on the board and on GitHub, and gets one yes. A new card, a change to another card, a label, a delete of anything the flow did not make for the card, or a bulk change to files or branches that the card does not ask for, each gets a yes of its own, asked with the exact list of items. The Release master's merge question names the branches and worktrees it removes. A subagent never waits for the owner: a delete of anything it did not make itself, or a bulk change, that neither its brief nor its role's rules ask for is `NEEDS_DECISION`, which the Reviewer and the Documenter can now return too. Where: section 2 of `rules/roles/leader.md`, `rules/roles/release-master.md`, "How every role works" in `rules/README.md`, the Report of `rules/roles/reviewer.md` and `rules/roles/documenter.md`, and their files in `.claude/agents/`.
 
 ## 2026-11-30 · An unrelated topic goes into a new session · accepted
 
@@ -188,13 +188,13 @@ These were learned in the reference flow before this project started. All are `a
 
 - **What happened:** in reviewed sessions in March and April 2026, the owner named a file, a path, a setting or existing code, and the agent answered without opening it, from memory or by guessing. The answers were long, up to 637 words, and the owner corrected their direction several times within a minute.
 - **Root cause:** short messages hide their context, and the agent filled the gaps with general knowledge instead of reading what was named.
-- **Proposed change:** every role reads each file, path, pull request or link that a message or a brief names before it answers or proposes a change. One that cannot be read is said, and a subagent then returns `NEEDS_DECISION`. Where: "How every role works" in `rules/README.md`.
+- **Proposed change:** every role reads each file, path, pull request or link that a message or a brief names before it answers or proposes a change. Left out are the card's Trello link in a brief, a file to be created, and a path that `rules/safety-and-privacy.md` or `rules/releases.md` keeps off limits. One that cannot be read is said, and a subagent then returns `NEEDS_DECISION`. Where: "How every role works" in `rules/README.md`.
 
 ## 2026-11-30 · Run the allowed diagnostics yourself · accepted
 
 - **What happened:** in two reviewed sessions in November 2026, access or a tool failed. In one, a login failed, and the agent handed the diagnostics to the owner, who ran them by hand and pasted the output. In the other, a browser tool took six turns of errors until the owner fixed its setup.
 - **Root cause:** no rule said that the agent runs the diagnostics it is allowed to run. When a tool was missing, it retried, and did not say what was missing or how to fix it.
-- **Proposed change:** when access or a tool fails, run the allowed diagnostics yourself and work from their output. A missing tool is named in one sentence, with the steps to install it. It is not retried, and the owner is not asked to run diagnostics. The −1712 rule in `rules/safety-and-privacy.md` still retries once. Where: "How every role works" in `rules/README.md`.
+- **Proposed change:** when access or a tool fails, run the allowed diagnostics yourself and work from their output. A missing tool is named in one sentence, with the steps to install it. It is not retried, and the owner is not asked to run diagnostics. The −1712 rule in `rules/safety-and-privacy.md` still retries once, and a part the rules make optional is handled as its own rule says. Where: "How every role works" in `rules/README.md`.
 
 ## 2026-11-30 · Keep long tool output out of an agent's context · accepted
 
