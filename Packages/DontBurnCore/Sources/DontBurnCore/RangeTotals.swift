@@ -3,7 +3,7 @@ import SwiftData
 
 /// Tracked time, and the part of it spent in breaks.
 ///
-/// What counts follows ``SchemaV2/TimeEntry/countsAsTracked``: work and
+/// What counts follows ``SchemaV3/TimeEntry/countsAsTracked``: work and
 /// meetings always, a break only when its workspace counts breaks. A break
 /// that does not count is in neither number.
 public struct Tally: Equatable, Sendable {

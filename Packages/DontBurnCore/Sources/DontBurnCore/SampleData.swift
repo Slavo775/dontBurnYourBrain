@@ -12,12 +12,29 @@ public enum SampleData {
         return ["yes", "true", "1"].contains(raw.lowercased())
     }
 
+    /// The sample issues, all in Acme's Jira, which ``SampleIssueTracker`` serves.
+    public static let issues = [
+        Issue(
+            trackerKind: .jira, key: "ACM-412", title: "Checkout redirect loops on the payment page",
+            webAddress: URL(string: "https://acme.example/browse/ACM-412"),
+        ),
+        Issue(
+            trackerKind: .jira, key: "ACM-415", title: "Order history shows the wrong currency",
+            webAddress: URL(string: "https://acme.example/browse/ACM-415"),
+        ),
+        Issue(
+            trackerKind: .jira, key: "ACM-398", title: "Release checklist for the mobile app",
+            webAddress: URL(string: "https://acme.example/browse/ACM-398"),
+        ),
+    ]
+
     /// Inserts the sample set into `context` and saves it.
     ///
     /// Every block and entry is placed relative to `now`: finished entries in
     /// the hours before it, one manual entry a day before it, and planned
     /// blocks after it. Nothing is running. The presets the app comes with are
-    /// there too, and no workspace names one.
+    /// there too, and no workspace names one. Web shop alone has a tracker
+    /// account, and its done block and two work entries link ``issues``.
     public static func seed(into context: ModelContext, now: Date) throws {
         try FocusPreset.seedDefaults(into: context)
         func minutes(_ value: Int) -> Date {
@@ -34,9 +51,14 @@ public enum SampleData {
         let dataPlatform = Project(name: "Data platform", workspace: globex)
         let sideProject = Project(name: "Side project", workspace: personal)
         let reading = Project(name: "Reading", workspace: personal, isTimeTracked: false, sortOrder: 1)
+        // Only Web shop has a tracker, so the other projects keep the case without one.
+        let acmeTracker = TrackerAccount(kind: .jira, baseAddress: "https://acme.example", displayName: "Acme Jira")
+        webShop.trackerAccount = acmeTracker
+        webShop.trackerScope = "ACM"
 
         let acmeBlock = TimeBlock(workspace: acme, plannedStart: minutes(-180), plannedMinutes: 90, state: .done)
         try acmeBlock.assign(webShop)
+        try acmeBlock.link(issues[0], from: acmeTracker)
         let globexBlock = TimeBlock(workspace: globex, plannedStart: minutes(30), plannedMinutes: 60)
         try globexBlock.assign(dataPlatform)
         let personalBlock = TimeBlock(workspace: personal, plannedStart: minutes(120), plannedMinutes: 45)
@@ -44,9 +66,11 @@ public enum SampleData {
 
         let work = TimeEntry(workspace: acme, start: minutes(-180), end: minutes(-130), block: acmeBlock)
         try work.assign(webShop)
+        try work.link(issues[0], from: acmeTracker)
         let pause = TimeEntry(workspace: acme, start: minutes(-130), end: minutes(-120), kind: .break, block: acmeBlock)
         let moreWork = TimeEntry(workspace: acme, start: minutes(-120), end: minutes(-90), block: acmeBlock)
         try moreWork.assign(webShop)
+        try moreWork.link(issues[1], from: acmeTracker)
         // Ends an hour before `now`, so no ``TimerScenario`` block, which
         // starts at most an hour before it, overlaps the meeting.
         let meeting = TimeEntry(
@@ -63,6 +87,7 @@ public enum SampleData {
 
         let models: [any PersistentModel] = [
             acme, globex, personal,
+            acmeTracker,
             webShop, mobileApp, dataPlatform, sideProject, reading,
             acmeBlock, globexBlock, personalBlock,
             work, pause, moreWork, meeting, manual,

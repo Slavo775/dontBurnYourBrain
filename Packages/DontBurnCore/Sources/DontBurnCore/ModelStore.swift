@@ -4,18 +4,22 @@ import SwiftData
 /// How the store moves from one schema version to the next.
 ///
 /// A later version adds its schema and a stage here. Version 1 is what the
-/// stores of v0.1.0 hold, so it never changes.
+/// stores of v0.1.0 hold and version 2 what those of v0.3.0 hold, so neither
+/// ever changes.
 public enum DontBurnMigrationPlan: SchemaMigrationPlan {
     /// Every schema version, oldest first.
     public static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self]
+        [SchemaV1.self, SchemaV2.self, SchemaV3.self]
     }
 
     /// The steps between versions.
     public static var stages: [MigrationStage] {
         // Only added models and fields, each with a default or optional, so
         // SwiftData fills them in by itself.
-        [.lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self)]
+        [
+            .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
+            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
+        ]
     }
 }
 
@@ -48,7 +52,7 @@ public enum ModelStore {
 
     /// The current schema.
     public static var schema: Schema {
-        Schema(versionedSchema: SchemaV2.self)
+        Schema(versionedSchema: SchemaV3.self)
     }
 
     /// The current local schema.
