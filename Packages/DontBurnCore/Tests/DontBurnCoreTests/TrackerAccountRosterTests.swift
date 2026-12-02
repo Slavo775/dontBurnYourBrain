@@ -183,33 +183,81 @@ func `an account added without a name is named after its site's host`(name: Stri
     #expect(try accounts(in: container).map(\.baseAddress) == ["https://globex.example"])
 }
 
-@Test func `an account whose item cannot be deleted stays, so its token is never orphaned`() throws {
-    let container = try ModelStore.inMemory()
-    let roster = TrackerAccountRoster(context: ModelContext(container), secrets: RecordingSecrets(refusesRemoval: true))
-    let account = try roster.addJira(siteAddress: "https://acme.example", email: email, token: token, displayName: "")
+/// Acme Jira on Web shop (ACM) and Mobile app (ACMAPP), and Globex Jira on
+/// Data platform (GLX), saved in a store in memory.
+private struct LinkedAccounts {
+    let container: ModelContainer
+    let roster: TrackerAccountRoster
+    let acmeJira: TrackerAccount
+    let globexJira: TrackerAccount
 
-    #expect(throws: RecordingSecrets.Refusal.self) { try roster.remove(account) }
+    init(secrets: any SecretStoring) throws {
+        container = try ModelStore.inMemory()
+        let context = ModelContext(container)
+        roster = TrackerAccountRoster(context: context, secrets: secrets)
+        acmeJira = try roster.addJira(siteAddress: "https://acme.example", email: email, token: token, displayName: "")
+        globexJira = try roster.addJira(
+            siteAddress: "https://globex.example", email: email, token: token, displayName: "",
+        )
+        let acme = Workspace(name: "Acme", color: .teal)
+        let globex = Workspace(name: "Globex", color: .indigo)
+        for (name, workspace, account, scope) in [
+            ("Web shop", acme, acmeJira, "ACM"), ("Mobile app", acme, acmeJira, "ACMAPP"),
+            ("Data platform", globex, globexJira, "GLX"),
+        ] {
+            let project = Project(name: name, workspace: workspace)
+            context.insert(project)
+            project.useTracker(account)
+            project.trackerScope = scope
+        }
+        try context.save()
+    }
 
-    #expect(try accounts(in: container).count == 1)
-    #expect(try roster.jiraSignIn(for: account) == acmeSignIn)
+    /// Each project's name, account address and scope, read through a new context, as after a restart.
+    func projects() throws -> [String: String] {
+        let stored = try ModelContext(container).fetch(FetchDescriptor<Project>())
+        return Dictionary(uniqueKeysWithValues: stored.map { project in
+            (project.name, "\(project.trackerAccount?.baseAddress ?? "none") \(project.trackerScope ?? "none")")
+        })
+    }
 }
 
-@Test func `removing an account takes it off its projects and keeps the projects`() throws {
-    let container = try ModelStore.inMemory()
-    let context = ModelContext(container)
-    let roster = TrackerAccountRoster(context: context, secrets: InMemorySecrets())
-    let account = try roster.addJira(siteAddress: "https://acme.example", email: email, token: token, displayName: "")
-    let webShop = Project(name: "Web shop", workspace: Workspace(name: "Acme", color: .teal))
-    context.insert(webShop)
-    webShop.useTracker(account)
-    webShop.trackerScope = "ACM"
-    try context.save()
+@Test func `removing an account takes it and its scope off its projects, and leaves other accounts' projects`() throws {
+    let linked = try LinkedAccounts(secrets: InMemorySecrets())
 
-    try roster.remove(account)
+    try linked.roster.remove(linked.acmeJira)
 
-    let stored = try #require(ModelContext(container).fetch(FetchDescriptor<Project>()).first)
-    #expect(stored.name == "Web shop")
-    #expect(stored.trackerAccount == nil)
+    #expect(try linked.projects() == [
+        "Web shop": "none none", "Mobile app": "none none", "Data platform": "https://globex.example GLX",
+    ])
+    #expect(try accounts(in: linked.container).map(\.baseAddress) == ["https://globex.example"])
+}
+
+@Test func `an account whose item cannot be deleted stays, and its projects keep it and their scope`() throws {
+    let linked = try LinkedAccounts(secrets: RecordingSecrets(refusesRemoval: true))
+
+    #expect(throws: RecordingSecrets.Refusal.self) { try linked.roster.remove(linked.acmeJira) }
+
+    #expect(try linked.projects() == [
+        "Web shop": "https://acme.example ACM", "Mobile app": "https://acme.example ACMAPP",
+        "Data platform": "https://globex.example GLX",
+    ])
+    #expect(try accounts(in: linked.container).count == 2)
+    #expect(try linked.roster.jiraSignIn(for: linked.acmeJira) == acmeSignIn)
+}
+
+@Test func `an account removed with no projects leaves the store's projects alone`() throws {
+    let linked = try LinkedAccounts(secrets: InMemorySecrets())
+    let spare = try linked.roster.addJira(
+        siteAddress: "https://acme.example:8443", email: email, token: token, displayName: "",
+    )
+
+    try linked.roster.remove(spare)
+
+    #expect(try linked.projects() == [
+        "Web shop": "https://acme.example ACM", "Mobile app": "https://acme.example ACMAPP",
+        "Data platform": "https://globex.example GLX",
+    ])
 }
 
 // MARK: - Reading the sign-in and making the tracker
@@ -258,7 +306,7 @@ func `an account whose item is missing or unreadable has no sign-in`(kept: Strin
 
 @Test func `a Trello account has no tracker yet`() throws {
     let roster = try TrackerAccountRoster(context: ModelContext(ModelStore.inMemory()), secrets: InMemorySecrets())
-    let account = TrackerAccount(kind: .trello, baseAddress: "https://trello.com", displayName: "Acme board")
+    let account = TrackerAccount(kind: .trello, baseAddress: "https://acme.example", displayName: "Acme board")
 
     #expect(throws: TrackerAccountError.kindNotSupported) {
         try roster.tracker(for: account, scope: nil, transport: FakeJira(), clock: SkippingClock())

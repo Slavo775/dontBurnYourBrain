@@ -154,7 +154,7 @@ enum Acme {
 
     static let myself = """
     {"self":"https://acme.example/rest/api/3/user?accountId=acme-0001","accountId":"acme-0001",\
-    "accountType":"atlassian","displayName":"Acme Developer","active":true,"timeZone":"Europe/Bratislava"}
+    "accountType":"atlassian","displayName":"Acme Developer","active":true,"timeZone":"UTC"}
     """
 
     static func issue(_ key: String, _ summary: String) -> String {

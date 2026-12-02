@@ -84,7 +84,7 @@ func `a project key is capitals, digits and underscores after a capital`(text: S
     ("  mobile\napp\t", "mobile app"),
     ("ACM-412 checkout", "ACM 412 checkout"),
     (#""x" OR project = X \"#, "x OR project X"),
-    ("Pokladňa účet", "Pokladňa účet"),
+    ("Acmé café, façade!", "Acmé café façade"),
     ("!!! ...", ""),
     ("", ""),
 ])
