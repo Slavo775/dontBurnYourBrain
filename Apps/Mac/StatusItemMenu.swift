@@ -46,7 +46,7 @@ struct StatusItemMenu: View {
         if !starts.isEmpty {
             // While a block runs, a start acts as a switch.
             ForEach(starts) { workspace in
-                Button("Start \(workspace.name) for \(blockLength(workspace.defaultBlockMinutes))") {
+                Button("Start \(workspace.name.shownName) for \(blockLength(workspace.defaultBlockMinutes))") {
                     countdown.start(workspace)
                 }
             }

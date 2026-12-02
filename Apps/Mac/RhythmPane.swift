@@ -121,7 +121,7 @@ struct RhythmPane: View {
     /// The names of the workspaces that keep `preset` from being removed.
     private func names(using preset: FocusPreset) -> [String] {
         PresetRoster.workspaces(naming: preset, among: workspaces).map { workspace in
-            let name = workspace.name.isEmpty ? String(localized: "Unnamed") : workspace.name
+            let name = workspace.name.shownName
             return workspace.isArchived ? String(localized: "\(name) (archived)") : name
         }
     }

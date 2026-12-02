@@ -99,13 +99,9 @@ private struct SessionChips: View {
     private func label(_ chip: SessionList.Chip) -> Text {
         switch chip.filter {
         case .all: Text("All \(chip.count)")
-        case .workspace: Text(verbatim: "\(name(chip.workspaceName ?? "")) \(chip.count)")
+        case .workspace: Text(verbatim: "\((chip.workspaceName ?? "").shownName) \(chip.count)")
         case .other: Text("Other \(chip.count)")
         }
-    }
-
-    private func name(_ workspace: String) -> String {
-        workspace.isEmpty ? String(localized: "Unnamed") : workspace
     }
 }
 

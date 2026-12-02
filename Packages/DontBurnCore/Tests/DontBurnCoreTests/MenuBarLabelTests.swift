@@ -95,6 +95,15 @@ func `nothing running shows the untracked time only from 15 minutes on`(seconds:
     #expect(shown == .running(name: "", color: .teal, time: "0:10"))
 }
 
+@Test(arguments: ["   ", "\t", " \n ", "\u{00A0}"])
+func `a workspace with a blank name shows as one without a name, its color kept`(name: String) {
+    let blank = Workspace(name: name, color: .indigo)
+    #expect(MenuBarLabel(status: working(left: 600), workspace: blank, untrackedSince: nine, at: nine)
+        == .running(name: "", color: .indigo, time: "0:10"))
+    #expect(MenuBarLabel(status: paused, workspace: blank, untrackedSince: nine, at: nine)
+        == .paused(name: "", color: .indigo))
+}
+
 // MARK: - Redrawing
 
 @Test(arguments: [

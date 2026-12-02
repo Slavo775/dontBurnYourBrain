@@ -309,9 +309,9 @@ private extension PlannedAlert {
 
     /// The title and the body.
     var text: (String, String) {
-        // A workspace may have an empty name, and the text then names none.
+        // A workspace may have an empty or blank name, and the text then names none.
         let workspace = workspace ?? ""
-        let named = !workspace.isEmpty
+        let named = !workspace.isBlank
         return switch kind {
         case .breakEnd where self.workspace == nil: (
                 String(localized: "Break is over"),

@@ -32,7 +32,7 @@ struct WorkspacesPane: View {
 
     private var archiveCandidateName: String {
         guard let archiveCandidate else { return "" }
-        return archiveCandidate.name.isEmpty ? String(localized: "Unnamed") : archiveCandidate.name
+        return archiveCandidate.name.shownName
     }
 
     var body: some View {
@@ -195,11 +195,7 @@ private struct WorkspaceRow: View {
 
     var body: some View {
         Label {
-            if workspace.name.isEmpty {
-                Text("Unnamed")
-            } else {
-                Text(verbatim: workspace.name)
-            }
+            Text(verbatim: workspace.name.shownName)
         } icon: {
             Circle()
                 .fill(workspace.color.color)
@@ -236,6 +232,7 @@ private struct WorkspaceForm: View {
                     label("Name")
                     TextField("Name", text: $workspace.name)
                         .labelsHidden()
+                        .accessibilityLabel("Name")
                         .focused($isNameFocused)
                 }
                 GridRow {

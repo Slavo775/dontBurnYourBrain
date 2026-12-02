@@ -28,7 +28,8 @@ public struct CompactPanel: Equatable, Sendable {
         case idleBreak
     }
 
-    /// The running block's workspace name, in full, or empty on a break with no block.
+    /// The running block's workspace name, in full, or empty when it is
+    /// blank, see ``Swift/String/isBlank``, and on a break with no block.
     public let name: String
     /// The running block's workspace color, or teal, unused, on a break with no block.
     public let color: WorkspaceColor
@@ -65,7 +66,8 @@ public struct CompactPanel: Equatable, Sendable {
     public init?(status: TimerStatus, block: TimeBlock?, rhythm: FocusRhythm? = nil, tracked: TimeInterval) {
         guard status.state != .idle, let block, let blockLeft = status.blockTimeLeft else { return nil }
         let workspace = block.workspace
-        name = workspace?.name ?? ""
+        let typed = workspace?.name ?? ""
+        name = typed.isBlank ? "" : typed
         color = workspace?.color ?? .teal
         state = status.state
         let shown = status.state == .onBreak ? status.breakTimeLeft ?? blockLeft : blockLeft

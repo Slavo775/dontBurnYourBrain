@@ -60,7 +60,8 @@ public struct SessionList: Equatable, Sendable {
         /// The group the row is listed in, which says the session's state.
         public let group: SessionGroup
         /// The project's name, or the folder's name for a session in no
-        /// project and for a project without a name. Empty when neither has one.
+        /// project and for a project without a name, see ``Swift/String/isBlank``.
+        /// Empty when neither has one.
         public let title: String
         /// The color of the project's workspace, or `nil` for a session in no project.
         public let color: WorkspaceColor?
@@ -243,7 +244,7 @@ public struct SessionList: Equatable, Sendable {
             return Row(
                 id: session.id,
                 group: group,
-                title: name.isEmpty ? session.folderName : name,
+                title: name.isBlank ? session.folderName : name,
                 color: project?.workspace?.color,
                 profile: Self.shortName(ofProfile: session.profileName),
                 terminal: session.terminalBundleIdentifier.flatMap(TerminalApp.init(rawValue:)),
