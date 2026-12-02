@@ -72,28 +72,30 @@ struct AlertReplacementTests {
     private let blockEnd = alert(.blockEnd, 3600)
     /// In the first tenth of its second, where the race of card #76 happens.
     private let warning = alert(.warning, 60.05)
+    /// The block's end moved to another second, as +15 does, so only the way
+    /// to the screen decides what is spared.
+    private let later = alert(.blockEnd, 4500)
 
     @Test(arguments: [60.0, 60.05, 60.5, 61.049])
     func `an alert is spared from the start of its second until a second after its moment`(now: TimeInterval) {
-        let (pending, spared) = PlannedAlert.replacing([blockEnd, warning], with: [blockEnd], at: second(now))
+        let (pending, spared) = PlannedAlert.replacing([blockEnd, warning], with: [later], at: second(now))
         #expect(spared == [.warning])
         #expect(pending.count == 2)
         #expect(pending.contains(warning))
-        #expect(pending.contains(blockEnd))
+        #expect(pending.contains(later))
     }
 
     @Test(arguments: [59.999, 61.05, 120])
     func `an alert before its second or a second after its moment is not spared`(now: TimeInterval) {
-        let (pending, spared) = PlannedAlert.replacing([blockEnd, warning], with: [blockEnd], at: second(now))
+        let (pending, spared) = PlannedAlert.replacing([blockEnd, warning], with: [later], at: second(now))
         #expect(spared.isEmpty)
-        #expect(pending == [blockEnd])
+        #expect(pending == [later])
     }
 
     @Test func `a spared alert is carried to the next replacement and dropped once it is shown`() {
-        let first = PlannedAlert.replacing([blockEnd, warning], with: [blockEnd], at: second(60.06))
-        let later = alert(.blockEnd, 4500)
+        let first = PlannedAlert.replacing([blockEnd, warning], with: [later], at: second(60.06))
 
-        let carried = PlannedAlert.replacing(first.pending, with: [later], at: second(60.9))
+        let carried = PlannedAlert.replacing(first.pending, with: [blockEnd], at: second(60.9))
         #expect(carried.spared == [.warning])
         #expect(carried.pending.contains(warning))
 
@@ -117,7 +119,7 @@ struct AlertReplacementTests {
     }
 
     @Test func `with the clock moved back a carried alert is neither spared nor kept`() {
-        let first = PlannedAlert.replacing([blockEnd, warning], with: [blockEnd], at: second(60.06))
+        let first = PlannedAlert.replacing([blockEnd, warning], with: [later], at: second(60.06))
         #expect(first.spared == [.warning])
 
         let (pending, spared) = PlannedAlert.replacing(first.pending, with: [blockEnd], at: second(30))
