@@ -143,10 +143,12 @@ private func pathAttributes(in schema: Schema) -> [String] {
     #expect(!ModelStore.schema.entities.contains { $0.name == "ProjectFolder" })
 }
 
-@Test func `the synced project keeps only its name, order and two switches`() throws {
+@Test func `the synced project keeps only its name, order, two switches and tracker scope`() throws {
     let project = try #require(ModelStore.schema.entities.first { $0.name == "Project" })
 
-    #expect(Set(project.attributes.map(\.name)) == ["id", "name", "sortOrder", "isArchived", "isTimeTracked"])
+    #expect(Set(project.attributes.map(\.name)) == [
+        "id", "name", "sortOrder", "isArchived", "isTimeTracked", "trackerScope",
+    ])
 }
 
 @Test func `the path walk finds the local store's path`() {

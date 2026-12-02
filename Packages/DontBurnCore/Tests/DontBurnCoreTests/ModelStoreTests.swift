@@ -237,14 +237,18 @@ private func syncViolations(in schema: Schema) -> [String] {
     #expect(syncViolations(in: ModelStore.schema) == [])
 }
 
-@Test func `the schema holds exactly the five models of version 2`() {
+@Test func `the schema holds exactly the seven models of version 3`() {
     let names = Set(ModelStore.schema.entities.map(\.name))
-    #expect(names == ["Workspace", "Project", "TimeBlock", "TimeEntry", "FocusPreset"])
+    #expect(names == [
+        "Workspace", "Project", "TimeBlock", "TimeEntry", "FocusPreset", "TrackerAccount", "IssueLink",
+    ])
     #expect(SchemaV1.versionIdentifier == Schema.Version(1, 0, 0))
     #expect(SchemaV2.versionIdentifier == Schema.Version(2, 0, 0))
+    #expect(SchemaV3.versionIdentifier == Schema.Version(3, 0, 0))
     let schemas = DontBurnMigrationPlan.schemas.map { ObjectIdentifier($0) }
-    #expect(schemas == [ObjectIdentifier(SchemaV1.self), ObjectIdentifier(SchemaV2.self)])
-    #expect(DontBurnMigrationPlan.stages.count == 1)
+    let expected: [any VersionedSchema.Type] = [SchemaV1.self, SchemaV2.self, SchemaV3.self]
+    #expect(schemas == expected.map { ObjectIdentifier($0) })
+    #expect(DontBurnMigrationPlan.stages.count == 2)
 }
 
 /// Models that break every sync rule, so the walk is shown to catch each one.
