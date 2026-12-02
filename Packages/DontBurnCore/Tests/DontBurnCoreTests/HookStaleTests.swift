@@ -5,7 +5,7 @@ import Testing
 /// The installer of a copy of the app moved to `moved`: its own tool, and
 /// the same records and profiles as `desk`, as two copies with one bundle
 /// identifier share them.
-private func movedCopy(of desk: HookDesk, to moved: String = "moved") throws -> HookInstaller {
+func movedCopy(of desk: HookDesk, to moved: String = "moved") throws -> HookInstaller {
     let tool = try desk.folder.make(moved) + "/dontburn-hook"
     let made = FileManager.default.createFile(
         atPath: tool,
@@ -21,7 +21,7 @@ private func movedCopy(of desk: HookDesk, to moved: String = "moved") throws -> 
 }
 
 /// The one record on file for `desk`, by its file name.
-private func onlyRecord(_ desk: HookDesk) throws -> (name: String, record: HookInstallRecord) {
+func onlyRecord(_ desk: HookDesk) throws -> (name: String, record: HookInstallRecord) {
     let names = desk.records.filter { $0.hasSuffix(".json") }
     try #require(names.count == 1)
     let url = desk.folder.url.appending(path: "support/HookInstalls/\(names[0])")
