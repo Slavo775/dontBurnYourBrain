@@ -57,22 +57,36 @@ variant() {
 # Runs Xcode's own catalog sync, as a build in the Xcode app does, on a copy fed
 # the strings this build extracted, and fails when the copy differs from the
 # tracked catalog. The build system deletes the .stringsdata of a source that is
-# gone or no longer extracted, so no stale file can hide a missing key.
-catalog() {
-    local catalog=Apps/Mac/Localizable.xcstrings tmp copy file keys failed=0
+# gone or no longer extracted, so no stale file can hide a missing key. It keeps
+# the folder of an architecture an earlier build made, so only the architectures
+# of the binary this build linked are read. A subshell, so the trap that removes
+# the copy, also on an interrupt, ends with the step.
+catalog() (
+    local catalog=Apps/Mac/Localizable.xcstrings tmp copy arch file keys failed=0
     local objects=DerivedData/Build/Intermediates.noindex/DontBurn.build/Debug/DontBurn.build/Objects-normal
+    local binary=DerivedData/Build/Products/Debug/DontBurn.app/Contents/MacOS/DontBurn
     if ! xcrun --find xcstringstool >/dev/null 2>&1; then
         echo "No xcstringstool on this machine (it comes with Xcode), the catalog check is skipped."
         return 0
     fi
+    set --
+    for arch in $(lipo -archs "$binary"); do
+        for file in "$objects/$arch"/*.stringsdata; do
+            [ -f "$file" ] && set -- "$@" "$file"
+        done
+    done
+    # Without extraction the build still writes a .stringsdata for App
+    # Shortcuts, with no strings, and sync would then remove every key.
+    if [ $# -eq 0 ] || ! jq -es 'any(.[]; .tables | length > 0)' "$@" >/dev/null; then
+        echo "The build extracted no strings, so string extraction is probably off."
+        echo "The app target needs SWIFT_EMIT_LOC_STRINGS: YES in project.yml."
+        return 1
+    fi
     tmp=$(mktemp -d) || return 1
     copy="$tmp/Localizable.xcstrings"
+    trap 'rm -f "$copy"; rmdir "$tmp"' EXIT
     cp "$catalog" "$copy" || return 1
-    set -- "$copy"
-    for file in "$objects"/*/*.stringsdata; do
-        [ -f "$file" ] && set -- "$@" --stringsdata "$file"
-    done
-    if ! xcrun xcstringstool sync "$@"; then
+    if ! xcrun xcstringstool sync "$copy" --stringsdata "$@"; then
         failed=1
     elif ! cmp -s "$catalog" "$copy"; then
         echo "The string catalog disagrees with the strings the build extracted."
@@ -83,9 +97,8 @@ catalog() {
         if [ -n "$keys" ]; then echo "$keys"; else diff -u "$catalog" "$copy" | head -40; fi
         failed=1
     fi
-    rm -f "$copy" && rmdir "$tmp"
     return $failed
-}
+)
 
 tests() {
     swift test --package-path Packages/DontBurnCore --enable-code-coverage --quiet || return 1
