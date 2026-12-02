@@ -20,14 +20,6 @@ private func line(_ desk: Desk, at now: Date) throws -> CompactPanel.Line {
     try panel(desk, at: now).line
 }
 
-/// A desk whose Acme follows a waiting 25/5 and runs a block of `minutes` from nine.
-private func runningOnWaiting(minutes: Int = 60) throws -> Desk {
-    let desk = try Desk()
-    try desk.acmeFollows(waitingPreset())
-    try desk.engine.start(desk.acme, minutes: minutes, at: nine)
-    return desk
-}
-
 // MARK: - While working
 
 @Test(arguments: [

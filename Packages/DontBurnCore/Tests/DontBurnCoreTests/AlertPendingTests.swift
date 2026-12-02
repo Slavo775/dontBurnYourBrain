@@ -1,0 +1,133 @@
+@testable import DontBurnCore
+import Foundation
+import Testing
+
+// Card #76: when a new plan needs other notifications, and which pending ones
+// a replacement leaves alone because they may be on their way to the screen.
+
+/// An Acme alert of `kind` whose moment is `seconds` after nine, a whole second.
+private func alert(
+    _ kind: AlertKind, _ seconds: TimeInterval, workspace: String? = "Acme", breakMinutes: Int? = nil,
+    waitsForResume: Bool = false,
+) -> PlannedAlert {
+    PlannedAlert(
+        kind: kind, date: nine.addingTimeInterval(seconds), workspace: workspace, breakMinutes: breakMinutes,
+        waitsForResume: waitsForResume,
+    )
+}
+
+/// The instant `seconds` after nine.
+private func second(_ seconds: TimeInterval) -> Date {
+    nine.addingTimeInterval(seconds)
+}
+
+struct AlertChangeTests {
+    private let blockEnd = alert(.blockEnd, 3600)
+    private let focusEnd = alert(.focusEnd, 60, breakMinutes: 5)
+
+    @Test func `the same plan asks for no change, an empty one or one alert more does`() {
+        #expect(!PlannedAlert.isChange(from: [blockEnd, focusEnd], to: [blockEnd, focusEnd], at: second(10)))
+        #expect(PlannedAlert.isChange(from: [blockEnd, focusEnd], to: [], at: second(10)))
+        #expect(PlannedAlert.isChange(from: [blockEnd], to: [blockEnd, focusEnd], at: second(10)))
+        #expect(!PlannedAlert.isChange(from: [], to: [], at: second(10)))
+    }
+
+    @Test(arguments: [60.0, 60.5, 60.999])
+    func `an alert whose moment came less than a second ago is left out of the compare`(now: TimeInterval) {
+        #expect(!PlannedAlert.isChange(from: [blockEnd, focusEnd], to: [blockEnd], at: second(now)))
+    }
+
+    @Test(arguments: [59.999, 61, 120])
+    func `an alert whose moment lies ahead, or came a second or more ago, still counts`(now: TimeInterval) {
+        #expect(PlannedAlert.isChange(from: [blockEnd, focusEnd], to: [blockEnd], at: second(now)))
+    }
+
+    @Test func `a change to the rest of the plan counts while an alert is left out`() {
+        let later = alert(.blockEnd, 4500)
+        #expect(PlannedAlert.isChange(from: [blockEnd, focusEnd], to: [later], at: second(60.2)))
+    }
+
+    @Test func `alerts are compared by their rounded second, which is all a notification keeps`() {
+        let early = alert(.focusEnd, 59.6, breakMinutes: 5)
+        let late = alert(.focusEnd, 60.4, breakMinutes: 5)
+        #expect(!PlannedAlert.isChange(from: [early], to: [late], at: second(10)))
+        #expect(PlannedAlert.isChange(from: [late], to: [alert(.focusEnd, 60.6, breakMinutes: 5)], at: second(10)))
+    }
+
+    @Test func `the kind and everything the text names make a different notification`() {
+        let changed = [
+            alert(.warning, 60, breakMinutes: 5),
+            alert(.focusEnd, 60, workspace: "Globex", breakMinutes: 5),
+            alert(.focusEnd, 60, workspace: nil, breakMinutes: 5),
+            alert(.focusEnd, 60, breakMinutes: 15),
+            alert(.focusEnd, 60, breakMinutes: 5, waitsForResume: true),
+        ]
+        for other in changed {
+            #expect(PlannedAlert.isChange(from: [focusEnd], to: [other], at: second(10)))
+        }
+    }
+}
+
+struct AlertReplacementTests {
+    private let blockEnd = alert(.blockEnd, 3600)
+    /// In the first tenth of its second, where the race of card #76 happens.
+    private let warning = alert(.warning, 60.05)
+
+    @Test(arguments: [60.0, 60.05, 60.5, 61.049])
+    func `an alert is spared from the start of its second until a second after its moment`(now: TimeInterval) {
+        let (pending, spared) = PlannedAlert.replacing([blockEnd, warning], with: [blockEnd], at: second(now))
+        #expect(spared == [.warning])
+        #expect(pending.count == 2)
+        #expect(pending.contains(warning))
+        #expect(pending.contains(blockEnd))
+    }
+
+    @Test(arguments: [59.999, 61.05, 120])
+    func `an alert before its second or a second after its moment is not spared`(now: TimeInterval) {
+        let (pending, spared) = PlannedAlert.replacing([blockEnd, warning], with: [blockEnd], at: second(now))
+        #expect(spared.isEmpty)
+        #expect(pending == [blockEnd])
+    }
+
+    @Test func `a spared alert is carried to the next replacement and dropped once it is shown`() {
+        let first = PlannedAlert.replacing([blockEnd, warning], with: [blockEnd], at: second(60.06))
+        let later = alert(.blockEnd, 4500)
+
+        let carried = PlannedAlert.replacing(first.pending, with: [later], at: second(60.9))
+        #expect(carried.spared == [.warning])
+        #expect(carried.pending.contains(warning))
+
+        let shown = PlannedAlert.replacing(carried.pending, with: [later], at: second(61.2))
+        #expect(shown.spared.isEmpty)
+        #expect(shown.pending == [later])
+    }
+
+    @Test func `a plan that holds a spared kind replaces it, so it is not kept twice`() {
+        let moved = alert(.warning, 960)
+        let (pending, spared) = PlannedAlert.replacing([blockEnd, warning], with: [moved], at: second(60.06))
+        #expect(spared == [.warning])
+        #expect(pending == [moved])
+    }
+
+    @Test func `every kind on its way is spared, and nothing else is`() {
+        let focusEnd = alert(.focusEnd, 60.05, breakMinutes: 1)
+        let breakEnd = alert(.breakEnd, 120)
+        let (_, spared) = PlannedAlert.replacing([blockEnd, breakEnd, focusEnd, warning], with: [], at: second(60.06))
+        #expect(spared == [.focusEnd, .warning])
+    }
+
+    @Test func `with the clock moved back a carried alert is neither spared nor kept`() {
+        let first = PlannedAlert.replacing([blockEnd, warning], with: [blockEnd], at: second(60.06))
+        #expect(first.spared == [.warning])
+
+        let (pending, spared) = PlannedAlert.replacing(first.pending, with: [blockEnd], at: second(30))
+        #expect(spared.isEmpty)
+        #expect(pending == [blockEnd])
+    }
+
+    @Test func `nothing pending spares nothing and leaves the plan pending`() {
+        let (pending, spared) = PlannedAlert.replacing([], with: [blockEnd, warning], at: second(60.06))
+        #expect(spared.isEmpty)
+        #expect(pending == [blockEnd, warning])
+    }
+}
