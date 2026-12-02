@@ -71,11 +71,12 @@ private struct ShortcutSection: View {
     }
 }
 
-/// A button that shows the shortcut. After a click it takes the next keys
-/// pressed in its own window as the new shortcut, or Escape to keep the old
-/// one. Keys without ⌘, ⌃ or ⌥, apps' ⌘ commands and the app's other global
-/// shortcut are refused with their reason. Recording stops when the window is
-/// no longer the key window, and when the other recorder starts.
+/// A button that shows the shortcut. After a click, and only while its window
+/// is the key window, it takes the next keys pressed in that window as the
+/// new shortcut, or Escape to keep the old one. Keys without ⌘, ⌃ or ⌥, apps'
+/// ⌘ commands and the app's other global shortcut are refused with their
+/// reason. Recording stops when the window is no longer the key window, and
+/// when the other recorder starts.
 private struct ShortcutRecorder: View {
     let shortcut: ShortcutSetting
     let label: LocalizedStringKey
@@ -133,10 +134,11 @@ private struct ShortcutRecorder: View {
     }
 
     private func start() {
+        guard activeState == .key else { return }
         refusal = nil
         // One recorder at a time, so a key never becomes both shortcuts.
         shortcut.other?.isRecording = false
-        // The button was just clicked, so its window is the key window.
+        // The guard above makes the button's window the key window.
         let window = NSApp.keyWindow?.windowNumber
         shortcut.isRecording = true
         // Only this app's own keys, so no permission is needed.
