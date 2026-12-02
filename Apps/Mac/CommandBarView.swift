@@ -123,7 +123,8 @@ private struct ResultRow: View {
 
     private var title: String {
         switch result.action {
-        case let .start(workspace, minutes): String(localized: "Start \(workspace.name) for \(blockLength(minutes))")
+        case let .start(workspace, minutes):
+            String(localized: "Start \(workspace.name.shownName) for \(blockLength(minutes))")
         case .pause: String(localized: "Pause")
         case .resume: String(localized: "Resume")
         case let .startBreak(minutes): String(localized: "Break for \(blockLength(minutes))")

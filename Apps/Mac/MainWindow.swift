@@ -148,7 +148,7 @@ struct LastWeekTotals: View {
                     .frame(height: 26)
                     .accessibilityElement(children: .ignore)
                     .accessibilityAddTraits(.isStaticText)
-                    .accessibilityLabel(Text("\(total.workspace.name), \(spokenTime(total.time.tracked))"))
+                    .accessibilityLabel(Text("\(total.workspace.name.shownName), \(spokenTime(total.time.tracked))"))
                 }
             } else {
                 Text("Nothing tracked")

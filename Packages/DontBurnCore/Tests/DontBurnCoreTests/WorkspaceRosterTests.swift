@@ -39,6 +39,16 @@ private func sortOrders(_ roster: WorkspaceRoster) throws -> [Int] {
     #expect(WorkspaceRoster.uniqueName(base: base, taken: [base, "\(base) 3"]) == "New workspace 2")
 }
 
+@Test(arguments: ["", " ", "   ", "\t", "\n", "\r\n", " \t\n ", "\u{00A0}"])
+func `an empty name, or one of only spaces, tabs or line breaks, counts as none`(name: String) {
+    #expect(name.isBlank)
+}
+
+@Test(arguments: ["Acme", " Acme ", "\tGlobex\n", "Personal time", "  ."])
+func `a name with anything besides whitespace counts, spaces around it and all`(name: String) {
+    #expect(!name.isBlank)
+}
+
 @Test func `new workspaces are numbered and an archived name counts as taken`() throws {
     let roster = try WorkspaceRoster(context: ModelContext(ModelStore.inMemory()))
     let first = try roster.create(baseName: "New workspace")

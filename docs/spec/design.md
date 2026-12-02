@@ -163,7 +163,7 @@ Built on card 58, for a block that follows a [preset](#rhythm). A block without 
 | On a break that the block's end cuts off | Its shorter length, such as "3 min break, then back to Acme", also when the preset waits. Under a minute: "On a break, then back to Acme" |
 | Paused, by hand or because the preset waits | "Paused" |
 
-A workspace without a name reads "5 min break, then back to work".
+A workspace [without a name](#settings) reads "5 min break, then back to work".
 
 **The gaps in the strip:**
 
@@ -198,6 +198,7 @@ What phase 1 builds:
 - A click or a number key starts a block at the workspace's default length and, since phase 2, with its default rhythm. Switch and the right-click menu start it the same way.
 - "Custom block", ⌘N, opens a form with a Workspace picker, a Length picker and Start. The lengths are the fixed list Settings offers, preselected to the workspace's default, and again when the workspace changes. There is no typed length and no issue field yet. ⌘N works only with nothing running and at least one workspace.
 - The form's Rhythm row came in phase 2: "None" and every preset by its name, without its minutes. It is preselected to the workspace's default, and again when the workspace changes. With no preset there is no Rhythm row. A long name in the Workspace or the Rhythm pop-up is cut off.
+- The form's Project row came with card 81, right under Workspace and drawn like the Rhythm row: a muted label and a borderless pop-up as wide as its name. It offers "None" first, then the workspace's tracked projects that are not archived, in the order from Settings. It opens on None, and goes back to None when the workspace changes. A workspace with no such project has no Project row, and the form looks as before. A long name is cut off, so the panel never grows wider. The block names the chosen project, and so do its entries, including the work after a break in it. A project archived or untracked after it was chosen is dropped at Start, and the block starts with none. Only sync in phase 6 can do that while the form is open, and until Start the pop-up then shows a blank title, a known limit. The quick start rows, Switch, the right-click menu and the command bar still start a block with no project. This is the owner's decision on card 81. The list comes from `ProjectRoster.offered(in:)` in `DontBurnCore`.
 - "Take a break", on the key B, under "Custom block" and drawn like it, outlined. It opens "Break for" and starts [a break with nothing running](#a-break-with-nothing-running). It shows only with a store.
 - Footer "Today: h:mm tracked".
 - No workspaces: the note "No workspaces yet", the "Take a break" row, because a break needs no workspace, and a "Settings…" button that opens Settings.
@@ -273,8 +274,8 @@ What card 50 builds: the wide panel with its session column. The session title, 
 - **Size.** 780 pt wide: the timer's column 320 pt, the sessions' 460 pt. The timer sets the height, at least 500 pt, so the panel does not jump as sessions come and go, and a longer list scrolls.
 - **The left column** is the compact panel without its footer, with the same pages and keys, and the question about time away above them.
 - **The footer** holds today's tracked time per workspace, in the order from Settings, with 0:00 for an active workspace that has none, and "Open window ⌘O", which closes the panel and opens the window. More workspaces than fit scroll sideways. Without a store it holds only the button.
-- **The chips.** All, then one per workspace with a session, in the order from Settings, then Other when a session is in no project, each with its count. A workspace without a name reads "Unnamed". When the chosen chip's last session leaves, All is chosen. Chips that do not fit stand closer together, and then scroll sideways.
-- **A row** shows a tile, the project's name, or the folder's name for a session in no project, and below it the profile and the terminal. The tile is the terminal icon on the workspace's color, or on a neutral tile for a session in no project, with the state's dot at its corner. The profile folder `.claude-acme` reads "Claude (acme) in iTerm2", and the default profile, `.claude`, reads "Claude in iTerm2". Any other folder keeps its whole name, such as "Claude (acme-claude) in iTerm2". Without a known terminal it is "Claude (acme)" alone. The known terminals are Terminal, iTerm2, VS Code and Cursor. Settings, Sessions keeps showing the folders' names.
+- **The chips.** All, then one per workspace with a session, in the order from Settings, then Other when a session is in no project, each with its count. A workspace [without a name](#settings) reads "Unnamed". When the chosen chip's last session leaves, All is chosen. Chips that do not fit stand closer together, and then scroll sideways.
+- **A row** shows a tile, the project's name, or the folder's name for a session in no project or in a project [without a name](#settings), and below it the profile and the terminal. The tile is the terminal icon on the workspace's color, or on a neutral tile for a session in no project, with the state's dot at its corner. The profile folder `.claude-acme` reads "Claude (acme) in iTerm2", and the default profile, `.claude`, reads "Claude in iTerm2". Any other folder keeps its whole name, such as "Claude (acme-claude) in iTerm2". Without a known terminal it is "Claude (acme)" alone. The known terminals are Terminal, iTerm2, VS Code and Cursor. Settings, Sessions keeps showing the folders' names.
 - **The idle time** stands at the end of an idle row, rounded down: "less than 1 min", then minutes, hours and days, such as "12 min", "3 h" and "2 d".
 - **The order inside a group.** Needs you and Working list the oldest session first, so rows never swap as their events come in. Idle starts with the session that was active last.
 - **Renewing.** The column follows each event and looks again once a second, so a stopped turn turns idle, the idle times count up, and a session whose process is gone leaves. Nothing runs while the panel is closed or compact. The sessions' projects are looked up when the column appears and with each event, so a project or a folder changed in Settings counts the next time the panel appears, or with the next event.
@@ -363,7 +364,7 @@ How the command bar behaves today, since card 61:
 - **Closing.** Escape, the shortcut, a click elsewhere and a command that succeeded close it.
 - **The footer.** "You can also type" with chips: the first workspace's first word with `1h`, such as `acme 1h`, then `break 10`, `+15`, `pause` and `end`. Under it "Or press one key while the field is empty", the key 1–3 and "start a workspace". Without workspaces, the example chip and the second line are left out.
 - **Without a store** there is no bar, no menu item and no shortcut.
-- **Not yet:** an issue, ⌘ Return, `focus`, `log` and a day off come with their phases. A project's name is left out too, because a block gets no project by hand yet.
+- **Not yet:** an issue, ⌘ Return, `focus`, `log` and a day off come with their phases. A project's name is left out too. So far a block gets a project by hand only in [the custom block form](#nothing-is-running).
 - The rules live in `BarCommand` in `DontBurnCore`. The parser's doc comments and `CommandBarResultTests` hold the result in each timer state.
 
 ### Right-click menu on the menu bar item
@@ -504,6 +505,8 @@ An Out of office entry in a calendar is not a meeting. It says the user is not w
 
 Seven tabs: General, Workspaces, Rhythm, Sessions, Trackers, Calendars, Shortcuts.
 
+**Names.** The name of a workspace, a project or a preset is stored as typed. One that is empty or holds only whitespace, such as spaces, tabs or line breaks, counts as no name, and only what is shown changes. It reads "Unnamed" in the lists and pop-ups here, the confirmations, the panel, the right-click menu, the command bar and the window. A few places have their own wording instead: the menu bar item shows only the time, the panel's header only the dot, a session row its folder's name, and the notifications and the panel's break line leave the name out or say "work", such as "Block finished" and "5 min break, then back to work". A name with spaces around its words is shown as typed, except in the menu bar item, which trims them. Export, sorting, the names of new items and the command bar's search use the name as typed. Since card 79, the rule is `String.isBlank` in `DontBurnCore`.
+
 ### Workspaces
 
 A list on the left with + and −, the chosen workspace on the right:
@@ -532,7 +535,7 @@ Since card 78 Settings opens on the display that was clicked and takes the keybo
 Since card 50 the window opens on the tab it was left on. The app keeps the tab by name in its own defaults, as `settings.tab`, with the sample data too, and a missing or unknown value opens General. SwiftUI's own memory of the tab is not used, because it stops once the app chooses the tab, as the expanded panel's "Open Settings, Sessions" does.
 
 - **The list** is 220 pt wide, with + and − below it. Rows are reordered by dragging.
-- **The form** holds the name, the six swatches, a "Default block" pop-up and "Shown on key N". From the tenth workspace on, it says "No number key".
+- **The form** holds the name, the six swatches, a "Default block" pop-up and "Shown on key N". From the tenth workspace on, it says "No number key". VoiceOver reads the name field as "Name", as on the Rhythm tab.
 - **The default block** is chosen from a fixed list: 25 min, 30 min, 45 min, 1 h, 1 h 30, 2 h, 3 h and 4 h. A stored value outside the list is kept and shown as an extra choice.
 - **The rhythm** row, added in phase 2, is a pop-up between "Default block" and "Shown on key N": "None" and every preset by its name, with the chosen preset's minutes muted below it, such as "25 min focus, 5 min break". With no preset it offers only "None". A long name is cut off. A block that already runs keeps its rhythm.
 - **+** creates "New workspace", then "New workspace 2" and so on, counting archived names too. It gets the first color no active workspace uses (key `a` when all six are used), 1 hour, and the last place. Its name is focused and selected.
@@ -560,7 +563,7 @@ What phase 3 builds:
 - **The switch.** A "Workspace | Projects" switch sits at the top of the chosen workspace's side. The Workspace page is the form above, unchanged. The switch keeps its page when another workspace is chosen, and + for a new workspace goes back to the Workspace page, with its name focused.
 - **The Projects page** is one bordered box under the switch: the project list, about 160 pt wide, with + and − below it, and the chosen project's form beside it. Rows are reordered by dragging. Archived projects sit in a collapsible "Archived" section under the list, with dimmed rows, by name.
 - **+** creates "New project", then "New project 2" and so on, counting the workspace's archived names too. Its time is tracked, it goes last, and its name is focused.
-- **The form** holds the name, the "Track time" switch with the note "Its entries stay when this is off." below it, and Folders. The labels sit in a column as wide as the widest one. The form scrolls when the folders make it taller than the window.
+- **The form** holds the name, the "Track time" switch with the note "Its entries stay when this is off." below it, and Folders. The labels sit in a column as wide as the widest one. VoiceOver reads the name field as "Name". The form scrolls when the folders make it taller than the window.
 - **A folder row** shows the folder's name, and below it the path, with `~` for the home folder and shortened in the middle. The full path is in a tooltip. A remove button ends the row, and removing takes no confirmation.
 - **"Add folder…"** opens the system picker, for folders only, one or several at once. A folder is kept with its symlinks resolved. A folder that another project already holds, in any workspace and archived or not, is refused below the button: "“<folder>” already belongs to <project>." A folder the project already holds changes nothing.
 - **−** archives after one confirmation: "Its history and its folders stay. You can restore it from the Archived list." Nothing deletes a project.
@@ -585,7 +588,7 @@ What phase 2 builds:
 - **The form** holds Name, Focus and Break in minutes, Long break, and After a break with the choices "Resume by itself" and "Wait for me".
 - **The long break** is a checkbox. While it is on, its minutes stand beside it and "after 4 rounds" below. While it is off, both are hidden. Switching it on starts at 15 min after 4 rounds, and switching it off stores 0 for both.
 - **Numbers** are typed or stepped: 1 to 240 minutes, 2 to 12 rounds. A typed number outside the range becomes the nearest one inside, and anything but a number is refused. A stored number outside the range stays until it is edited.
-- **+** creates "New preset", then "New preset 2" and so on, with 25 min focus, 5 min break, no long break, and "Resume by itself". Its name is focused and selected. A preset without a name shows as "Unnamed".
+- **+** creates "New preset", then "New preset 2" and so on, with 25 min focus, 5 min break, no long break, and "Resume by itself". Its name is focused and selected. A preset [without a name](#settings) shows as "Unnamed".
 - **−** removes after one confirmation: "Remove “25/5”?", "Blocks that already follow it keep their rhythm."
 - **A preset in use:** − is disabled, and a note at the bottom of the form says "Used by Acme, so it can't be removed." Archived workspaces count and read "Acme (archived)". Several names are joined, as "Acme and Globex", and a long note is cut to three lines and keeps its end.
 - **No presets:** "No presets yet", "A preset splits a block into focus intervals and breaks." and "Create a preset".
@@ -629,7 +632,7 @@ The global shortcuts, each in its own section: the [command bar](#command-bar)'s
 What card 61 builds: the tab after Sessions, within the same 760 × 470 pt, as one grouped section, "Command bar".
 
 - **The switch** "Open the command bar with a shortcut". Off, nothing is registered.
-- **The recorder** on the "Shortcut" row shows the keys, such as ⌥Space or ⌃⌥⌘F12. A click shows "Type the shortcut", and the next keys pressed become the shortcut. Escape alone, or a second click, keeps the old one. It works while the switch is off too, so new keys can be chosen before anything is registered. While it waits, the shortcut is unregistered, so its own keys reach it. It takes keys only while its own window is the key window, and stops when that window stops being key or closes.
+- **The recorder** on the "Shortcut" row shows the keys, such as ⌥Space or ⌃⌥⌘F12. A click shows "Type the shortcut", and the next keys pressed become the shortcut. Escape alone, or a second click, keeps the old one. It works while the switch is off too, so new keys can be chosen before anything is registered. While it waits, the shortcut is unregistered, so its own keys reach it. It starts and takes keys only while its own window is the key window, so a press from an accessibility tool while Settings is behind another app starts nothing, and the shortcut stays registered. It stops when that window stops being key or closes.
 - **Refused keys** leave the recorder waiting, with a line beside it: "Use ⌘, ⌃ or ⌥ with the key" for a key with none of them, ⇧ alone included, and "Apps use ⌘ with this key. Add ⌃ or ⌥" for ⌘ or ⌘⇧ with any key but Space and F1 to F20, because apps use those for their own commands.
 - **What macOS refused** shows in one line with a warning sign: "macOS doesn't allow this shortcut." for one of macOS's own enabled shortcuts, such as Spotlight's, and "Another app already uses this shortcut." when another app holds it exclusively.
 - **A hint** under the section, always visible: "If the shortcut doesn't open the bar, another app may use it."

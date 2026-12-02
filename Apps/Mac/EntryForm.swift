@@ -75,7 +75,7 @@ struct EntryForm: View {
                     }
                     Picker("Workspace", selection: $draft.workspace) {
                         ForEach(workspaceChoices) { workspace in
-                            let name = workspace.name
+                            let name = workspace.name.shownName
                             (workspace.isArchived ? Text("\(name) (archived)") : Text(verbatim: name))
                                 .tag(Optional(workspace))
                         }

@@ -212,13 +212,13 @@ final class Countdown {
         startBlock { try $0.start(workspace, at: $1) }
     }
 
-    /// Starts a block for `workspace` now, of `minutes`, following the preset
-    /// with `presetID`, or with no rhythm when it is `nil`. Otherwise as ``start(_:)``.
-    func start(_ workspace: Workspace, minutes: Int, presetID: FocusPreset.ID?) {
+    /// Starts a block for `workspace` now, of `minutes`, following the preset with `presetID`,
+    /// or no rhythm for `nil`, and naming `project`, or none for `nil`. Otherwise as ``start(_:)``.
+    func start(_ workspace: Workspace, minutes: Int, presetID: FocusPreset.ID?, project: Project? = nil) {
         guard let context else { return }
         startBlock { engine, now in
             let rhythm = try PresetRoster(context: context).rhythm(ofPreset: presetID)
-            try engine.start(workspace, minutes: minutes, rhythm: rhythm, at: now)
+            try engine.start(workspace, minutes: minutes, project: project, rhythm: rhythm, at: now)
         }
     }
 
@@ -389,11 +389,11 @@ extension Countdown {
 /// A preset as a pop-up lists it.
 struct PresetName: Identifiable, Equatable {
     let id: FocusPreset.ID
-    /// The name shown: the preset's own, or "Unnamed" when it has none.
+    /// The name shown, see ``Swift/String/shownName``.
     let name: String
 
     init(_ preset: FocusPreset) {
         id = preset.id
-        name = preset.name.isEmpty ? String(localized: "Unnamed") : preset.name
+        name = preset.name.shownName
     }
 }

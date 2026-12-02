@@ -88,7 +88,8 @@ struct DayView: View {
                 delete(entry)
             }
         } message: { entry in
-            Text("\(entry.workspace?.name ?? "") \(timeRange(entry.start, entry.end ?? now)) is removed for good.")
+            let name = entry.workspace?.name.shownName ?? ""
+            Text("\(name) \(timeRange(entry.start, entry.end ?? now)) is removed for good.")
         }
         .alert(
             "The entry was not deleted",
@@ -237,7 +238,7 @@ struct WorkspaceName: View {
                 .fill(workspace.color.color)
                 .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
-            Text(workspace.name)
+            Text(workspace.name.shownName)
                 .lineLimit(1)
         }
     }
