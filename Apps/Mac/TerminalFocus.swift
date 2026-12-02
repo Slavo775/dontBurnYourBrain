@@ -64,40 +64,60 @@ struct ITerm2Focus: TerminalFocusing {
 /// Terminal: the tab by its tty, and only while the session's `claude`
 /// process still holds that tty, because a closed tab's tty goes to the next
 /// tab at once.
+///
+/// Each step that reaches the system is passed in, so a test decides each one
+/// and nothing is sent, read or waited for. The defaults are the real ones.
 struct TerminalTabFocus: TerminalFocusing {
     let terminal = TerminalApp.terminal
 
+    /// `nil` when the app may control Terminal, asking the user first, otherwise why nothing is sent.
+    var askToControl: @Sendable (TerminalApp) async -> FocusOutcome? = AppleEvents.askToControl
+
+    /// Runs the script for the tab of a device path such as `/dev/ttys004`.
+    var focusTab: @Sendable (String) async -> FocusOutcome = { device in
+        await AppleEvents.call(TerminalTabFocus.script, handler: "focustty", with: device)
+    }
+
+    /// The tty a process holds, if any.
+    var ttyOfProcess: @Sendable (Int32) -> String? = TerminalDevice.name(ofProcess:)
+
+    /// Starts listening for a Space change, and returns the wait for one.
+    var watchSpaceChange: @Sendable () -> @Sendable () async -> Bool = TerminalTabFocus.watchSpaceChange
+
     func focus(_ session: AgentSession) async -> FocusOutcome {
-        guard case let .terminal(tty)? = session.focusHandle, session.stillHoldsTTY(lookingUp: Self.tty) else {
+        guard case let .terminal(tty)? = session.focusHandle, session.stillHoldsTTY(lookingUp: ttyOfProcess) else {
             return .gone
         }
-        if let refusal = await AppleEvents.askToControl(terminal) {
+        if let refusal = await askToControl(terminal) {
             return refusal
         }
         // Again, since the user may have taken a while over the prompt.
-        guard session.stillHoldsTTY(lookingUp: Self.tty) else { return .gone }
-        let spaceChanges = NSWorkspace.shared.notificationCenter.notifications(
-            named: NSWorkspace.activeSpaceDidChangeNotification,
-        )
-        let outcome = await AppleEvents.call(Self.script, handler: "focustty", with: "/dev/" + tty)
+        guard session.stillHoldsTTY(lookingUp: ttyOfProcess) else { return .gone }
+        let spaceChange = watchSpaceChange()
+        let outcome = await focusTab("/dev/" + tty)
         // Activating Terminal brings forward the window that was in front when
         // it was last active. When that window is on another Space, such as
         // another window's full screen, macOS moves there. Once that move ends,
         // bringing the tab's window forward again moves on to the tab's own
         // Space, so the screen jumps twice. Before the move ends, it does nothing.
-        guard outcome == .focused, await Self.arrives(spaceChanges, within: Self.spaceMoveLength) else {
+        guard outcome == .focused, await spaceChange() else {
             return outcome
         }
-        guard session.stillHoldsTTY(lookingUp: Self.tty) else { return .gone }
-        return await AppleEvents.call(Self.script, handler: "focustty", with: "/dev/" + tty)
+        guard session.stillHoldsTTY(lookingUp: ttyOfProcess) else { return .gone }
+        return await focusTab("/dev/" + tty)
     }
 
     /// How long macOS may take to move to another Space after Terminal is
     /// activated. The move ended 0.25 s after the script answered when measured.
     private static let spaceMoveLength = Duration.seconds(1)
 
-    private static func tty(ofProcess processID: Int32) -> String? {
-        TerminalDevice.name(ofProcess: processID)
+    /// Starts listening for a Space change. The wait it returns answers
+    /// whether one came since, or comes before ``spaceMoveLength`` ends.
+    private static func watchSpaceChange() -> @Sendable () async -> Bool {
+        let posts = NSWorkspace.shared.notificationCenter.notifications(
+            named: NSWorkspace.activeSpaceDidChangeNotification,
+        )
+        return { await arrives(posts, within: spaceMoveLength) }
     }
 
     /// Whether one of `posts` arrives before `limit` ends. It counts those
@@ -232,6 +252,12 @@ enum AppleEvents {
         }
     }
 
+    /// Whether the screen is locked now. On an unlocked screen the key is missing.
+    nonisolated static var isScreenLocked: Bool {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return session?["CGSSessionScreenIsLocked"] as? Bool == true
+    }
+
     /// Calls `handler` in `source` with `argument`, which goes in as an Apple
     /// event parameter, never into the script's text.
     @concurrent
@@ -281,12 +307,25 @@ final class TerminalFocus {
 
     private let adapters: [TerminalApp: any TerminalFocusing]
     private let isSample: Bool
+    /// Reads a terminal's permission without asking the user.
+    private let readPermission: @Sendable (TerminalApp) async -> AutomationPermission
+    private let isScreenLocked: () -> Bool
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "focus")
 
-    init(isSample: Bool) {
+    /// `adapters`, `readPermission` and `isScreenLocked` reach the system, so
+    /// a test passes fakes. The defaults are the real ones.
+    init(
+        isSample: Bool,
+        adapters: [any TerminalFocusing] = [ITerm2Focus(), TerminalTabFocus()]
+            + TerminalFocus.editors.map { EditorWindowFocus(terminal: $0) },
+        readPermission: @escaping @Sendable (TerminalApp) async -> AutomationPermission = { terminal in
+            await AppleEvents.permission(for: terminal, asking: false)
+        },
+        isScreenLocked: @escaping () -> Bool = { AppleEvents.isScreenLocked },
+    ) {
         self.isSample = isSample
-        let adapters: [any TerminalFocusing] = [ITerm2Focus(), TerminalTabFocus()]
-            + Self.editors.map { EditorWindowFocus(terminal: $0) }
+        self.readPermission = readPermission
+        self.isScreenLocked = isScreenLocked
         self.adapters = Dictionary(uniqueKeysWithValues: adapters.map { ($0.terminal, $0) })
         if isSample {
             permissions = Dictionary(uniqueKeysWithValues: Self.terminals.map { ($0, .allowed) })
@@ -318,7 +357,7 @@ final class TerminalFocus {
     func readPermissions() async {
         guard !isSample else { return }
         for terminal in Self.terminals {
-            permissions[terminal] = await AppleEvents.permission(for: terminal, asking: false)
+            permissions[terminal] = await readPermission(terminal)
         }
     }
 
@@ -330,7 +369,7 @@ final class TerminalFocus {
             return .notSent
         }
         // While it is locked, activating a terminal blocks for about 2 s and brings nothing forward.
-        guard !Self.isScreenLocked else {
+        guard !isScreenLocked() else {
             log.info("Focus while the screen is locked sends nothing")
             return .notSent
         }
@@ -342,10 +381,5 @@ final class TerminalFocus {
         }
         log.info("Focus in \(terminal.name, privacy: .public): \(String(describing: outcome), privacy: .public)")
         return outcome
-    }
-
-    private static var isScreenLocked: Bool {
-        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        return session?["CGSSessionScreenIsLocked"] as? Bool == true
     }
 }

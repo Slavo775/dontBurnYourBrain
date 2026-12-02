@@ -150,7 +150,7 @@ Claude Code passes each event to the hook as one JSON object on standard input. 
 
 ## The spike code
 
-The code stays under [Spikes/](../../Spikes/) as a reference, next to each spike's README with its steps. It is not app code, and no target builds it: `project.yml` builds only `Apps/Mac` and `Tools/dontburn-hook`. It must not be lifted into the app as it is. For one, `focus-check.swift` compiles only in Swift 5 mode ([card #6](terminal-focus.md#for-card-8)).
+The code stays under [Spikes/](../../Spikes/) as a reference, next to each spike's README with its steps. It is not app code, and no target builds it: `project.yml` builds only `Apps/Mac`, its tests in `Apps/MacTests` and `Tools/dontburn-hook`. It must not be lifted into the app as it is. For one, `focus-check.swift` compiles only in Swift 5 mode ([card #6](terminal-focus.md#for-card-8)).
 
 ## Open questions for the owner
 

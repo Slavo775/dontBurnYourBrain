@@ -55,7 +55,8 @@ final class SessionColumn {
     private let projects: ModelContext?
     private let folders: ModelContext?
     /// The instant the column is frozen at, or `nil` to follow the clock.
-    let fixedTime: Date?
+    /// Settable, so a test moves the column's clock on. The app never changes it.
+    var fixedTime: Date?
     /// Reads the hook of each profile.
     private let readHooks: () -> [HookStatus]
     /// The projects as of the last ``lookUpProjects()``, by session id.

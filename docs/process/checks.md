@@ -25,16 +25,17 @@ One command, `./scripts/check`, runs everything in this order and stops at the f
 5. The variant and commit of the built Dev app, described below
 6. The string catalog against the strings the build extracted, described below
 7. Unit tests of `DontBurnCore`, with code coverage
-8. The privacy scan, described below
+8. Unit tests of the Mac app, with code coverage, described below
+9. The privacy scan, described below
 
 It ends with one summary line:
 
 ```
-check: PASS | format 0s · lint 0s · generate 0s · build 3s · variant 0s · catalog 0s · tests 5s · privacy 0s | coverage 100% | total 8s
-check: FAIL at tests | format 0s · lint 0s · generate 0s · build 2s · variant 0s · catalog 0s · tests failed
+check: PASS | format 0s · lint 0s · generate 0s · build 1s · variant 0s · catalog 0s · tests 4s · app tests 3s · privacy 0s | coverage core 98% · app 33% (16 tests) | total 9s
+check: FAIL at app tests | format 0s · lint 0s · generate 0s · build 18s · variant 0s · catalog 1s · tests 23s · app tests failed
 ```
 
-The coverage is the share of lines in `DontBurnCore`'s sources that the tests run. The target is 80%. It is printed but does not fail the check yet.
+The coverage has two numbers. `core` is the share of lines in `DontBurnCore`'s sources that its tests run. The target is 80%. It is printed but does not fail the check yet. `app` is the share of lines in the `Apps/Mac` files the app tests compile, without the test files. It has no target. The brackets hold the number of app tests that passed, and the number skipped when any were.
 
 `./scripts/bootstrap` prepares a fresh clone. It points git at the hooks in `.githooks/`, names the tools that are missing, and says whether a private word list is set.
 
@@ -53,6 +54,31 @@ It catches a key the code uses that is missing from the catalog, a key the code 
 `xcstringstool` comes with Xcode. Without it, the step says it was skipped and the rest of the check runs. Such a machine usually stops earlier anyway, because SwiftLint needs Xcode too.
 
 After a build in the Xcode app, still look at `git status` before committing.
+
+### The app tests
+
+Tests of what has to stay in `Apps/Mac`, such as what Focus does to a session's row, live in `Apps/MacTests`. Who writes them and what they may touch is in [../../rules/testing.md](../../rules/testing.md) under "Where tests live". SwiftFormat and SwiftLint check them like any other Swift file.
+
+They are the `DontBurnTests` target in `project.yml`, a unit test bundle with no host app. It compiles the `Apps/Mac` files under test, listed in its sources, into itself, so the app never starts during a test. The `DontBurn` scheme's test action runs only this target, and builds neither the app nor the hook tool.
+
+The step runs in its own folder, `DerivedData/Tests`, which git ignores. A build with coverage compiles `DontBurnCore` with counters, and in the shared `DerivedData` the next plain build would link that copy into the Dev app and the hook tool. Run the app tests alone in the same folder:
+
+```sh
+xcodebuild -project DontBurn.xcodeproj -scheme DontBurn -configuration Debug \
+  -derivedDataPath DerivedData/Tests test | xcbeautify
+```
+
+Coverage is not switched on in the scheme. With it, Xcode builds every action of the scheme with counters, the plain Dev build and the Release build of `./scripts/install-release` included. So the check asks for coverage on its own run, with `-enableCodeCoverage YES`.
+
+When a test fails, the step prints each failed test from the result bundle, `DerivedData/Tests/AppTests.xcresult`, as `<test name>: <failure text>`, with the expectation and its values. Then the check stops at `app tests`. That list has one entry per failed test, so for a test with arguments it names neither the failing argument nor a second failed expectation. This prints both:
+
+```sh
+xcrun xcresulttool get test-results tests --path DerivedData/Tests/AppTests.xcresult
+```
+
+`Apps/MacTests` must exist. Without it, `xcodegen generate` fails with "missing source directory", so the check fails at `generate`.
+
+The step adds 3 to 4 seconds to a warm check, and 14 to 15 seconds to the first check in a fresh worktree.
 
 ### The privacy scan
 

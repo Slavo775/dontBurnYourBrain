@@ -115,11 +115,37 @@ targets:
         INFOPLIST_FILE: Tools/dontburn-hook/Info.plist
         CREATE_INFOPLIST_SECTION_IN_BINARY: YES
 
+  # Tests of what stays in Apps/Mac. No host app: the bundle compiles the
+  # files under test itself, so the app never starts during a test.
+  DontBurnTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Apps/MacTests
+      - Apps/Mac/SessionColumn.swift
+      - Apps/Mac/SessionMonitor.swift
+      - Apps/Mac/HookSocket.swift
+      - Apps/Mac/TerminalFocus.swift
+    dependencies:
+      - package: DontBurnCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(DONTBURN_DEV_BUNDLE_IDENTIFIER).tests
+        GENERATE_INFOPLIST_FILE: YES
+
 schemes:
   DontBurn:
     build:
       targets:
-        DontBurn: all
-        dontburn-hook: all
+        # Not built for testing: the tests need neither.
+        DontBurn: [running, profiling, analyzing, archiving]
+        dontburn-hook: [running, profiling, analyzing, archiving]
     run:
       config: Debug
+    # No coverage here: with it, Xcode builds every action of the scheme with
+    # counters, the Dev and Release apps and the hook tool too. The check asks
+    # for coverage on its own test run.
+    test:
+      config: Debug
+      targets:
+        - DontBurnTests

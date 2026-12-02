@@ -4,6 +4,12 @@
 
 Only the Tester writes and changes tests. The Developer and the Designer run them. When a test fails because behaviour changed on purpose, they leave the test alone and say so in their report. Such a change cannot be pushed, because the pre-push hook refuses a failing check. So its author commits without pushing, and names in the report each failing test with its file:line and why it fails. The Tester then changes only those tests so they pin the new behaviour, runs the check, commits as `test: …` and pushes as "Pushing" in [git.md](git.md) says, with no verdict yet. When there is no pull request yet, the author then opens it, and the Tester's full check follows on it. None of this is a failed round. A bug the Tester finds goes back through the Leader. It is never fixed by the Tester and never hidden by a changed test.
 
+## Where tests live
+
+- Tests of `DontBurnCore` live in `Packages/DontBurnCore/Tests/DontBurnCoreTests`. A rule that can be written in pure Swift belongs there, as `CLAUDE.md` says, and is tested there.
+- Tests of what has to stay in `Apps/Mac`, such as what Focus does to a session's row, live in `Apps/MacTests`, in the `DontBurnTests` target. `./scripts/check` runs both and prints the coverage of each. Only `DontBurnCore` has a coverage target.
+- A test in `Apps/MacTests` uses fakes only. It never starts the app, sends no Apple event, touches no real terminal or window, and reads neither the real screen lock nor the Dev store.
+
 ## What is worth testing
 
 - Every rule in `DontBurnCore`, at the lowest level that proves it. The target is 80% line coverage there. Views have no target.

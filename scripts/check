@@ -8,6 +8,8 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 steps=""
 started=$SECONDS
 coverage="?"
+appCoverage="?"
+appTests="?"
 
 run() {
     local name=$1 start=$SECONDS
@@ -94,6 +96,32 @@ tests() {
         | (map(.covered) | add) * 100 / (map(.count) | add) | floor' "$json")%
 }
 
+# DontBurnTests: what stays in Apps/Mac, with no host app, so the app never
+# starts. In a derived data folder of its own, because a build with coverage
+# compiles DontBurnCore with counters, which the Dev app and the hook tool
+# would then link from the shared one.
+apptests() {
+    local result=DerivedData/Tests/AppTests.xcresult
+    rm -rf DerivedData/Tests/AppTests.xcresult
+    if ! xcodebuild -project DontBurn.xcodeproj -scheme DontBurn -configuration Debug -enableCodeCoverage YES \
+        -derivedDataPath DerivedData/Tests -resultBundlePath "$result" test 2>&1 | xcbeautify --quiet; then
+        # For a test with arguments xcbeautify keeps only "recorded an issue
+        # with N argument(s)". The expectation and its arguments are in the result.
+        xcrun xcresulttool get test-results summary --path "$result" 2>/dev/null \
+            | jq -r '.testFailures[] | "\(.testName): \(.failureText)"'
+        return 1
+    fi
+    appTests=$(xcrun xcresulttool get test-results summary --path "$result" \
+        | jq -r '"\(.passedTests) tests" + if .skippedTests > 0 then ", \(.skippedTests) skipped" else "" end') \
+        || return 1
+    # Lines of the Apps/Mac files the bundle compiles, without the tests. The
+    # report also lists the app's copies of those files, never run, at 0%.
+    appCoverage=$(xcrun xccov view --report --json "$result" \
+        | jq -r '[.targets[] | select(.name == "DontBurnTests.xctest") | .files[]
+            | select(.path | contains("/Apps/Mac/"))]
+            | (map(.coveredLines) | add) * 100 / (map(.executableLines) | add) | floor')% || return 1
+}
+
 privacy() {
     local words failed=0
     words=${DONTBURN_PRIVACY_WORDS:-$(git config --get dontburn.privacyWords)}
@@ -130,9 +158,10 @@ run build build
 run variant variant
 run catalog catalog
 run tests tests
+run "app tests" apptests
 run privacy privacy
 
-summary="check: PASS |${steps# ·} | coverage $coverage | total $((SECONDS - started))s"
+summary="check: PASS |${steps# ·} | coverage core $coverage · app $appCoverage ($appTests) | total $((SECONDS - started))s"
 echo "$summary"
 
 if [ -n "$(git status --porcelain)" ]; then
