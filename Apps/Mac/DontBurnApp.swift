@@ -65,7 +65,7 @@ struct DontBurnApp: App {
         let hookSetup = HookSetup.current(standIn: Self.launchArgument("DontBurnStandInHome"))
         let settings = SettingsNavigation()
         // The sample sessions' tabs are made up, so with them no Apple event is ever sent.
-        let terminalFocus = TerminalFocus(isSample: sampleData)
+        let terminalFocus = TerminalFocus(isSample: sampleData, notInstalled: Self.notInstalledStandIn)
         let sessionColumn = SessionColumn(
             monitor: sessions, focus: terminalFocus, container: container, localContainer: localContainer,
             fixedTime: Self.fixedTime,
@@ -133,6 +133,12 @@ struct DontBurnApp: App {
         }
     }
 
+    /// The terminals and editors `-DontBurnNotInstalled <bundle identifiers>`
+    /// names, which read as not installed, so a check removes no app.
+    private static var notInstalledStandIn: Set<TerminalApp> {
+        launchArgument("DontBurnNotInstalled").map(InstalledStandIn.notInstalled(from:)) ?? []
+    }
+
     /// Whether a global shortcut, the command bar's or the session
     /// switcher's, is on until it is switched: in the Release build only.
     /// Never in a Debug build, which is always Dev, so Dev takes no shortcut
@@ -157,7 +163,8 @@ struct DontBurnApp: App {
     /// Always `nil` outside the Debug configuration, so a Release build never
     /// runs a frozen clock, a forced appearance, the sample data, a stand-in
     /// home folder for the Claude Code profiles, a short or simulated time away,
-    /// a stand-in login item, or a session switcher shown at launch.
+    /// a stand-in login item, a session switcher shown at launch, or a terminal
+    /// or editor that reads as not installed.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
             UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String

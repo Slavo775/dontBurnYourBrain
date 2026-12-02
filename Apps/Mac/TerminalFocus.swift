@@ -238,7 +238,7 @@ enum AppleEvents {
         switch AutomationPermission(status: status) {
         case .allowed: return nil
         case .denied: return .denied
-        case .notRunning: return .gone
+        case .notRunning, .notInstalled: return .gone
         case .notAsked, .unknown: return .failed(Int(status))
         }
     }
@@ -284,7 +284,8 @@ enum AppleEvents {
 }
 
 /// Brings sessions' tabs and editor windows forward, knows which terminals
-/// macOS lets the app control, and which editors are installed and running.
+/// are installed and macOS lets the app control, and which editors are
+/// installed and running.
 ///
 /// It asks macOS for Automation only when Focus is pressed, once per
 /// terminal, and reads the answer without asking when the sessions or
@@ -299,7 +300,7 @@ final class TerminalFocus {
     /// The editors, in the order Settings lists them, after the terminals.
     static let editors: [TerminalApp] = [.visualStudioCode, .cursor]
 
-    /// Each terminal's permission as last read.
+    /// Each terminal's permission as last read, or that it is not installed.
     private(set) var permissions: [TerminalApp: AutomationPermission] = [:]
     /// Whether each installed editor runs, as last read. An editor that is
     /// not installed is left out.
@@ -307,39 +308,50 @@ final class TerminalFocus {
 
     private let adapters: [TerminalApp: any TerminalFocusing]
     private let isSample: Bool
+    private let isInstalled: (TerminalApp) -> Bool
     /// Reads a terminal's permission without asking the user.
     private let readPermission: @Sendable (TerminalApp) async -> AutomationPermission
     private let isScreenLocked: () -> Bool
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "focus")
 
-    /// `adapters`, `readPermission` and `isScreenLocked` reach the system, so
-    /// a test passes fakes. The defaults are the real ones.
+    /// `adapters`, `isInstalled`, `readPermission` and `isScreenLocked` reach
+    /// the system, so a test passes fakes. The defaults are the real ones.
+    /// `notInstalled` names the apps that read as not installed whatever the
+    /// Mac has, with the sample data too: the stand-in `-DontBurnNotInstalled`.
     init(
         isSample: Bool,
+        notInstalled: Set<TerminalApp> = [],
         adapters: [any TerminalFocusing] = [ITerm2Focus(), TerminalTabFocus()]
             + TerminalFocus.editors.map { EditorWindowFocus(terminal: $0) },
+        isInstalled: @escaping (TerminalApp) -> Bool = { app in
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.rawValue) != nil
+        },
         readPermission: @escaping @Sendable (TerminalApp) async -> AutomationPermission = { terminal in
             await AppleEvents.permission(for: terminal, asking: false)
         },
         isScreenLocked: @escaping () -> Bool = { AppleEvents.isScreenLocked },
     ) {
         self.isSample = isSample
+        // The sample data reads nothing, so there every app is installed but the stand-in's.
+        self.isInstalled = { app in !notInstalled.contains(app) && (isSample || isInstalled(app)) }
         self.readPermission = readPermission
         self.isScreenLocked = isScreenLocked
         self.adapters = Dictionary(uniqueKeysWithValues: adapters.map { ($0.terminal, $0) })
         if isSample {
-            permissions = Dictionary(uniqueKeysWithValues: Self.terminals.map { ($0, .allowed) })
-            installedEditors = Dictionary(uniqueKeysWithValues: Self.editors.map { ($0, true) })
+            permissions = Dictionary(uniqueKeysWithValues: Self.terminals.map { terminal in
+                (terminal, self.isInstalled(terminal) ? .allowed : .notInstalled)
+            })
+            installedEditors = Dictionary(
+                uniqueKeysWithValues: Self.editors.filter(self.isInstalled).map { ($0, true) },
+            )
         }
     }
 
     /// Reads again which editors are installed and which of them run.
     func readEditors() {
         guard !isSample else { return }
-        installedEditors = Dictionary(uniqueKeysWithValues: Self.editors.compactMap { editor in
-            NSWorkspace.shared.urlForApplication(withBundleIdentifier: editor.rawValue).map { _ in
-                (editor, !NSRunningApplication.runningApplications(withBundleIdentifier: editor.rawValue).isEmpty)
-            }
+        installedEditors = Dictionary(uniqueKeysWithValues: Self.editors.filter(isInstalled).map { editor in
+            (editor, !NSRunningApplication.runningApplications(withBundleIdentifier: editor.rawValue).isEmpty)
         })
     }
 
@@ -353,11 +365,12 @@ final class TerminalFocus {
         permissions[terminal] ?? .unknown
     }
 
-    /// Reads each terminal's permission again, without asking the user.
+    /// Reads each terminal's permission again, without asking the user, or that
+    /// it is not installed, which macOS would answer as not running.
     func readPermissions() async {
         guard !isSample else { return }
         for terminal in Self.terminals {
-            permissions[terminal] = await readPermission(terminal)
+            permissions[terminal] = isInstalled(terminal) ? await readPermission(terminal) : .notInstalled
         }
     }
 

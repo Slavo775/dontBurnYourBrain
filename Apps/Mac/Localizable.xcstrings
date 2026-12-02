@@ -513,7 +513,7 @@
 
     },
     "Focus" : {
-
+      "comment" : "Label: a rhythm's focus interval, the minutes of work before a break. A noun."
     },
     "Focus minutes" : {
 
@@ -1226,6 +1226,9 @@
     "min" : {
 
     },
+    "not installed" : {
+
+    },
     "not running" : {
 
     },
@@ -1243,6 +1246,18 @@
     },
     "scratch project only" : {
 
+    },
+    "session.focus" : {
+      "comment" : "Button: brings an agent session's terminal tab or editor window to the front. A verb.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Focus"
+          }
+        }
+      }
     },
     "settings.json could not be read." : {
 

@@ -132,7 +132,7 @@ struct NeedsYouStrip: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if row.canFocus {
-                    Button("Focus") { needsYou.focus(row.id) }
+                    Button(.focusSession) { needsYou.focus(row.id) }
                         .buttonStyle(PanelButtonStyle(isProminent: true))
                         .fixedSize()
                         .disabled(needsYou.isFocusing)
@@ -143,8 +143,9 @@ struct NeedsYouStrip: View {
             .modifier(StripSurface())
             .accessibilityElement(children: .combine)
             .accessibilityActions {
-                if row.canFocus {
-                    Button("Focus") { needsYou.focus(row.id) }
+                // Only while the button works, as on a session row.
+                if row.canFocus, !needsYou.isFocusing {
+                    Button(.focusSession) { needsYou.focus(row.id) }
                 }
             }
         } else if needsYou.rows.count > 1 {

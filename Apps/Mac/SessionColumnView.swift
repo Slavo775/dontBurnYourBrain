@@ -132,6 +132,18 @@ private struct SessionGroupView: View {
     }
 }
 
+extension LocalizedStringResource {
+    /// "Focus", which brings a session's tab or window forward: on a row, the
+    /// strip and a notification. A key of its own, because Rhythm's "Focus"
+    /// names the focus interval, and a translator gives each its own word.
+    static var focusSession: LocalizedStringResource {
+        LocalizedStringResource(
+            "session.focus", defaultValue: "Focus",
+            comment: "Button: brings an agent session's terminal tab or editor window to the front. A verb.",
+        )
+    }
+}
+
 extension SessionGroup {
     /// The group's name, as its heading in the column says it.
     var title: LocalizedStringKey {
@@ -181,7 +193,7 @@ private struct SessionRow: View {
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             if row.canFocus {
-                Button("Focus", action: focus)
+                Button(.focusSession, action: focus)
                     .buttonStyle(PanelButtonStyle(isProminent: true))
                     .fixedSize()
                     .disabled(isFocusRunning)
@@ -203,9 +215,10 @@ private struct SessionRow: View {
         .frame(minHeight: 52)
         .accessibilityElement(children: .combine)
         .accessibilityActions {
-            // The column ignores a second Focus while one runs.
-            if row.canFocus {
-                Button("Focus", action: focus)
+            // Offered only while the button works, since the column ignores a
+            // second Focus while one runs, and VoiceOver would say nothing.
+            if row.canFocus, !isFocusRunning {
+                Button(.focusSession, action: focus)
             }
         }
     }
