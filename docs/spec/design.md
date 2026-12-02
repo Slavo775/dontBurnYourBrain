@@ -198,6 +198,7 @@ What phase 1 builds:
 - A click or a number key starts a block at the workspace's default length and, since phase 2, with its default rhythm. Switch and the right-click menu start it the same way.
 - "Custom block", ⌘N, opens a form with a Workspace picker, a Length picker and Start. The lengths are the fixed list Settings offers, preselected to the workspace's default, and again when the workspace changes. There is no typed length and no issue field yet. ⌘N works only with nothing running and at least one workspace.
 - The form's Rhythm row came in phase 2: "None" and every preset by its name, without its minutes. It is preselected to the workspace's default, and again when the workspace changes. With no preset there is no Rhythm row. A long name in the Workspace or the Rhythm pop-up is cut off.
+- The form's Project row came with card 81, right under Workspace and drawn like the Rhythm row: a muted label and a borderless pop-up as wide as its name. It offers "None" first, then the workspace's tracked projects that are not archived, in the order from Settings. It opens on None, and goes back to None when the workspace changes. A workspace with no such project has no Project row, and the form looks as before. A long name is cut off, so the panel never grows wider. The block names the chosen project, and so do its entries, including the work after a break in it. A project archived or untracked after it was chosen is dropped at Start, and the block starts with none. Only sync in phase 6 can do that while the form is open, and until Start the pop-up then shows a blank title, a known limit. The quick start rows, Switch, the right-click menu and the command bar still start a block with no project. This is the owner's decision on card 81. The list comes from `ProjectRoster.offered(in:)` in `DontBurnCore`.
 - "Take a break", on the key B, under "Custom block" and drawn like it, outlined. It opens "Break for" and starts [a break with nothing running](#a-break-with-nothing-running). It shows only with a store.
 - Footer "Today: h:mm tracked".
 - No workspaces: the note "No workspaces yet", the "Take a break" row, because a break needs no workspace, and a "Settings…" button that opens Settings.
@@ -363,7 +364,7 @@ How the command bar behaves today, since card 61:
 - **Closing.** Escape, the shortcut, a click elsewhere and a command that succeeded close it.
 - **The footer.** "You can also type" with chips: the first workspace's first word with `1h`, such as `acme 1h`, then `break 10`, `+15`, `pause` and `end`. Under it "Or press one key while the field is empty", the key 1–3 and "start a workspace". Without workspaces, the example chip and the second line are left out.
 - **Without a store** there is no bar, no menu item and no shortcut.
-- **Not yet:** an issue, ⌘ Return, `focus`, `log` and a day off come with their phases. A project's name is left out too, because a block gets no project by hand yet.
+- **Not yet:** an issue, ⌘ Return, `focus`, `log` and a day off come with their phases. A project's name is left out too. So far a block gets a project by hand only in [the custom block form](#nothing-is-running).
 - The rules live in `BarCommand` in `DontBurnCore`. The parser's doc comments and `CommandBarResultTests` hold the result in each timer state.
 
 ### Right-click menu on the menu bar item

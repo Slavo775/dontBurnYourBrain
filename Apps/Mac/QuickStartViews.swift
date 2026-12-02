@@ -28,12 +28,13 @@ final class PanelNavigation {
     /// Called when ``isExpanded`` was set.
     @ObservationIgnored var onExpandedChange: (() -> Void)?
 
-    /// The custom block's workspace. Choosing one preselects its default length and rhythm.
+    /// The custom block's workspace. Choosing one preselects its default length and rhythm, and no project.
     var customWorkspace: Workspace? {
         didSet {
             if let customWorkspace, customWorkspace != oldValue {
                 customMinutes = customWorkspace.defaultBlockMinutes
                 customPreset = customWorkspace.focusPreset?.id
+                customProject = nil
             }
         }
     }
@@ -44,11 +45,15 @@ final class PanelNavigation {
     /// The preset the custom block follows, or `nil` for none.
     var customPreset: FocusPreset.ID?
 
+    /// The project the custom block names, or `nil` for none.
+    var customProject: Project?
+
     /// Opens the custom block form with the first of `workspaces` chosen.
     func openCustomBlock(_ workspaces: [Workspace]) {
         customWorkspace = workspaces.first
         customMinutes = workspaces.first?.defaultBlockMinutes ?? WorkspaceRoster.defaultBlockMinutes
         customPreset = workspaces.first?.focusPreset?.id
+        customProject = nil
         page = .customBlock
     }
 
@@ -56,7 +61,9 @@ final class PanelNavigation {
     func startCustomBlock(with countdown: Countdown) {
         guard let customWorkspace else { return }
         page = .main
-        countdown.start(customWorkspace, minutes: customMinutes, presetID: customPreset)
+        // A project archived or untracked in Settings since it was chosen is off its pop-up: start with none.
+        let project = customProject.flatMap { ProjectRoster.offered(in: customWorkspace).contains($0) ? $0 : nil }
+        countdown.start(customWorkspace, minutes: customMinutes, presetID: customPreset, project: project)
     }
 
     /// Break, on its button or on B: starts the planned break that is due,
@@ -264,9 +271,9 @@ struct KeyCap: View {
     }
 }
 
-/// The custom block form: a workspace, a length and a rhythm, then Start.
-/// Without any preset there is no rhythm to choose. Return starts, Escape goes
-/// back to the list; the panel's keys handle both.
+/// The custom block form: a workspace, a project, a length and a rhythm, then Start. Without a
+/// tracked project in the workspace, or without any preset, that row is left out. Return starts,
+/// Escape goes back to the list; the panel's keys handle both.
 struct CustomBlockForm: View {
     let countdown: Countdown
     @Bindable var navigation: PanelNavigation
@@ -290,6 +297,23 @@ struct CustomBlockForm: View {
                 .buttonStyle(.borderless)
                 // As wide as the name, and cut off rather than wider than the panel.
                 .buttonSizing(.fitted)
+            }
+            let projects = navigation.customWorkspace.map(ProjectRoster.offered(in:)) ?? []
+            if !projects.isEmpty {
+                StartRow(key: nil) {
+                    Text("Project")
+                        .foregroundStyle(Color.muted)
+                    Spacer(minLength: 0)
+                    Picker("Project", selection: $navigation.customProject) {
+                        Text("None").tag(Project?.none)
+                        ForEach(projects) { project in
+                            Text(verbatim: project.name).tag(Optional(project))
+                        }
+                    }
+                    .labelsHidden()
+                    .buttonStyle(.borderless)
+                    .buttonSizing(.fitted)
+                }
             }
             StartRow(key: nil) {
                 Text("Length")

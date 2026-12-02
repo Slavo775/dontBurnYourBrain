@@ -24,6 +24,13 @@ public struct ProjectRoster {
             .sorted { $0.sortOrder < $1.sortOrder }
     }
 
+    /// The projects a block of `workspace` may be started with: its active
+    /// projects whose time is tracked, in their order.
+    public static func offered(in workspace: Workspace) -> [Project] {
+        // `try?` turns the refusal into "not offered", which is all a refusal means here.
+        active(workspace.projects ?? [], in: workspace).filter { (try? $0.checkAssignable(to: workspace)) != nil }
+    }
+
     /// The archived projects of `workspace` among `projects`, by name.
     public static func archived(_ projects: [Project], in workspace: Workspace) -> [Project] {
         projects
