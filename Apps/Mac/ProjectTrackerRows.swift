@@ -23,7 +23,8 @@ struct ProjectTrackerRows: View {
                     }
                 }
                 .labelsHidden()
-                .fixedSize()
+                // As wide as its name, and cut off rather than wider than the form, as Rhythm is.
+                .buttonSizing(.fitted)
             }
             if let account = project.trackerAccount {
                 // The kind names its place, such as Board or Project. The key is not a
@@ -83,7 +84,7 @@ private struct PlacePicker: View {
                     }
                 }
                 .labelsHidden()
-                .fixedSize()
+                .buttonSizing(.fitted)
             } else if let failure {
                 failure
                     .foregroundStyle(.secondary)

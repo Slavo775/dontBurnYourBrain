@@ -106,9 +106,16 @@ private struct AccountSection: View {
 
     var body: some View {
         Section {
-            HStack {
-                Text(verbatim: account.kind.name)
-                Spacer()
+            // A Sessions row: the result is a muted line under the kind, not a row of its own.
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: account.kind.name)
+                    resultLine
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
                 Button("Test") {
                     // The button's action cannot wait, and the test reaches the network.
                     Task { await test() }
@@ -116,14 +123,26 @@ private struct AccountSection: View {
                 .disabled(result == .testing)
                 Button("Remove", action: remove)
             }
-            switch result {
-            case .testing: Text("Testing…").foregroundStyle(.secondary)
-            case let .passed(name): Label("Connected as \(name).", systemImage: "checkmark.circle")
-            case let .failed(message): Label { message } icon: { Image(systemName: "exclamationmark.triangle") }
-            case nil: EmptyView()
-            }
         } header: {
             Text(verbatim: account.displayName)
+                .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder
+    private var resultLine: some View {
+        switch result {
+        case .testing: Text("Testing…")
+        case let .passed(name):
+            // Green, as the Sessions tab's positive chips are.
+            Label {
+                Text("Connected as \(name).")
+            } icon: {
+                Image(systemName: "checkmark.circle")
+                    .foregroundStyle(.green)
+            }
+        case let .failed(message): Label { message } icon: { Image(systemName: "exclamationmark.triangle") }
+        case nil: EmptyView()
         }
     }
 
@@ -209,7 +228,8 @@ private struct AddTrackerAccountSheet: View {
             }
             .padding([.horizontal, .bottom], 20)
         }
-        .frame(width: 480)
+        // The Sessions tab's sheet width, which keeps the token hint on one line.
+        .frame(width: 600)
     }
 
     private var credentials: TrelloCredentials? {
