@@ -135,6 +135,9 @@ public enum AutomationPermission: Equatable, Sendable {
     case notAsked
     /// The terminal is not running, so macOS cannot tell.
     case notRunning
+    /// The terminal is not installed. macOS answers as for ``notRunning``,
+    /// so the app reads this from whether an app has the bundle identifier.
+    case notInstalled
     /// Not read yet, or an answer the app does not know.
     case unknown
 

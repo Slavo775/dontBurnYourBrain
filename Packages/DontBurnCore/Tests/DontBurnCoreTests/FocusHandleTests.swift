@@ -236,6 +236,14 @@ func `each permission status the app knows has its own answer, and any other is 
     #expect(AutomationPermission(status: status) == permission)
 }
 
+/// macOS answers procNotFound (-600) for an app that is installed but not
+/// running and for one that is not installed alike, so no status tells
+/// "not installed". The app reads it from whether the app exists.
+@Test(arguments: [0, -1743, -1744, -600, -1712, -609, -10814, -1, 1, Int32.min, Int32.max] as [Int32])
+func `no permission status reads as not installed`(status: Int32) {
+    #expect(AutomationPermission(status: status) != .notInstalled)
+}
+
 @Test func `a focus is in front only when the script found the tab, and gone when it did not`() {
     #expect(FocusOutcome(found: true, errorNumber: nil) == .focused)
     #expect(FocusOutcome(found: false, errorNumber: nil) == .gone)

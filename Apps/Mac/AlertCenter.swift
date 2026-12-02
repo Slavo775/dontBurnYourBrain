@@ -45,7 +45,9 @@ final class AlertCenter {
         center.setNotificationCategories([UNNotificationCategory(
             identifier: Self.focusCategory,
             actions: [
-                UNNotificationAction(identifier: Self.focusAction, title: String(localized: "Focus"), options: []),
+                UNNotificationAction(
+                    identifier: Self.focusAction, title: String(localized: .focusSession), options: [],
+                ),
             ],
             intentIdentifiers: [],
             options: [],

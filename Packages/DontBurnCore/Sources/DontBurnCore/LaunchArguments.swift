@@ -113,6 +113,24 @@ public enum AwayStandIn {
     }
 }
 
+/// The Dev build's stand-in for terminals and editors that are not installed,
+/// so a check needs no app removed from the Mac.
+///
+/// The value comes from a launch argument, which is input from outside the
+/// app, so its size is checked before it is read.
+public enum InstalledStandIn {
+    /// The longest value that is read at all: every app's bundle identifier, with commas.
+    static let maximumLength = 128
+
+    /// The apps `raw` names by bundle identifier, separated by commas, such as
+    /// `com.apple.Terminal,com.googlecode.iterm2`. A name of no app the app
+    /// knows is skipped, and a value that is too long names none.
+    public static func notInstalled(from raw: String) -> Set<TerminalApp> {
+        guard raw.utf8.count <= maximumLength else { return [] }
+        return Set(raw.split(separator: ",").compactMap { TerminalApp(rawValue: String($0)) })
+    }
+}
+
 /// Where one build looks for Claude Code profiles, and the folder it may read
 /// and write settings files in.
 public struct ProfileReach: Equatable, Sendable {
