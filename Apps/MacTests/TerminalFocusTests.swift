@@ -117,3 +117,152 @@ func `a Focus sends nothing while the screen reads as locked`(locked: Bool) asyn
     #expect(outcome == (locked ? .notSent : .focused))
     #expect(outcomes.calls == (locked ? 0 : 1))
 }
+
+// MARK: - Terminals and editors that are not installed
+
+/// A `TerminalFocus` outside the sample data, with no adapter, where only
+/// `installed` reads as installed and `standIn` names the stand-in's apps.
+/// Each terminal's permission read answers `allowed` and is counted in
+/// `reads`, so a test sees which terminals were asked.
+@MainActor
+private func installedFocus(
+    installed: Set<TerminalApp>,
+    standIn: Set<TerminalApp> = [],
+    reads: [TerminalApp: Answers<AutomationPermission>],
+) -> TerminalFocus {
+    TerminalFocus(
+        isSample: false,
+        notInstalled: standIn,
+        adapters: [],
+        isInstalled: { installed.contains($0) },
+        readPermission: { terminal in reads[terminal]?.next() ?? .unknown },
+        isScreenLocked: { false },
+    )
+}
+
+@MainActor
+@Test(arguments: [[], [TerminalApp.iTerm2], [.terminal], [.iTerm2, .terminal]] as [Set<TerminalApp>])
+func `a terminal that is not installed reads as not installed, and macOS is not asked about it`(
+    missing: Set<TerminalApp>,
+) async {
+    let reads = [TerminalApp.iTerm2: Answers<AutomationPermission>([.allowed]), .terminal: Answers([.notRunning])]
+    let focus = installedFocus(installed: Set(TerminalApp.allCases).subtracting(missing), reads: reads)
+
+    await focus.readPermissions()
+
+    #expect(focus.permission(of: .iTerm2) == (missing.contains(.iTerm2) ? .notInstalled : .allowed))
+    #expect(focus.permission(of: .terminal) == (missing.contains(.terminal) ? .notInstalled : .notRunning))
+    #expect(reads[.iTerm2]?.calls == (missing.contains(.iTerm2) ? 0 : 1))
+    #expect(reads[.terminal]?.calls == (missing.contains(.terminal) ? 0 : 1))
+}
+
+@MainActor
+@Test func `an installed terminal that is not running still reads as not running`() async {
+    let reads = [TerminalApp.iTerm2: Answers<AutomationPermission>([.notRunning]), .terminal: Answers([.notRunning])]
+    let focus = installedFocus(installed: Set(TerminalApp.allCases), reads: reads)
+
+    await focus.readPermissions()
+
+    #expect(focus.permission(of: .iTerm2) == .notRunning)
+    #expect(focus.permission(of: .terminal) == .notRunning)
+}
+
+@MainActor
+@Test func `a terminal installed again is read again`() async {
+    var installed: Set<TerminalApp> = [.terminal]
+    let reads = [TerminalApp.iTerm2: Answers<AutomationPermission>([.notAsked]), .terminal: Answers([.allowed])]
+    let focus = TerminalFocus(
+        isSample: false,
+        adapters: [],
+        isInstalled: { installed.contains($0) },
+        readPermission: { terminal in reads[terminal]?.next() ?? .unknown },
+        isScreenLocked: { false },
+    )
+    await focus.readPermissions()
+    #expect(focus.permission(of: .iTerm2) == .notInstalled)
+
+    installed.insert(.iTerm2)
+    await focus.readPermissions()
+
+    #expect(focus.permission(of: .iTerm2) == .notAsked)
+    #expect(reads[.iTerm2]?.calls == 1)
+}
+
+@MainActor
+@Test func `the stand-in makes an installed terminal read as not installed, outside the sample data`() async {
+    let reads = [TerminalApp.iTerm2: Answers<AutomationPermission>([.allowed]), .terminal: Answers([.allowed])]
+    let focus = installedFocus(installed: Set(TerminalApp.allCases), standIn: [.terminal], reads: reads)
+
+    await focus.readPermissions()
+
+    #expect(focus.permission(of: .terminal) == .notInstalled)
+    #expect(focus.permission(of: .iTerm2) == .allowed)
+    #expect(reads[.terminal]?.calls == 0)
+    #expect(reads[.iTerm2]?.calls == 1)
+}
+
+@MainActor
+@Test func `an editor that is not installed is left out, and the stand-in leaves out an installed one`() {
+    let reads = [TerminalApp.iTerm2: Answers<AutomationPermission>([.allowed]), .terminal: Answers([.allowed])]
+    let missing = installedFocus(installed: [.iTerm2, .terminal], reads: reads)
+    let standIn = installedFocus(
+        installed: Set(TerminalApp.allCases), standIn: [.visualStudioCode, .cursor], reads: reads,
+    )
+
+    missing.readEditors()
+    standIn.readEditors()
+
+    #expect(missing.installedEditors.isEmpty)
+    #expect(standIn.installedEditors.isEmpty)
+}
+
+@MainActor
+@Test func `the sample data reads every app as installed, without asking the system`() async {
+    let systemReads = Answers<Bool>([false])
+    let permissionReads = Answers<AutomationPermission>([.denied])
+    let focus = TerminalFocus(
+        isSample: true,
+        adapters: [],
+        isInstalled: { _ in systemReads.next() },
+        readPermission: { _ in permissionReads.next() },
+        isScreenLocked: { false },
+    )
+
+    focus.readEditors()
+    await focus.readPermissions()
+
+    #expect(focus.permission(of: .iTerm2) == .allowed)
+    #expect(focus.permission(of: .terminal) == .allowed)
+    #expect(focus.installedEditors == [.visualStudioCode: true, .cursor: true])
+    #expect(systemReads.calls == 0)
+    #expect(permissionReads.calls == 0)
+}
+
+@MainActor
+@Test(arguments: [
+    [TerminalApp.iTerm2], [.terminal], [.iTerm2, .terminal], [.visualStudioCode], [.cursor, .iTerm2],
+] as [Set<TerminalApp>])
+func `with the sample data, the stand-in's apps read as not installed and every other as installed`(
+    standIn: Set<TerminalApp>,
+) async {
+    let systemReads = Answers<Bool>([false])
+    let focus = TerminalFocus(
+        isSample: true,
+        notInstalled: standIn,
+        adapters: [],
+        isInstalled: { _ in systemReads.next() },
+        readPermission: { _ in .denied },
+        isScreenLocked: { false },
+    )
+
+    focus.readEditors()
+    await focus.readPermissions()
+
+    for terminal in TerminalFocus.terminals {
+        #expect(focus.permission(of: terminal) == (standIn.contains(terminal) ? .notInstalled : .allowed))
+    }
+    let editors = TerminalFocus.editors.filter { !standIn.contains($0) }
+    #expect(focus.installedEditors == Dictionary(uniqueKeysWithValues: editors.map { ($0, true) }))
+    #expect(focus.denied.isEmpty)
+    #expect(systemReads.calls == 0)
+}
