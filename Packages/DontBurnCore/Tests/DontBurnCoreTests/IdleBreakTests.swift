@@ -60,14 +60,6 @@ func `the progress of a break with nothing running stays between zero and one`(
     #expect(try idleBreak(0, 0).progress(at: at(-1)) == 1)
 }
 
-@Test func `+15 moves the end of a break with nothing running fifteen minutes later and keeps its start`() throws {
-    var resting = try idleBreak(0, 5)
-    resting.extend(by: TimerEngine.defaultExtendMinutes)
-    #expect(resting.start == nine)
-    #expect(resting.end == at(20))
-    #expect(resting.timeLeft(at: at(4)) == 16 * 60)
-}
-
 @Test func `the status of a break with nothing running has the break's time left and no block`() throws {
     #expect(try idleBreak(0, 15).status(at: at(2.5)) ==
         TimerStatus(state: .idleBreak, plannedEnd: nil, blockTimeLeft: nil, breakTimeLeft: 750))
@@ -255,13 +247,15 @@ func `a break with nothing running of zero minutes or less, or longer than a day
     #expect(try desk.engine.settle(at: at(3)) == .idle)
 }
 
-@Test func `+15 lengthens a break with nothing running alone`() throws {
+@Test func `+15 on a break with nothing running moves only its end, 15 minutes later, and stores nothing`() throws {
     let desk = try Desk()
     var resting: IdleBreak? = try idleBreak(0, 5)
 
     try QuickAction.extend.perform(with: desk.engine, idleBreak: &resting, at: at(3))
-    try QuickAction.extend.perform(with: desk.engine, idleBreak: &resting, at: at(4))
+    #expect(try resting == idleBreak(0, 20))
+    #expect(try #require(resting).timeLeft(at: at(4)) == 16 * 60)
 
+    try QuickAction.extend.perform(with: desk.engine, idleBreak: &resting, at: at(4))
     #expect(try resting == idleBreak(0, 35))
     #expect(try entries(desk.context).isEmpty)
     #expect(try blocks(desk.context).isEmpty)
