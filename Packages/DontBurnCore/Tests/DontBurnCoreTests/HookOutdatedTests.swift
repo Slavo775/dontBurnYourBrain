@@ -66,7 +66,6 @@ func `an install on record that lacks a newer event shows as outdated, and unins
         try desk.install(file)
 
         #expect(desk.installer.status(ofSettingsFile: file) == .installed)
-        #expect(try !HookSettings.lacksAnEvent(command: desk.command, in: desk.read(file)))
     }
 }
 
@@ -136,7 +135,7 @@ func `an install on record whose groups were all taken out by hand shows as inst
     }
 }
 
-// MARK: - Which file lacks an event
+// MARK: - Which events run only the command
 
 private let command = "'/Applications/DontBurn.app/Contents/Helpers/dontburn-hook'"
 
@@ -147,42 +146,6 @@ private func manual(_ event: String, _ list: JSONValue?) throws -> Data {
     hooks[event] = list
     members["hooks"] = .object(hooks)
     return Data(JSONValue.object(members).formatted.utf8)
-}
-
-@Test func `a file with the hook on every handled event lacks none`() {
-    #expect(!HookSettings.lacksAnEvent(command: command, in: Data(HookSettings.manualLines(command: command).utf8)))
-}
-
-@Test(arguments: HookEvent.handledNames)
-func `a file without the hook on any one handled event lacks one`(event: String) throws {
-    let otherTool = JSONValue.object([JSONMember("hooks", .array([.object([
-        JSONMember("type", .string("command")), JSONMember("command", .string("~/bin/acme-notify")),
-    ])]))])
-    let byHand = JSONValue.object([JSONMember("hooks", .array([.object([
-        JSONMember("type", .string("command")), JSONMember("command", .string(command)),
-    ]), .object([
-        JSONMember("type", .string("command")), JSONMember("command", .string("~/bin/acme-notify")),
-    ])]))])
-
-    for list in [nil, .array([]), .array([otherTool]), .array([byHand])] as [JSONValue?] {
-        #expect(try HookSettings.lacksAnEvent(command: command, in: manual(event, list)))
-    }
-}
-
-@Test func `a file with another command's hook on every event lacks them all`() {
-    let dev = Data(HookSettings.manualLines(command: command + " --target dev").utf8)
-
-    #expect(HookSettings.lacksAnEvent(command: command, in: dev))
-}
-
-@Test(arguments: [SettingsSample.zeroBytes, SettingsSample.emptyObject, SettingsSample.emptyHooks])
-func `zero bytes and an object without the hook count as lacking every event`(data: Data) {
-    #expect(HookSettings.lacksAnEvent(command: command, in: data))
-}
-
-@Test(arguments: ["not json", "[]", "\"made-up\"", "{\"hooks\": ", "null"])
-func `text that is not a JSON object tells nothing, so lacks nothing`(text: String) {
-    #expect(!HookSettings.lacksAnEvent(command: command, in: Data(text.utf8)))
 }
 
 @Test func `the events running only the command are found in the handled order, and only those`() throws {
