@@ -26,8 +26,11 @@ struct SessionSwitcherView: View {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal) {
                         HStack(spacing: Self.spacing) {
+                            let showsKeys = switcher.rows.contains { $0.issue != nil }
                             ForEach(switcher.rows) { row in
-                                SwitcherTile(row: row, isSelected: row.id == switcher.selected?.id)
+                                SwitcherTile(
+                                    row: row, isSelected: row.id == switcher.selected?.id, showsKey: showsKeys,
+                                )
                             }
                         }
                     }
@@ -65,12 +68,16 @@ struct SessionSwitcherView: View {
     }
 }
 
-/// One session in the strip: its tile with the state's dot, and its project
-/// or folder under it. A session without Focus, which stepping passes over,
-/// is dimmed as the prototype's `m-row.dim` is, so the skip is expected.
+/// One session in the strip: its tile with the state's dot, its project or
+/// folder under it, and its issue's key under that. A session without Focus,
+/// which stepping passes over, is dimmed as the prototype's `m-row.dim` is,
+/// so the skip is expected.
 private struct SwitcherTile: View {
     let row: SessionList.Row
     let isSelected: Bool
+    /// Whether the tile has the key's line, empty without an issue, so all
+    /// tiles stay as tall when any session has an issue.
+    let showsKey: Bool
 
     var body: some View {
         VStack(spacing: 8) {
@@ -78,9 +85,17 @@ private struct SwitcherTile: View {
                 color: row.color, group: row.group, size: 46, dimsIdle: false,
                 neutral: isSelected ? Color.surface : Color.sunken,
             )
-            Text(verbatim: row.name)
-                .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
-                .lineLimit(1)
+            VStack(spacing: 2) {
+                Text(verbatim: row.name)
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                if showsKey {
+                    // A space keeps the line's height on a tile without an issue.
+                    Text(verbatim: row.issue?.key ?? " ")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.muted)
+                }
+            }
+            .lineLimit(1)
         }
         .padding(.horizontal, 4)
         .padding(.top, 12)
@@ -94,7 +109,7 @@ private struct SwitcherTile: View {
         }
         .opacity(row.canFocus ? 1 : 0.55)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: row.name))
+        .accessibilityLabel(Text(verbatim: row.issue.map { "\(row.name), \($0.key)" } ?? row.name))
         .accessibilityValue(Text(row.group.title))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

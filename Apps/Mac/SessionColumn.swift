@@ -1,3 +1,4 @@
+import AppKit
 import DontBurnCore
 import Foundation
 import Observation
@@ -54,6 +55,10 @@ final class SessionColumn {
     let terminalFocus: TerminalFocus
     private let projects: ModelContext?
     private let folders: ModelContext?
+    /// The tracker of an account, listing and searching in a scope, read
+    /// with the context of the accounts' store. `nil` for none: then no issue
+    /// is looked up, and the picker offers the earlier issues and a typed key only.
+    private let tracker: (@MainActor (TrackerAccount, String?, ModelContext) -> IssuePicker.Tracker)?
     /// The instant the column is frozen at, or `nil` to follow the clock.
     /// Settable, so a test moves the column's clock on. The app never changes it.
     var fixedTime: Date?
@@ -61,6 +66,12 @@ final class SessionColumn {
     private let readHooks: () -> [HookStatus]
     /// The projects as of the last ``lookUpProjects()``, by session id.
     @ObservationIgnored private(set) var sessionProjects: [AgentSession.ID: Project] = [:]
+    /// The open issue picker, which the column shows in place of its list, or `nil`.
+    private(set) var picker: IssuePicker?
+    /// The session whose issue the open picker sets.
+    @ObservationIgnored private(set) var pickerSessionID: AgentSession.ID?
+    /// Called after an issue's address was opened in the browser, which the panel would cover.
+    @ObservationIgnored var onOpenedAddress: (() -> Void)?
     @ObservationIgnored private var timer: Timer?
     /// When each row whose tab is gone leaves.
     @ObservationIgnored private var leaving: [AgentSession.ID: Date] = [:]
@@ -72,25 +83,32 @@ final class SessionColumn {
     ///
     /// `readHooks` runs only when the column is shown and there is no session,
     /// once each time. With `fixedTime` the list is the one of that instant.
-    /// `focus` brings the rows' tabs forward.
+    /// `focus` brings the rows' tabs forward. `tracker` gives the tracker of
+    /// a project's account, which the sessions' issues are looked up in.
     init(
         monitor: SessionMonitor?,
         focus: TerminalFocus,
         container: ModelContainer?,
         localContainer: ModelContainer?,
         fixedTime: Date?,
+        tracker: (@MainActor (TrackerAccount, String?, ModelContext) -> IssuePicker.Tracker)? = nil,
         readHooks: @escaping () -> [HookStatus],
     ) {
         self.monitor = monitor
         terminalFocus = focus
         projects = container?.mainContext
         folders = localContainer?.mainContext
+        self.tracker = tracker
         self.fixedTime = fixedTime
         self.readHooks = readHooks
-        monitor?.onEvent = { [weak self] in
+        monitor?.onEvent = { [weak self] event in
             if self?.isShown == true {
                 self?.lookUpProjects()
                 self?.look()
+            }
+            // After every report, also of the same key, so a tracker that failed before is asked again.
+            if event.name == HookEvent.issueReportName {
+                self?.lookUpIssue(of: event.sessionID)
             }
             self?.onChange?()
         }
@@ -141,6 +159,7 @@ final class SessionColumn {
         timer?.invalidate()
         timer = nil
         guard isShown else {
+            closePicker()
             // A row whose tab is gone leaves at once, and no note waits for the next time.
             for id in leaving.keys {
                 monitor?.forget(id)
@@ -176,9 +195,12 @@ final class SessionColumn {
             leaving[id] = nil
             notes[id] = nil
         }
+        let sessions = monitor?.currentSessions() ?? []
+        if let pickerSessionID, !sessions.contains(where: { $0.id == pickerSessionID }) {
+            closePicker()
+        }
         let new = SessionList(
-            sessions: monitor?.currentSessions() ?? [], filter: filter ?? list.filter,
-            automationDenied: terminalFocus.denied, at: now,
+            sessions: sessions, filter: filter ?? list.filter, automationDenied: terminalFocus.denied, at: now,
         ) { sessionProjects[$0.id] }
         if new != list {
             list = new
@@ -214,5 +236,134 @@ final class SessionColumn {
             log.error("The sessions' projects could not be read, error \((error as NSError).code)")
         }
         sessionProjects = found
+    }
+}
+
+// MARK: - Issues
+
+extension SessionColumn {
+    /// Opens the issue picker of the listed session `id`, in place of the
+    /// list, with its current and earlier issues and its project's tracker.
+    func openPicker(for id: AgentSession.ID) {
+        guard let row = list.rows.first(where: { $0.id == id }),
+              let session = monitor?.currentSessions().first(where: { $0.id == id })
+        else { return }
+        picker = IssuePicker(
+            title: row.name, current: row.issue?.issue, earlier: row.earlierIssues.map(\.issue),
+            tracker: projectTracker(of: session), clock: ContinuousClock(),
+        )
+        pickerSessionID = id
+    }
+
+    /// Closes the issue picker, and the list shows again.
+    func closePicker() {
+        picker = nil
+        pickerSessionID = nil
+    }
+
+    /// Does what `row` of the open picker offers: opens the current issue's
+    /// address, takes the issue off, or makes the chosen or typed issue the
+    /// session's, and asks the tracker about it. A line that offers nothing
+    /// is ignored.
+    func take(_ row: IssuePicker.Row) {
+        guard let id = pickerSessionID else { return }
+        switch row {
+        case let .open(_, address):
+            open(address)
+        case .takeOff:
+            takeIssueOff(of: id)
+        case let .use(issue), let .issue(issue):
+            monitor?.choose(issue, for: id)
+            closePicker()
+            look()
+            lookUpIssue(of: id)
+        case .heading, .loading, .failed, .noMatch, .noIssues:
+            break
+        }
+    }
+
+    /// Opens the current issue of the session `id` in the default browser,
+    /// when its address is `https`, and the panel closes.
+    func openIssueAddress(of id: AgentSession.ID) {
+        guard let address = monitor?.currentSessions().first(where: { $0.id == id })?.issues?.current?.browserAddress
+        else { return }
+        open(address)
+    }
+
+    /// Takes the current issue of the session `id` off.
+    func takeIssueOff(of id: AgentSession.ID) {
+        monitor?.clearIssue(of: id)
+        closePicker()
+        look()
+    }
+
+    /// Asks the tracker of the project of the session `id` about its current
+    /// issue, and takes the answer: after each report of its agent and each
+    /// issue the owner chose, never on a timer. Without a tracker, or for a
+    /// session without an issue, nothing is asked.
+    func lookUpIssue(of id: AgentSession.ID) {
+        guard let session = monitor?.currentSessions().first(where: { $0.id == id }),
+              let issue = session.issues?.current,
+              case let .success(tracker)? = projectTracker(of: session)?.adapter
+        else { return }
+        // A report or a choice cannot wait: a tracker may take up to its timeout to answer.
+        Task { [self] in
+            let answer = await issue.lookedUp(in: tracker)
+            monitor?.takeLookUp(answer, for: id)
+            if isShown {
+                look()
+            }
+        }
+    }
+
+    /// Asks the trackers about every session's current issue, once. Only for
+    /// the sample sessions, whose reports came before the app could ask.
+    func lookUpIssues() {
+        for session in monitor?.currentSessions() ?? [] {
+            lookUpIssue(of: session.id)
+        }
+    }
+
+    /// Opens `address`, an `https` one, in the default browser, only ever
+    /// because the owner asked, and the panel closes, as after a Focus.
+    private func open(_ address: URL) {
+        NSWorkspace.shared.open(address)
+        onOpenedAddress?()
+    }
+
+    /// The tracker of the project of `session`, or `nil` when it has none or
+    /// the stores cannot be read.
+    private func projectTracker(of session: AgentSession) -> IssuePicker.Tracker? {
+        guard let tracker, let projects, let folders else { return nil }
+        let project: Project?
+        do {
+            project = try session.project(
+                in: ProjectFolders(context: folders), among: projects.fetch(FetchDescriptor<Project>()),
+            )
+        } catch {
+            // The error may name a path, so only its code is logged.
+            log.error("A session's project could not be read, error \((error as NSError).code)")
+            return nil
+        }
+        guard let project, let account = project.trackerAccount else { return nil }
+        return tracker(account, project.trackerScope, projects)
+    }
+}
+
+extension SessionList.Row {
+    /// The project's or the folder's name, as the row, the strip and the notification show it.
+    var name: String {
+        title.isEmpty ? String(localized: "Unknown folder") : title
+    }
+
+    /// The agent with its profile and terminal, without what is not known,
+    /// such as "Claude (acme) in iTerm2".
+    var source: String {
+        switch (profile, terminal?.name) {
+        case let (profile?, terminal?): String(localized: "Claude (\(profile)) in \(terminal)")
+        case let (profile?, nil): String(localized: "Claude (\(profile))")
+        case let (nil, terminal?): String(localized: "Claude in \(terminal)")
+        case (nil, nil): String(localized: "Claude")
+        }
     }
 }

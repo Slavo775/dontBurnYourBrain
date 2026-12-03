@@ -77,6 +77,11 @@ public struct SessionList: Equatable, Sendable {
         /// has a ``AgentSession/focusHandle``, and macOS has not refused the
         /// app control of its terminal.
         public let canFocus: Bool
+        /// The issue the session works on: its key, title and address, who
+        /// set it, and whether the tracker knows no such key. `nil` for none.
+        public let issue: SessionIssue?
+        /// The issues the session worked on before, newest first.
+        public let earlierIssues: [SessionIssue]
 
         /// ``idleMinutes`` in the largest unit that fits.
         public var idleTime: IdleTime? {
@@ -250,6 +255,8 @@ public struct SessionList: Equatable, Sendable {
                 terminal: session.terminalBundleIdentifier.flatMap(TerminalApp.init(rawValue:)),
                 idleMinutes: group == .idle ? idle : nil,
                 canFocus: session.focusHandle.map { !automationDenied.contains($0.terminal) } ?? false,
+                issue: session.issues?.current,
+                earlierIssues: session.issues?.earlier ?? [],
             )
         }
 

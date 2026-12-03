@@ -40,7 +40,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             countdown: countdown, sessions: sessions, needsYou: needsYou, navigation: navigation, settings: settings,
         ) { [weak self] in self?.openWindow() })
         panel.delegate = self
-        panel.onKey = { [weak self] event in self?.handleKey(event) ?? false }
+        // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open.
+        panel.onKey = { [weak self] event in self?.sessions.handleIssueKey(event) ?? self?.handleKey(event) ?? false }
         return panel
     }()
 
@@ -78,6 +79,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         // At once, not on the item's next tick.
         needsYou.onCountChange = { [weak self] in self?.show() }
         countdown.onTick = { [weak self] in self?.needsYou.lookWhileWaiting() }
+        // The browser is in front now, and the panel would cover it.
+        sessions.onOpenedAddress = { [weak self] in self?.closePanel() }
     }
 
     @objc private func clicked() {
@@ -173,7 +176,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     /// Escape closes. ⌘O closes the panel and opens the window, and ⌘E widens
     /// and collapses the panel, on every page. In the wide panel, ⌘1 to ⌘9
     /// focus the sessions in the order they are listed under the chosen chip.
-    /// Returns whether the key was used.
+    /// ⌥⌘1 to ⌥⌘9 and the keys of an open issue picker come first, see
+    /// ``SessionColumn/handleIssueKey(_:)``. Returns whether the key was used.
     ///
     /// A held key acts once. Repeats would extend again and again, pause and
     /// resume into near-empty entries, or start block after block.
@@ -315,9 +319,11 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             countdown.perform(action)
         }
     }
+}
 
-    // MARK: - NSWindowDelegate
+// MARK: - NSWindowDelegate
 
+extension StatusItemController {
     /// A click anywhere else, in this app or another, takes the key and closes the panel.
     func windowDidResignKey(_: Notification) {
         closePanel()

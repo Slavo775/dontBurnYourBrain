@@ -45,6 +45,19 @@ public struct Issue: Hashable, Sendable {
         self.title = title
         self.webAddress = ["https", "http"].contains(webAddress?.scheme?.lowercased()) ? webAddress : nil
     }
+
+    /// ``webAddress`` when it may be opened in the browser, or `nil`: only an
+    /// `https` address with a host and without a user name. A plain `http`
+    /// one, as the Dev build's Trello stand-in gives, is never offered.
+    public var browserAddress: URL? {
+        webAddress.flatMap { IssueReport.isBrowserAddress($0) ? $0 : nil }
+    }
+
+    /// This issue, from a tracker, with its title held to the agent's rule,
+    /// ``IssueReport/shownTitle(_:)``: trimmed, and empty when it is refused.
+    public var withCheckedTitle: Issue {
+        Issue(trackerKind: trackerKind, key: key, title: IssueReport.shownTitle(title) ?? "", webAddress: webAddress)
+    }
 }
 
 /// Something an issue tracker's adapter can do. A view asks for one, never
@@ -124,7 +137,27 @@ public protocol IssueTracking: Sendable {
 
     /// The issue whose key, id or web address is `reference`, or `nil` when
     /// there is none. Needs ``TrackerCapability/lookUp``.
+    ///
+    /// `reference` comes from outside the app, from an agent or typed, so it
+    /// never becomes a request's path: the adapter reads a key, an id or an
+    /// address out of it, checks its shape, and puts only what passed into
+    /// the path, as one segment, so a reference such as `../..` reaches no
+    /// other path. Where ``canLookUp(_:)`` is false, it sends nothing.
     func issue(for reference: String) async throws -> Issue?
+
+    /// Whether ``issue(for:)`` can tell whether `reference` names an issue, so
+    /// its `nil` means there is none. When it is false, as for a Trello
+    /// number on a project with no board, its `nil` says nothing. Asks nothing
+    /// of the tracker.
+    func canLookUp(_ reference: String) -> Bool
+}
+
+public extension IssueTracking {
+    /// Whether ``issue(for:)`` can tell about `reference`: always, unless the
+    /// adapter says otherwise.
+    func canLookUp(_: String) -> Bool {
+        true
+    }
 }
 
 /// A tracker that serves sample issues and scopes with no network, for tests
@@ -135,20 +168,24 @@ public protocol IssueTracking: Sendable {
 public struct SampleIssueTracker: IssueTracking {
     /// What this tracker can do.
     public let capabilities: Set<TrackerCapability>
-    /// The issues it serves.
+    /// The issues it serves, all assigned to the user.
     public let issues: [Issue]
+    /// The issues assigned to someone else, which only search and lookup find.
+    public let others: [Issue]
     /// The scopes it lists.
     public let listedScopes: [TrackerScope]
 
     /// A sample tracker that can do what `capabilities` holds, everything by
-    /// default, and serves `issues` and `scopes`.
+    /// default, and serves `issues`, `others` and `scopes`.
     public init(
         capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases),
         issues: [Issue] = SampleData.issues,
+        others: [Issue] = [],
         scopes: [TrackerScope] = SampleData.trackerScopes,
     ) {
         self.capabilities = capabilities
         self.issues = issues
+        self.others = others
         listedScopes = scopes
     }
 
@@ -167,22 +204,23 @@ public struct SampleIssueTracker: IssueTracking {
         return issues
     }
 
-    /// The sample issues whose key or title holds `text`, in any case.
-    /// Blank text matches none.
+    /// The sample issues, its own then the others, whose key or title holds
+    /// `text`, in any case. Blank text matches none.
     public func search(_ text: String) async throws -> [Issue] {
         try require(.search)
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return [] }
-        return issues.filter {
+        return (issues + others).filter {
             $0.key.localizedStandardContains(text) || $0.title.localizedStandardContains(text)
         }
     }
 
-    /// The sample issue whose key, in any case, or web address is `reference`.
+    /// The sample issue, its own or another, whose key, in any case, or web
+    /// address is `reference`.
     public func issue(for reference: String) async throws -> Issue? {
         try require(.lookUp)
         let reference = reference.trimmingCharacters(in: .whitespacesAndNewlines)
-        return issues.first {
+        return (issues + others).first {
             $0.key.caseInsensitiveCompare(reference) == .orderedSame || $0.webAddress?.absoluteString == reference
         }
     }

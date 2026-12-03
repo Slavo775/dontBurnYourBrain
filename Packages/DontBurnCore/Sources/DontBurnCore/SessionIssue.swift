@@ -30,20 +30,33 @@ public struct SessionIssue: Codable, Equatable, Sendable {
         self.origin = origin
     }
 
+    /// ``address`` when it may be opened in the browser, or `nil`: only an
+    /// `https` address with a host and without a user name. The app opens it
+    /// only when the owner asks.
+    public var browserAddress: URL? {
+        address.flatMap { IssueReport.isBrowserAddress($0) ? $0 : nil }
+    }
+
+    /// This issue as a plain one, typed by hand, as the issue picker lists it.
+    public var issue: Issue {
+        Issue(trackerKind: nil, key: key, title: title ?? "", webAddress: address)
+    }
+
     /// This issue as `tracker` knows it, for a session whose project has a
     /// tracker connected.
     ///
-    /// When the tracker finds the key, its title and address replace these.
-    /// When it knows no such issue, the issue keeps its text and is marked
-    /// ``isNotFound``. When it fails, or cannot look issues up, the issue
-    /// comes back as it is, with no mark. Hand the answer to
-    /// ``SessionStore/takeLookUp(_:for:)``.
+    /// When the tracker finds the key, its address replaces this one, and its
+    /// title too when ``IssueReport/shownTitle(_:)`` takes it. When it knows
+    /// no such issue, the issue keeps its text and is marked ``isNotFound``.
+    /// When it fails, cannot look issues up, or cannot tell about this key,
+    /// as ``IssueTracking/canLookUp(_:)`` says, the issue comes back as it
+    /// is, with no mark. Hand the answer to ``SessionStore/takeLookUp(_:for:)``.
     public func lookedUp(in tracker: any IssueTracking) async -> SessionIssue {
-        guard tracker.capabilities.contains(.lookUp) else { return self }
+        guard tracker.capabilities.contains(.lookUp), tracker.canLookUp(key) else { return self }
         var answer = self
         do {
             if let found = try await tracker.issue(for: key) {
-                answer.title = found.title
+                answer.title = IssueReport.shownTitle(found.title) ?? title
                 answer.address = found.webAddress
                 answer.isNotFound = false
             } else {
@@ -104,8 +117,10 @@ public struct SessionIssues: Codable, Equatable, Sendable {
 
     /// Makes `issue`, which the owner chose from a tracker or typed, the
     /// current issue, and moves the one before to the front of ``earlier``.
+    /// An empty title counts as none.
     public mutating func choose(_ issue: Issue) {
-        makeCurrent(SessionIssue(key: issue.key, title: issue.title, address: issue.webAddress, origin: .owner))
+        let title = issue.title.isEmpty ? nil : issue.title
+        makeCurrent(SessionIssue(key: issue.key, title: title, address: issue.webAddress, origin: .owner))
     }
 
     /// Leaves the session without a current issue, and moves the one it had
@@ -218,13 +233,19 @@ private func encodedSize(of value: some Encodable, key: String, in encoder: JSON
 public extension SessionStore {
     /// Makes `issue`, which the owner chose, the current issue of the session
     /// `id`. Nothing happens when there is no such session.
-    ///
-    /// Card #108 calls it from the panel. Until then only the tests do.
     mutating func choose(_ issue: Issue, for id: AgentSession.ID) {
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
         var issues = sessions[index].issues ?? SessionIssues()
         issues.choose(issue)
         sessions[index].issues = issues
+    }
+
+    /// Takes the current issue of the session `id` off, as the owner asked,
+    /// and keeps it first among the earlier ones. Nothing happens when there
+    /// is no such session, or it has no issue.
+    mutating func clearIssue(of id: AgentSession.ID) {
+        guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
+        sessions[index].issues?.clear()
     }
 
     /// Takes `answer`, ``SessionIssue/lookedUp(in:)`` of the current issue

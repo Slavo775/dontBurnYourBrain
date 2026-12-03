@@ -3,7 +3,8 @@ import SwiftData
 import SwiftUI
 
 /// The sessions on this Mac in three groups, with their filter chips, or why
-/// there are none.
+/// there are none. While a session's issue picker is open, the picker takes
+/// the column's place.
 struct SessionColumnView: View {
     let sessions: SessionColumn
     let settings: SettingsNavigation
@@ -12,6 +13,17 @@ struct SessionColumnView: View {
     private static let inset: CGFloat = 22
 
     var body: some View {
+        if let picker = sessions.picker {
+            IssuePickerView(picker: picker, close: sessions.closePicker, take: sessions.take)
+                .padding([.horizontal, .top], Self.inset)
+                .frame(width: Self.width, alignment: .leading)
+                .frame(maxHeight: .infinity, alignment: .top)
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 0) {
                 Text("Sessions")
@@ -121,13 +133,16 @@ private struct SessionGroupView: View {
         ForEach(section.rows) { row in
             SessionRow(
                 row: row, key: sessions.list.key(of: row.id), note: sessions.notes[row.id],
-                isFocusRunning: sessions.focusing != nil,
-            ) { sessions.focus(row.id) }
-                .overlay(alignment: .top) {
-                    if row != section.rows.first {
-                        Color.line.frame(height: 1)
-                    }
+                isFocusRunning: sessions.focusing != nil, focus: { sessions.focus(row.id) },
+                chooseIssue: { sessions.openPicker(for: row.id) },
+                openIssue: { sessions.openIssueAddress(of: row.id) },
+                takeIssueOff: { sessions.takeIssueOff(of: row.id) },
+            )
+            .overlay(alignment: .top) {
+                if row != section.rows.first {
+                    Color.line.frame(height: 1)
                 }
+            }
         }
     }
 }
@@ -156,11 +171,13 @@ extension SessionGroup {
 }
 
 /// One session: its tile with the state's dot, its project or folder, then
-/// its profile and terminal, or what the last Focus came to, its Focus button
-/// in Terminal, iTerm2, VS Code and Cursor, for an idle one the time since
-/// its last event, and the ⌘1 to ⌘9 that focuses it.
+/// its profile and terminal, or what the last Focus came to, then its issue,
+/// its Focus button in Terminal, iTerm2, VS Code and Cursor, for an idle one
+/// the time since its last event, and the ⌘1 to ⌘9 that focuses it. A click
+/// on the name or the lines under it opens the issue picker.
 ///
-/// VoiceOver reads the row as one element, and Focus is its action.
+/// VoiceOver reads the row as one element, its issue too. Focus, choosing an
+/// issue, opening the issue in the browser and taking it off are its actions.
 private struct SessionRow: View {
     let row: SessionList.Row
     /// The n of the row's ⌘n, or `nil` past the ninth row.
@@ -170,6 +187,12 @@ private struct SessionRow: View {
     /// Whether a Focus runs, this row's or another's. One runs at a time.
     let isFocusRunning: Bool
     let focus: () -> Void
+    /// Opens the row's issue picker.
+    let chooseIssue: () -> Void
+    /// Opens the row's issue in the browser.
+    let openIssue: () -> Void
+    /// Takes the row's issue off.
+    let takeIssueOff: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
@@ -189,9 +212,14 @@ private struct SessionRow: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Color.muted)
                 }
+                if let issue = row.issue {
+                    IssueLine(issue: issue)
+                }
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+            .onTapGesture(perform: chooseIssue)
             if row.canFocus {
                 Button(.focusSession, action: focus)
                     .buttonStyle(PanelButtonStyle(isProminent: true))
@@ -220,6 +248,13 @@ private struct SessionRow: View {
             if row.canFocus, !isFocusRunning {
                 Button(.focusSession, action: focus)
             }
+            Button("Choose an issue", action: chooseIssue)
+            if let issue = row.issue {
+                if issue.browserAddress != nil {
+                    Button("Open \(issue.key) in the browser", action: openIssue)
+                }
+                Button("Take \(issue.key) off", action: takeIssueOff)
+            }
         }
     }
 
@@ -242,67 +277,6 @@ private struct SessionRow: View {
         case let .minutes(count): "\(count) min"
         case let .hours(count): "\(count) h"
         case let .days(count): "\(count) d"
-        }
-    }
-}
-
-extension SessionList.Row {
-    /// The project's or the folder's name, as the row, the strip and the notification show it.
-    var name: String {
-        title.isEmpty ? String(localized: "Unknown folder") : title
-    }
-
-    /// The agent with its profile and terminal, without what is not known,
-    /// such as "Claude (acme) in iTerm2".
-    var source: String {
-        switch (profile, terminal?.name) {
-        case let (profile?, terminal?): String(localized: "Claude (\(profile)) in \(terminal)")
-        case let (profile?, nil): String(localized: "Claude (\(profile))")
-        case let (nil, terminal?): String(localized: "Claude in \(terminal)")
-        case (nil, nil): String(localized: "Claude")
-        }
-    }
-}
-
-/// The terminal on the workspace's color, or on the prototype's neutral tile
-/// for a session in no project, with the state's dot at its corner.
-/// VoiceOver skips it, because the group's heading says the state.
-struct SessionTile: View {
-    /// The workspace's color, or `nil` for a session in no project.
-    let color: WorkspaceColor?
-    let group: SessionGroup
-    /// The tile's side: 30 pt in a row, larger in the session switcher.
-    var size: CGFloat = 30
-    /// Whether an idle session's tile is dimmed, as a row's is. The
-    /// switcher's strip draws it at full strength, as the prototype's `m-hud`
-    /// does, so only a tile it cannot jump to is dimmed there.
-    var dimsIdle = true
-    /// The tile of a session in no project: sunken on the surface, and the
-    /// surface on a sunken background, such as the strip's selected tile.
-    var neutral = Color.sunken
-
-    var body: some View {
-        Image(systemName: "terminal")
-            .font(.system(size: size * 7 / 15))
-            .foregroundStyle(color == nil ? Color.ink : Color.surface)
-            .frame(width: size, height: size)
-            .background(color?.color ?? neutral, in: .rect(cornerRadius: size * 4 / 15))
-            .opacity(dimsIdle && group == .idle ? 0.45 : 1)
-            .overlay(alignment: .topTrailing) {
-                Circle()
-                    .fill(dot)
-                    .strokeBorder(Color.surface, lineWidth: 2)
-                    .frame(width: 12, height: 12)
-                    .offset(x: 4, y: -4)
-            }
-            .accessibilityHidden(true)
-    }
-
-    private var dot: Color {
-        switch group {
-        case .needsYou: .warn
-        case .working: .good
-        case .idle: .muted
         }
     }
 }
@@ -346,6 +320,7 @@ extension SessionColumn {
         let column = SessionColumn(
             monitor: monitor, focus: TerminalFocus(isSample: true), container: container,
             localContainer: localContainer, fixedTime: now,
+            tracker: TrackerConnections.sample.pickerTracker(for:scope:in:),
         ) { scenario.hooks }
         column.isShown = true
         return column
