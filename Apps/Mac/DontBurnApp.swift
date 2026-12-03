@@ -101,24 +101,18 @@ struct DontBurnApp: App {
     /// The session column over `monitor`, with the projects and folders of
     /// `stores`, which looks the sessions' issues up through `trackers`, and
     /// reads the profiles' hooks through `hooks.setup`. With the sample
-    /// sessions of `hooks.sample` it reads no hook, and it asks the trackers
-    /// about their issues once now, because their agents reported before the
-    /// app could ask.
+    /// sessions of `hooks.sample` it reads no hook.
     private static func sessionColumn(
         _ monitor: SessionMonitor?, focus: TerminalFocus, stores: (synced: ModelContainer?, local: ModelContainer?),
         trackers: TrackerConnections?, hooks: (sample: SessionScenario?, setup: HookSetup),
     ) -> SessionColumn {
-        let column = SessionColumn(
+        SessionColumn(
             monitor: monitor, focus: focus, container: stores.synced, localContainer: stores.local,
             fixedTime: fixedTime, tracker: trackers.map { $0.pickerTracker(for:scope:in:) },
         ) {
             // With the sample data no profile is read, not even in a stand-in folder.
             hooks.sample?.hooks ?? hooks.setup.currentStatuses()
         }
-        if hooks.sample != nil {
-            column.lookUpIssues()
-        }
-        return column
     }
 
     /// The command bar over `countdown`, or `nil` without a store: with
