@@ -1,5 +1,6 @@
 import DontBurnCore
 import Foundation
+import Security
 import SwiftData
 import Synchronization
 import Testing
@@ -105,7 +106,9 @@ struct IssueDesk {
     /// models of a container that is gone.
     private static var keptStores: [(synced: ModelContainer, local: ModelContainer)] = []
 
-    init(tracker: LookUpTracker) throws {
+    /// With a `maker`, every tracker the column asks for is made by it, and
+    /// with a `mobileScope`, Mobile app has Web shop's account in that scope.
+    init(tracker: LookUpTracker, maker: TrackerMaker? = nil, mobileScope: String? = nil) throws {
         self.tracker = tracker
         folder = FileManager.default.temporaryDirectory.appending(path: "DontBurnTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -119,6 +122,12 @@ struct IssueDesk {
         for (name, path) in [("Web shop", "/code/acme-web"), ("Mobile app", "/code/acme-mobile")] {
             try folders.add(path, to: #require(projects.first { $0.name == name }), among: projects)
         }
+        if let mobileScope {
+            let webShop = try #require(projects.first { $0.name == "Web shop" })
+            let mobileApp = try #require(projects.first { $0.name == "Mobile app" })
+            mobileApp.trackerAccount = webShop.trackerAccount
+            mobileApp.trackerScope = mobileScope
+        }
         let focus = TerminalFocus(
             isSample: false, adapters: [], isInstalled: { _ in false }, readPermission: { _ in .allowed },
             isScreenLocked: { false },
@@ -126,8 +135,9 @@ struct IssueDesk {
         column = SessionColumn(
             monitor: monitor, focus: focus, container: stores.synced, localContainer: stores.local,
             fixedTime: Sample.start,
-            tracker: { account, _, _ in
-                IssuePicker.Tracker(name: account.displayName, kind: account.kind, adapter: .success(tracker))
+            tracker: { account, scope, _ in
+                maker?.make(account, scope)
+                    ?? IssuePicker.Tracker(name: account.displayName, kind: account.kind, adapter: .success(tracker))
             },
             readHooks: { [] },
         )
@@ -144,9 +154,10 @@ struct IssueDesk {
         try send(["hook_event_name": "SessionStart", "session_id": id, "cwd": folder, "source": "startup"])
     }
 
-    /// The agent of the session `id` reports `key`, with `title`.
-    func report(_ id: String, _ key: String, title: String = "Agent's title") throws {
-        let event = try HookEvent(issue: IssueReport(key: key, title: title), sessionID: id, processID: getpid())
+    /// The agent of the session `id` reports `key`, with `title`, from the
+    /// session's own process, or from `processID`.
+    func report(_ id: String, _ key: String, title: String = "Agent's title", processID: Int32 = getpid()) throws {
+        let event = try HookEvent(issue: IssueReport(key: key, title: title), sessionID: id, processID: processID)
         try channel.send(JSONEncoder().encode(event))
     }
 
@@ -169,6 +180,30 @@ struct IssueDesk {
     /// The sessions as saved in the temporary folder.
     func saved() -> SessionStore {
         SessionStore.load(in: folder)
+    }
+}
+
+/// Makes the column's trackers, as the app's `TrackerConnections` does, and
+/// keeps each call: every one fails, as a sign-in the Keychain did not give,
+/// while `fails` is true, and otherwise gives `adapter`.
+@MainActor
+final class TrackerMaker {
+    var fails: Bool
+    let adapter: any IssueTracking
+    /// Each call, as the account's name and the scope.
+    private(set) var calls: [String] = []
+
+    init(fails: Bool, adapter: any IssueTracking = LookUpTracker()) {
+        self.fails = fails
+        self.adapter = adapter
+    }
+
+    func make(_ account: TrackerAccount, _ scope: String?) -> IssuePicker.Tracker {
+        calls.append("\(account.displayName) \(scope ?? "no scope")")
+        return IssuePicker.Tracker(
+            name: account.displayName, kind: account.kind,
+            adapter: fails ? .failure(SecretStoreError.keychain(errSecAuthFailed)) : .success(adapter),
+        )
     }
 }
 
