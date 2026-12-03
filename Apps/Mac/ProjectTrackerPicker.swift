@@ -115,10 +115,12 @@ private struct TrackerScopePicker: View {
 
     /// What the pop-up shows for `scope`: its id and its name where people
     /// know scopes by their ids, as Jira projects by their keys, otherwise its
-    /// name. A kept scope that is not in the list has no name, so its id shows.
+    /// name. A kept scope that is not in the list, as while it loads, when it
+    /// failed or in a read-only form, has no name: its id shows where it is
+    /// readable, and a neutral text where it is not, never a raw id.
     private func title(of scope: TrackerScope) -> String {
         if scope.name.isEmpty {
-            scope.id
+            account.kind.hasReadableScopeIDs ? scope.id : String(localized: "The chosen part of the tracker")
         } else if account.kind.hasReadableScopeIDs {
             "\(scope.id) · \(scope.name)"
         } else {

@@ -1079,6 +1079,9 @@
     "The block is paused. Resume first." : {
 
     },
+    "The chosen part of the tracker" : {
+
+    },
     "The command bar can't be used right now." : {
 
     },
@@ -1176,6 +1179,9 @@
 
     },
     "This account has no permission for that. Ask the site's admin for access." : {
+
+    },
+    "This account's Trello address can't be used. Remove the account and add it again." : {
 
     },
     "This can't be done right now." : {
