@@ -159,12 +159,22 @@ func `the sample data stays off without the argument or with any other value`(ra
     }
 }
 
-@Test func `the sample set with its history keeps the same three links and two accounts`() throws {
+@Test func `the sample history links each Web shop, Mobile app and Data platform entry, and adds no account`() throws {
     let context = try seeded()
+    let sample = try context.fetch(FetchDescriptor<TimeEntry>())
 
     try SampleData.seedHistory(into: context, now: now, calendar: prague)
 
-    #expect(try context.fetchCount(FetchDescriptor<IssueLink>()) == 3)
+    let history = try context.fetch(FetchDescriptor<TimeEntry>()).filter { entry in !sample.contains { $0 === entry } }
+    let keys = ["Web shop": "ACM-412", "Mobile app": "ACM-413", "Data platform": "GLX-88"]
+    let linked = history.filter { $0.issueLink != nil }
+    try #require(Set(linked.compactMap(\.project?.name)) == Set(keys.keys))
+    for entry in history {
+        #expect(entry.issueLink?.key == entry.project.flatMap { keys[$0.name] })
+    }
+    // Web shop's from Acme's Jira, the others typed by hand.
+    #expect(linked.allSatisfy { $0.issueLink?.trackerAccount === $0.project?.trackerAccount })
+    #expect(try context.fetchCount(FetchDescriptor<IssueLink>()) == 3 + linked.count)
     #expect(try context.fetchCount(FetchDescriptor<TrackerAccount>()) == 2)
 }
 

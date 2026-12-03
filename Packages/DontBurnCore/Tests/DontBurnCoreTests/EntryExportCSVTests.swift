@@ -3,10 +3,11 @@ import Foundation
 import SwiftData
 import Testing
 
-private let header = "date,start,end,minutes,kind,workspace,project,note,source\r\n"
+private let header = "date,start,end,minutes,kind,workspace,project,issue,issue title,note,source\r\n"
 
-/// The fields before the note of an Acme entry from 09:00 to 10:00 on Tuesday 17 November in Prague.
-private let opening = "2026-11-17,2026-11-17T09:00:00+01:00,2026-11-17T10:00:00+01:00,60,work,Acme,,"
+/// The fields before the note of an Acme entry from 09:00 to 10:00 on Tuesday 17 November in Prague,
+/// with no project and no issue.
+private let opening = "2026-11-17,2026-11-17T09:00:00+01:00,2026-11-17T10:00:00+01:00,60,work,Acme,,,,"
 
 private func csv(_ entries: [TimeEntry], timeZone: TimeZone = prague.timeZone) -> String {
     EntryExport.csv(entries, timeZone: timeZone)
@@ -84,13 +85,15 @@ private func records(_ text: String) -> [[String]] {
         #expect(read.first == EntryExport.columns)
         #expect(read.count == entries.count + 1)
         for (record, entry) in zip(read.dropFirst(), entries) {
-            #expect(record.count == 9)
+            #expect(record.count == 11)
             #expect(record[4] == entry.kindRaw)
             #expect(record[5] == entry.workspace?.name)
             #expect(record[6] == entry.project?.name ?? "")
-            #expect(record[7] == entry.note)
+            #expect(record[7] == entry.issueLink?.key ?? "")
+            #expect(record[8] == entry.issueLink?.title ?? "")
+            #expect(record[9] == entry.note)
         }
-        #expect(read.contains { $0[7] == "Checkout, \"the redirect\" again\nthen the notes" })
+        #expect(read.contains { $0[9] == "Checkout, \"the redirect\" again\nthen the notes" })
         // Across midnight, once, with its start's date and all its minutes.
         #expect(read.filter { $0[0] == "2026-11-17" && $0[3] == "90" && $0[1].hasSuffix("T23:15:00+01:00") }.count == 1)
     }
@@ -110,8 +113,8 @@ private func records(_ text: String) -> [[String]] {
     )
 
     #expect(csv([winter, summer]) == "\u{FEFF}" + header
-        + "2026-11-17,2026-11-17T09:00:00+01:00,2026-11-17T10:30:59+01:00,90,work,Acme,Web shop,Daily,timer\r\n"
-        + "2026-07-01,2026-07-01T08:00:00+02:00,2026-07-01T08:45:00+02:00,45,meeting,Globex,,,calendar\r\n")
+        + "2026-11-17,2026-11-17T09:00:00+01:00,2026-11-17T10:30:59+01:00,90,work,Acme,Web shop,,,Daily,timer\r\n"
+        + "2026-07-01,2026-07-01T08:00:00+02:00,2026-07-01T08:45:00+02:00,45,meeting,Globex,,,,,calendar\r\n")
 }
 
 @Test func `the date and times follow the time zone given, with Z at UTC, and are never guarded`() throws {
@@ -119,9 +122,9 @@ private func records(_ text: String) -> [[String]] {
     // 00:30 on Tuesday in Prague is still Monday in UTC and in New York.
     let entry = try insert(desk.context, desk.acme, local(11, 17, 0, 30), local(11, 17, 1, 15))
     let newYork = try #require(TimeZone(identifier: "America/New_York"))
-    let utc = "2026-11-16,2026-11-16T23:30:00Z,2026-11-17T00:15:00Z,45,work,Acme,,,timer\r\n"
+    let utc = "2026-11-16,2026-11-16T23:30:00Z,2026-11-17T00:15:00Z,45,work,Acme,,,,,timer\r\n"
     // The offset's minus is inside the field, so it is no formula and gets no quote mark.
-    let west = "2026-11-16,2026-11-16T18:30:00-05:00,2026-11-16T19:15:00-05:00,45,work,Acme,,,timer\r\n"
+    let west = "2026-11-16,2026-11-16T18:30:00-05:00,2026-11-16T19:15:00-05:00,45,work,Acme,,,,,timer\r\n"
 
     #expect(csv([entry], timeZone: .gmt) == "\u{FEFF}" + header + utc)
     #expect(csv([entry], timeZone: newYork) == "\u{FEFF}" + header + west)
@@ -132,7 +135,7 @@ private func records(_ text: String) -> [[String]] {
     let entry = try insert(desk.context, desk.personal, local(11, 17, 23, 15), local(11, 18, 0, 45, second: 59))
 
     #expect(csv([entry]).hasSuffix(
-        "\r\n2026-11-17,2026-11-17T23:15:00+01:00,2026-11-18T00:45:59+01:00,90,work,Personal,,,timer\r\n",
+        "\r\n2026-11-17,2026-11-17T23:15:00+01:00,2026-11-18T00:45:59+01:00,90,work,Personal,,,,,timer\r\n",
     ))
 }
 
@@ -141,7 +144,7 @@ private func records(_ text: String) -> [[String]] {
     try desk.engine.start(desk.acme, minutes: 120, at: local(11, 20, 16))
     let running = try #require(try entries(desk.context).first)
 
-    #expect(csv([running]).hasSuffix("\r\n2026-11-20,2026-11-20T16:00:00+01:00,,,work,Acme,,,timer\r\n"))
+    #expect(csv([running]).hasSuffix("\r\n2026-11-20,2026-11-20T16:00:00+01:00,,,work,Acme,,,,,timer\r\n"))
 }
 
 // MARK: - Quoting and the formula guard
@@ -161,14 +164,14 @@ private func records(_ text: String) -> [[String]] {
     let text = csv(all)
     let read = records(text)
 
-    let names = ",work,\"Acme, \"\"West\"\"\",\"Web shop, v2\","
+    let names = ",work,\"Acme, \"\"West\"\"\",\"Web shop, v2\",,,"
     #expect(text.contains(names + "\"Checkout, \"\"the redirect\"\" again\nthen the notes\",timer\r\n"))
     #expect(text.contains(",\"one\r\ntwo\",timer\r\n"))
     #expect(text.contains(",\"carriage\rreturn\",timer\r\n"))
     #expect(text.contains(",plain,timer\r\n"))
     #expect(read.count == 5)
-    #expect(read.allSatisfy { $0.count == 9 })
-    #expect(read.dropFirst().map { $0[7] } == notes)
+    #expect(read.allSatisfy { $0.count == 11 })
+    #expect(read.dropFirst().map { $0[9] } == notes)
     #expect(read.dropFirst().allSatisfy { $0[5] == "Acme, \"West\"" && $0[6] == "Web shop, v2" })
 }
 
@@ -183,7 +186,7 @@ func `a note that starts like a formula gets a leading quote mark, then is quote
     let text = try csv([noted(note, in: desk)])
 
     #expect(text == "\u{FEFF}" + header + opening + field + ",timer\r\n")
-    #expect(records(text).last?[7] == "'" + note)
+    #expect(records(text).last?[9] == "'" + note)
 }
 
 @Test(arguments: zip(
@@ -195,7 +198,7 @@ func `a note that does not start like a formula is left as it is`(note: String, 
     let text = try csv([noted(note, in: desk)])
 
     #expect(text == "\u{FEFF}" + header + opening + field + ",timer\r\n")
-    #expect(records(text).last?[7] == note)
+    #expect(records(text).last?[9] == note)
 }
 
 @Test func `a workspace, project, kind or source that starts like a formula is guarded too`() throws {
@@ -207,5 +210,5 @@ func `a note that does not start like a formula is left as it is`(note: String, 
     entry.kindRaw = "+work"
     entry.sourceRaw = "-timer"
 
-    #expect(csv([entry]).hasSuffix(",60,'+work,'=Acme,\"'@Web shop, v2\",,'-timer\r\n"))
+    #expect(csv([entry]).hasSuffix(",60,'+work,'=Acme,\"'@Web shop, v2\",,,,'-timer\r\n"))
 }
