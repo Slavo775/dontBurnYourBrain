@@ -170,6 +170,12 @@ public struct JiraTracker: IssueTracking {
         return try await issue(key: key)
     }
 
+    /// Whether `reference` is a key, or an issue's address on this site,
+    /// which ``issue(for:)`` asks Jira about. Anything else it cannot tell.
+    public func canLookUp(_ reference: String) -> Bool {
+        issueKey(in: reference) != nil
+    }
+
     // MARK: - References
 
     /// The key `reference` names: a key in any case, or the address of an
@@ -236,6 +242,7 @@ public struct JiraTracker: IssueTracking {
 
     private func issue(key: String) async throws -> Issue? {
         do {
+            // `key` matched ``issueKey(_:)``: capitals, digits, `_` and one `-`, so it is one path segment.
             let found: JiraIssue = try await answer("/rest/api/3/issue/\(key)", [
                 URLQueryItem(name: "fields", value: "summary"),
             ])

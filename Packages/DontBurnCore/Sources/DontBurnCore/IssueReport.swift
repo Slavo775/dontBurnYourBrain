@@ -55,15 +55,40 @@ public struct IssueReport: Codable, Equatable, Sendable {
         guard key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) || Self.keyPunctuation.contains($0) }),
               (1 ... Self.maximumKeyLength).contains(key.count)
         else { throw .key }
-        let title = title?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let title {
-            guard title.unicodeScalars.count <= Self.maximumTitleLength,
-                  !title.unicodeScalars.contains(where: Self.isControl)
-            else { throw .title }
-        }
         self.key = key
-        self.title = title?.isEmpty == false ? title : nil
+        self.title = try title.flatMap(Self.checkedTitle)
         self.address = try address.map(Self.checkedAddress)
+    }
+
+    /// `title` as a report takes it, trimmed, or `nil` when it is empty or
+    /// refused: longer than ``maximumTitleLength``, or holding a character
+    /// that breaks its line or cannot be seen. A tracker's titles go through
+    /// it too before they are shown, so they are held to the agent's rule.
+    public static func shownTitle(_ title: String) -> String? {
+        // A refused title is shown as none, which is all the caller needs to know.
+        (try? checkedTitle(title)) ?? nil
+    }
+
+    /// `text` as an address a report takes, or `nil` when the report would
+    /// refuse it: see ``IssueReportError/address``.
+    static func address(from text: String) -> URL? {
+        // A refused address is no address, which is all the caller needs to know.
+        try? checkedAddress(text)
+    }
+
+    /// Whether `address` may be opened in the browser: `https`, with a host
+    /// and without a user name or a password, which could make it read as
+    /// another host's.
+    static func isBrowserAddress(_ address: URL) -> Bool {
+        address.scheme?.lowercased() == "https" && address.host()?.isEmpty == false
+            && address.user() == nil && address.password() == nil
+    }
+
+    private static func checkedTitle(_ title: String) throws(IssueReportError) -> String? {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard title.unicodeScalars.count <= maximumTitleLength, !title.unicodeScalars.contains(where: isControl)
+        else { throw .title }
+        return title.isEmpty ? nil : title
     }
 
     /// The report in `decoder`, checked as ``init(key:title:address:)``
@@ -100,11 +125,8 @@ public struct IssueReport: Codable, Equatable, Sendable {
     }
 
     private static func checkedAddress(_ text: String) throws(IssueReportError) -> URL {
-        // A user name before the host can make an address read as another host's.
         guard text.utf8.count <= maximumAddressLength,
-              let address = URL(string: text, encodingInvalidCharacters: false),
-              address.scheme?.lowercased() == "https", address.host()?.isEmpty == false,
-              address.user() == nil, address.password() == nil
+              let address = URL(string: text, encodingInvalidCharacters: false), isBrowserAddress(address)
         else { throw .address }
         return address
     }

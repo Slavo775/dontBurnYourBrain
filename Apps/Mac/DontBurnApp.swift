@@ -22,12 +22,10 @@ struct DontBurnApp: App {
     @State private var sessionSwitcher: SessionSwitcherController
     /// Focus for Terminal and iTerm2, shared by the sessions and Settings.
     @State private var terminalFocus: TerminalFocus
-    /// The issue trackers' sign-ins and adapters, or `nil` without a bundle
-    /// identifier. With the sample data they never reach the Keychain or the network.
-    @State private var trackers = TrackerConnections.current(
-        sampleData: SampleData.isRequested(by: launchArgument("DontBurnSampleData")),
-        trelloStandIn: launchArgument("DontBurnTrelloAddress"),
-    )
+    /// The issue trackers' sign-ins and adapters, shared by Settings and the
+    /// sessions, or `nil` without a bundle identifier. With the sample data
+    /// they never reach the Keychain or the network.
+    @State private var trackers: TrackerConnections?
 
     /// The open store, or `nil` when it could not be opened.
     private let container: ModelContainer?
@@ -72,13 +70,12 @@ struct DontBurnApp: App {
         let settings = SettingsNavigation()
         // The sample sessions' tabs are made up, so with them no Apple event is ever sent.
         let terminalFocus = TerminalFocus(isSample: sampleData, notInstalled: Self.notInstalledStandIn)
-        let sessionColumn = SessionColumn(
-            monitor: sessions, focus: terminalFocus, container: container, localContainer: localContainer,
-            fixedTime: Self.fixedTime,
-        ) {
-            // With the sample data no profile is read, not even in a stand-in folder.
-            sampleSessions?.hooks ?? hookSetup.currentStatuses()
-        }
+        let trackers = Self.trackers(sampleData: sampleData)
+        _trackers = State(initialValue: trackers)
+        let sessionColumn = Self.sessionColumn(
+            sessions, focus: terminalFocus, stores: (container, localContainer), trackers: trackers,
+            hooks: (sampleSessions, hookSetup),
+        )
         let commandBar = Self.commandBar(countdown: countdown, container: container, sampleData: sampleData)
         _sessionSwitcher = State(initialValue: Self.switcher(sessionColumn, after: commandBar, sampleData: sampleData))
         _statusItem = State(initialValue: StatusItemController(
@@ -90,6 +87,32 @@ struct DontBurnApp: App {
         _terminalFocus = State(initialValue: terminalFocus)
         _settings = State(initialValue: settings)
         Self.applyAppearance()
+    }
+
+    /// The trackers' connections of this launch, see
+    /// ``TrackerConnections/current(sampleData:trelloStandIn:sampleState:)``.
+    private static func trackers(sampleData: Bool) -> TrackerConnections? {
+        TrackerConnections.current(
+            sampleData: sampleData, trelloStandIn: launchArgument("DontBurnTrelloAddress"),
+            sampleState: launchArgument("DontBurnTrackerState"),
+        )
+    }
+
+    /// The session column over `monitor`, with the projects and folders of
+    /// `stores`, which looks the sessions' issues up through `trackers`, and
+    /// reads the profiles' hooks through `hooks.setup`. With the sample
+    /// sessions of `hooks.sample` it reads no hook.
+    private static func sessionColumn(
+        _ monitor: SessionMonitor?, focus: TerminalFocus, stores: (synced: ModelContainer?, local: ModelContainer?),
+        trackers: TrackerConnections?, hooks: (sample: SessionScenario?, setup: HookSetup),
+    ) -> SessionColumn {
+        SessionColumn(
+            monitor: monitor, focus: focus, container: stores.synced, localContainer: stores.local,
+            fixedTime: fixedTime, tracker: trackers.map { $0.pickerTracker(for:scope:in:) },
+        ) {
+            // With the sample data no profile is read, not even in a stand-in folder.
+            hooks.sample?.hooks ?? hooks.setup.currentStatuses()
+        }
     }
 
     /// The command bar over `countdown`, or `nil` without a store: with
@@ -170,7 +193,8 @@ struct DontBurnApp: App {
     /// runs a frozen clock, a forced appearance, the sample data, a stand-in
     /// home folder for the Claude Code profiles, a short or simulated time away,
     /// a stand-in login item, a session switcher shown at launch, a terminal
-    /// or editor that reads as not installed, or a stand-in for Trello's API.
+    /// or editor that reads as not installed, a stand-in for Trello's API, or
+    /// sample trackers that fail or never answer.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
             UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String

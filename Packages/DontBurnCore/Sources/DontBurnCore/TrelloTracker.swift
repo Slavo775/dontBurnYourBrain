@@ -159,10 +159,22 @@ public struct TrelloTracker: IssueTracking {
             let issues = issues(from: (cards ?? []).compactMap(\.value), onBoardOnly: false)
             return issues.first { $0.key == "#\(number)" }
         case let .shortLink(shortLink):
+            // Eight ASCII letters and digits, see ``TrelloReference``, so one path segment.
             let card: Card? = try await fetch("1/cards/\(shortLink)", ["fields": Self.cardFields], missingIsNil: true)
             return card.flatMap(\.issue)
         case nil:
             return nil
+        }
+    }
+
+    /// Whether ``issue(for:)`` asks Trello about `reference`: a short link or
+    /// a card's address, or a number on a project with a board. A number
+    /// without a board, or anything else, it cannot tell.
+    public func canLookUp(_ reference: String) -> Bool {
+        switch TrelloReference(reference) {
+        case .number: board != nil
+        case .shortLink: true
+        case nil: false
         }
     }
 

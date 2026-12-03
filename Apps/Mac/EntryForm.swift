@@ -57,44 +57,46 @@ struct EntryForm: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Form {
-                if isNoteOnly {
-                    Label(
-                        "This entry's block is still running. Only its note can change until the block ends.",
-                        systemImage: "lock",
-                    )
-                    .foregroundStyle(Color.muted)
+        Form {
+            if isNoteOnly {
+                Label(
+                    "This entry's block is still running. Only its note can change until the block ends.",
+                    systemImage: "lock",
+                )
+                .foregroundStyle(Color.muted)
+            }
+            Group {
+                DatePicker("Start", selection: $draft.start, displayedComponents: [.date, .hourAndMinute])
+                if entry?.end == nil, entry != nil {
+                    LabeledContent("End", value: String(localized: "Running"))
+                } else {
+                    DatePicker("End", selection: $draft.end, displayedComponents: [.date, .hourAndMinute])
                 }
-                Group {
-                    DatePicker("Start", selection: $draft.start, displayedComponents: [.date, .hourAndMinute])
-                    if entry?.end == nil, entry != nil {
-                        LabeledContent("End", value: String(localized: "Running"))
-                    } else {
-                        DatePicker("End", selection: $draft.end, displayedComponents: [.date, .hourAndMinute])
-                    }
-                    Picker("Workspace", selection: $draft.workspace) {
-                        ForEach(workspaceChoices) { workspace in
-                            let name = workspace.name.shownName
-                            (workspace.isArchived ? Text("\(name) (archived)") : Text(verbatim: name))
-                                .tag(Optional(workspace))
-                        }
-                    }
-                    Picker("Kind", selection: $draft.kind) {
-                        ForEach(EntryEditor.kindChoices(keeping: entry?.kind), id: \.self) { kind in
-                            Text(kind.name).tag(kind)
-                        }
+                Picker("Workspace", selection: $draft.workspace) {
+                    ForEach(workspaceChoices) { workspace in
+                        let name = workspace.name.shownName
+                        (workspace.isArchived ? Text("\(name) (archived)") : Text(verbatim: name))
+                            .tag(Optional(workspace))
                     }
                 }
-                .disabled(isNoteOnly)
-                // A prompt, so the one field a running entry keeps reads as editable when empty.
-                TextField("Note", text: $draft.note, prompt: Text("Add a note"))
-                if let refusal {
-                    Text(refusal)
-                        .foregroundStyle(Color.bad)
+                Picker("Kind", selection: $draft.kind) {
+                    ForEach(EntryEditor.kindChoices(keeping: entry?.kind), id: \.self) { kind in
+                        Text(kind.name).tag(kind)
+                    }
                 }
             }
-            .formStyle(.grouped)
+            .disabled(isNoteOnly)
+            // A prompt, so the one field a running entry keeps reads as editable when empty.
+            TextField("Note", text: $draft.note, prompt: Text("Add a note"))
+            if let refusal {
+                Text(refusal)
+                    .foregroundStyle(Color.bad)
+            }
+        }
+        .formStyle(.grouped)
+        // An inset rather than a row under the form, so the form's background
+        // runs on under the buttons, with no seam in dark.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) {

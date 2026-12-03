@@ -13,8 +13,8 @@ final class SessionMonitor {
     /// the only names the log shows. A report's key, title and address never go to the log.
     private static let knownEventNames = Set(HookEvent.handledNames + [HookEvent.issueReportName])
 
-    /// Called after each event that was received.
-    var onEvent: (() -> Void)?
+    /// Called after each event that was received, with the event.
+    var onEvent: ((HookEvent) -> Void)?
 
     /// The sessions as their events left them.
     private var store: SessionStore
@@ -80,6 +80,28 @@ final class SessionMonitor {
         save()
     }
 
+    /// Makes `issue`, which the owner chose, the current issue of the session `id`.
+    func choose(_ issue: Issue, for id: AgentSession.ID) {
+        store.choose(issue, for: id)
+        save()
+    }
+
+    /// Takes the current issue of the session `id` off, as the owner asked.
+    func clearIssue(of id: AgentSession.ID) {
+        store.clearIssue(of: id)
+        save()
+    }
+
+    /// Takes `answer`, the tracker's answer about the current issue of the
+    /// session `id`, while that issue still has the key it was asked about.
+    func takeLookUp(_ answer: SessionIssue, for id: AgentSession.ID) {
+        let before = store
+        store.takeLookUp(answer, for: id)
+        if store != before {
+            save()
+        }
+    }
+
     private func receive(_ message: Data, at arrival: Date) {
         let before = store
         let event: HookEvent
@@ -97,7 +119,7 @@ final class SessionMonitor {
         if store != before {
             save()
         }
-        onEvent?()
+        onEvent?(event)
     }
 
     private func save() {

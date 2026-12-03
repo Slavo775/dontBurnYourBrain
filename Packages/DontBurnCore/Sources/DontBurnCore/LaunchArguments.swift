@@ -157,6 +157,19 @@ public struct ProfileReach: Equatable, Sendable {
     }
 }
 
+/// What the sample trackers do with every request, in the Dev build with the
+/// sample data, so a check needs no tracker that is down or slow.
+///
+/// The raw values are the values `-DontBurnTrackerState` takes, so
+/// `SampleTrackerState(rawValue:)` reads it: any other value is `nil`, and
+/// the sample trackers answer as usual.
+public enum SampleTrackerState: String, Sendable {
+    /// Every request fails as if the tracker could not be reached.
+    case failing
+    /// No request is ever answered.
+    case loading
+}
+
 /// The Dev build's stand-in for Trello's API, served on this Mac, so a check
 /// needs no real Trello account.
 ///

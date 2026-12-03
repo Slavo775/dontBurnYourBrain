@@ -28,6 +28,24 @@ public enum SampleData {
         ),
     ]
 
+    /// Issues in Acme's Jira assigned to someone else, which the sample Jira
+    /// tracker finds by search and lookup only, so the issue picker has
+    /// something to find beyond the user's own.
+    public static let otherIssues = [
+        Issue(
+            trackerKind: .jira, key: "ACM-436", title: "Payment page times out on slow networks",
+            webAddress: URL(string: "https://acme.example/browse/ACM-436"),
+        ),
+        Issue(
+            trackerKind: .jira, key: "ACM-441", title: "Saved payment methods are not shown",
+            webAddress: URL(string: "https://acme.example/browse/ACM-441"),
+        ),
+        Issue(
+            trackerKind: .jira, key: "ACM-447", title: "Refunds show the payment date, not the refund date",
+            webAddress: URL(string: "https://acme.example/browse/ACM-447"),
+        ),
+    ]
+
     /// The sample projects in Acme's Jira, which ``SampleIssueTracker`` serves
     /// as its scopes. Web shop's scope is the first.
     public static let trackerScopes = [
@@ -55,11 +73,12 @@ public enum SampleData {
     ]
 
     /// The tracker that serves a sample account of `kind` with no network:
-    /// Acme's Jira, or the Trello account's boards and cards, which keeps no time.
+    /// Acme's Jira, which also finds ``otherIssues``, or the Trello account's
+    /// boards and cards, which keeps no time.
     public static func tracker(for kind: TrackerKind) -> any IssueTracking {
         switch kind {
         case .jira:
-            SampleIssueTracker()
+            SampleIssueTracker(others: otherIssues)
         case .trello:
             SampleIssueTracker(
                 capabilities: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes],

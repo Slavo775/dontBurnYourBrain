@@ -18,30 +18,44 @@ final class TrackerConnections {
     @ObservationIgnored private let isSample: Bool
     /// The Dev build's stand-in for Trello's API, on this Mac, or `nil`.
     @ObservationIgnored private let trelloStandIn: String?
+    /// What the sample trackers do with every request, or `nil` to answer it.
+    @ObservationIgnored private let sampleState: SampleTrackerState?
     /// The one session every request goes through.
     @ObservationIgnored private let fetcher = URLSessionFetcher()
 
-    init(secrets: any SecretStoring, isSample: Bool, trelloStandIn: String? = nil) {
+    init(
+        secrets: any SecretStoring, isSample: Bool, trelloStandIn: String? = nil,
+        sampleState: SampleTrackerState? = nil,
+    ) {
         self.secrets = secrets
         self.isSample = isSample
         self.trelloStandIn = trelloStandIn
+        self.sampleState = sampleState
     }
 
     /// The connections of this launch: in memory with the sample data,
     /// otherwise in the Keychain under a service named after the bundle
-    /// identifier, so Dev never reads Release's items. `nil` without a bundle
-    /// identifier, when there is no service to name.
+    /// identifier, so Dev never reads Release's items, each sign-in read from
+    /// it once. `nil` without a bundle identifier, when there is no service
+    /// to name.
     ///
     /// Only the Dev build takes `trelloStandIn`, from `-DontBurnTrelloAddress`,
-    /// and only as plain `http` on this Mac, for new Trello accounts.
-    static func current(sampleData: Bool, trelloStandIn: String?) -> TrackerConnections? {
+    /// and only as plain `http` on this Mac, for new Trello accounts. Only the
+    /// Dev build with the sample data takes `sampleState`, from
+    /// `-DontBurnTrackerState failing` or `loading`, which makes every sample
+    /// tracker fail every request, or answer none.
+    static func current(sampleData: Bool, trelloStandIn: String?, sampleState: String? = nil) -> TrackerConnections? {
         let standIn = BuildInfo.isDevBuild ? trelloStandIn.flatMap(TrelloStandIn.address(from:)) : nil
         if sampleData {
-            return TrackerConnections(secrets: InMemorySecrets(), isSample: true, trelloStandIn: standIn)
+            let state = BuildInfo.isDevBuild ? sampleState.flatMap(SampleTrackerState.init(rawValue:)) : nil
+            return TrackerConnections(
+                secrets: InMemorySecrets(), isSample: true, trelloStandIn: standIn, sampleState: state,
+            )
         }
         return Bundle.main.bundleIdentifier.map {
             TrackerConnections(
-                secrets: KeychainSecrets(service: "\($0).trackers"), isSample: false, trelloStandIn: standIn,
+                secrets: RememberedSecrets(KeychainSecrets(service: "\($0).trackers")), isSample: false,
+                trelloStandIn: standIn,
             )
         }
     }
@@ -66,10 +80,21 @@ final class TrackerConnections {
         for account: TrackerAccount, scope: String? = nil, in context: ModelContext,
     ) throws -> any IssueTracking {
         if isSampled(account.baseAddress) {
-            return SampleData.tracker(for: account.kind)
+            let sample = SampleData.tracker(for: account.kind)
+            return sampleState.map { StalledSampleTracker(state: $0, capabilities: sample.capabilities) } ?? sample
         }
         return try roster(context).tracker(
             for: account, scope: scope, transport: fetcher, clock: ContinuousClock(),
+        )
+    }
+
+    /// The tracker of `account`, listing and searching in `scope`, as the
+    /// issue picker and the sessions' lookups take it: its name, its kind,
+    /// and its adapter, or why the adapter could not be made.
+    func pickerTracker(for account: TrackerAccount, scope: String?, in context: ModelContext) -> IssuePicker.Tracker {
+        IssuePicker.Tracker(
+            name: account.displayName.shownName, kind: account.kind,
+            adapter: Result { try tracker(for: account, scope: scope, in: context) },
         )
     }
 
@@ -102,6 +127,45 @@ final class TrackerConnections {
     /// the sample data, every one but the stand-in's.
     private func isSampled(_ address: String) -> Bool {
         isSample && address != trelloStandIn
+    }
+}
+
+/// A sample tracker that fails every request as an unreachable one does, or
+/// answers none, for `-DontBurnTrackerState`, so a check sees a tracker that
+/// is down or slow with the sample data.
+private struct StalledSampleTracker: IssueTracking {
+    let state: SampleTrackerState
+    let capabilities: Set<TrackerCapability>
+
+    func checkSignIn() async throws {
+        try await answer() as Void
+    }
+
+    func scopes() async throws -> [TrackerScope] {
+        try await answer()
+    }
+
+    func myIssues() async throws -> [Issue] {
+        try await answer()
+    }
+
+    func search(_: String) async throws -> [Issue] {
+        try await answer()
+    }
+
+    func issue(for _: String) async throws -> Issue? {
+        try await answer()
+    }
+
+    /// Fails at once, or, loading, only once a day has passed, unless the
+    /// request is cancelled first, as when the picker or the panel closes.
+    private func answer<Value>() async throws -> Value {
+        if state == .loading {
+            // Stands in for a tracker that never answers. Cancelling the
+            // request ends the wait, so nothing is blocked.
+            try await Task.sleep(for: .seconds(24 * 60 * 60))
+        }
+        throw IssueTrackerError.unreachable
     }
 }
 
