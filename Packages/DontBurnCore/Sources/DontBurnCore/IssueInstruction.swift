@@ -8,7 +8,8 @@ import Foundation
 /// The text stays English and outside the string catalog, because agents read
 /// it, and card #107's trial measured this wording.
 public struct IssueInstruction: Equatable, Sendable {
-    /// The instruction, for a project's `CLAUDE.md` or the user's own instructions.
+    /// The instruction, for the user's own instructions, such as `CLAUDE.md`
+    /// in the profile folder. It holds this Mac's path, so it stays out of shared files.
     public let text: String
     /// The entry for `permissions.allow` in a Claude Code settings file, as a
     /// JSON string, such as `"Bash('/path/to/dontburn-hook' issue *)"`.

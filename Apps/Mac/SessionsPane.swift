@@ -212,8 +212,8 @@ private struct IssueInstructionSection: View {
     var body: some View {
         Section {
             Text("""
-            Paste this into a project's CLAUDE.md, or into your own instructions, \
-            so agents report their issue.
+            Paste this into your own instructions, such as CLAUDE.md in your profile folder, \
+            so agents report their issue. It holds this Mac's path, so keep it out of shared files.
             """)
             .fixedSize(horizontal: false, vertical: true)
             CopyableLines(text: instruction.text, copyLabel: "Copy the instruction")
