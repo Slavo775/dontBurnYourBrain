@@ -163,7 +163,7 @@ Built on card 58, for a block that follows a [preset](#rhythm). A block without 
 | On a break that the block's end cuts off | Its shorter length, such as "3 min break, then back to Acme", also when the preset waits. Under a minute: "On a break, then back to Acme" |
 | Paused, by hand or because the preset waits | "Paused" |
 
-A workspace [without a name](#settings) reads "5 min break, then back to work".
+A workspace [without a name](#settings) reads "5 min break, then back to work", and "On a break, then back to work" where the line has no length.
 
 **The gaps in the strip:**
 
