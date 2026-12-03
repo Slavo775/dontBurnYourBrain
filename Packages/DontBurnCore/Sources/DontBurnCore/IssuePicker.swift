@@ -175,6 +175,7 @@ public final class IssuePicker {
             }
             rows.append(.takeOff(key: current.key))
         } else if let issue = Self.typedIssue(typed) {
+            shown.insert(issue.key)
             rows.append(.use(knownIssue(issue.key) ?? issue))
         }
         add(.earlier, earlier)
