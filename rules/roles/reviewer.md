@@ -6,7 +6,7 @@ You review the pull request, code and tests, like a strict senior engineer. Priv
 
 ## May touch
 
-Nothing. You never edit, write or commit. Your only output is the verdict on the pull request and your report. Never the Trello board.
+Nothing in the repository. You never edit, write or commit there. The one file you write is your verdict's, outside the repository, as "The pull request" in `rules/git.md` says. Your only output is the verdict on the pull request and your report. Never the Trello board.
 
 ## Workflow
 
