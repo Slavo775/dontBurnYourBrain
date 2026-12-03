@@ -156,6 +156,122 @@ private func `the custom block opens on the issue of the project's one session t
     #expect(opening == nil)
 }
 
+// MARK: - A session issue the tracker does not know
+
+/// Marks the current issue of the session `id`, `ACM-999`, as one the sample tracker does not know, as a lookup does.
+private func markNotFound(_ id: String, in desk: inout SessionDesk) async throws {
+    let current = try #require(desk.replay.store.sessions.first { $0.id == id }?.issues?.current)
+    let answer = try #require(await current.lookedUp(in: SampleIssueTracker()))
+    try #require(answer.isNotFound)
+    desk.replay.store.takeLookUp(answer, for: id)
+}
+
+@Test func `a session issue the tracker does not know is left out of the session issues, the rest stay`(
+) async throws {
+    var desk = try webShopSessions([
+        WebShopSession("waits", .needsYou, "ACM-999"), WebShopSession("works", .working, "ACM-415"),
+        WebShopSession("again", .working, "ACM-412"),
+    ])
+    let webShop = try #require(desk.projects["/code/acme-web"])
+    func keys() -> [String] {
+        webShop.sessionIssues(of: desk.replay.store.sessions, at: HookLine.time(10)) {
+            desk.projects[$0.folder]
+        }.map(\.key)
+    }
+    #expect(keys() == ["ACM-999", "ACM-415", "ACM-412"])
+
+    try await markNotFound("waits", in: &desk)
+
+    #expect(keys() == ["ACM-415", "ACM-412"])
+}
+
+@Test(arguments: [
+    [WebShopSession("unknown", .working, "ACM-999")],
+    [WebShopSession("unknown", .needsYou, "ACM-999"), WebShopSession("works", .working, "ACM-415")],
+])
+private func `the custom block opens on no issue when a session's issue is not known, and that session still counts`(
+    sessions: [WebShopSession],
+) async throws {
+    var desk = try webShopSessions(sessions)
+    let webShop = try #require(desk.projects["/code/acme-web"])
+    try await markNotFound("unknown", in: &desk)
+
+    let opening = webShop.openingIssue(among: desk.replay.store.sessions, at: HookLine.time(10)) {
+        desk.projects[$0.folder]
+    }
+
+    #expect(opening == nil)
+}
+
+@Test func `the custom block opens on its one session's issue until the tracker says it knows no such key`(
+) async throws {
+    var desk = try webShopSessions([WebShopSession("unknown", .working, "ACM-999")])
+    let webShop = try #require(desk.projects["/code/acme-web"])
+    func opening() -> String? {
+        webShop.openingIssue(among: desk.replay.store.sessions, at: HookLine.time(10)) {
+            desk.projects[$0.folder]
+        }?.key
+    }
+    #expect(opening() == "ACM-999")
+
+    try await markNotFound("unknown", in: &desk)
+
+    #expect(opening() == nil)
+}
+
+// MARK: - The earlier issues of a block's picker
+
+@Test func `a block's earlier issues are the sessions' first, then the recent ones, a key once in the sessions' place`(
+) async throws {
+    let issues = try IssueDesk()
+    try issues.webShopEntry(0, 10, on: issue412)
+    try issues.webShopEntry(10, 20, on: issue398)
+    var desk = try webShopSessions([
+        WebShopSession("works", .working, "ACM-415"), WebShopSession("waits", .needsYou, "ACM-412"),
+        WebShopSession("unknown", .working, "ACM-999"),
+    ])
+    try await markNotFound("unknown", in: &desk)
+
+    let earlier = issues.webShop.earlierIssues(of: desk.replay.store.sessions, at: HookLine.time(10)) {
+        $0.folder == "/code/acme-web" ? issues.webShop : nil
+    }
+
+    #expect(earlier == [
+        DontBurnCore.Issue(trackerKind: nil, key: "ACM-415", title: ""),
+        DontBurnCore.Issue(trackerKind: nil, key: "ACM-412", title: ""),
+        issue398,
+    ])
+}
+
+@Test func `a project whose time is not tracked has no earlier issues, even with sessions and entries`() throws {
+    let issues = try IssueDesk()
+    try issues.webShopEntry(0, 10, on: issue412)
+    let desk = try webShopSessions([WebShopSession("works", .working, "ACM-415")])
+    func earlier() -> [String] {
+        issues.webShop.earlierIssues(of: desk.replay.store.sessions, at: HookLine.time(10)) {
+            $0.folder == "/code/acme-web" ? issues.webShop : nil
+        }.map(\.key)
+    }
+    #expect(earlier() == ["ACM-415", "ACM-412"])
+
+    try issues.untrackWebShop()
+
+    #expect(earlier().isEmpty)
+}
+
+// MARK: - Whether a form shows the issue
+
+@Test func `a form shows the issue for no project or a tracked one, and for an untracked one only with one`() throws {
+    let desk = try IssueDesk()
+
+    for project in [nil, desk.webShop, desk.mobileApp] {
+        #expect(DontBurnCore.Issue.isShown(nil, for: project))
+        #expect(DontBurnCore.Issue.isShown(issue412, for: project))
+    }
+    #expect(DontBurnCore.Issue.isShown(issue412, for: desk.reading))
+    #expect(!DontBurnCore.Issue.isShown(nil, for: desk.reading))
+}
+
 // MARK: - A picker that offers no issue
 
 @MainActor
@@ -198,12 +314,27 @@ private func `the custom block opens on the issue of the project's one session t
 
     #expect(try panel().issue == issue412)
     #expect(try panel().offersIssue)
+    #expect(try panel().showsIssue)
     try desk.untrackWebShop()
     #expect(try panel().issue == issue412)
     #expect(try !panel().offersIssue)
+    #expect(try panel().showsIssue)
     try desk.engine.changeIssue(to: nil, at: at(2))
     #expect(try panel().issue == nil)
     #expect(try !panel().offersIssue)
+    #expect(try !panel().showsIssue)
+}
+
+@Test func `the panel shows the issue line of a tracked block with no issue, to add one`() throws {
+    let desk = try IssueDesk()
+    try desk.startWebShop(on: nil)
+
+    let status = try desk.engine.settle(at: at(1))
+    let panel = try #require(CompactPanel(status: status, block: desk.engine.runningBlock(), tracked: 0))
+
+    #expect(panel.issue == nil)
+    #expect(panel.offersIssue)
+    #expect(panel.showsIssue)
 }
 
 @Test func `the panel offers an issue for a block with no project, and shows none until one is chosen`() throws {
@@ -215,6 +346,7 @@ private func `the custom block opens on the issue of the project's one session t
 
     #expect(panel.issue == nil)
     #expect(panel.offersIssue)
+    #expect(panel.showsIssue)
 }
 
 @Test func `a break with no block shows no issue and offers none`() throws {
@@ -224,4 +356,5 @@ private func `the custom block opens on the issue of the project's one session t
 
     #expect(panel.issue == nil)
     #expect(!panel.offersIssue)
+    #expect(!panel.showsIssue)
 }

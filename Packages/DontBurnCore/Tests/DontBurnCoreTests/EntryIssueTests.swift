@@ -71,6 +71,20 @@ private func editor(_ desk: IssueDesk) -> EntryEditor {
     #expect(entry.issueLink?.trackerAccount == nil)
 }
 
+@Test func `a draft keeps its entry's project in the same workspace, and none in another or for a new entry`() throws {
+    let desk = try IssueDesk()
+    let entry = try desk.webShopEntry(0, 30, on: issue412)
+    var draft = EntryDraft(entry, now: now)
+
+    #expect(!draft.movesWorkspace(of: entry))
+    #expect(draft.project(savedOver: entry) === desk.webShop)
+    draft.workspace = desk.desk.globex
+    #expect(draft.movesWorkspace(of: entry))
+    #expect(draft.project(savedOver: entry) == nil)
+    let fresh = EntryDraft(start: at(0), end: at(30), workspace: desk.desk.acme)
+    #expect(fresh.project(savedOver: nil) == nil)
+}
+
 @Test func `taking an entry's issue off deletes its link`() throws {
     let desk = try IssueDesk()
     let entry = try desk.webShopEntry(0, 30, on: issue412)
