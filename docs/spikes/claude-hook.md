@@ -257,7 +257,7 @@ What card #106 does with it:
 
 - **Length.** The text is 715 characters with the Release path, about 265 extra input tokens per conversation where it applies. A skill costs 92 tokens per conversation, for its name and description, and its body loaded only when a ticket came up: 19 of 19 ticket turns and 0 others.
 - **The first wording** said "clear when the work is done". Agents then cleared right after their fix, 3 of 3 in a pilot. The shipped wording clears only when the user says the issue is done or dropped.
-- **The permission entry.** `Bash('<path>' issue *)` let all 75 calls through. Without it the call was denied. `claude -p` ignores allow entries in an untrusted project's `.claude/settings.json`, so the trial put it in `.claude/settings.local.json`. A real profile's `settings.json` is read.
+- **The permission entry.** `Bash('<path>' issue *)` let all 75 calls through. Without it the call was denied. `claude -p` ignores allow entries in an untrusted project's `.claude/settings.json`, so the trial put it in `.claude/settings.local.json`.
 - **The command form.** `issue` must come right after the quoted path. `HookCommand.text` with `issue` appended is read as a hook event and sends nothing. So `HookCommand` gains `quotedPath`, and the installed hook lines are unchanged.
 - **The owner chose the text to paste**, because it ties on reliability, has the least reach, the app writes nothing, and it is the least code. The skill needs an install, and the printing hook would change what the hook tool does for hook events.
 - **The hook tool still prints nothing for hook events**, so the rule in [Release and Dev](#release-and-dev) holds.
