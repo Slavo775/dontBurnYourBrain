@@ -212,3 +212,31 @@ func `a note that does not start like a formula is left as it is`(note: String, 
 
     #expect(csv([entry]).hasSuffix(",60,'+work,'=Acme,\"'@Web shop, v2\",,,,'-timer\r\n"))
 }
+
+// MARK: - The issue
+
+@Test(arguments: zip(
+    [
+        DontBurnCore.Issue(trackerKind: nil, key: "ACM-412", title: "Checkout redirect loops on the payment page"),
+        DontBurnCore.Issue(trackerKind: nil, key: "=1+1", title: "+x"),
+        DontBurnCore.Issue(trackerKind: nil, key: "-5", title: "@cmd, x"),
+        DontBurnCore.Issue(trackerKind: nil, key: "\tA", title: "a \"quote\""),
+    ],
+    [
+        "ACM-412,Checkout redirect loops on the payment page", "'=1+1,'+x", "'-5,\"'@cmd, x\"",
+        "'\tA,\"a \"\"quote\"\"\"",
+    ],
+))
+func `an issue's key and title are guarded like the other text fields, then quoted as needed`(
+    issue: DontBurnCore.Issue, fields: String,
+) throws {
+    let desk = try Desk()
+    let entry = try insert(desk.context, desk.acme, local(11, 17, 9), local(11, 17, 10))
+    try entry.link(issue)
+
+    let text = csv([entry])
+
+    // The opening's last two fields, the issue and its title, are this test's.
+    #expect(text == "\u{FEFF}" + header + String(opening.dropLast(2)) + fields + ",,timer\r\n")
+    #expect(records(text).last?.count == 11)
+}
