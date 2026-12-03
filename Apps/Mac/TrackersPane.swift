@@ -1,0 +1,223 @@
+import DontBurnCore
+import os
+import SwiftData
+import SwiftUI
+
+/// What the Trackers tab's list has chosen: an account, or the one of a kind being added.
+private enum TrackerRow: Hashable {
+    case account(TrackerAccount.ID)
+    case new(TrackerKind)
+}
+
+/// An account as the removal dialog names it, because the dialog outlives the account it removes.
+private struct AccountName {
+    let id: TrackerAccount.ID
+    let name: String
+}
+
+/// The Trackers tab: the connected accounts on the left with + and −, and the
+/// chosen account's form, or the form of the one being added, on the right.
+struct TrackersPane: View {
+    let connections: TrackerConnections
+
+    @Environment(\.modelContext) private var context
+    @Query(sort: \TrackerAccount.displayName) private var accounts: [TrackerAccount]
+
+    @State private var selection: TrackerRow?
+    @State private var removalCandidate: AccountName?
+    @State private var removalError: String?
+
+    /// The kind of the account being added, whose form shows, or `nil`.
+    /// Choosing another row drops what was typed.
+    private var newKind: TrackerKind? {
+        guard case let .new(kind) = selection else { return nil }
+        return kind
+    }
+
+    private var selected: TrackerAccount? {
+        guard case let .account(id) = selection else { return nil }
+        return accounts.first { $0.id == id }
+    }
+
+    var body: some View {
+        Group {
+            if accounts.isEmpty, newKind == nil {
+                NoTrackersView { selection = .new($0) }
+            } else {
+                HStack(spacing: 0) {
+                    list
+                        .frame(width: 220)
+                    Divider()
+                    detail
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .onAppear {
+            if selection == nil {
+                selection = accounts.first.map { .account($0.id) }
+            }
+        }
+        .confirmationDialog(
+            "Remove “\(removalCandidate?.name ?? "")”?",
+            isPresented: Binding { removalCandidate != nil } set: { _ in removalCandidate = nil },
+            presenting: removalCandidate,
+        ) { candidate in
+            Button("Remove", role: .destructive) { remove(candidate.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("""
+            Its sign-in is deleted from the Keychain. \
+            Its projects lose their tracker, and linked issues keep their key and title.
+            """)
+        }
+        .alert(
+            "The account could not be removed",
+            isPresented: Binding { removalError != nil } set: { _ in removalError = nil },
+        ) {
+            Button("OK") {}
+        } message: {
+            Text(removalError ?? "")
+        }
+    }
+
+    private var list: some View {
+        List(selection: $selection) {
+            ForEach(accounts) { account in
+                Text(verbatim: account.displayName.shownName)
+                    .tag(TrackerRow.account(account.id))
+            }
+            if let newKind {
+                Text("New \(newKind.name) account")
+                    .tag(TrackerRow.new(newKind))
+            }
+        }
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                Divider()
+                bar
+            }
+        }
+        // The sidebar material would otherwise run up under the tab bar.
+        .clipped()
+    }
+
+    /// + and − under the list. + asks which kind of tracker. − on the new account drops it.
+    private var bar: some View {
+        HStack(spacing: 0) {
+            Menu {
+                NewAccountChoices { selection = .new($0) }
+            } label: {
+                Image(systemName: "plus")
+                    .frame(width: 30, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Add an account")
+            Button {
+                if let selected {
+                    removalCandidate = AccountName(id: selected.id, name: selected.displayName.shownName)
+                } else {
+                    selection = accounts.first.map { .account($0.id) }
+                }
+            } label: {
+                Image(systemName: "minus")
+                    .frame(width: 30, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(newKind != nil ? "Cancel the new account" : "Remove this account")
+            .disabled(selection == nil)
+            Spacer()
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        if let newKind {
+            // The one place a view tells the kinds apart: each asks for its own sign-in.
+            switch newKind {
+            case .jira: NewJiraAccountForm(connections: connections) { selection = .account($0.id) }
+            case .trello: NewTrelloAccountForm(connections: connections) { selection = .account($0.id) }
+            }
+        } else if let selected {
+            TrackerAccountForm(account: selected, connections: connections, save: save)
+                .id(selected.id)
+        } else {
+            Text("Choose an account")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func remove(_ id: TrackerAccount.ID) {
+        guard let account = accounts.first(where: { $0.id == id }) else { return }
+        let rest = accounts.filter { $0.id != id }
+        do {
+            try connections.roster(context).remove(account)
+            selection = rest.first.map { .account($0.id) }
+        } catch {
+            removalError = error.trackerMessage
+        }
+    }
+
+    private func save() {
+        do {
+            try context.save()
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "trackers")
+                .error("Could not save a tracker account: \(error.localizedDescription)")
+        }
+    }
+}
+
+/// The Trackers tab with no account: one line, and a way to add the first,
+/// as the Workspaces and Rhythm tabs show theirs.
+private struct NoTrackersView: View {
+    let add: (TrackerKind) -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("No tracker connected", systemImage: "checklist")
+        } actions: {
+            Menu("Add an account") {
+                NewAccountChoices(add: add)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.borderedProminent)
+            .fixedSize()
+        }
+    }
+}
+
+/// One choice per kind of tracker, in a menu that adds an account.
+private struct NewAccountChoices: View {
+    let add: (TrackerKind) -> Void
+
+    var body: some View {
+        ForEach(TrackerKind.allCases, id: \.self) { kind in
+            Button("New \(kind.name) account") { add(kind) }
+        }
+    }
+}
+
+#Preview("Sample data") {
+    if let container = ModelContainer.sample {
+        TrackersPane(connections: .sample)
+            .modelContainer(container)
+            .frame(width: 760, height: 470)
+    }
+}
+
+#Preview("No tracker") {
+    // A preview without a store simply shows nothing.
+    if let container = try? ModelStore.inMemory() {
+        TrackersPane(connections: .sample)
+            .modelContainer(container)
+            .frame(width: 760, height: 470)
+    }
+}

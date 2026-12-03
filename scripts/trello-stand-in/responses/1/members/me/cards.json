@@ -1,0 +1,7 @@
+[
+  {"idShort": 44, "name": "Checkout redirect loops", "shortLink": "AcmeWb44", "idBoard": "60a000000000000000000001", "closed": false},
+  {"idShort": 45, "name": "Order history shows the wrong currency", "shortLink": "AcmeWb45", "idBoard": "60a000000000000000000001", "closed": false},
+  {"idShort": 40, "name": "Archived: old banner", "shortLink": "AcmeWb40", "idBoard": "60a000000000000000000001", "closed": true},
+  {"idShort": 7, "name": "Import the old articles", "shortLink": "GlxCms07", "idBoard": "60a000000000000000000002", "closed": false},
+  {"name": "A card of the wrong shape, without a number", "shortLink": "GlxCms99", "idBoard": "60a000000000000000000002"}
+]

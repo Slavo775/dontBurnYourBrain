@@ -503,7 +503,7 @@ An Out of office entry in a calendar is not a meeting. It says the user is not w
 
 ## Settings
 
-Seven tabs: General, Workspaces, Rhythm, Sessions, Trackers, Calendars, Shortcuts.
+Six tabs: General, Workspaces, Rhythm, Sessions, Trackers, Shortcuts. Calendars arrives in phase 5, after Trackers.
 
 **Names.** The name of a workspace, a project or a preset is stored as typed. One that is empty or holds only whitespace, such as spaces, tabs or line breaks, counts as no name, and only what is shown changes. It reads "Unnamed" in the lists and pop-ups here, the confirmations, the panel, the right-click menu, the command bar and the window. A few places have their own wording instead: the menu bar item shows only the time, the panel's header only the dot, a session row its folder's name, and the notifications and the panel's break line leave the name out or say "work", such as "Block finished" and "5 min break, then back to work". A name with spaces around its words is shown as typed, except in the menu bar item, which trims them. Export, sorting, the names of new items and the command bar's search use the name as typed. Since card 79, the rule is `String.isBlank` in `DontBurnCore`.
 
@@ -555,7 +555,7 @@ The chosen workspace lists its projects.
 - A session started in a project's folder, or below it, shows up under that project and its workspace. When two project folders hold it, the deepest one wins.
 - Folder paths belong to this Mac and are never synced.
 - Switching "Track time" off keeps the entries the project already has, and a note next to the switch says so.
-- From phase 4, a project also names its issue tracker and the project or board there. A project without a tracker that keeps time never appears in time review.
+- Since card 104, a project also names its issue tracker and the project or board there. A project without a tracker that keeps time never appears in time review. The row is described under [Trackers](#trackers).
 - A workspace without projects works as in phase 1, and nothing asks for one.
 
 What phase 3 builds:
@@ -635,7 +635,28 @@ The prototype draws no Uninstall, no shared settings file and no sheets. The row
 
 ### Trackers
 
-The issue trackers the user connected, Jira and Trello first, each with its account. The token goes to the Keychain. A project chooses its tracker under Workspaces. This arrives in phase 4.
+The issue trackers the user connected, Jira and Trello first, each with its account. The token goes to the Keychain. A project chooses its tracker under Workspaces.
+
+What cards 104 and 105 build: the tab between Sessions and Shortcuts, with the `checklist` icon, laid out like Workspaces and Rhythm: the accounts in a list on the left, with + and − under it, and the chosen account on the right. Card 104 brings Jira, card 105 Trello. There is one tab, never one per tracker.
+
+- **Several accounts** can exist, one per Jira site and any number of Trello accounts. The list shows each account's name. + is a menu with "New Jira account" and "New Trello account". Choosing one opens its form on the right, and − while the form is open drops it.
+- **The Jira add form** has the site address, the email, the API token, with a line saying why Jira asks for it and a "Create an API token" link, and the name last, which is the site's name when left empty. Under them are Test and "Add account". Nothing is saved before "Add account".
+- **The Trello add form** has the API key, with the prompt "Paste your API key" and a hint that the key comes from a Power-Up registered in Trello's admin portal. Then the token in a secure field, with the prompt "Paste the token". "Get a token" opens Trello's authorize page in the browser, asking for read access (`scope=read`) that never expires (`expiration=never`). It stays disabled until a key is typed. Then "Add account", with a spinner while it works and the error under it when it fails. Adding reads Trello once, to learn the member's name, which names the account unless a name was typed. Leaving the form while it adds, or changing a field, cancels it, and nothing is added.
+- **The saved account** shows its name, its site, and under Sign-in "Kept in the Keychain on this Mac.", then Test. For Trello a muted line follows: "After each update, macOS asks once for your login password so the app can read the token. Choose Always Allow." The email, key and token are never shown, so the Keychain is not read just to draw it.
+- **Test** asks the tracker who the sign-in belongs to, once, and shows a spinner, then "Connected" in green or the error with what to do. It never runs by itself. Trello's errors name the key and token, Jira's the email and the site.
+- **Remove** asks "Remove “name”?" and says that its sign-in is deleted from the Keychain, the account's projects lose their tracker, and linked issues keep their key and title.
+- **The site** must use https. Plain http is accepted only for the machine itself.
+- **No account:** the tab reads "No tracker connected", with an "Add an account" menu that offers the same two kinds as +.
+- **The project's Tracker row** sits in the project's details under Workspaces, only while an account exists, so a project shows no Tracker row without one. The first pop-up, Tracker, offers None and the accounts. Once an account is chosen, a second, "Issues from", offers "Anywhere in the tracker" and what the adapter loads, with a spinner while it loads: the Jira projects, shown as key and name such as "ACM · Acme Web Shop", or the open Trello boards, shown by name. A failure shows the error and "Try again". Changing the account clears the choice.
+
+The app reads a tracker only when you press Test, press "Add account" or open the project's list, and never on a timer. Each Jira answer is capped at 1 MiB and each Trello answer at 4 MB. Redirects are refused, a request times out after 15 seconds, and when the tracker answers 429 the app waits as told, up to three times. The sample data shows two accounts and uses no network: Acme Jira on Acme Web Shop, and "Personal Trello" on Side project and its board.
+
+What Trello adds:
+
+- The token asks for read access only, and never expires until the user removes it at Trello.
+- Each sign-in, the key and the token, is one Keychain item, named by the account's id. With the sample data, sign-ins stay in memory.
+- Trello's cards are read only: the cards the member is on in open lists, a search on a board, and a lookup by `#44` or `44` (needs the project's board), an 8-character short link or a `trello.com/c/…` address. A card's key is `#<number>`. Trello keeps no time, so it never appears in time review.
+- Known limit: in a project whose form is read-only, such as an archived one, "Issues from" shows the board's id, because nothing is loaded there. It shows the id for a moment while the list loads, too.
 
 ### Shortcuts
 
