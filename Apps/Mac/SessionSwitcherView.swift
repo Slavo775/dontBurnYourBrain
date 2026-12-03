@@ -110,7 +110,7 @@ private struct SwitcherTile: View {
         }
         .opacity(row.canFocus ? 1 : 0.55)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: row.issue.map { "\(row.name), \($0.key)" } ?? row.name))
+        .accessibilityLabel(row.issue.map { Text("\(row.name), \($0.key)") } ?? Text(verbatim: row.name))
         .accessibilityValue(Text(row.group.title))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
