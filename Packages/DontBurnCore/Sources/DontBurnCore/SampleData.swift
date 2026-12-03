@@ -218,7 +218,9 @@ public extension SampleData {
     /// not count. Saturday is empty, and Sunday holds a little Personal work.
     /// Three days back a Personal entry crosses midnight, and the latest
     /// weekday's first Acme entry has a note with a comma, quotes and a line
-    /// break. Hours are read in `calendar`.
+    /// break. Web shop's entries name `ACM-412` from Acme's Jira, Mobile
+    /// app's `ACM-413` and Data platform's `GLX-88`, both typed by hand, so
+    /// History has totals per issue. Hours are read in `calendar`.
     ///
     /// Call it after ``seed(into:now:)``. An entry that would overlap one
     /// already there, or end in the three hours before `now`, where the sample
@@ -246,7 +248,7 @@ public extension SampleData {
                   !existing.contains(where: { $0.start < end && ($0.end ?? .distantFuture) > start })
             else { return false }
             let entry = TimeEntry(workspace: workspace, start: start, end: end, kind: kind, source: source, note: note)
-            try entry.assign(projects.first { $0.name == projectName && $0.workspace === workspace })
+            try name(entry, projectNamed: projectName, among: projects)
             context.insert(entry)
             return true
         }
@@ -279,5 +281,20 @@ public extension SampleData {
             }
         }
         try context.save()
+    }
+
+    /// The issue each sample project's history entries name: Web shop's
+    /// from Acme's Jira, the others' typed by hand.
+    private static let historyIssues = [
+        "Web shop": issues[0],
+        "Mobile app": Issue(trackerKind: nil, key: "ACM-413", title: "App icon looks blurry"),
+        "Data platform": Issue(trackerKind: nil, key: "GLX-88", title: "Nightly import skips empty files"),
+    ]
+
+    /// Names the project called `name` in the entry's workspace, if there is
+    /// one, and the issue ``historyIssues`` gives it.
+    private static func name(_ entry: TimeEntry, projectNamed name: String?, among projects: [Project]) throws {
+        try entry.assign(projects.first { $0.name == name && $0.workspace === entry.workspace })
+        try entry.link(fitting: name.flatMap { historyIssues[$0] })
     }
 }

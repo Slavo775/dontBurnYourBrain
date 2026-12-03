@@ -248,10 +248,11 @@ private struct BarButton: View {
     }
 }
 
-/// The totals per workspace and, below each, per project: work, breaks and
-/// their sum. Entries without a project count under the workspace alone. In
-/// Week and Month it names every number the chart shows in color, and the Day
-/// view shows it for one day.
+/// The totals per workspace and, below each, per project, and per issue
+/// under its project, or under the workspace for entries without a project:
+/// work, breaks and their sum. Entries without a project count under the
+/// workspace alone. In Week and Month it names every number the chart shows
+/// in color, and the Day view shows it for one day.
 struct RangeTable: View {
     let totals: [RangeTotals.WorkspaceTotal]
     let total: Tally
@@ -277,14 +278,16 @@ struct RangeTable: View {
                 }
                 .fontWeight(.semibold)
                 .frame(minHeight: 34)
+                // Under the workspace's name, past its dot.
+                IssueLines(issues: total.issues, indent: 14)
                 ForEach(total.projects) { project in
                     TallyLine(time: project.time, name: project.project.name.shownName) {
-                        // Under the workspace's name, past its dot.
                         Text(project.project.name.shownName)
                             .lineLimit(1)
                             .padding(.leading, 14)
                     }
                     .frame(minHeight: 26)
+                    IssueLines(issues: project.issues, indent: 28)
                 }
                 Spacer().frame(height: 4)
             }
@@ -295,6 +298,37 @@ struct RangeTable: View {
             .fontWeight(.semibold)
             .frame(minHeight: 34)
         }
+    }
+}
+
+/// One row per issue, indented by `indent`: its key and its title, muted.
+private struct IssueLines: View {
+    let issues: [RangeTotals.IssueTotal]
+    let indent: CGFloat
+
+    var body: some View {
+        ForEach(issues) { issue in
+            TallyLine(time: issue.time, name: name(of: issue)) {
+                HStack(spacing: 6) {
+                    Text(verbatim: issue.key)
+                        .monospacedDigit()
+                        .fixedSize()
+                    Text(verbatim: issue.title)
+                        .foregroundStyle(Color.muted)
+                        .truncationMode(.tail)
+                }
+                .lineLimit(1)
+                .padding(.leading, indent)
+            }
+            .frame(minHeight: 26)
+        }
+    }
+
+    /// `Issue ACM-412, Checkout redirect loops`, for VoiceOver.
+    private func name(of issue: RangeTotals.IssueTotal) -> String {
+        issue.title.isEmpty
+            ? String(localized: "Issue \(issue.key)")
+            : String(localized: "Issue \(issue.key), \(issue.title)")
     }
 }
 

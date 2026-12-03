@@ -62,7 +62,9 @@ struct DontBurnApp: App {
             timeAway: scenario?.timeAway(at: now),
         )
         _awaySettings = State(initialValue: awaySettings)
-        let mainWindow = MainWindowController(container: container, fixedTime: Self.fixedTime) {
+        let trackers = Self.trackers(sampleData: sampleData)
+        _trackers = State(initialValue: trackers)
+        let mainWindow = MainWindowController(container: container, fixedTime: Self.fixedTime, trackers: trackers) {
             countdown.reschedule()
         }
         let sessions = Self.startSessions(sample: sampleSessions, now: now)
@@ -70,8 +72,6 @@ struct DontBurnApp: App {
         let settings = SettingsNavigation()
         // The sample sessions' tabs are made up, so with them no Apple event is ever sent.
         let terminalFocus = TerminalFocus(isSample: sampleData, notInstalled: Self.notInstalledStandIn)
-        let trackers = Self.trackers(sampleData: sampleData)
-        _trackers = State(initialValue: trackers)
         let sessionColumn = Self.sessionColumn(
             sessions, focus: terminalFocus, stores: (container, localContainer), trackers: trackers,
             hooks: (sampleSessions, hookSetup),

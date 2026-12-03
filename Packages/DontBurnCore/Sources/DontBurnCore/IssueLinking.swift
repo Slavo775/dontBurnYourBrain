@@ -61,6 +61,70 @@ public extension TimeEntry {
     }
 }
 
+public extension Issue {
+    /// This issue as a block or an entry naming `project` links it, with the
+    /// account it is linked from, or `nil` when it cannot be.
+    ///
+    /// With a tracker account on the project, the issue is that account's:
+    /// one of its kind as it is, and a key alone, typed or reported by an
+    /// agent, as an issue of the account's kind, since the picker that
+    /// offered it was the project's. An issue of another tracker kind cannot
+    /// be linked. With no project, or a project without an account, the
+    /// issue is kept as typed by hand: its key, title and address, with no
+    /// tracker. What comes out always passes ``IssueLink/checkLinkable(_:from:for:)``.
+    func linkable(for project: Project?) -> (issue: Issue, account: TrackerAccount?)? {
+        let account = project?.trackerAccount
+        guard trackerKind == nil || account == nil || trackerKind == account?.kind else { return nil }
+        let issue = Issue(trackerKind: account?.kind, key: key, title: title, webAddress: webAddress)
+        return (issue, account)
+    }
+}
+
+extension Issue {
+    /// Throws ``IssueLinkError/trackerKindMismatch`` when a block or an entry
+    /// naming `project` cannot link this issue, see ``linkable(for:)``.
+    func checkLinkable(for project: Project?) throws(IssueLinkError) {
+        guard linkable(for: project) != nil else { throw .trackerKindMismatch }
+    }
+}
+
+extension TimeBlock {
+    /// Names `issue` for this block as its project takes it, see
+    /// ``Issue/linkable(for:)``, or clears it with `nil`. Throws
+    /// ``IssueLinkError/trackerKindMismatch``, and leaves the block as it
+    /// was, for an issue of another tracker kind than the project's account.
+    func link(fitting issue: Issue?) throws(IssueLinkError) {
+        let fitted = try fitted(issue, to: project)
+        try link(fitted?.issue, from: fitted?.account)
+    }
+}
+
+extension TimeEntry {
+    /// Names `issue` for this entry as its project takes it, see
+    /// ``Issue/linkable(for:)``, or clears it with `nil`. Throws as
+    /// ``TimeBlock/link(fitting:)`` does.
+    func link(fitting issue: Issue?) throws(IssueLinkError) {
+        let fitted = try fitted(issue, to: project)
+        try link(fitted?.issue, from: fitted?.account)
+    }
+}
+
+extension IssueLink {
+    /// A link of its own with the same snapshot, for another block or entry.
+    func copied() -> IssueLink {
+        IssueLink(issue, from: trackerAccount)
+    }
+}
+
+/// `issue` as ``Issue/linkable(for:)`` fits it to `project`, or `nil` for no issue.
+private func fitted(
+    _ issue: Issue?, to project: Project?,
+) throws(IssueLinkError) -> (issue: Issue, account: TrackerAccount?)? {
+    guard let issue else { return nil }
+    guard let fitted = issue.linkable(for: project) else { throw .trackerKindMismatch }
+    return fitted
+}
+
 /// The link that `current` becomes for `issue` from `account`, checked against `project`.
 private func relinked(
     _ current: IssueLink?, to issue: Issue?, from account: TrackerAccount?, for project: Project?,

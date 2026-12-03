@@ -30,7 +30,8 @@ final class NeedsYou {
     /// Called when the number of waiting sessions changes.
     @ObservationIgnored var onCountChange: (() -> Void)?
 
-    private let column: SessionColumn
+    /// The sessions it looks at.
+    let column: SessionColumn
     /// The sounds and the notifications, or `nil` for none.
     private let alerts: AlertCenter?
     /// The sessions at the last look, and when it was.

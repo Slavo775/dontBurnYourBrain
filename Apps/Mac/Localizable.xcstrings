@@ -261,6 +261,9 @@
     "Add an entry by hand with the + button." : {
 
     },
+    "Add an issue" : {
+
+    },
     "Add entry" : {
 
     },
@@ -419,6 +422,9 @@
 
     },
     "Cancel the new account" : {
+
+    },
+    "Changes the block's issue" : {
 
     },
     "Choose a preset" : {
@@ -653,6 +659,16 @@
     "Issue %@" : {
 
     },
+    "Issue %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Issue %1$@, %2$@"
+          }
+        }
+      }
+    },
     "Issue for %@" : {
 
     },
@@ -762,6 +778,9 @@
 
     },
     "No issues in this session yet." : {
+
+    },
+    "No issues yet." : {
 
     },
     "No match" : {
@@ -921,6 +940,9 @@
 
     },
     "Read-only while the workspace is archived." : {
+
+    },
+    "Recent" : {
 
     },
     "Release" : {

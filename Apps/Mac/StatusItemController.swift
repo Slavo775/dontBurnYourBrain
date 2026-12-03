@@ -40,8 +40,12 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             countdown: countdown, sessions: sessions, needsYou: needsYou, navigation: navigation, settings: settings,
         ) { [weak self] in self?.openWindow() })
         panel.delegate = self
-        // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open.
-        panel.onKey = { [weak self] event in self?.sessions.handleIssueKey(event) ?? self?.handleKey(event) ?? false }
+        // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open. Then
+        // every key while the block's or the custom block's issue picker shows.
+        panel.onKey = { [weak self] event in
+            self?.sessions.handleIssueKey(event) ?? self?.navigation.handleIssueKey(event) ?? self?.handleKey(event)
+                ?? false
+        }
         return panel
     }()
 

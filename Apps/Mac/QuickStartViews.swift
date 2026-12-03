@@ -1,91 +1,6 @@
 import DontBurnCore
 import SwiftUI
 
-/// Which view the panel shows, and the custom block form's choices. The
-/// panel's keys change it too, so it lives outside the view.
-@MainActor
-@Observable
-final class PanelNavigation {
-    enum Page {
-        /// The running block, or the quick start list when nothing runs.
-        case main
-        /// "Switch to", while a block runs.
-        case switching
-        /// The custom block form, while nothing runs.
-        case customBlock
-        /// "Break for", the break's lengths, while working or with nothing running.
-        case breakLength
-    }
-
-    var page = Page.main
-
-    /// Whether the panel is wide, with the sessions beside the block. It stays
-    /// so until it is collapsed, also while the panel is closed.
-    var isExpanded = false {
-        didSet { onExpandedChange?() }
-    }
-
-    /// Called when ``isExpanded`` was set.
-    @ObservationIgnored var onExpandedChange: (() -> Void)?
-
-    /// The custom block's workspace. Choosing one preselects its default length and rhythm, and no project.
-    var customWorkspace: Workspace? {
-        didSet {
-            if let customWorkspace, customWorkspace != oldValue {
-                customMinutes = customWorkspace.defaultBlockMinutes
-                customPreset = customWorkspace.focusPreset?.id
-                customProject = nil
-            }
-        }
-    }
-
-    /// The custom block's length in minutes.
-    var customMinutes = WorkspaceRoster.defaultBlockMinutes
-
-    /// The preset the custom block follows, or `nil` for none.
-    var customPreset: FocusPreset.ID?
-
-    /// The project the custom block names, or `nil` for none.
-    var customProject: Project?
-
-    /// Opens the custom block form with the first of `workspaces` chosen.
-    func openCustomBlock(_ workspaces: [Workspace]) {
-        customWorkspace = workspaces.first
-        customMinutes = workspaces.first?.defaultBlockMinutes ?? WorkspaceRoster.defaultBlockMinutes
-        customPreset = workspaces.first?.focusPreset?.id
-        customProject = nil
-        page = .customBlock
-    }
-
-    /// Starts the custom block on `countdown` and returns to the main page.
-    func startCustomBlock(with countdown: Countdown) {
-        guard let customWorkspace else { return }
-        page = .main
-        // A project archived or untracked in Settings since it was chosen is off its pop-up: start with none.
-        let project = customProject.flatMap { ProjectRoster.offered(in: customWorkspace).contains($0) ? $0 : nil }
-        countdown.start(customWorkspace, minutes: customMinutes, presetID: customPreset, project: project)
-    }
-
-    /// Break, on its button or on B: starts the planned break that is due,
-    /// opens "Break for" where a break can start, and ends the running break.
-    func takeBreak(with countdown: Countdown) {
-        let state = countdown.state
-        if let minutes = countdown.panel?.dueBreakMinutes {
-            countdown.startPlannedBreak(minutes: minutes)
-        } else if QuickAction.canStartBreak(in: state) {
-            page = .breakLength
-        } else if QuickAction.breakOrEndBreak.isAvailable(in: state) {
-            countdown.perform(.breakOrEndBreak)
-        }
-    }
-
-    /// Starts a break of `minutes` on `countdown` and returns to the main page.
-    func startBreak(minutes: Int, with countdown: Countdown) {
-        page = .main
-        countdown.startBreak(minutes: minutes)
-    }
-}
-
 /// One row per active workspace, with its number key, to start a block for it.
 ///
 /// Titled "Switch to", with Back, while a block or a break runs, and "Nothing
@@ -271,12 +186,15 @@ struct KeyCap: View {
     }
 }
 
-/// The custom block form: a workspace, a project, a length and a rhythm, then Start. Without a
-/// tracked project in the workspace, or without any preset, that row is left out. Return starts,
-/// Escape goes back to the list; the panel's keys handle both.
+/// The custom block form: a workspace, a project, an issue, a length and a rhythm, then Start.
+/// Without a tracked project in the workspace, or without any preset, that row is left out. The
+/// issue opens on the one of the project's session that waits or works, and a click on it opens
+/// the picker. Return starts, Escape goes back to the list; the panel's keys handle both.
 struct CustomBlockForm: View {
     let countdown: Countdown
     @Bindable var navigation: PanelNavigation
+    /// The sessions, whose issues and trackers the issue picker offers.
+    let sessions: SessionColumn
 
     var body: some View {
         PanelTitle("Custom block") {
@@ -304,7 +222,7 @@ struct CustomBlockForm: View {
                     Text("Project")
                         .foregroundStyle(Color.muted)
                     Spacer(minLength: 0)
-                    Picker("Project", selection: $navigation.customProject) {
+                    Picker("Project", selection: projectChoice) {
                         Text("None").tag(Project?.none)
                         ForEach(projects) { project in
                             Text(verbatim: project.name.shownName).tag(Optional(project))
@@ -315,6 +233,19 @@ struct CustomBlockForm: View {
                     .buttonSizing(.fitted)
                 }
             }
+            Button {
+                navigation.openCustomIssuePicker(sessions: sessions)
+            } label: {
+                StartRow(key: nil) {
+                    Text("Issue")
+                        .foregroundStyle(Color.muted)
+                    Spacer(minLength: 0)
+                    IssueKeyAndTitle(issue: navigation.customIssue, none: "None")
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Issue")
+            .accessibilityValue(navigation.customIssue.map { Text(verbatim: $0.key) } ?? Text("None"))
             StartRow(key: nil) {
                 Text("Length")
                     .foregroundStyle(Color.muted)
@@ -351,6 +282,11 @@ struct CustomBlockForm: View {
         }
         .buttonStyle(PanelWideButtonStyle())
         .disabled(navigation.customWorkspace == nil)
+    }
+
+    /// The project, whose choice also chooses the issue the form opens on.
+    private var projectChoice: Binding<Project?> {
+        Binding(get: { navigation.customProject }, set: { navigation.chooseCustomProject($0, sessions: sessions) })
     }
 }
 

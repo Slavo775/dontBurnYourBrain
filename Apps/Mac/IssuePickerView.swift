@@ -8,7 +8,7 @@ import SwiftUI
 /// the user load when it shows, and the tracker is asked about typed text
 /// once typing pauses, each run cancelling the one before.
 ///
-/// It lives in one place, so a block or an entry can show it too, with its
+/// It lives in one place, so a block or an entry shows it too, with its
 /// keys from ``IssuePicker/handle(_:close:take:)``.
 struct IssuePickerView: View {
     @Bindable var picker: IssuePicker
@@ -16,6 +16,9 @@ struct IssuePickerView: View {
     let close: () -> Void
     /// Takes a line, as Return does.
     let take: (IssuePicker.Row) -> Void
+    /// Whether the issue is a session's, whose earlier issues are its own,
+    /// or a block's or an entry's, whose are the project's recent ones.
+    var isForSession = true
 
     @FocusState private var isFieldFocused: Bool
 
@@ -114,7 +117,7 @@ struct IssuePickerView: View {
             Text("No match")
                 .modifier(StatusLine())
         case .noIssues:
-            Text("No issues in this session yet.")
+            Text(isForSession ? "No issues in this session yet." : "No issues yet.")
                 .modifier(StatusLine())
         case .open, .takeOff, .use, .issue:
             Button {
@@ -129,7 +132,7 @@ struct IssuePickerView: View {
     private func heading(_ section: IssuePicker.Section) -> LocalizedStringKey {
         switch section {
         case .current: "Current issue"
-        case .earlier: "Earlier in this session"
+        case .earlier: isForSession ? "Earlier in this session" : "Recent"
         case .assigned: "Assigned to me"
         case .found: "Found in \(picker.tracker?.name ?? "")"
         }
@@ -234,6 +237,50 @@ extension IssuePicker {
             return event.modifierFlags.isDisjoint(with: [.command, .control]) ? false : nil
         }
         return true
+    }
+}
+
+extension View {
+    /// Gives `picker`'s keys, as ``IssuePicker/handle(_:close:take:)`` reads
+    /// them, to a picker shown in a window of the app's own, such as a sheet,
+    /// while that window is key. The panel hands them over itself.
+    func issuePickerKeys(
+        _ picker: IssuePicker, close: @escaping @MainActor () -> Void,
+        take: @escaping @MainActor (IssuePicker.Row) -> Void,
+    ) -> some View {
+        modifier(IssuePickerKeys(picker: picker, close: close, take: take))
+    }
+}
+
+/// See ``SwiftUICore/View/issuePickerKeys(_:close:take:)``.
+private struct IssuePickerKeys: ViewModifier {
+    let picker: IssuePicker
+    let close: @MainActor () -> Void
+    let take: @MainActor (IssuePicker.Row) -> Void
+
+    @State private var monitor: Any?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                // The picker opens from a click in its window, so that window is key now.
+                let window = NSApp.keyWindow?.windowNumber
+                // Only this app's own keys, so no permission is needed.
+                monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [picker, close, take] event in
+                    let isUsed = MainActor.assumeIsolated {
+                        // Keys go to the key window, so only keys while the picker's own window is key are its.
+                        guard window != nil, NSApp.keyWindow?.windowNumber == window else { return false }
+                        return picker.handle(event, close: close, take: take) == true
+                    }
+                    return isUsed ? nil : event
+                }
+            }
+            .onDisappear {
+                if let monitor {
+                    NSEvent.removeMonitor(monitor)
+                }
+                monitor = nil
+            }
     }
 }
 

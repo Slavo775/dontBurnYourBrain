@@ -134,7 +134,8 @@ public extension TimerEngine {
         entry.start = first.start
         entry.end = first.end
         for part in parts.dropFirst() {
-            begin(part.kind, in: block, at: part.start).end = part.end
+            // Each part keeps the issue of the entry it replaces.
+            begin(part.kind, in: block, at: part.start, like: entry).end = part.end
         }
         try context.save()
     }

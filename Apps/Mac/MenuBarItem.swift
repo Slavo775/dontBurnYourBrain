@@ -72,7 +72,7 @@ final class Countdown {
     /// The question about time away, or `nil` without a store.
     let away: AwayQuestion?
 
-    private let context: ModelContext?
+    let context: ModelContext?
     private let appStart: Date
     private let fixedTime: Date?
     @ObservationIgnored private var timer: Timer?
@@ -212,17 +212,7 @@ final class Countdown {
         startBlock { try $0.start(workspace, at: $1) }
     }
 
-    /// Starts a block for `workspace` now, of `minutes`, following the preset with `presetID`,
-    /// or no rhythm for `nil`, and naming `project`, or none for `nil`. Otherwise as ``start(_:)``.
-    func start(_ workspace: Workspace, minutes: Int, presetID: FocusPreset.ID?, project: Project? = nil) {
-        guard let context else { return }
-        startBlock { engine, now in
-            let rhythm = try PresetRoster(context: context).rhythm(ofPreset: presetID)
-            try engine.start(workspace, minutes: minutes, project: project, rhythm: rhythm, at: now)
-        }
-    }
-
-    private func startBlock(_ body: (TimerEngine, Date) throws -> Void) {
+    func startBlock(_ body: (TimerEngine, Date) throws -> Void) {
         act("start a block", body)
         // The first start asks for the permission to notify, never the launch.
         alerts?.askPermissionIfUndetermined()
@@ -262,7 +252,7 @@ final class Countdown {
 
     /// Takes a step on the timer. Unless `keepsTimeAway`, one that succeeds
     /// drops the question about time away, which then counts as worked.
-    private func act(_ what: String, keepsTimeAway: Bool = false, _ body: (TimerEngine, Date) throws -> Void) {
+    func act(_ what: String, keepsTimeAway: Bool = false, _ body: (TimerEngine, Date) throws -> Void) {
         guard let context else { return }
         do {
             try body(TimerEngine(context: context), fixedTime ?? .now)

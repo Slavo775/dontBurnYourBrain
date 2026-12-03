@@ -14,6 +14,7 @@ import SwiftUI
 final class MainWindowController {
     private let container: ModelContainer?
     private let fixedTime: Date?
+    private let trackers: TrackerConnections?
     private let onChange: () -> Void
 
     private lazy var window: NSWindow = {
@@ -28,7 +29,9 @@ final class MainWindowController {
         window.titlebarAppearsTransparent = true
         window.collectionBehavior.insert(.moveToActiveSpace)
         window.contentViewController = NSHostingController(
-            rootView: MainWindowView(container: container, fixedTime: fixedTime, onChange: onChange),
+            rootView: MainWindowView(
+                container: container, fixedTime: fixedTime, onChange: onChange, trackers: trackers,
+            ),
         )
         window.setContentSize(NSSize(width: 860, height: 560))
         window.contentMinSize = NSSize(width: 680, height: 400)
@@ -39,10 +42,12 @@ final class MainWindowController {
 
     /// A window over the store in `container`, or saying the data could not be
     /// opened when it is `nil`. `onChange` runs after every saved change, so
-    /// the menu bar item and the panel follow at once.
-    init(container: ModelContainer?, fixedTime: Date?, onChange: @escaping () -> Void) {
+    /// the menu bar item and the panel follow at once. An entry's issue picker
+    /// reaches its project's tracker through `trackers`.
+    init(container: ModelContainer?, fixedTime: Date?, trackers: TrackerConnections?, onChange: @escaping () -> Void) {
         self.container = container
         self.fixedTime = fixedTime
+        self.trackers = trackers
         self.onChange = onChange
     }
 
@@ -66,6 +71,8 @@ struct MainWindowView: View {
     let container: ModelContainer?
     let fixedTime: Date?
     let onChange: () -> Void
+    /// The trackers an entry's issue picker reaches, or `nil` for none.
+    var trackers: TrackerConnections?
 
     @State private var page: WindowPage? = .today
 
@@ -107,6 +114,7 @@ struct MainWindowView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.surface)
         }
+        .environment(\.trackers, trackers)
     }
 }
 

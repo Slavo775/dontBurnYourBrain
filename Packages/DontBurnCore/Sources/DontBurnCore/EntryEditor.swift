@@ -31,20 +31,27 @@ public struct EntryDraft {
     public var kind: TimeEntryKind
     /// A free note.
     public var note: String
+    /// The issue the entry is for, or `nil` for none.
+    public var issue: Issue?
 
     /// A draft with the given fields.
-    public init(start: Date, end: Date, workspace: Workspace?, kind: TimeEntryKind = .work, note: String = "") {
+    public init(
+        start: Date, end: Date, workspace: Workspace?, kind: TimeEntryKind = .work, note: String = "",
+        issue: Issue? = nil,
+    ) {
         self.start = start
         self.end = end
         self.workspace = workspace
         self.kind = kind
         self.note = note
+        self.issue = issue
     }
 
     /// A draft holding `entry` as stored. A running entry's end is `now`.
     public init(_ entry: TimeEntry, now: Date) {
         self.init(
             start: entry.start, end: entry.end ?? now, workspace: entry.workspace, kind: entry.kind, note: entry.note,
+            issue: entry.issueLink?.issue,
         )
     }
 }
@@ -85,7 +92,8 @@ public struct EntryEditor {
         return active + [current]
     }
 
-    /// Adds a manual entry from `draft` and returns it.
+    /// Adds a manual entry from `draft` and returns it. It names no project,
+    /// so its issue is kept as typed by hand, see ``Issue/linkable(for:)``.
     @discardableResult
     public func add(_ draft: EntryDraft, at now: Date) throws -> TimeEntry {
         try TimerEngine(context: context).settle(at: now)
@@ -94,31 +102,46 @@ public struct EntryEditor {
             workspace: draft.workspace, start: draft.start, end: draft.end, kind: draft.kind, source: .manual,
             note: draft.note,
         )
+        try entry.link(fitting: draft.issue)
         context.insert(entry)
         try context.save()
         return entry
     }
 
     /// Changes `entry` to `draft`. An entry of the running block takes only the note.
+    ///
+    /// A changed issue is linked as the entry's project takes it, see
+    /// ``Issue/linkable(for:)``. A move to another workspace clears the
+    /// project, and the issue then stays as typed by hand. An issue left as
+    /// it was is kept as it was linked.
     public func update(_ entry: TimeEntry, to draft: EntryDraft, at now: Date) throws {
         try TimerEngine(context: context).settle(at: now)
+        let movesWorkspace = entry.workspace?.id != draft.workspace?.id
         if Self.isNoteOnly(entry) {
-            let unchanged = draft.start == entry.start && draft.kind == entry.kind
-                && draft.workspace?.id == entry.workspace?.id && (entry.end == nil || draft.end == entry.end)
+            let unchanged = draft.start == entry.start && draft.kind == entry.kind && !movesWorkspace
+                && (entry.end == nil || draft.end == entry.end) && draft.issue == entry.issueLink?.issue
             guard unchanged else { throw EntryChangeError.runningBlock }
             entry.note = draft.note
             try context.save()
             return
         }
         try check(draft, replacing: entry, at: now)
+        let relinks = movesWorkspace || draft.issue != entry.issueLink?.issue
+        // A project names one workspace, so it cannot follow the entry to another.
+        let project = movesWorkspace ? nil : entry.project
+        if relinks {
+            try draft.issue?.checkLinkable(for: project)
+        }
         entry.start = draft.start
         entry.end = draft.end
         entry.kind = draft.kind
         entry.note = draft.note
-        if entry.workspace?.id != draft.workspace?.id {
+        if movesWorkspace {
             entry.workspace = draft.workspace
-            // A project names one workspace, so it cannot follow the entry to another.
             entry.project = nil
+        }
+        if relinks {
+            try entry.link(fitting: draft.issue)
         }
         try context.save()
     }
@@ -148,7 +171,7 @@ public struct EntryEditor {
     ///
     /// An entry on whole minutes is cut at the chosen minute itself.
     ///
-    /// Both keep the workspace, project, kind, note, source and block, so each
+    /// Both keep the workspace, project, issue, kind, note, source and block, so each
     /// can then be changed on its own. Refused for an entry that runs or whose
     /// block runs, for a minute outside ``splitTimes(for:calendar:)``, and for
     /// anything ``check(_:replacing:at:)`` refuses in either half.
@@ -171,6 +194,8 @@ public struct EntryEditor {
         )
         // Not through `assign(_:)`: a half keeps the project even when it is no longer tracked.
         rest.project = entry.project
+        // Nor through `link(_:from:)`: a half keeps the issue as it was linked.
+        rest.issueLink = entry.issueLink?.copied()
         entry.end = cut
         context.insert(rest)
         try context.save()

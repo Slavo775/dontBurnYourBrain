@@ -57,7 +57,7 @@ final class SessionColumn {
     private let folders: ModelContext?
     /// The projects' trackers, or `nil` for none: then no issue is looked up,
     /// and the picker offers the earlier issues and a typed key only.
-    private let trackers: SessionTrackers?
+    let trackers: SessionTrackers?
     /// The instant the column is frozen at, or `nil` to follow the clock.
     /// Settable, so a test moves the column's clock on. The app never changes it.
     var fixedTime: Date?
@@ -375,7 +375,7 @@ extension SessionColumn {
 
     /// Opens `address`, an `https` one, in the default browser, only ever
     /// because the owner asked, and the panel closes, as after a Focus.
-    private func open(_ address: URL) {
+    func open(_ address: URL) {
         NSWorkspace.shared.open(address)
         onOpenedAddress?()
     }
