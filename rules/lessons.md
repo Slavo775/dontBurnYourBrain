@@ -268,7 +268,7 @@ These were learned in the reference flow before this project started. All are `a
 
 - **What happened:** on card #105 (PR #102), when the maintainer moved to another Space, the Dev app's window dropped out of the app's `AXWindows`, and it looked closed.
 - **Root cause:** `AXWindows` lists only the windows on the current Space, and no rule said how to tell a closed window from one on another Space.
-- **Proposed change:** one point in `rules/testing.md`, "Checking a screen", below the note for the Developer: a window counts as closed only when `CGWindowListCopyWindowInfo` with `.optionAll` no longer lists its number.
+- **Proposed change:** one point in `rules/testing.md`, "Checking a screen", below the note for the Developer: a window the role's own step closed counts as closed once it leaves `AXWindows`, and one that left without such a step gets nothing sent or pressed and is looked for again. `.optionAll` is no test, because the app keeps its compact panel, command bar, session switcher and main window after it closes them. The panel's point closes it only while the accessibility API shows it open.
 
 ## 2026-12-03 · A key sent to one process did nothing · accepted
 
@@ -278,6 +278,6 @@ These were learned in the reference flow before this project started. All are `a
 
 ## 2026-12-03 · A pull request's body came out empty · accepted
 
-- **What happened:** on card #105, round 2, the Developer updated PR #102's body with `gh pr edit --body-file -`, and the body was empty for about a minute until the Developer restored it.
+- **What happened:** on card #105, round 2, the Developer updated PR #102's body with `gh pr edit --body-file -`, and the body was empty for about 20 seconds, from 21:51:18 to 21:51:38 UTC on 2026-12-02, until the Developer restored it.
 - **Root cause:** not reproduced. On 2026-12-03, text piped or sent as a heredoc reached `gh` and `git` intact. But the agents' shell rewrites some commands before they run, and a top-level `cat` of two files failed there. `gh pr edit` takes an empty body without a word, so nothing caught it.
 - **Proposed change:** one rule in `rules/git.md`, "The pull request": a body or a comment, a verdict included, is written to a file outside the repository and passed by its path, never through stdin, and read back afterwards. "Verdicts" in the same file points to it, and `rules/roles/reviewer.md` and `.claude/agents/reviewer.md` name the verdict's file as the one file the Reviewer writes.
