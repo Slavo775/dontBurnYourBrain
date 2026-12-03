@@ -195,7 +195,7 @@ private struct RunningBlock: View {
         case let .breakIn(length, minutes): "left of \(length), break in \(minutes) min"
         case let .breakDue(length, minutes): "left of \(length), \(minutes) min break due"
         case .paused: "Paused"
-        case let .onBreak(name): "On a break, then back to \(name)"
+        case let .onBreak(name): name.isEmpty ? "On a break, then back to work" : "On a break, then back to \(name)"
         case let .rhythmBreak(minutes, name): Self.breakLine(minutes, returnTo: name)
         case let .rhythmBreakThenPaused(minutes): "\(minutes) min break, then paused"
         case .idleBreak: "No block running"
