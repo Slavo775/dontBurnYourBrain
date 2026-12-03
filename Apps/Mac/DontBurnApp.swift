@@ -22,6 +22,11 @@ struct DontBurnApp: App {
     @State private var sessionSwitcher: SessionSwitcherController
     /// Focus for Terminal and iTerm2, shared by the sessions and Settings.
     @State private var terminalFocus: TerminalFocus
+    /// The issue trackers' sign-ins and adapters, or `nil` without a bundle
+    /// identifier. With the sample data they never reach the Keychain or the network.
+    @State private var trackers = TrackerConnections.current(
+        sampleData: SampleData.isRequested(by: launchArgument("DontBurnSampleData")),
+    )
 
     /// The open store, or `nil` when it could not be opened.
     private let container: ModelContainer?
@@ -309,7 +314,7 @@ struct DontBurnApp: App {
                 container: container, localContainer: localContainer, hookSetup: hookSetup,
                 terminalFocus: terminalFocus, awaySettings: awaySettings,
                 commandBarShortcut: statusItem.commandBar?.shortcut, switcherShortcut: sessionSwitcher.shortcut,
-                alerts: statusItem.alerts, navigation: settings,
+                alerts: statusItem.alerts, trackers: trackers, navigation: settings,
             )
         }
     }

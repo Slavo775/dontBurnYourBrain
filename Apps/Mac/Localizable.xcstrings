@@ -222,10 +222,16 @@
     "A workspace is one area of work, such as one client." : {
 
     },
+    "API token" : {
+
+    },
     "Add" : {
 
     },
     "Add 15 minutes" : {
+
+    },
+    "Add a Jira account" : {
 
     },
     "Add a note" : {
@@ -244,6 +250,9 @@
 
     },
     "Add a workspace in Settings to start a block." : {
+
+    },
+    "Add account" : {
 
     },
     "Add an entry by hand with the + button." : {
@@ -292,6 +301,9 @@
 
     },
     "Another file stands at this path since the install, so another app may have written it." : {
+
+    },
+    "Anywhere in the tracker" : {
 
     },
     "Apps use ⌘ with this key. Add ⌃ or ⌥" : {
@@ -391,6 +403,9 @@
     "Cancel" : {
 
     },
+    "Cancel the new account" : {
+
+    },
     "Choose a preset" : {
 
     },
@@ -404,6 +419,9 @@
 
     },
     "Choose a workspace." : {
+
+    },
+    "Choose an account" : {
 
     },
     "Claude" : {
@@ -443,6 +461,9 @@
     "Command bar shortcut" : {
 
     },
+    "Connected" : {
+
+    },
     "Create a preset" : {
 
     },
@@ -450,6 +471,9 @@
 
     },
     "Create a workspace" : {
+
+    },
+    "Create an API token" : {
 
     },
     "Custom block" : {
@@ -488,6 +512,12 @@
     "Edit…" : {
 
     },
+    "Email" : {
+
+    },
+    "Email and API token, kept in the Keychain on this Mac." : {
+
+    },
     "End" : {
 
     },
@@ -495,6 +525,15 @@
 
     },
     "End break" : {
+
+    },
+    "Enter the API token, with no spaces." : {
+
+    },
+    "Enter the email you sign in to the site with." : {
+
+    },
+    "Enter the site's address, such as https://acme.atlassian.net." : {
 
     },
     "Entries can't be shown or changed right now." : {
@@ -566,16 +605,25 @@
     "Installed for a copy of the app at another place. Install again to use this copy." : {
 
     },
+    "Issues from" : {
+
+    },
     "It leaves every menu, and its history stays. You can restore it from the Archived list." : {
 
     },
     "It would overlap another entry, %@." : {
 
     },
+    "Its email and token are deleted from the Keychain. Its projects lose their tracker, and linked issues keep their key and title." : {
+
+    },
     "Its entries stay when this is off." : {
 
     },
     "Its history and its folders stay. You can restore it from the Archived list." : {
+
+    },
+    "Jira asks for an API token so the app can read your issues. The email and the token are kept in the Keychain on this Mac, never in the app's data." : {
 
     },
     "Jumps to the exact tab" : {
@@ -594,6 +642,9 @@
 
     },
     "Length" : {
+
+    },
+    "Loading" : {
 
     },
     "Long break" : {
@@ -615,6 +666,9 @@
 
     },
     "Needs you" : {
+
+    },
+    "New Jira account" : {
 
     },
     "New preset" : {
@@ -657,6 +711,12 @@
 
     },
     "No sessions on this Mac." : {
+
+    },
+    "No tracker answered at this address. Check the site address." : {
+
+    },
+    "No tracker connected" : {
 
     },
     "No workspaces yet" : {
@@ -797,6 +857,9 @@
     "Remove %@" : {
 
     },
+    "Remove this account" : {
+
+    },
     "Remove this preset" : {
 
     },
@@ -869,7 +932,19 @@
     "Shown on key %lld" : {
 
     },
+    "Sign-in" : {
+
+    },
+    "Site" : {
+
+    },
+    "Site address" : {
+
+    },
     "Slate" : {
+
+    },
+    "Something went wrong. Try again." : {
 
     },
     "Sound (%@)" : {
@@ -926,6 +1001,12 @@
     "Terminals" : {
 
     },
+    "Test" : {
+
+    },
+    "Testing" : {
+
+    },
     "The %@ block ends soon." : {
 
     },
@@ -936,6 +1017,12 @@
 
     },
     "The Dev build never starts at login." : {
+
+    },
+    "The Keychain refused (error %lld). Try again." : {
+
+    },
+    "The account could not be removed" : {
 
     },
     "The app's path can't go into a hook command safely. Move the app to another folder." : {
@@ -1016,10 +1103,34 @@
     "The session switcher uses this shortcut." : {
 
     },
+    "The sign-in of this account is not in the Keychain. Remove it and add it again." : {
+
+    },
+    "The site could not be reached. Check the network and the site address, then try again." : {
+
+    },
+    "The site is busy. Try again in a few minutes." : {
+
+    },
+    "The site refused the email or the API token. Check both, or create a new token." : {
+
+    },
+    "The site sent an answer the app can't read. Check the site address, or try again later." : {
+
+    },
+    "The site's name if left empty" : {
+
+    },
     "The stand-in refuses every registration." : {
 
     },
     "These lines change. Nothing else in the file does." : {
+
+    },
+    "This account can't see the project chosen for it, or it is gone. Choose another one." : {
+
+    },
+    "This account has no permission for that. Ask the site's admin for access." : {
 
     },
     "This can't be done right now." : {
@@ -1028,7 +1139,13 @@
     "This entry's block is still running. Only its note can change until the block ends." : {
 
     },
+    "This kind of tracker is not supported yet." : {
+
+    },
     "This session's tab is gone." : {
+
+    },
+    "This tracker can't do that." : {
 
     },
     "This workspace has no projects." : {
@@ -1056,6 +1173,18 @@
 
     },
     "Track time" : {
+
+    },
+    "Tracker" : {
+
+    },
+    "Trackers" : {
+
+    },
+    "Trackers can't be shown or changed right now." : {
+
+    },
+    "Try again" : {
 
     },
     "Turn on %@ for %@ in System Settings → Privacy & Security → Automation." : {

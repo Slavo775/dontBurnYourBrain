@@ -47,7 +47,7 @@ open -g DerivedData/Build/Products/Debug/DontBurn.app --args -DontBurnFixedTime 
 
 Without `-DontBurnSampleData`, the Dev build keeps its data in `~/Library/Application Support/io.github.slavo775.dontburn.dev/DontBurn.store`, the projects' folders in `Local.store` next to it, and the agent sessions in `Sessions.json`. Its hook channel, `Hook.socket`, sits in the same folder, and is not opened with the sample data. The hook installer's records and backups, in `HookInstalls/`, sit there too, with the sample data as well. The folder is named after the bundle identifier, so the Release app's data is never touched.
 
-To start with an empty store on disk, such as for the "No workspaces yet" state, point the home folder at a new temporary folder: `open -g --env CFFIXED_USER_HOME=<temp folder> DerivedData/Build/Products/Debug/DontBurn.app`. Both stores are then created inside that folder. Remove the folder by its literal path when done.
+To start with an empty store on disk, such as for the "No workspaces yet" state, point the home folder at a new temporary folder: `open -g --env CFFIXED_USER_HOME=<temp folder> DerivedData/Build/Products/Debug/DontBurn.app`. Both stores are then created inside that folder. Remove the folder by its literal path when done. `CFFIXED_USER_HOME` does not isolate the Keychain: a tracker account added in such a run writes a real item into the login keychain under `<bundle id>.trackers`, so remove that account in the same run.
 
 How light and dark are checked is in "Checking a screen" of [../../rules/testing.md](../../rules/testing.md).
 

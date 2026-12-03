@@ -28,6 +28,13 @@ public enum SampleData {
         ),
     ]
 
+    /// The sample projects in Acme's Jira, which ``SampleIssueTracker`` serves
+    /// as its scopes. Web shop's scope is the first.
+    public static let trackerScopes = [
+        TrackerScope(id: "ACM", name: "Acme Web Shop"),
+        TrackerScope(id: "ACMAPP", name: "Acme Mobile App"),
+    ]
+
     /// Inserts the sample set into `context` and saves it.
     ///
     /// Every block and entry is placed relative to `now`: finished entries in
