@@ -108,3 +108,44 @@ public final class InMemorySecrets: SecretStoring {
         secrets.withLock { $0[reference] = nil }
     }
 }
+
+/// The secrets of another store, each kept in memory once it was read, for
+/// as long as this store lives.
+///
+/// A Keychain read may ask the user for the login password each time, as it
+/// does after every update of an app signed for one Mac only, so a secret
+/// that was read is read once. A read that failed or found nothing is not
+/// kept, so the next read asks the other store again. Saving keeps the new
+/// secret, and removing drops it.
+public final class RememberedSecrets: SecretStoring {
+    private let base: any SecretStoring
+    private let read = Mutex<[String: String]>([:])
+
+    /// The secrets of `base`, none of them read yet.
+    public init(_ base: any SecretStoring) {
+        self.base = base
+    }
+
+    /// The secret kept under `reference`: the one read before, or else read
+    /// from the other store now, or `nil` when there is none.
+    public func secret(for reference: String) throws -> String? {
+        if let secret = read.withLock({ $0[reference] }) {
+            return secret
+        }
+        let secret = try base.secret(for: reference)
+        read.withLock { $0[reference] = secret }
+        return secret
+    }
+
+    /// Keeps `secret` under `reference` in the other store, then in memory.
+    public func save(_ secret: String, for reference: String) throws {
+        try base.save(secret, for: reference)
+        read.withLock { $0[reference] = secret }
+    }
+
+    /// Forgets the secret under `reference`, then removes it from the other store.
+    public func removeSecret(for reference: String) throws {
+        read.withLock { $0[reference] = nil }
+        try base.removeSecret(for: reference)
+    }
+}
