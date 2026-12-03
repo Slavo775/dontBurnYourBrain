@@ -237,6 +237,21 @@ func `a current issue without an https address has no line to open it`(address: 
 }
 
 @MainActor
+@Test func `a typed key that is listed shows once, as its line to use it, with its title and address`() async {
+    let picker = IssuePicker.webShop(
+        current: checkout, earlier: [timeout], tracker: SampleIssueTracker(capabilities: [.listMyIssues]),
+    )
+    await picker.loadAssigned()
+
+    picker.text = "ACM-415"
+    #expect(picker.rows == [.use(currency)])
+    picker.text = "acm-436"
+    #expect(picker.rows == [.use(timeout)])
+    picker.text = "ACM-412"
+    #expect(picker.rows == [.use(checkout)])
+}
+
+@MainActor
 @Test func `the tracker's part stays while it loads or after it failed, when nothing else is left`() async {
     let loading = IssuePicker.webShop(earlier: [timeout], tracker: SampleIssueTracker())
     loading.text = "zzz"

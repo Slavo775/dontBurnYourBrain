@@ -41,6 +41,18 @@ func `a key or an address is looked up, and the typed key's line takes what was 
 }
 
 @MainActor
+@Test func `a key the tracker finds shows once, as its line to use it, not again among what was found`() async {
+    let picker = IssuePicker.webShop(current: SampleData.issues[0], tracker: sampleJira)
+    await picker.loadAssigned()
+
+    picker.text = "acm-441"
+    await picker.search()
+
+    #expect(picker.found != nil)
+    #expect(picker.rows == [.use(SampleData.otherIssues[1])])
+}
+
+@MainActor
 @Test func `a lookup that finds nothing leaves the typed key, and the tracker's part with nothing goes`() async {
     let picker = IssuePicker.webShop(tracker: SampleIssueTracker(capabilities: [.lookUp]))
 
