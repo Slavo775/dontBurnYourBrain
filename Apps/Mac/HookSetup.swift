@@ -117,6 +117,19 @@ final class HookSetup {
         return manualLines
     }
 
+    /// What tells an agent to report its issue with this copy's hook tool,
+    /// while a profile's row reads hook installed and is neither outdated nor
+    /// stale, otherwise `nil`. Without an installer, as for a translocated
+    /// copy or a missing tool, it is `nil` too.
+    var issueInstruction: IssueInstruction? {
+        guard let installer,
+              statuses.values.contains(where: { $0 == .installed || $0 == .foundWithoutRecord })
+        else { return nil }
+        return IssueInstruction(
+            toolPath: installer.command.toolPath, target: isDev ? .dev : .release, appName: Bundle.main.displayName,
+        )
+    }
+
     /// The folder the profile folder picker opens in: `nil`, the system's
     /// default, in the Release build. The Dev build opens it in its stand-in
     /// folder, or in the temporary folder without one, so it never shows the

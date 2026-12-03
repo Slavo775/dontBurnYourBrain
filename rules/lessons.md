@@ -251,3 +251,33 @@ These were learned in the reference flow before this project started. All are `a
   - The Reviewer, on 5c35449: line 31 never said to uninstall the hook before deleting the app. Without that, the hook's lines stay in a Claude Code profile and may show hook errors. No doc said this.
 - **Root cause:** the Leader's brief listed the notes to cover from `docs/spec/plan.md` and left the rest to the Developer. It did not ask, for each feature, who or what it does not reach, which of its limits are in `docs/spec/design.md`, and what the app writes outside its own data folder, with how a user removes it.
 - **Proposed change:** one rule in `rules/roles/leader.md`, section 2 "Intake and brief".
+
+## 2026-12-03 · A text field in a grouped form had no prompt · accepted
+
+- **What happened:** on card #105 (PR #102), the Reviewer rejected `12509ae`: the add sheet's API key and Token fields, in a `.formStyle(.grouped)` form, had no prompt. They were drawn borderless and right-aligned, so the empty sheet showed two labels and nothing to type into. `EntryForm` had already solved the same case with a prompt. The Designer fixed it in `27feb64`.
+- **Root cause:** the fix lived only in a comment in `EntryForm`, and no rule said it, so the next form repeated the trap.
+- **Proposed change:** one trap in `rules/code-style.md`, "Known traps", which the Developer, the Designer, the Tester and the Reviewer read.
+
+## 2026-12-03 · Setting focus brought the Dev app forward · accepted
+
+- **What happened:** on card #105 (PR #102), round 2, the Tester set `AXFocused` on a field of the add sheet while the Dev app was in the background, and the app came to the front while the maintainer was typing. Two steps started without the 10-second input check, and the Developer pressed Add after 6 seconds without input. Nothing was left behind.
+- **Root cause:** "Running the Dev build" names focus through the accessibility API as the safe way in, and puts the input check only before an opening, a key posted to the whole Mac and a step that brings another app forward.
+- **Proposed change:** in `rules/testing.md`, "Running the Dev build": the input check also comes before each step that sets focus, presses a control or sends keys in the Dev app, with one check's keys and presses as one step, and the focus rule says that setting focus can bring the app forward. Closing what a role's own steps opened in the Dev app needs no input check and is done at once.
+
+## 2026-12-03 · A window on another Space looked closed · accepted
+
+- **What happened:** on card #105 (PR #102), when the maintainer moved to another Space, the Dev app's window dropped out of the app's `AXWindows`, and it looked closed.
+- **Root cause:** `AXWindows` lists only the windows on the current Space, and no rule said how to tell a closed window from one on another Space.
+- **Proposed change:** one point in `rules/testing.md`, "Checking a screen", below the note for the Developer: a window the role's own step closed counts as closed once it leaves `AXWindows`, and one that left without such a step gets nothing sent or pressed and is looked for again. `.optionAll` is no test, because the app keeps its compact panel, command bar, session switcher and main window after it closes them. The panel's point closes it only while the accessibility API shows it open.
+
+## 2026-12-03 · A key sent to one process did nothing · accepted
+
+- **What happened:** on card #105 (PR #102), keys sent with `CGEventPostToPid` arrived only when made with a HID event source and with their character set. Escape, sent without its character, did nothing, and the secure Token field took typing only this way.
+- **Root cause:** the rules say to send keys only with `CGEventPostToPid`, and to close the panel, the menu and the command bar with Escape, but not how to make the key.
+- **Proposed change:** in `rules/testing.md`, "Running the Dev build", the point "Never make the Dev app frontmost": each key is made with `CGEventSource(stateID: .hidSystemState)` and carries its character, set with `keyboardSetUnicodeString`.
+
+## 2026-12-03 · A pull request's body came out empty · accepted
+
+- **What happened:** on card #105, round 2, the Developer updated PR #102's body with `gh pr edit --body-file -`, and the body was empty for about 20 seconds, from 21:51:18 to 21:51:38 UTC on 2026-12-02, until the Developer restored it.
+- **Root cause:** not reproduced. On 2026-12-03, text piped or sent as a heredoc reached `gh` and `git` intact. But the agents' shell rewrites some commands before they run, and a top-level `cat` of two files failed there. `gh pr edit` takes an empty body without a word, so nothing caught it.
+- **Proposed change:** one rule in `rules/git.md`, "The pull request": a body or a comment, a verdict included, is written to a file outside the repository and passed by its path, never through stdin, and read back afterwards. "Verdicts" in the same file points to it, and `rules/roles/reviewer.md` and `.claude/agents/reviewer.md` name the verdict's file as the one file the Reviewer writes.

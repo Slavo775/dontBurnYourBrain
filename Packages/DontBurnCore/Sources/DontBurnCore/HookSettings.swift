@@ -67,6 +67,8 @@ public struct HookCommand: Equatable, Sendable {
     public let text: String
     /// The tool's absolute path.
     public let toolPath: String
+    /// The tool's absolute path in single quotes, as the command starts.
+    public let quotedPath: String
     /// The tool's file name, which marks a hook of this app in any settings file.
     public let toolName: String
 
@@ -89,8 +91,8 @@ public struct HookCommand: Equatable, Sendable {
         }
         // Inside single quotes only a single quote is special. It closes the
         // quotes, adds an escaped quote, and opens them again.
-        let quoted = "'" + toolPath.replacing("'", with: #"'\''"#) + "'"
-        text = target == .dev ? quoted + " --target dev" : quoted
+        quotedPath = "'" + toolPath.replacing("'", with: #"'\''"#) + "'"
+        text = target == .dev ? quotedPath + " --target dev" : quotedPath
         self.toolPath = toolPath
         toolName = name
     }
