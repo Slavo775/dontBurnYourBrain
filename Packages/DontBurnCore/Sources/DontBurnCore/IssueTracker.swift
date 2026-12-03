@@ -6,24 +6,6 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     case jira
     /// Trello.
     case trello
-
-    /// The tracker's name, which is a brand and is not translated.
-    public var name: String {
-        switch self {
-        case .jira: "Jira"
-        case .trello: "Trello"
-        }
-    }
-
-    /// What a place that a project's issues come from is called in this kind
-    /// of tracker, such as a Trello board. It is in English, and it is the
-    /// string catalog's key, so the interface translates it.
-    public var placeName: String {
-        switch self {
-        case .jira: "Project"
-        case .trello: "Board"
-        }
-    }
 }
 
 /// One issue in a tracker, as a plain value.
@@ -63,18 +45,20 @@ public enum TrackerCapability: CaseIterable, Sendable {
     case linkTime
     /// Keep time: accept, change and remove a worklog.
     case keepTime
+    /// List the places a project's issues can come from, its scopes, such as
+    /// Jira projects or Trello boards.
+    case listScopes
 }
 
-/// A place in a tracker that a project's issues come from, such as a Trello
-/// board or a Jira project. A project keeps its ``id`` as its
-/// ``SchemaV3/Project/trackerScope``.
-public struct TrackerPlace: Hashable, Identifiable, Sendable {
-    /// The place's id in its tracker, such as a board id or a project key.
+/// One place in a tracker that a project's issues can come from, such as a
+/// Jira project or a Trello board.
+public struct TrackerScope: Hashable, Sendable {
+    /// What ``SchemaV3/Project/trackerScope`` stores, such as the Jira project key `ACM`.
     public let id: String
-    /// The place's name.
+    /// The name the tracker shows.
     public let name: String
 
-    /// The place `id`, named `name`.
+    /// The scope `id`, named `name`.
     public init(id: String, name: String) {
         self.id = id
         self.name = name
@@ -85,20 +69,20 @@ public struct TrackerPlace: Hashable, Identifiable, Sendable {
 public enum IssueTrackerError: Error, Equatable, Sendable {
     /// The tracker's adapter does not declare this capability.
     case unsupported(TrackerCapability)
-    /// The tracker refused the account's key or token.
-    case unauthorized
-    /// The tracker could not be reached, or did not answer in time.
+    /// The tracker refused the sign-in: a wrong email or token, or one that expired.
+    case signInRefused
+    /// The account has no permission for what was asked.
+    case noPermission
+    /// The project's scope does not exist in the tracker, or the account cannot see it.
+    case scopeNotVisible
+    /// Nothing answered at that address as the tracker would, so the address is probably wrong.
+    case notFound
+    /// The tracker could not be reached: no network, no such host, or no answer in time.
     case unreachable
-    /// The tracker asked to slow down. Nothing is retried by itself.
-    case rateLimited
-    /// The tracker answered with an error, or with something too large or of
-    /// the wrong shape.
+    /// The tracker asked to wait, and kept asking, or asked for longer than the app waits.
+    case busy
+    /// The tracker's answer was too large, of a shape or status the app does not expect.
     case unexpectedResponse
-    /// The account's secret is not where it should be, or cannot be read.
-    case missingSecret
-    /// The app has no adapter for this kind of tracker, or the account's
-    /// address is not one it may send the secret to.
-    case unavailable
 }
 
 /// One issue tracker, reached through its adapter.
@@ -108,6 +92,13 @@ public enum IssueTrackerError: Error, Equatable, Sendable {
 public protocol IssueTracking: Sendable {
     /// What this tracker can do.
     var capabilities: Set<TrackerCapability> { get }
+
+    /// Checks that the tracker accepts the account's sign-in. Throws why not.
+    func checkSignIn() async throws
+
+    /// The scopes the account can see, such as its Jira projects. Needs
+    /// ``TrackerCapability/listScopes``.
+    func scopes() async throws -> [TrackerScope]
 
     /// The issues assigned to the user. Needs ``TrackerCapability/listMyIssues``.
     func myIssues() async throws -> [Issue]
@@ -119,48 +110,34 @@ public protocol IssueTracking: Sendable {
     /// The issue whose key, id or web address is `reference`, or `nil` when
     /// there is none. Needs ``TrackerCapability/lookUp``.
     func issue(for reference: String) async throws -> Issue?
-
-    /// The places a project can take its issues from, such as the boards or
-    /// projects the user can see, by name.
-    func places() async throws -> [TrackerPlace]
-
-    /// The name of the user the account belongs to, which also proves that
-    /// the account reaches its tracker.
-    func accountName() async throws -> String
 }
 
-/// A tracker that serves sample issues and places with no network, for tests
-/// and the sample data: ``SampleData/issues`` and ``SampleData/places`` by default.
+/// A tracker that serves ``SampleData/issues`` with no network, for tests and
+/// the sample data.
 ///
 /// Its capabilities are set per instance, so one can keep time and another not.
 public struct SampleIssueTracker: IssueTracking {
     /// What this tracker can do.
     public let capabilities: Set<TrackerCapability>
-    /// The issues it serves.
-    public let issues: [Issue]
-    /// The places it lists.
-    public let placeList: [TrackerPlace]
-    /// The name of the user its account belongs to.
-    public let userName: String
 
-    /// A sample tracker that can do what `capabilities` holds, everything by
-    /// default, and serves `issues` and `places` for the user `userName`.
-    public init(
-        capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases),
-        issues: [Issue] = SampleData.issues,
-        places: [TrackerPlace] = SampleData.places,
-        userName: String = "Sample User",
-    ) {
+    /// A sample tracker that can do what `capabilities` holds, everything by default.
+    public init(capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases)) {
         self.capabilities = capabilities
-        self.issues = issues
-        placeList = places
-        self.userName = userName
+    }
+
+    /// Accepts every sign-in, with no network.
+    public func checkSignIn() async throws {}
+
+    /// The sample scopes, ``SampleData/trackerScopes``.
+    public func scopes() async throws -> [TrackerScope] {
+        try require(.listScopes)
+        return SampleData.trackerScopes
     }
 
     /// Every sample issue.
     public func myIssues() async throws -> [Issue] {
         try require(.listMyIssues)
-        return issues
+        return SampleData.issues
     }
 
     /// The sample issues whose key or title holds `text`, in any case.
@@ -169,7 +146,7 @@ public struct SampleIssueTracker: IssueTracking {
         try require(.search)
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return [] }
-        return issues.filter {
+        return SampleData.issues.filter {
             $0.key.localizedStandardContains(text) || $0.title.localizedStandardContains(text)
         }
     }
@@ -178,19 +155,9 @@ public struct SampleIssueTracker: IssueTracking {
     public func issue(for reference: String) async throws -> Issue? {
         try require(.lookUp)
         let reference = reference.trimmingCharacters(in: .whitespacesAndNewlines)
-        return issues.first {
+        return SampleData.issues.first {
             $0.key.caseInsensitiveCompare(reference) == .orderedSame || $0.webAddress?.absoluteString == reference
         }
-    }
-
-    /// Every sample place.
-    public func places() async throws -> [TrackerPlace] {
-        placeList
-    }
-
-    /// The sample user's name.
-    public func accountName() async throws -> String {
-        userName
     }
 
     private func require(_ capability: TrackerCapability) throws(IssueTrackerError) {

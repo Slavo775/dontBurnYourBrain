@@ -555,7 +555,7 @@ The chosen workspace lists its projects.
 - A session started in a project's folder, or below it, shows up under that project and its workspace. When two project folders hold it, the deepest one wins.
 - Folder paths belong to this Mac and are never synced.
 - Switching "Track time" off keeps the entries the project already has, and a note next to the switch says so.
-- Since card 105, a project has a Tracker row and a place row, shown only when an account exists. Tracker is a pop-up of the accounts, starting on None. The place row is "Board" for Trello and "Project" for Jira, a pop-up loaded from the tracker. Choosing None hides the place row. Removing an account clears it from its projects. The Board list reads the account's secret from the Keychain when the rows appear. A project without a tracker that keeps time never appears in time review.
+- Since card 104, a project also names its issue tracker and the project or board there. A project without a tracker that keeps time never appears in time review. The row is described under [Trackers](#trackers).
 - A workspace without projects works as in phase 1, and nothing asks for one.
 
 What phase 3 builds:
@@ -635,14 +635,26 @@ The prototype draws no Uninstall, no shared settings file and no sheets. The row
 
 ### Trackers
 
-The issue trackers the user connected, Jira and Trello first. A project chooses its tracker under Workspaces. Card 105 builds the tab for Trello. The tab comes after Sessions.
+The issue trackers the user connected, Jira and Trello first, each with its account. The token goes to the Keychain. A project chooses its tracker under Workspaces.
 
-- One section per account: its name as the header, its kind, Test and Remove. Test asks the tracker for the account's name and says whether it worked.
-- **Add account…** opens a sheet with the API key, a "Get a token" button that opens Trello's authorize page in the browser, and a secure token field, each with a prompt. Add tests the credentials first and adds nothing when they fail. Closing the sheet cancels an Add under way.
+What card 104 builds: the tab between Sessions and Shortcuts, with the `checklist` icon, laid out like Workspaces and Rhythm: the accounts in a list on the left, with + and − under it, and the chosen account on the right. Only Jira exists so far. Trello comes with its own card.
+
+- **Several accounts** can exist, one per Jira site. The list shows each account's name. + opens "New Jira account".
+- **The add form** has the site address, the email, the API token, with a line saying why Jira asks for it and a "Create an API token" link, and the name last, which is the site's name when left empty. Under them are Test and "Add account". Nothing is saved before "Add account".
+- **The saved account** shows its name, its site, and "Email and API token, kept in the Keychain on this Mac.", then Test. The email is not shown, so the Keychain is not read just to draw it.
+- **Test** asks Jira who the token belongs to, once, and shows a spinner, then "Connected" in green or the error with what to do. It never runs by itself.
+- **Remove** asks "Remove “name”?" and says that the email and token are deleted from the Keychain, the account's projects lose their tracker, and linked issues keep their key and title.
+- **The site** must use https. Plain http is accepted only for the machine itself.
+- **No account:** the tab reads "No tracker connected", with "Add a Jira account".
+- **The project's Tracker row** sits in the project's details under Workspaces, only while an account exists, so a project shows no Tracker row without one. The first pop-up, Tracker, offers None and the accounts. Once an account is chosen, a second, "Issues from", offers "Anywhere in the tracker" and the Jira projects the adapter loads, with a spinner while it loads. A failure shows the error and "Try again". Changing the account clears the Jira project.
+
+The app reads Jira only when you press Test or open the project's list, and never on a timer. Each answer is capped at 1 MiB, redirects are refused, a request times out after 15 seconds, and when Jira answers 429 the app waits as told, up to three times. The sample data shows one account, Acme Jira, and no network is used.
+
+Card 105 adds Trello to the same tab:
+
 - The token asks for read access only, and never expires until the user removes it at Trello.
-- Each secret is one Keychain item, named by the account's id. With the sample data, secrets stay in memory. The sample data has a "Personal Trello" account on Side project.
+- Each sign-in is one Keychain item, named by the account's id. With the sample data, sign-ins stay in memory. The sample data has a "Personal Trello" account on Side project.
 - A muted line: "After each update, macOS asks once for your login password so the app can read the token. Choose Always Allow."
-- With no account: "No trackers connected." and "Add account…". Nothing else in the app asks for one.
 - Trello's cards are read only: the cards the member is on in open lists, a search on a board, and a lookup by `#44` or `44` (needs the project's board), an 8-character short link or a `trello.com/c/…` address. A card's key is `#<number>`. Trello keeps no time, so it never appears in time review.
 
 ### Shortcuts

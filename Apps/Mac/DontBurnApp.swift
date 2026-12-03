@@ -22,10 +22,10 @@ struct DontBurnApp: App {
     @State private var sessionSwitcher: SessionSwitcherController
     /// Focus for Terminal and iTerm2, shared by the sessions and Settings.
     @State private var terminalFocus: TerminalFocus
-    /// The issue trackers, which only Settings reaches.
-    private let trackers = TrackerSetup.current(
+    /// The issue trackers' sign-ins and adapters, or `nil` without a bundle
+    /// identifier. With the sample data they never reach the Keychain or the network.
+    @State private var trackers = TrackerConnections.current(
         sampleData: SampleData.isRequested(by: launchArgument("DontBurnSampleData")),
-        standIn: launchArgument("DontBurnTrelloAddress"),
     )
 
     /// The open store, or `nil` when it could not be opened.
@@ -168,8 +168,8 @@ struct DontBurnApp: App {
     /// Always `nil` outside the Debug configuration, so a Release build never
     /// runs a frozen clock, a forced appearance, the sample data, a stand-in
     /// home folder for the Claude Code profiles, a short or simulated time away,
-    /// a stand-in login item, a session switcher shown at launch, a terminal
-    /// or editor that reads as not installed, or a stand-in for Trello's API.
+    /// a stand-in login item, a session switcher shown at launch, or a terminal
+    /// or editor that reads as not installed.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
             UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String
@@ -312,9 +312,9 @@ struct DontBurnApp: App {
         Settings {
             SettingsView(
                 container: container, localContainer: localContainer, hookSetup: hookSetup,
-                terminalFocus: terminalFocus, trackers: trackers, awaySettings: awaySettings,
+                terminalFocus: terminalFocus, awaySettings: awaySettings,
                 commandBarShortcut: statusItem.commandBar?.shortcut, switcherShortcut: sessionSwitcher.shortcut,
-                alerts: statusItem.alerts, navigation: settings,
+                alerts: statusItem.alerts, trackers: trackers, navigation: settings,
             )
         }
     }

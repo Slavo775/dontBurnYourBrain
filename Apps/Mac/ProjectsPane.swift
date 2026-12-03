@@ -51,8 +51,6 @@ struct ProjectsPane: View {
     let workspace: Workspace
     /// The open local store, or `nil` when it could not be opened.
     let localContainer: ModelContainer?
-    /// The issue trackers, for a project's place row, such as Board.
-    let trackers: TrackerSetup
 
     @Environment(\.modelContext) private var context
     /// Every project of every workspace: a folder is checked against all of them.
@@ -185,7 +183,6 @@ struct ProjectsPane: View {
                 isWorkspaceArchived: workspace.isArchived,
                 projects: projects,
                 localContainer: localContainer,
-                trackers: trackers,
                 nameFocusRequest: $nameFocusRequest,
                 save: save,
                 restore: { restore(selected) },
@@ -261,12 +258,14 @@ private struct ProjectForm: View {
     /// Every project of every workspace.
     let projects: [Project]
     let localContainer: ModelContainer?
-    let trackers: TrackerSetup
     @Binding var nameFocusRequest: Project.ID?
     let save: () -> Void
     let restore: () -> Void
 
     @FocusState private var isNameFocused: Bool
+    /// The trackers, or `nil` when they cannot be used, which leaves the Tracker row out.
+    @Environment(TrackerConnections.self) private var connections: TrackerConnections?
+    @Query(sort: \TrackerAccount.displayName) private var accounts: [TrackerAccount]
 
     var body: some View {
         // Scrolls rather than grows: the window keeps its size, however many folders.
@@ -309,7 +308,13 @@ private struct ProjectForm: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    ProjectTrackerRows(project: project, trackers: trackers, save: save)
+                    // No row at all until a tracker account exists.
+                    if let connections, !accounts.isEmpty {
+                        GridRow {
+                            label("Tracker")
+                            ProjectTrackerPicker(project: project, accounts: accounts, connections: connections)
+                        }
+                    }
                     GridRow {
                         label("Folders")
                         if let localContainer {
@@ -329,6 +334,8 @@ private struct ProjectForm: View {
         .scrollBounceBehavior(.basedOnSize)
         .onChange(of: project.name) { save() }
         .onChange(of: project.isTimeTracked) { save() }
+        .onChange(of: project.trackerAccount?.id) { save() }
+        .onChange(of: project.trackerScope) { save() }
         .onChange(of: nameFocusRequest, initial: true) {
             guard nameFocusRequest == project.id else { return }
             nameFocusRequest = nil
@@ -372,12 +379,10 @@ private func projectsPreview(withLocalStore: Bool) -> some View {
     )).first
     return Group {
         if let container, let acme {
-            ProjectsPane(
-                workspace: acme, localContainer: withLocalStore ? .sampleFolders(for: container) : nil,
-                trackers: .sample,
-            )
-            .modelContainer(container)
-            .frame(width: 539, height: 420)
+            ProjectsPane(workspace: acme, localContainer: withLocalStore ? .sampleFolders(for: container) : nil)
+                .modelContainer(container)
+                .environment(TrackerConnections.sample)
+                .frame(width: 539, height: 420)
         }
     }
 }
