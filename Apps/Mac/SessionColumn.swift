@@ -108,8 +108,12 @@ final class SessionColumn {
         self.fixedTime = fixedTime
         self.readHooks = readHooks
         monitor?.onEvent = { [weak self] event in
-            // Every report is looked up again, also of the same key, so a lookup that failed before is asked again.
-            if event.name == HookEvent.issueReportName {
+            // Every report the session took is looked up again, also of the same
+            // key, so a lookup that failed before is asked again. One that came
+            // from another process was refused, and asks nothing.
+            if event.name == HookEvent.issueReportName, self?.monitor?.currentSessions().contains(where: {
+                $0.id == event.sessionID && $0.processID == event.processID
+            }) == true {
                 self?.lookedUpKeys[event.sessionID] = nil
             }
             if self?.isShown == true {
