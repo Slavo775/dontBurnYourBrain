@@ -156,3 +156,27 @@ public struct ProfileReach: Equatable, Sendable {
         }
     }
 }
+
+/// The Dev build's stand-in for Trello's API, served on this Mac, so a check
+/// needs no real Trello account.
+///
+/// The value comes from a launch argument, which is input from outside the
+/// app, so its size and shape are checked before it is used.
+public enum TrelloStandIn {
+    /// The longest value that is read at all.
+    static let maximumLength = 64
+    /// The host names of this Mac that a plain `http` address may have.
+    static let loopbackHosts: Set<String> = ["127.0.0.1", "localhost"]
+
+    /// The address `raw` names, such as `http://127.0.0.1:8123`, or `nil`
+    /// unless it is plain `http` to this Mac, with an optional port and
+    /// nothing else: no user, path, query or fragment.
+    public static func address(from raw: String) -> String? {
+        guard raw.utf8.count <= maximumLength, let components = URLComponents(string: raw),
+              components.scheme == "http", let host = components.host, loopbackHosts.contains(host),
+              components.user == nil, components.password == nil, ["", "/"].contains(components.path),
+              components.query == nil, components.fragment == nil
+        else { return nil }
+        return "http://\(host)" + (components.port.map { ":\($0)" } ?? "")
+    }
+}

@@ -3,10 +3,10 @@ import os
 import SwiftData
 import SwiftUI
 
-/// What the Trackers tab's list has chosen: an account, or the one being added.
+/// What the Trackers tab's list has chosen: an account, or the one of a kind being added.
 private enum TrackerRow: Hashable {
     case account(TrackerAccount.ID)
-    case new
+    case new(TrackerKind)
 }
 
 /// An account as the removal dialog names it, because the dialog outlives the account it removes.
@@ -27,9 +27,11 @@ struct TrackersPane: View {
     @State private var removalCandidate: AccountName?
     @State private var removalError: String?
 
-    /// Whether the new account's form shows. Choosing another row drops what was typed.
-    private var isAdding: Bool {
-        selection == .new
+    /// The kind of the account being added, whose form shows, or `nil`.
+    /// Choosing another row drops what was typed.
+    private var newKind: TrackerKind? {
+        guard case let .new(kind) = selection else { return nil }
+        return kind
     }
 
     private var selected: TrackerAccount? {
@@ -39,8 +41,8 @@ struct TrackersPane: View {
 
     var body: some View {
         Group {
-            if accounts.isEmpty, !isAdding {
-                NoTrackersView { selection = .new }
+            if accounts.isEmpty, newKind == nil {
+                NoTrackersView { selection = .new($0) }
             } else {
                 HStack(spacing: 0) {
                     list
@@ -65,7 +67,7 @@ struct TrackersPane: View {
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("""
-            Its email and token are deleted from the Keychain. \
+            Its sign-in is deleted from the Keychain. \
             Its projects lose their tracker, and linked issues keep their key and title.
             """)
         }
@@ -85,9 +87,9 @@ struct TrackersPane: View {
                 Text(verbatim: account.displayName.shownName)
                     .tag(TrackerRow.account(account.id))
             }
-            if isAdding {
-                Text("New Jira account")
-                    .tag(TrackerRow.new)
+            if let newKind {
+                Text("New \(newKind.name) account")
+                    .tag(TrackerRow.new(newKind))
             }
         }
         .listStyle(.sidebar)
@@ -101,17 +103,20 @@ struct TrackersPane: View {
         .clipped()
     }
 
-    /// + and − under the list. − on the new account drops it.
+    /// + and − under the list. + asks which kind of tracker. − on the new account drops it.
     private var bar: some View {
         HStack(spacing: 0) {
-            Button {
-                selection = .new
+            Menu {
+                NewAccountChoices { selection = .new($0) }
             } label: {
                 Image(systemName: "plus")
                     .frame(width: 30, height: 26)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("Add a Jira account")
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Add an account")
             Button {
                 if let selected {
                     removalCandidate = AccountName(id: selected.id, name: selected.displayName.shownName)
@@ -123,7 +128,7 @@ struct TrackersPane: View {
                     .frame(width: 30, height: 26)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel(isAdding ? "Cancel the new account" : "Remove this account")
+            .accessibilityLabel(newKind != nil ? "Cancel the new account" : "Remove this account")
             .disabled(selection == nil)
             Spacer()
         }
@@ -134,8 +139,12 @@ struct TrackersPane: View {
 
     @ViewBuilder
     private var detail: some View {
-        if isAdding {
-            NewJiraAccountForm(connections: connections) { selection = .account($0.id) }
+        if let newKind {
+            // The one place a view tells the kinds apart: each asks for its own sign-in.
+            switch newKind {
+            case .jira: NewJiraAccountForm(connections: connections) { selection = .account($0.id) }
+            case .trello: NewTrelloAccountForm(connections: connections) { selection = .account($0.id) }
+            }
         } else if let selected {
             TrackerAccountForm(account: selected, connections: connections, save: save)
                 .id(selected.id)
@@ -169,14 +178,29 @@ struct TrackersPane: View {
 /// The Trackers tab with no account: one line, and a way to add the first,
 /// as the Workspaces and Rhythm tabs show theirs.
 private struct NoTrackersView: View {
-    let add: () -> Void
+    let add: (TrackerKind) -> Void
 
     var body: some View {
         ContentUnavailableView {
             Label("No tracker connected", systemImage: "checklist")
         } actions: {
-            Button("Add a Jira account", action: add)
-                .buttonStyle(.borderedProminent)
+            Menu("Add an account") {
+                NewAccountChoices(add: add)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.borderedProminent)
+            .fixedSize()
+        }
+    }
+}
+
+/// One choice per kind of tracker, in a menu that adds an account.
+private struct NewAccountChoices: View {
+    let add: (TrackerKind) -> Void
+
+    var body: some View {
+        ForEach(TrackerKind.allCases, id: \.self) { kind in
+            Button("New \(kind.name) account") { add(kind) }
         }
     }
 }

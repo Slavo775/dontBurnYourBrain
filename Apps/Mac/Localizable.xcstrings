@@ -222,6 +222,9 @@
     "A workspace is one area of work, such as one client." : {
 
     },
+    "API key" : {
+
+    },
     "API token" : {
 
     },
@@ -229,9 +232,6 @@
 
     },
     "Add 15 minutes" : {
-
-    },
-    "Add a Jira account" : {
 
     },
     "Add a note" : {
@@ -255,6 +255,9 @@
     "Add account" : {
 
     },
+    "Add an account" : {
+
+    },
     "Add an entry by hand with the + button." : {
 
     },
@@ -273,10 +276,16 @@
     "Added outside this app, so it is removed by hand." : {
 
     },
+    "Adding" : {
+
+    },
     "After %lld min without input" : {
 
     },
     "After a break" : {
+
+    },
+    "After each update, macOS asks once for your login password so the app can read the token. Choose Always Allow." : {
 
     },
     "After you move or rename the app, install the hook again." : {
@@ -515,9 +524,6 @@
     "Email" : {
 
     },
-    "Email and API token, kept in the Keychain on this Mac." : {
-
-    },
     "End" : {
 
     },
@@ -527,6 +533,9 @@
     "End break" : {
 
     },
+    "Enter the API key, with letters and digits only." : {
+
+    },
     "Enter the API token, with no spaces." : {
 
     },
@@ -534,6 +543,9 @@
 
     },
     "Enter the site's address, such as https://acme.atlassian.net." : {
+
+    },
+    "Enter the token, with letters and digits only." : {
 
     },
     "Entries can't be shown or changed right now." : {
@@ -567,6 +579,9 @@
 
     },
     "General" : {
+
+    },
+    "Get a token" : {
 
     },
     "History" : {
@@ -614,19 +629,22 @@
     "It would overlap another entry, %@." : {
 
     },
-    "Its email and token are deleted from the Keychain. Its projects lose their tracker, and linked issues keep their key and title." : {
-
-    },
     "Its entries stay when this is off." : {
 
     },
     "Its history and its folders stay. You can restore it from the Archived list." : {
 
     },
+    "Its sign-in is deleted from the Keychain. Its projects lose their tracker, and linked issues keep their key and title." : {
+
+    },
     "Jira asks for an API token so the app can read your issues. The email and the token are kept in the Keychain on this Mac, never in the app's data." : {
 
     },
     "Jumps to the exact tab" : {
+
+    },
+    "Kept in the Keychain on this Mac." : {
 
     },
     "Key %lld" : {
@@ -668,7 +686,7 @@
     "Needs you" : {
 
     },
-    "New Jira account" : {
+    "New %@ account" : {
 
     },
     "New preset" : {
@@ -801,6 +819,12 @@
 
     },
     "Page" : {
+
+    },
+    "Paste the token" : {
+
+    },
+    "Paste your API key" : {
 
     },
     "Pause" : {
@@ -1097,6 +1121,9 @@
     "The hooks in settings.json are not in the form Claude Code writes." : {
 
     },
+    "The key comes from the Power-Up you registered in Trello's admin portal." : {
+
+    },
     "The profile has no settings.json." : {
 
     },
@@ -1139,9 +1166,6 @@
     "This entry's block is still running. Only its note can change until the block ends." : {
 
     },
-    "This kind of tracker is not supported yet." : {
-
-    },
     "This session's tab is gone." : {
 
     },
@@ -1169,6 +1193,9 @@
     "Today: %@ tracked" : {
 
     },
+    "Token" : {
+
+    },
     "Total" : {
 
     },
@@ -1182,6 +1209,18 @@
 
     },
     "Trackers can't be shown or changed right now." : {
+
+    },
+    "Trello could not be reached. Check the network, then try again." : {
+
+    },
+    "Trello refused the API key or the token. Check both, or get a new token." : {
+
+    },
+    "Trello sent an answer the app can't read. Try again later." : {
+
+    },
+    "Trello shows a token once you allow read-only access." : {
 
     },
     "Try again" : {
