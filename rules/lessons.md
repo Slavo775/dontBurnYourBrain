@@ -262,7 +262,7 @@ These were learned in the reference flow before this project started. All are `a
 
 - **What happened:** on card #105 (PR #102), round 2, the Tester set `AXFocused` on a field of the add sheet while the Dev app was in the background, and the app came to the front while the maintainer was typing. Two steps started without the 10-second input check, and the Developer pressed Add after 6 seconds without input. Nothing was left behind.
 - **Root cause:** "Running the Dev build" names focus through the accessibility API as the safe way in, and puts the input check only before an opening, a key posted to the whole Mac and a step that brings another app forward.
-- **Proposed change:** in `rules/testing.md`, "Running the Dev build": the input check also comes before each step that sets focus, presses a control or sends keys in the Dev app, and the focus rule says that setting focus can bring the app forward.
+- **Proposed change:** in `rules/testing.md`, "Running the Dev build": the input check also comes before each step that sets focus, presses a control or sends keys in the Dev app, with one check's keys and presses as one step, and the focus rule says that setting focus can bring the app forward. Closing what a role's own steps opened needs no input check and is done at once.
 
 ## 2026-12-03 · A window on another Space looked closed · accepted
 
@@ -280,4 +280,4 @@ These were learned in the reference flow before this project started. All are `a
 
 - **What happened:** on card #105, round 2, the Developer updated PR #102's body with `gh pr edit --body-file -`, and the body was empty for about a minute until the Developer restored it.
 - **Root cause:** not reproduced. On 2026-12-03, text piped or sent as a heredoc reached `gh` and `git` intact. But the agents' shell rewrites some commands before they run, and a top-level `cat` of two files failed there. `gh pr edit` takes an empty body without a word, so nothing caught it.
-- **Proposed change:** one rule in `rules/git.md`, "The pull request": a body or a comment, a verdict included, is written to a file outside the repository and passed by its path, never through stdin, and read back afterwards.
+- **Proposed change:** one rule in `rules/git.md`, "The pull request": a body or a comment, a verdict included, is written to a file outside the repository and passed by its path, never through stdin, and read back afterwards. "Verdicts" in the same file points to it, and `rules/roles/reviewer.md` and `.claude/agents/reviewer.md` name the verdict's file as the one file the Reviewer writes.

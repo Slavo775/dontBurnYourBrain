@@ -30,7 +30,7 @@
 
 ## Verdicts
 
-The Tester and the Reviewer post their verdict as a comment on the pull request, because all agents share one GitHub account and cannot approve. The first line names the commit it was given on:
+The Tester and the Reviewer post their verdict as a comment on the pull request, because all agents share one GitHub account and cannot approve. It goes through a file, as "The pull request" above says. The first line names the commit it was given on:
 
 ```
 APPROVE: <short reason> (on <short sha>)
