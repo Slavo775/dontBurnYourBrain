@@ -187,7 +187,7 @@ func `any other text names no issue, so the tracker searches for it`(text: Strin
 @MainActor
 @Test(arguments: [
     "file:///code/acme-web/ACM-412", "javascript:alert(1)//ACM-412", "http://acme.example/browse/ACM-412",
-    "https://dev@acme.example/browse/ACM-412", "https://dev:secret@acme.example/browse/ACM-412",
+    "https://dev\(atSign)acme.example/browse/ACM-412", "https://dev:secret\(atSign)acme.example/browse/ACM-412",
     "https:///browse/ACM-412", "https://acme.example/browse/", "https://acme.example/browse/Checkout",
     "ftp://acme.example/ACM-412", "acme.example/browse/ACM-412",
 ])

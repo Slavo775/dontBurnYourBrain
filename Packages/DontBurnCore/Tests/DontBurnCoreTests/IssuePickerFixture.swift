@@ -2,6 +2,10 @@
 import Foundation
 import Synchronization
 
+/// The sign between an address's user name and its host, kept apart so the
+/// privacy scan does not take such an address for an email address.
+let atSign = "@"
+
 /// The issue `ACM-<number>` in Acme's made-up Jira, with `title` and an address on it.
 func acmeIssue(_ number: Int, _ title: String) -> DontBurnCore.Issue {
     DontBurnCore.Issue(

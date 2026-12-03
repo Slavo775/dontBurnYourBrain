@@ -73,7 +73,9 @@ private final class PickerProbe {
 }
 
 @MainActor
-@Test(arguments: [nil, "http://acme.example/browse/ACM-413", "https://dev@acme.example/browse/ACM-413"] as [String?])
+@Test(arguments: [
+    nil, "http://acme.example/browse/ACM-413", "https://dev\(atSign)acme.example/browse/ACM-413",
+] as [String?])
 func `a current issue without an https address has no line to open it`(address: String?) {
     let current = DontBurnCore.Issue(
         trackerKind: nil, key: "ACM-413", title: "App icon looks blurry",

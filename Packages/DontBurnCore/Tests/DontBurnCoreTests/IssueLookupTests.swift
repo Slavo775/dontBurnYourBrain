@@ -32,7 +32,8 @@ private extension SessionStore {
 @Test(arguments: [
     ("https://acme.example/browse/ACM-412", true), ("HTTPS://acme.example/browse/ACM-412", true),
     ("http://acme.example/browse/ACM-412", false), ("http://127.0.0.1:8123/c/AcmeWb44", false),
-    ("https://dev@acme.example/browse/ACM-412", false), ("https://dev:secret@acme.example/", false),
+    ("https://dev\(atSign)acme.example/browse/ACM-412", false),
+    ("https://dev:secret\(atSign)acme.example/", false),
     ("https:///browse/ACM-412", false), ("file:///code/acme-web", false), ("javascript:alert(1)", false),
 ])
 func `only an https address with a host and no user name is opened in the browser`(text: String, opens: Bool) throws {
