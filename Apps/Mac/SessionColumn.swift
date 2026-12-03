@@ -1,3 +1,4 @@
+import AppKit
 import DontBurnCore
 import Foundation
 import Observation
@@ -54,6 +55,9 @@ final class SessionColumn {
     let terminalFocus: TerminalFocus
     private let projects: ModelContext?
     private let folders: ModelContext?
+    /// The projects' trackers, or `nil` for none: then no issue is looked up,
+    /// and the picker offers the earlier issues and a typed key only.
+    private let trackers: SessionTrackers?
     /// The instant the column is frozen at, or `nil` to follow the clock.
     /// Settable, so a test moves the column's clock on. The app never changes it.
     var fixedTime: Date?
@@ -61,6 +65,17 @@ final class SessionColumn {
     private let readHooks: () -> [HookStatus]
     /// The projects as of the last ``lookUpProjects()``, by session id.
     @ObservationIgnored private(set) var sessionProjects: [AgentSession.ID: Project] = [:]
+    /// The open issue picker, which the column shows in place of its list, or `nil`.
+    private(set) var picker: IssuePicker?
+    /// The session whose issue the open picker sets.
+    @ObservationIgnored private(set) var pickerSessionID: AgentSession.ID?
+    /// Called after an issue's address was opened in the browser, which the panel would cover.
+    @ObservationIgnored var onOpenedAddress: (() -> Void)?
+    /// The key each session's current issue was looked up by since its last
+    /// report or choice, so it is asked about once. See ``lookUpIssue(of:)``.
+    @ObservationIgnored private var lookedUpKeys: [AgentSession.ID: String] = [:]
+    /// The lookups still running, by session.
+    @ObservationIgnored private var lookups: [AgentSession.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var timer: Timer?
     /// When each row whose tab is gone leaves.
     @ObservationIgnored private var leaving: [AgentSession.ID: Date] = [:]
@@ -72,25 +87,39 @@ final class SessionColumn {
     ///
     /// `readHooks` runs only when the column is shown and there is no session,
     /// once each time. With `fixedTime` the list is the one of that instant.
-    /// `focus` brings the rows' tabs forward.
+    /// `focus` brings the rows' tabs forward. `tracker` gives the tracker of
+    /// a project's account in a scope, read with the context of the accounts'
+    /// store, which the sessions' issues are looked up in. See ``SessionTrackers``.
     init(
         monitor: SessionMonitor?,
         focus: TerminalFocus,
         container: ModelContainer?,
         localContainer: ModelContainer?,
         fixedTime: Date?,
+        tracker: (@MainActor (TrackerAccount, String?, ModelContext) -> IssuePicker.Tracker)? = nil,
         readHooks: @escaping () -> [HookStatus],
     ) {
         self.monitor = monitor
         terminalFocus = focus
-        projects = container?.mainContext
+        let projects = container?.mainContext
+        self.projects = projects
         folders = localContainer?.mainContext
+        trackers = projects.flatMap { context in tracker.map { SessionTrackers(make: $0, context: context) } }
         self.fixedTime = fixedTime
         self.readHooks = readHooks
-        monitor?.onEvent = { [weak self] in
+        monitor?.onEvent = { [weak self] event in
+            // Every report the session took is looked up again, also of the same
+            // key, so a lookup that failed before is asked again. One that came
+            // from another process was refused, and asks nothing.
+            if event.name == HookEvent.issueReportName, self?.monitor?.currentSessions().contains(where: {
+                $0.id == event.sessionID && $0.processID == event.processID
+            }) == true {
+                self?.lookedUpKeys[event.sessionID] = nil
+            }
             if self?.isShown == true {
                 self?.lookUpProjects()
                 self?.look()
+                self?.lookUpIssues()
             }
             self?.onChange?()
         }
@@ -141,6 +170,8 @@ final class SessionColumn {
         timer?.invalidate()
         timer = nil
         guard isShown else {
+            closePicker()
+            cancelLookUps()
             // A row whose tab is gone leaves at once, and no note waits for the next time.
             for id in leaving.keys {
                 monitor?.forget(id)
@@ -151,6 +182,7 @@ final class SessionColumn {
         }
         lookUpProjects()
         look()
+        lookUpIssues()
         if list.isEmpty {
             noSessions = NoSessions(hooks: readHooks())
         }
@@ -176,9 +208,12 @@ final class SessionColumn {
             leaving[id] = nil
             notes[id] = nil
         }
+        let sessions = monitor?.currentSessions() ?? []
+        if let pickerSessionID, !sessions.contains(where: { $0.id == pickerSessionID }) {
+            closePicker()
+        }
         let new = SessionList(
-            sessions: monitor?.currentSessions() ?? [], filter: filter ?? list.filter,
-            automationDenied: terminalFocus.denied, at: now,
+            sessions: sessions, filter: filter ?? list.filter, automationDenied: terminalFocus.denied, at: now,
         ) { sessionProjects[$0.id] }
         if new != list {
             list = new
@@ -214,5 +249,134 @@ final class SessionColumn {
             log.error("The sessions' projects could not be read, error \((error as NSError).code)")
         }
         sessionProjects = found
+    }
+}
+
+// MARK: - Issues
+
+extension SessionColumn {
+    /// Opens the issue picker of the listed session `id`, in place of the
+    /// list, with its current and earlier issues and its project's tracker.
+    func openPicker(for id: AgentSession.ID) {
+        guard let row = list.rows.first(where: { $0.id == id }) else { return }
+        // Made afresh: the owner asked, so the Keychain may be read again.
+        let project = sessionProjects[id]
+        let tracker = project?.trackerAccount.flatMap { trackers?.pickerTracker(for: $0, scope: project?.trackerScope) }
+        picker = IssuePicker(
+            title: row.name, current: row.issue?.issue, earlier: row.earlierIssues.map(\.issue), tracker: tracker,
+            clock: ContinuousClock(),
+        )
+        pickerSessionID = id
+    }
+
+    /// Closes the issue picker, and the list shows again.
+    func closePicker() {
+        picker = nil
+        pickerSessionID = nil
+    }
+
+    /// Does what `row` of the open picker offers: opens the current issue's
+    /// address, takes the issue off, or makes the chosen or typed issue the
+    /// session's, and asks the tracker about it. A line that offers nothing
+    /// is ignored.
+    func take(_ row: IssuePicker.Row) {
+        guard let id = pickerSessionID else { return }
+        switch row {
+        case let .open(_, address):
+            open(address)
+        case .takeOff:
+            takeIssueOff(of: id)
+        case let .use(issue), let .issue(issue):
+            monitor?.choose(issue, for: id)
+            lookedUpKeys[id] = nil
+            closePicker()
+            look()
+            lookUpIssue(of: id)
+        case .heading, .loading, .failed, .noMatch, .noIssues:
+            break
+        }
+    }
+
+    /// Opens the current issue of the session `id` in the default browser,
+    /// when its address is `https`, and the panel closes.
+    func openIssueAddress(of id: AgentSession.ID) {
+        guard let address = monitor?.currentSessions().first(where: { $0.id == id })?.issues?.current?.browserAddress
+        else { return }
+        open(address)
+    }
+
+    /// Takes the current issue of the session `id` off.
+    func takeIssueOff(of id: AgentSession.ID) {
+        monitor?.clearIssue(of: id)
+        closePicker()
+        look()
+    }
+
+    /// Asks the tracker of the project of the session `id` about its current
+    /// issue, once since its last report or choice, and takes the answer
+    /// when the tracker gives one.
+    ///
+    /// Only while the wide panel shows the column: after each report of the
+    /// session's agent and each issue the owner chose, and when the column
+    /// appears, for a current issue not looked up since its last report or
+    /// choice. Never while the panel is closed or compact, and never on a
+    /// timer. A lookup still running when the column hides is cancelled, and
+    /// asked again when it appears. Without a tracker, or for a session
+    /// without an issue, nothing is asked. A lookup that gets no answer
+    /// changes nothing. A tracker that could not be made is not made again
+    /// for a lookup, as ``SessionTrackers`` says.
+    func lookUpIssue(of id: AgentSession.ID) {
+        guard let session = monitor?.currentSessions().first(where: { $0.id == id }) else { return }
+        lookUp(session)
+    }
+
+    /// Looks up each session's current issue that was not looked up since its
+    /// last report or choice, as ``lookUpIssue(of:)`` says.
+    func lookUpIssues() {
+        let sessions = monitor?.currentSessions() ?? []
+        // A session that went takes its entry with it.
+        lookedUpKeys = lookedUpKeys.filter { entry in sessions.contains { $0.id == entry.key } }
+        for session in sessions {
+            lookUp(session)
+        }
+    }
+
+    /// Cancels the lookups still running, which are asked again when the column appears.
+    private func cancelLookUps() {
+        for (id, lookup) in lookups {
+            lookup.cancel()
+            lookedUpKeys[id] = nil
+        }
+        lookups = [:]
+    }
+
+    /// See ``lookUpIssue(of:)``.
+    private func lookUp(_ session: AgentSession) {
+        let id = session.id
+        guard isShown, let issue = session.issues?.current, lookedUpKeys[id] != issue.key, let trackers,
+              let project = sessionProjects[id], let account = project.trackerAccount
+        else { return }
+        // Before the tracker is made, so one that cannot be made is not asked for again for this key.
+        lookedUpKeys[id] = issue.key
+        guard let tracker = trackers.lookUpAdapter(for: account, scope: project.trackerScope) else { return }
+        lookups[id]?.cancel()
+        // The column cannot wait: a tracker may take up to its timeout to answer.
+        lookups[id] = Task { [self] in
+            let answer = await issue.lookedUp(in: tracker)
+            // A cancelled lookup's place may hold a newer one already.
+            guard !Task.isCancelled else { return }
+            lookups[id] = nil
+            if let answer {
+                monitor?.takeLookUp(answer, for: id)
+                look()
+            }
+        }
+    }
+
+    /// Opens `address`, an `https` one, in the default browser, only ever
+    /// because the owner asked, and the panel closes, as after a Focus.
+    private func open(_ address: URL) {
+        NSWorkspace.shared.open(address)
+        onOpenedAddress?()
     }
 }

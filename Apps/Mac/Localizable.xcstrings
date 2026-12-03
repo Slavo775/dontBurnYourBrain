@@ -339,6 +339,9 @@
     "Ask what the time away was" : {
 
     },
+    "Assigned to me" : {
+
+    },
     "Away for %@" : {
 
     },
@@ -436,6 +439,9 @@
     "Choose an account" : {
 
     },
+    "Choose an issue" : {
+
+    },
     "Claude" : {
 
     },
@@ -497,6 +503,9 @@
     "Create an API token" : {
 
     },
+    "Current issue" : {
+
+    },
     "Custom block" : {
 
     },
@@ -525,6 +534,9 @@
 
     },
     "Discard" : {
+
+    },
+    "Earlier in this session" : {
 
     },
     "Edit entry" : {
@@ -590,6 +602,9 @@
     "Folders" : {
 
     },
+    "Found in %@" : {
+
+    },
     "General" : {
 
     },
@@ -630,6 +645,15 @@
 
     },
     "Installed for a copy of the app at another place. Install again to use this copy." : {
+
+    },
+    "Issue" : {
+
+    },
+    "Issue %@" : {
+
+    },
+    "Issue for %@" : {
 
     },
     "Issue reports" : {
@@ -678,6 +702,9 @@
 
     },
     "Loading" : {
+
+    },
+    "Loading…" : {
 
     },
     "Long break" : {
@@ -732,6 +759,9 @@
 
     },
     "No install of the hook into this file is on record." : {
+
+    },
+    "No issues in this session yet." : {
 
     },
     "No match" : {
@@ -798,6 +828,9 @@
 
     },
     "Open" : {
+
+    },
+    "Open %@ in the browser" : {
 
     },
     "Open Settings, Sessions" : {
@@ -938,6 +971,12 @@
     "Save this week's entries as a CSV file" : {
 
     },
+    "Search, or type a key or an address" : {
+
+    },
+    "Searching %@…" : {
+
+    },
     "Second part" : {
 
     },
@@ -1029,6 +1068,9 @@
 
     },
     "Switch to" : {
+
+    },
+    "Take %@ off" : {
 
     },
     "Take a break" : {
@@ -1257,6 +1299,9 @@
         }
       }
     },
+    "Type a key or paste an address" : {
+
+    },
     "Type a workspace or a command" : {
 
     },
@@ -1270,6 +1315,9 @@
 
     },
     "Unnamed" : {
+
+    },
+    "Use %@" : {
 
     },
     "Use ⌘, ⌃ or ⌥ with the key" : {
@@ -1427,6 +1475,9 @@
     "min" : {
 
     },
+    "not found" : {
+
+    },
     "not installed" : {
 
     },
@@ -1459,6 +1510,12 @@
           }
         }
       }
+    },
+    "set by the agent" : {
+
+    },
+    "set by you" : {
+
     },
     "settings.json could not be read." : {
 

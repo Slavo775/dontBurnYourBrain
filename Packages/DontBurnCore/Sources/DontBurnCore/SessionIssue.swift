@@ -30,30 +30,45 @@ public struct SessionIssue: Codable, Equatable, Sendable {
         self.origin = origin
     }
 
-    /// This issue as `tracker` knows it, for a session whose project has a
-    /// tracker connected.
+    /// ``address`` when it may be opened in the browser, or `nil`: only an
+    /// `https` address with a host and without a user name. The app opens it
+    /// only when the owner asks.
+    public var browserAddress: URL? {
+        address.flatMap { IssueReport.isBrowserAddress($0) ? $0 : nil }
+    }
+
+    /// This issue as a plain one, typed by hand, as the issue picker lists it.
+    public var issue: Issue {
+        Issue(trackerKind: nil, key: key, title: title ?? "", webAddress: address)
+    }
+
+    /// What `tracker` answers about this issue's key, for a session whose
+    /// project has a tracker connected, or `nil` when it gives no answer.
     ///
-    /// When the tracker finds the key, its title and address replace these.
-    /// When it knows no such issue, the issue keeps its text and is marked
-    /// ``isNotFound``. When it fails, or cannot look issues up, the issue
-    /// comes back as it is, with no mark. Hand the answer to
-    /// ``SessionStore/takeLookUp(_:for:)``.
-    public func lookedUp(in tracker: any IssueTracking) async -> SessionIssue {
-        guard tracker.capabilities.contains(.lookUp) else { return self }
-        var answer = self
+    /// When the tracker finds the key, the answer holds its address, and its
+    /// title when ``IssueReport/shownTitle(_:)`` takes it, either `nil` when
+    /// the tracker gave none. When it knows no such issue, the answer is this
+    /// issue marked ``isNotFound``. When it fails, is cancelled, cannot look
+    /// issues up, or cannot tell about this key, as
+    /// ``IssueTracking/canLookUp(_:)`` says, there is no answer, and nothing
+    /// is to be taken. Hand an answer to ``SessionStore/takeLookUp(_:for:)``.
+    public func lookedUp(in tracker: any IssueTracking) async -> SessionIssue? {
+        guard tracker.capabilities.contains(.lookUp), tracker.canLookUp(key) else { return nil }
+        let found: Issue?
         do {
-            if let found = try await tracker.issue(for: key) {
-                answer.title = found.title
-                answer.address = found.webAddress
-                answer.isNotFound = false
-            } else {
-                answer.isNotFound = true
-            }
+            found = try await tracker.issue(for: key)
         } catch {
-            // A tracker that cannot answer says nothing about the key, so the agent's text stays, unmarked.
-            return self
+            // A tracker that cannot answer says nothing about the key.
+            return nil
         }
-        return answer
+        guard let found else {
+            var answer = self
+            answer.isNotFound = true
+            return answer
+        }
+        return SessionIssue(
+            key: key, title: IssueReport.shownTitle(found.title), address: found.webAddress, origin: origin,
+        )
     }
 }
 
@@ -104,8 +119,10 @@ public struct SessionIssues: Codable, Equatable, Sendable {
 
     /// Makes `issue`, which the owner chose from a tracker or typed, the
     /// current issue, and moves the one before to the front of ``earlier``.
+    /// An empty title counts as none.
     public mutating func choose(_ issue: Issue) {
-        makeCurrent(SessionIssue(key: issue.key, title: issue.title, address: issue.webAddress, origin: .owner))
+        let title = issue.title.isEmpty ? nil : issue.title
+        makeCurrent(SessionIssue(key: issue.key, title: title, address: issue.webAddress, origin: .owner))
     }
 
     /// Leaves the session without a current issue, and moves the one it had
@@ -114,14 +131,19 @@ public struct SessionIssues: Codable, Equatable, Sendable {
         makeCurrent(nil)
     }
 
-    /// Takes the title, the address and the mark of `answer`, a tracker's
-    /// answer about ``current``, while ``current`` still has its key. Who set
-    /// the issue stays as it is.
+    /// Takes `answer`, a tracker's answer about ``current``, while ``current``
+    /// still has its key. An answer marked ``SessionIssue/isNotFound`` marks
+    /// it and changes nothing else. Any other clears the mark, and gives it
+    /// the tracker's title and address, each when the tracker gave one. Who
+    /// set the issue stays as it is.
     mutating func takeLookUp(_ answer: SessionIssue) {
-        guard current?.key == answer.key else { return }
-        current?.title = answer.title
-        current?.address = answer.address
-        current?.isNotFound = answer.isNotFound
+        guard var issue = current, issue.key == answer.key else { return }
+        issue.isNotFound = answer.isNotFound
+        if !answer.isNotFound {
+            issue.title = answer.title ?? issue.title
+            issue.address = answer.address ?? issue.address
+        }
+        current = issue
     }
 
     /// Drops the oldest earlier issue for good and returns it, or `nil` when
@@ -218,8 +240,6 @@ private func encodedSize(of value: some Encodable, key: String, in encoder: JSON
 public extension SessionStore {
     /// Makes `issue`, which the owner chose, the current issue of the session
     /// `id`. Nothing happens when there is no such session.
-    ///
-    /// Card #108 calls it from the panel. Until then only the tests do.
     mutating func choose(_ issue: Issue, for id: AgentSession.ID) {
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
         var issues = sessions[index].issues ?? SessionIssues()
@@ -227,9 +247,19 @@ public extension SessionStore {
         sessions[index].issues = issues
     }
 
-    /// Takes `answer`, ``SessionIssue/lookedUp(in:)`` of the current issue
-    /// of the session `id`, while that issue still has the key it was asked
-    /// about. Nothing happens when there is no such session.
+    /// Takes the current issue of the session `id` off, as the owner asked,
+    /// and keeps it first among the earlier ones. Nothing happens when there
+    /// is no such session, or it has no issue.
+    mutating func clearIssue(of id: AgentSession.ID) {
+        guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
+        sessions[index].issues?.clear()
+    }
+
+    /// Takes `answer`, the answer ``SessionIssue/lookedUp(in:)`` gave about
+    /// the current issue of the session `id`, while that issue still has the
+    /// key it was asked about: a mark of "not found", or the tracker's title
+    /// and address. Nothing happens when there is no such session. A lookup
+    /// that gave no answer has nothing to hand over.
     mutating func takeLookUp(_ answer: SessionIssue, for id: AgentSession.ID) {
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return }
         sessions[index].issues?.takeLookUp(answer)

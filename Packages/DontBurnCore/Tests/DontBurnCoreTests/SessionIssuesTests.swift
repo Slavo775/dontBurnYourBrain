@@ -204,9 +204,9 @@ private struct AnsweringTracker: IssueTracking {
     ))
 }
 
-@Test func `a key the tracker does not know keeps the agent's text and is marked not found`() async {
+@Test func `a key the tracker does not know keeps the agent's text and is marked not found`() async throws {
     let reported = SessionIssue(key: "ACM-999", title: "Invented title", origin: .agent)
-    let answer = await reported.lookedUp(in: SampleIssueTracker())
+    let answer = try #require(await reported.lookedUp(in: SampleIssueTracker()))
 
     #expect(answer.isNotFound)
     #expect(answer.key == "ACM-999")
@@ -214,25 +214,35 @@ private struct AnsweringTracker: IssueTracking {
     #expect(answer.origin == .agent)
 }
 
-@Test func `a tracker that finds the key later takes the not found mark away`() async {
+@Test func `a tracker that finds the key later takes the not found mark away`() async throws {
     let reported = SessionIssue(key: "ACM-412", title: "Invented title", origin: .agent)
-    let notFound = await reported.lookedUp(in: AnsweringTracker(answer: .success(nil)))
+    let notFound = try #require(await reported.lookedUp(in: AnsweringTracker(answer: .success(nil))))
     #expect(notFound.isNotFound)
 
-    let found = await notFound.lookedUp(in: SampleIssueTracker())
+    let found = try #require(await notFound.lookedUp(in: SampleIssueTracker()))
     #expect(!found.isNotFound)
 }
 
-@Test func `a tracker that fails or cannot look issues up changes nothing and marks nothing`() async {
-    let reported = SessionIssue(key: "ACM-999", title: "Invented title", origin: .agent)
+@Test func `a tracker that fails or cannot look issues up changes nothing and marks nothing`() async throws {
+    var store = try storeWithAcmeSession()
+    try store.apply(acmeReport("ACM-999"), at: HookLine.time(1))
+    let reported = try #require(store.sessions.first?.issues?.current)
+    let before = store
     let trackers: [any IssueTracking] = [
         AnsweringTracker(answer: .failure(.unsupported(.lookUp))),
         SampleIssueTracker(capabilities: [.listMyIssues, .search, .linkTime, .keepTime]),
         SampleIssueTracker(capabilities: []),
     ]
     for tracker in trackers {
-        #expect(await reported.lookedUp(in: tracker) == reported)
+        let answer = await reported.lookedUp(in: tracker)
+        #expect(answer == nil)
+        // As the column does: only a real answer is handed to the store.
+        if let answer {
+            store.takeLookUp(answer, for: HookLine.acme)
+        }
     }
+
+    #expect(store == before)
 }
 
 @Test func `the store takes the answer for the current issue and keeps who set it`() async throws {
@@ -240,7 +250,8 @@ private struct AnsweringTracker: IssueTracking {
     store.choose(ownersIssue("ACM-412"), for: HookLine.acme)
     let current = try #require(store.sessions.first?.issues?.current)
 
-    await store.takeLookUp(current.lookedUp(in: SampleIssueTracker()), for: HookLine.acme)
+    let answer = try #require(await current.lookedUp(in: SampleIssueTracker()))
+    store.takeLookUp(answer, for: HookLine.acme)
 
     let looked = try #require(store.sessions.first?.issues?.current)
     #expect(looked.title == SampleData.issues[0].title)
@@ -252,7 +263,7 @@ private struct AnsweringTracker: IssueTracking {
     var store = try storeWithAcmeSession()
     try store.apply(acmeReport("ACM-999"), at: HookLine.time(1))
     let asked = try #require(store.sessions.first?.issues?.current)
-    let answer = await asked.lookedUp(in: SampleIssueTracker())
+    let answer = try #require(await asked.lookedUp(in: SampleIssueTracker()))
     try store.apply(acmeReport("ACM-415"), at: HookLine.time(2))
     let before = store
 
