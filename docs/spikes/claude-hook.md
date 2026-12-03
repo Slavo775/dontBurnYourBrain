@@ -242,6 +242,29 @@ What card #106 does with it:
 - The hook tool sends `reason` too. A `SessionEnd` with `reason` `clear` or `resume` no longer ends the session. The `SessionStart` with `source` `clear` or `resume` that follows from the same `claude` process gives that process's row the new id, in its place, so one tab keeps one row. Before, the row ended and a new one was added at the end of the list. `compact` still changes nothing.
 - The hook tool's `issue` command finds the session by `CLAUDE_PID` and `CLAUDE_CODE_SESSION_ID`, which the agent's Bash tool sees. In the Dev build a report reached `Sessions.json` 0.06 s after the command started, and the command itself took 0.03 s.
 
+## Card #107: how an agent learns to report its issue
+
+*3 Dec 2026.* Three ways to tell an agent about `dontburn-hook issue` were tried: a text to paste into `CLAUDE.md`, a skill, and the hook printing the text at `SessionStart`. A control had no instruction.
+
+**Method.** Sonnet, `claude -p` 2.1.335, the default profile. One fresh scratch project per conversation, outside the repository, with the Dev hook lines. Invented keys only. Everything was counted from each run's own stream-json.
+
+| Way | First prompt | Silent, no ticket | Named later | Task change | Done, then clear | Nags / denials / wrong keys |
+|---|---|---|---|---|---|---|
+| Text to paste (`CLAUDE.md`) | 10/10 | 10/10 | 3/3 | 3/3 | 3/3 | 0 |
+| Skill | 10/10 | 10/10 | 3/3 | 3/3 | 3/3 | 0 |
+| Hook prints at `SessionStart` | 10/10 | 10/10 | 3/3 | 3/3 | 3/3 | 0 |
+| Control, no instruction | 0/3 | | | | | |
+
+- **Length.** The text is 715 characters with the Release path, about 265 extra input tokens per conversation where it applies. A skill costs 92 tokens per conversation, for its name and description, and its body loaded only when a ticket came up: 19 of 19 ticket turns and 0 others.
+- **The first wording** said "clear when the work is done". Agents then cleared right after their fix, 3 of 3 in a pilot. The shipped wording clears only when the user says the issue is done or dropped.
+- **The permission entry.** `Bash('<path>' issue *)` let all 75 calls through. Without it the call was denied. `claude -p` ignores allow entries in an untrusted project's `.claude/settings.json`, so the trial put it in `.claude/settings.local.json`.
+- **The command form.** `issue` must come right after the quoted path. `HookCommand.text` with `issue` appended is read as a hook event and sends nothing. So `HookCommand` gains `quotedPath`, and the installed hook lines are unchanged.
+- **The owner chose the text to paste**, because it ties on reliability, has the least reach, the app writes nothing, and it is the least code. The skill needs an install, and the printing hook would change what the hook tool does for hook events.
+- **The hook tool still prints nothing for hook events**, so the rule in [Release and Dev](#release-and-dev) holds.
+- **The shipped text, checked live** in the Dev build with `Sessions.json` counted: 10 of 10 sessions got the named ticket, 10 of 10 stayed silent with no ticket and no question, and 3 of 3 control sessions without the text got no issue.
+
+What the app does with it is in [design.md](../spec/design.md#sessions), under "Issue reports".
+
 ## The event format and the fields the app uses
 
 Claude Code passes each event as one JSON object on the hook's standard input. The spike logged one line per event. A made-up example, with paths written with `~`:
