@@ -16,7 +16,8 @@ public extension TimerEngine {
     /// next work entry takes the new issue, and a running break keeps the
     /// one it started with. An issue with the block's own key changes
     /// nothing. Throws an ``IssueLinkError`` before changing anything when
-    /// the issue does not fit the block's project.
+    /// the issue does not fit the block's project, or its time is not
+    /// tracked. Taking the issue off is always allowed.
     func changeIssue(to issue: Issue?, at now: Date) throws {
         let (block, state) = try current(at: now, allowed: [.working, .paused, .onBreak])
         try issue?.checkLinkable(for: block.project)

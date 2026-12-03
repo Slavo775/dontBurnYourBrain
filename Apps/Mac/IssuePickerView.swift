@@ -32,19 +32,22 @@ struct IssuePickerView: View {
             }
             // One line, so a long name is cut and never pushes Back.
             .lineLimit(1)
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(Color.muted)
-                    .accessibilityHidden(true)
-                TextField("Issue", text: $picker.text, prompt: Text(placeholder))
-                    .textFieldStyle(.plain)
-                    .focused($isFieldFocused)
-                    // A plain field with a prompt reads only the prompt, so VoiceOver gets a name by hand.
-                    .accessibilityLabel("Issue")
+            // Nothing to type for a picker that offers no issue, only the current one's actions.
+            if picker.offersIssues {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(Color.muted)
+                        .accessibilityHidden(true)
+                    TextField("Issue", text: $picker.text, prompt: Text(placeholder))
+                        .textFieldStyle(.plain)
+                        .focused($isFieldFocused)
+                        // A plain field with a prompt reads only the prompt, so VoiceOver gets a name by hand.
+                        .accessibilityLabel("Issue")
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(Color.sunken, in: .rect(cornerRadius: 8))
             }
-            .padding(.horizontal, 10)
-            .frame(height: 32)
-            .background(Color.sunken, in: .rect(cornerRadius: 8))
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {

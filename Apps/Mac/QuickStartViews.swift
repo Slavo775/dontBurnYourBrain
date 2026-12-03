@@ -233,19 +233,22 @@ struct CustomBlockForm: View {
                     .buttonSizing(.fitted)
                 }
             }
-            Button {
-                navigation.openCustomIssuePicker(sessions: sessions)
-            } label: {
-                StartRow(key: nil) {
-                    Text("Issue")
-                        .foregroundStyle(Color.muted)
-                    Spacer(minLength: 0)
-                    IssueKeyAndTitle(issue: navigation.customIssue, none: "None")
+            // Gone for a project untracked in Settings since it was chosen, which Start then drops.
+            if Issue.isOffered(for: navigation.customProject) {
+                Button {
+                    navigation.openCustomIssuePicker(sessions: sessions)
+                } label: {
+                    StartRow(key: nil) {
+                        Text("Issue")
+                            .foregroundStyle(Color.muted)
+                        Spacer(minLength: 0)
+                        IssueKeyAndTitle(issue: navigation.customIssue, none: "None")
+                    }
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Issue")
+                .accessibilityValue(navigation.customIssue.map { Text(verbatim: $0.key) } ?? Text("None"))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Issue")
-            .accessibilityValue(navigation.customIssue.map { Text(verbatim: $0.key) } ?? Text("None"))
             StartRow(key: nil) {
                 Text("Length")
                     .foregroundStyle(Color.muted)

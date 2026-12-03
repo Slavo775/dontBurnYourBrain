@@ -12,6 +12,9 @@ public enum IssueLinkError: Error, Equatable, Sendable {
     /// Jira account, an issue typed by hand with an account, or a tracker's
     /// issue with none.
     case trackerKindMismatch
+    /// The project's time is not tracked, so its blocks and entries name no
+    /// issue, see ``Issue/isOffered(for:)``.
+    case notTimeTracked
 }
 
 public extension IssueLink {
@@ -62,8 +65,16 @@ public extension TimeEntry {
 }
 
 public extension Issue {
+    /// Whether a block or an entry naming `project` may be given an issue:
+    /// with no project, or one whose time is tracked. One that names an
+    /// untracked project keeps the issue it has, which can only be taken off.
+    static func isOffered(for project: Project?) -> Bool {
+        project?.isTimeTracked != false
+    }
+
     /// This issue as a block or an entry naming `project` links it, with the
-    /// account it is linked from, or `nil` when it cannot be.
+    /// account it is linked from, or `nil` when it cannot be: for a project
+    /// whose time is not tracked, see ``isOffered(for:)``, and as follows.
     ///
     /// With a tracker account on the project, the issue is that account's:
     /// one of its kind as it is, and a key alone, typed or reported by an
@@ -73,6 +84,7 @@ public extension Issue {
     /// issue is kept as typed by hand: its key, title and address, with no
     /// tracker. What comes out always passes ``IssueLink/checkLinkable(_:from:for:)``.
     func linkable(for project: Project?) -> (issue: Issue, account: TrackerAccount?)? {
+        guard Self.isOffered(for: project) else { return nil }
         let account = project?.trackerAccount
         guard trackerKind == nil || account == nil || trackerKind == account?.kind else { return nil }
         let issue = Issue(trackerKind: account?.kind, key: key, title: title, webAddress: webAddress)
@@ -81,18 +93,19 @@ public extension Issue {
 }
 
 extension Issue {
-    /// Throws ``IssueLinkError/trackerKindMismatch`` when a block or an entry
-    /// naming `project` cannot link this issue, see ``linkable(for:)``.
+    /// Throws when a block or an entry naming `project` cannot link this
+    /// issue, see ``linkable(for:)``: ``IssueLinkError/notTimeTracked`` for a
+    /// project whose time is not tracked, otherwise ``IssueLinkError/trackerKindMismatch``.
     func checkLinkable(for project: Project?) throws(IssueLinkError) {
-        guard linkable(for: project) != nil else { throw .trackerKindMismatch }
+        _ = try fitted(self, to: project)
     }
 }
 
 extension TimeBlock {
     /// Names `issue` for this block as its project takes it, see
-    /// ``Issue/linkable(for:)``, or clears it with `nil`. Throws
-    /// ``IssueLinkError/trackerKindMismatch``, and leaves the block as it
-    /// was, for an issue of another tracker kind than the project's account.
+    /// ``Issue/linkable(for:)``, or clears it with `nil`, also for a project
+    /// whose time is not tracked. Throws as ``Issue/checkLinkable(for:)``
+    /// does, and leaves the block as it was.
     func link(fitting issue: Issue?) throws(IssueLinkError) {
         let fitted = try fitted(issue, to: project)
         try link(fitted?.issue, from: fitted?.account)
@@ -121,7 +134,9 @@ private func fitted(
     _ issue: Issue?, to project: Project?,
 ) throws(IssueLinkError) -> (issue: Issue, account: TrackerAccount?)? {
     guard let issue else { return nil }
-    guard let fitted = issue.linkable(for: project) else { throw .trackerKindMismatch }
+    guard let fitted = issue.linkable(for: project) else {
+        throw Issue.isOffered(for: project) ? .trackerKindMismatch : .notTimeTracked
+    }
     return fitted
 }
 

@@ -36,7 +36,7 @@ public extension Project {
     func openingIssue(
         among sessions: [AgentSession], at now: Date, project: (AgentSession) -> Project?,
     ) -> Issue? {
-        guard isTimeTracked else { return nil }
+        guard Issue.isOffered(for: self) else { return nil }
         let active = activeSessions(of: sessions, at: now, project: project)
         guard active.count == 1 else { return nil }
         return active.first?.issues?.current?.issue

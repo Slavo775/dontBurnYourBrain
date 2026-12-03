@@ -10,19 +10,24 @@ extension SessionColumn {
     /// `current`: with the project's tracker, made afresh because the owner
     /// asked, and first the current issues of the project's sessions that
     /// wait or work, then those its entries named lately. Without a project
-    /// it offers a typed key alone.
+    /// it offers a typed key alone, and for a project whose time is not
+    /// tracked only the current issue's actions.
     func blockIssuePicker(title: String, current: Issue?, project: Project?) -> IssuePicker {
-        let tracker = project?.trackerAccount.flatMap { account in
+        let offers = Issue.isOffered(for: project)
+        let tracker = offers ? project?.trackerAccount.flatMap { account in
             trackers?.pickerTracker(for: account, scope: project?.trackerScope)
-        }
+        } : nil
         var earlier: [Issue] = []
-        if let project {
+        if let project, offers {
             lookUpProjects()
             let sessions = monitor?.currentSessions() ?? []
             earlier = project.sessionIssues(of: sessions, at: fixedTime ?? .now) { sessionProjects[$0.id] }
                 + project.recentIssues()
         }
-        return IssuePicker(title: title, current: current, earlier: earlier, tracker: tracker, clock: ContinuousClock())
+        return IssuePicker(
+            title: title, current: current, earlier: earlier, tracker: tracker, clock: ContinuousClock(),
+            offersIssues: offers,
+        )
     }
 
     /// The issue the custom block form opens on for `project`, as

@@ -103,6 +103,10 @@ public final class IssuePicker {
     public let earlier: [Issue]
     /// The tracker of the project, or `nil` for none.
     public let tracker: Tracker?
+    /// Whether it offers issues to choose. Without, it lists only the
+    /// current issue's actions, and typed text changes nothing, as for a
+    /// project whose time is not tracked, see ``Issue/isOffered(for:)``.
+    public let offersIssues: Bool
 
     /// The typed text. A change selects the first line again.
     public var text = "" {
@@ -126,21 +130,23 @@ public final class IssuePicker {
 
     /// A picker for `title`, with the `current` issue, the `earlier` ones and
     /// the project's `tracker`, which waits `searchPause` on `clock` before
-    /// it asks the tracker about typed text.
+    /// it asks the tracker about typed text. Unless it `offersIssues`, it
+    /// keeps neither the earlier issues nor the tracker.
     ///
     /// A tracker whose adapter could not be made shows its error where the
     /// issues assigned to the user would be.
     public init(
         title: String, current: Issue?, earlier: [Issue], tracker: Tracker?, clock: any Clock<Duration>,
-        searchPause: Duration = defaultSearchPause,
+        searchPause: Duration = defaultSearchPause, offersIssues: Bool = true,
     ) {
         self.title = title
         self.current = current
-        self.earlier = earlier
-        self.tracker = tracker
+        self.earlier = offersIssues ? earlier : []
+        self.tracker = offersIssues ? tracker : nil
+        self.offersIssues = offersIssues
         self.clock = clock
         self.searchPause = searchPause
-        if case let .failure(error)? = tracker?.adapter {
+        if case let .failure(error)? = self.tracker?.adapter {
             assigned = .failed(error)
         }
     }
@@ -152,7 +158,7 @@ public final class IssuePicker {
 
     /// The lines for the typed text, in order.
     public var rows: [Row] {
-        let typed = typedText
+        let typed = offersIssues ? typedText : ""
         var rows: [Row] = []
         var shown: Set<String> = current.map { [$0.key] } ?? []
         func add(_ section: Section, _ issues: [Issue]) {

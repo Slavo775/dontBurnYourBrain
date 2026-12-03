@@ -97,9 +97,12 @@ private struct RunningBlock: View {
                     Text(panel.name)
                         .font(.system(size: 15, weight: .semibold))
                         .lineLimit(1)
-                    // Always there while a block runs, so the actions below never move.
-                    BlockIssueLine(issue: panel.issue) {
-                        navigation.openBlockIssuePicker(countdown: countdown, sessions: sessions)
+                    // There while a block runs, unless its project's time is not tracked and it
+                    // names no issue. The header's height keeps the actions below in place either way.
+                    if panel.issue != nil || panel.offersIssue {
+                        BlockIssueLine(issue: panel.issue) {
+                            navigation.openBlockIssuePicker(countdown: countdown, sessions: sessions)
+                        }
                     }
                 }
             }

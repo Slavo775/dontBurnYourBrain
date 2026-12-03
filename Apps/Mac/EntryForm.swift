@@ -7,7 +7,8 @@ import SwiftUI
 /// The sheet that corrects an entry or adds one by hand: start, end,
 /// workspace, kind, issue and note. A refused change shows the sentence that
 /// says why. The issue's picker shows in place of the form, with the
-/// tracker of the entry's project when it has one.
+/// tracker of the entry's project when it has one. For a project whose time
+/// is not tracked, the issue shows only when the entry has one, to take off.
 struct EntryForm: View {
     /// What the form does.
     enum Mode: Identifiable {
@@ -101,19 +102,21 @@ struct EntryForm: View {
                         Text(kind.name).tag(kind)
                     }
                 }
-                LabeledContent("Issue") {
-                    Button(action: openPicker) {
-                        if let issue = draft.issue {
-                            Text(verbatim: issue.title.isEmpty ? issue.key : "\(issue.key)  \(issue.title)")
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        } else {
-                            Text("None")
+                if draft.issue != nil || Issue.isOffered(for: project) {
+                    LabeledContent("Issue") {
+                        Button(action: openPicker) {
+                            if let issue = draft.issue {
+                                Text(verbatim: issue.title.isEmpty ? issue.key : "\(issue.key)  \(issue.title)")
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                            } else {
+                                Text("None")
+                            }
                         }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Issue")
+                        .accessibilityValue(draft.issue.map { Text(verbatim: $0.key) } ?? Text("None"))
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Issue")
-                    .accessibilityValue(draft.issue.map { Text(verbatim: $0.key) } ?? Text("None"))
                 }
             }
             .disabled(isNoteOnly)
@@ -152,15 +155,18 @@ struct EntryForm: View {
     }
 
     /// Opens the issue picker, with the project's tracker, made afresh
-    /// because the owner asked, and the issues its entries named lately.
+    /// because the owner asked, and the issues its entries named lately. For
+    /// a project whose time is not tracked, it offers only to take the issue off.
     private func openPicker() {
         let project = project
-        let tracker = project?.trackerAccount.flatMap { account in
+        let offers = Issue.isOffered(for: project)
+        let tracker = offers ? project?.trackerAccount.flatMap { account in
             trackers?.pickerTracker(for: account, scope: project?.trackerScope, in: context)
-        }
+        } : nil
         picker = IssuePicker(
             title: project?.name.shownName ?? draft.workspace?.name.shownName ?? "", current: draft.issue,
             earlier: project?.recentIssues() ?? [], tracker: tracker, clock: ContinuousClock(),
+            offersIssues: offers,
         )
     }
 
