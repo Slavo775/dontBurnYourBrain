@@ -92,6 +92,7 @@ private struct SwitcherTile: View {
                     // A space keeps the line's height on a tile without an issue.
                     Text(verbatim: row.issue?.key ?? " ")
                         .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
                         .foregroundStyle(Color.muted)
                 }
             }

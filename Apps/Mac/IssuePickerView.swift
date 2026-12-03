@@ -21,11 +21,13 @@ struct IssuePickerView: View {
 
     var body: some View {
         let selected = picker.selectedRow
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             PanelTitle("Issue for \(picker.title)") {
                 PanelBackButton(action: close)
             }
-            HStack(spacing: 8) {
+            // One line, so a long name is cut and never pushes Back.
+            .lineLimit(1)
+            HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Color.muted)
                     .accessibilityHidden(true)
@@ -36,13 +38,13 @@ struct IssuePickerView: View {
                     .accessibilityLabel("Issue")
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .frame(height: 32)
             .background(Color.sunken, in: .rect(cornerRadius: 8))
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 0) {
                         ForEach(picker.rows, id: \.self) { row in
-                            line(row, isSelected: row == selected)
+                            line(row, isSelected: row == selected, isFirst: row == picker.rows.first)
                                 .id(row)
                         }
                     }
@@ -72,13 +74,16 @@ struct IssuePickerView: View {
     }
 
     @ViewBuilder
-    private func line(_ row: IssuePicker.Row, isSelected: Bool) -> some View {
+    private func line(_ row: IssuePicker.Row, isSelected: Bool, isFirst: Bool) -> some View {
         switch row {
         case let .heading(section):
+            // Indented as the lines' text, with the column's group spacing.
             Text(heading(section))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Color.muted)
-                .padding(.top, 8)
+                .padding(.top, isFirst ? 0 : 14)
+                .padding(.bottom, 4)
+                .padding(.leading, 10)
                 .accessibilityAddTraits(.isHeader)
         case let .loading(section):
             HStack(spacing: 8) {
@@ -86,18 +91,25 @@ struct IssuePickerView: View {
                     .controlSize(.small)
                 Text(section == .found ? "Searching \(picker.tracker?.name ?? "")…" : "Loading…")
             }
-            .foregroundStyle(Color.muted)
+            .modifier(StatusLine())
         case let .failed(section):
-            Text(verbatim: failure(of: section))
-                .font(.system(size: 12))
-                .foregroundStyle(Color.warn)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11))
+                    .accessibilityHidden(true)
+                Text(verbatim: failure(of: section))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(Color.bad)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
         case .noMatch:
             Text("No match")
-                .foregroundStyle(Color.muted)
+                .modifier(StatusLine())
         case .noIssues:
             Text("No issues in this session yet.")
-                .foregroundStyle(Color.muted)
+                .modifier(StatusLine())
         case .open, .takeOff, .use, .issue:
             Button {
                 take(row)
@@ -124,6 +136,18 @@ struct IssuePickerView: View {
     }
 }
 
+/// A line that only says something: loading, or that nothing is there. As
+/// tall as a line that does something, and indented as its text.
+private struct StatusLine: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: 12))
+            .foregroundStyle(Color.muted)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 32)
+    }
+}
+
 /// A line that does something: open the issue, take it off, use the typed
 /// key, or choose an issue by its key and title. The selected one has the
 /// sunken background and the Return key.
@@ -132,29 +156,25 @@ private struct ChoosableLine: View {
     let isSelected: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             switch row {
             case let .open(key, _):
-                Image(systemName: "arrow.up.forward.square")
-                    .foregroundStyle(Color.muted)
-                    .accessibilityHidden(true)
+                icon("arrow.up.forward.square")
                 Text("Open \(key) in the browser")
             case let .takeOff(key):
-                Image(systemName: "xmark.circle")
-                    .foregroundStyle(Color.muted)
-                    .accessibilityHidden(true)
+                icon("xmark.circle")
                 Text("Take \(key) off")
             case let .use(issue):
-                Image(systemName: "number")
-                    .foregroundStyle(Color.muted)
-                    .accessibilityHidden(true)
+                icon("number")
                 Text("Use \(issue.key)")
             case let .issue(issue):
                 Text(verbatim: issue.key)
-                    .fontWeight(.semibold)
+                    .fontWeight(.medium)
                     .monospacedDigit()
                     .fixedSize()
                 Text(verbatim: issue.title)
+                    .truncationMode(.tail)
+                    .padding(.leading, 2)
             case .heading, .loading, .failed, .noMatch, .noIssues:
                 EmptyView()
             }
@@ -170,6 +190,14 @@ private struct ChoosableLine: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// An action's icon, in a slot of one width, so the actions' text lines up.
+    private func icon(_ name: String) -> some View {
+        Image(systemName: name)
+            .foregroundStyle(Color.muted)
+            .frame(width: 16)
+            .accessibilityHidden(true)
     }
 }
 
@@ -233,23 +261,32 @@ struct IssueLine: View {
     let issue: SessionIssue
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
+            // Small and in one slot, so the keys of the agent's and the owner's issues line up.
             Image(systemName: issue.origin == .agent ? "sparkle" : "person.fill")
+                .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(Color.muted)
+                .frame(width: 12)
+            // Never cut: the title gives way first.
             Text(verbatim: issue.key)
                 .fontWeight(.medium)
                 .monospacedDigit()
                 .foregroundStyle(issue.isNotFound ? Color.muted : Color.ink)
                 .fixedSize()
-            if issue.isNotFound {
-                Text("not found")
-                    .foregroundStyle(Color.warn)
-            } else if let title = issue.title {
-                Text(verbatim: title)
-                    .foregroundStyle(Color.muted)
+            Group {
+                if issue.isNotFound {
+                    Text("not found")
+                        .foregroundStyle(Color.warn)
+                } else if let title = issue.title {
+                    Text(verbatim: title)
+                        .foregroundStyle(Color.muted)
+                        .truncationMode(.tail)
+                }
             }
+            .padding(.leading, 2)
         }
         .font(.system(size: 12))
+        .lineLimit(1)
         .accessibilityRepresentation {
             HStack {
                 Text("Issue \(issue.key)")
