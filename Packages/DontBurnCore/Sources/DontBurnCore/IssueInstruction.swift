@@ -1,0 +1,40 @@
+import Foundation
+
+/// What tells a session's agent to report the issue it works on with the hook
+/// tool's `issue` command: the text the user pastes into the agent's
+/// instructions, and the permission entry that lets the agent run the command
+/// without asking each time. The app writes neither anywhere.
+///
+/// The text stays English and outside the string catalog, because agents read
+/// it, and card #107's trial measured this wording.
+public struct IssueInstruction: Equatable, Sendable {
+    /// The instruction, for a project's `CLAUDE.md` or the user's own instructions.
+    public let text: String
+    /// The entry for `permissions.allow` in a Claude Code settings file, as a
+    /// JSON string, such as `"Bash('/path/to/dontburn-hook' issue *)"`.
+    public let allowEntry: String
+
+    /// The instruction for the hook tool at `toolPath`, which reports to
+    /// `target`, in the app named `appName`, or `nil` when ``HookCommand``
+    /// refuses `toolPath`.
+    ///
+    /// The path is quoted as in ``HookCommand``, and `issue` comes right after
+    /// it, because the tool takes the command only as its first argument.
+    public init?(toolPath: String, target: HookTarget, appName: String) {
+        // A refused path gives no instruction. Settings, Sessions names the reason already.
+        guard let command = try? HookCommand(toolPath: toolPath, target: target) else { return nil }
+        let issue = command.quotedPath + (target == .dev ? " issue --target dev" : " issue")
+        text = """
+        \(appName) shows which issue this session works on. Tell it with these commands:
+        \(issue) --key <KEY> [--title "<title>"] [--url <https address>]
+        \(issue) --clear
+        Report right away when the user names an issue key, such as ACM-412, or the task makes one clear. \
+        Add --title and --url only when the user gave them; never invent them. \
+        Report again when the work moves to another issue. \
+        Clear only when the user says the issue is done or dropped, never just because you finished a task. \
+        Never guess a key and never ask for one: with no key, run nothing. \
+        Both commands print nothing on success.
+        """
+        allowEntry = JSONValue.string("Bash(\(command.quotedPath) issue *)").formatted
+    }
+}

@@ -291,6 +291,9 @@
     "After you move or rename the app, install the hook again." : {
 
     },
+    "After you move the app, copy this again." : {
+
+    },
     "All %lld" : {
 
     },
@@ -473,6 +476,15 @@
     "Connected" : {
 
     },
+    "Copy" : {
+
+    },
+    "Copy the instruction" : {
+
+    },
+    "Copy the permission entry" : {
+
+    },
     "Create a preset" : {
 
     },
@@ -618,6 +630,9 @@
 
     },
     "Installed for a copy of the app at another place. Install again to use this copy." : {
+
+    },
+    "Issue reports" : {
 
     },
     "Issues from" : {
@@ -822,6 +837,9 @@
 
     },
     "Paste the token" : {
+
+    },
+    "Paste this into a project's CLAUDE.md, or into your own instructions, so agents report their issue." : {
 
     },
     "Paste your API key" : {
@@ -1161,6 +1179,9 @@
 
     },
     "This can't be done right now." : {
+
+    },
+    "This entry lets the agent run the command without asking each time. Add it under permissions.allow in the profile's settings.json." : {
 
     },
     "This entry's block is still running. Only its note can change until the block ends." : {

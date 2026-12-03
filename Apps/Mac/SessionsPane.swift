@@ -61,6 +61,9 @@ struct SessionsPane: View {
                     LinesView(text: lines)
                 }
             }
+            if let instruction = setup.issueInstruction {
+                IssueInstructionSection(instruction: instruction)
+            }
             Section("Other agents") {
                 HStack {
                     AgentIcon()
@@ -197,6 +200,52 @@ private struct ProfileRow: View {
             case nil:
                 EmptyView()
             }
+        }
+    }
+}
+
+/// The text that tells a session's agent to report its issue, and the entry
+/// that lets it run the command, each to copy. The app writes neither anywhere.
+private struct IssueInstructionSection: View {
+    let instruction: IssueInstruction
+
+    var body: some View {
+        Section {
+            Text("""
+            Paste this into a project's CLAUDE.md, or into your own instructions, \
+            so agents report their issue.
+            """)
+            .fixedSize(horizontal: false, vertical: true)
+            CopyableLines(text: instruction.text, copyLabel: "Copy the instruction")
+            Text("""
+            This entry lets the agent run the command without asking each time. \
+            Add it under permissions.allow in the profile's settings.json.
+            """)
+            .fixedSize(horizontal: false, vertical: true)
+            CopyableLines(text: instruction.allowEntry, copyLabel: "Copy the permission entry")
+        } header: {
+            Text("Issue reports")
+        } footer: {
+            Text("After you move the app, copy this again.")
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Lines in a selectable box, with a button that puts them on the general pasteboard.
+private struct CopyableLines: View {
+    let text: String
+    /// What the Copy button is called for VoiceOver, as two of them share a section.
+    let copyLabel: LocalizedStringKey
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            LinesView(text: text)
+            Button("Copy") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+            .accessibilityLabel(copyLabel)
         }
     }
 }
