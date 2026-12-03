@@ -8,8 +8,8 @@ import SwiftUI
 extension SessionColumn {
     /// An issue picker for a block naming `project`, titled `title`, on
     /// `current`: with the project's tracker, made afresh because the owner
-    /// asked, and first the current issues of the project's sessions that
-    /// wait or work, then those its entries named lately. Without a project
+    /// asked, and the issues of
+    /// ``DontBurnCore/Project/earlierIssues(of:at:project:)``. Without a project
     /// it offers a typed key alone, and for a project whose time is not
     /// tracked only the current issue's actions.
     func blockIssuePicker(title: String, current: Issue?, project: Project?) -> IssuePicker {
@@ -21,8 +21,7 @@ extension SessionColumn {
         if let project, offers {
             lookUpProjects()
             let sessions = monitor?.currentSessions() ?? []
-            earlier = project.sessionIssues(of: sessions, at: fixedTime ?? .now) { sessionProjects[$0.id] }
-                + project.recentIssues()
+            earlier = project.earlierIssues(of: sessions, at: fixedTime ?? .now) { sessionProjects[$0.id] }
         }
         return IssuePicker(
             title: title, current: current, earlier: earlier, tracker: tracker, clock: ContinuousClock(),

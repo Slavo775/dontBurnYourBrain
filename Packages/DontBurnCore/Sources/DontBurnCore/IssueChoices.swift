@@ -18,28 +18,50 @@ public extension Project {
     }
 
     /// The current issues of the `sessions` in this project that wait or
-    /// work at `now`, in the order of `sessions`, each key once. `project`
-    /// finds a session's project, as ``AgentSession/project(in:among:)`` does.
+    /// work at `now`, in the order of `sessions`, each key once, without one
+    /// the project's tracker said it does not know. `project` finds a
+    /// session's project, as ``AgentSession/project(in:among:)`` does.
     func sessionIssues(
         of sessions: [AgentSession], at now: Date, project: (AgentSession) -> Project?,
     ) -> [Issue] {
         var keys: Set<String> = []
         return activeSessions(of: sessions, at: now, project: project)
-            .compactMap { $0.issues?.current?.issue }
+            .compactMap(Self.knownIssue)
+            .filter { keys.insert($0.key).inserted }
+    }
+
+    /// The issues a block's picker lists before its tracker's, each key
+    /// once: first those of its ``sessionIssues(of:at:project:)``, as the
+    /// owner asked, then its ``recentIssues(limit:)``. None for a project
+    /// whose time is not tracked, see ``Issue/isOffered(for:)``.
+    func earlierIssues(
+        of sessions: [AgentSession], at now: Date, project: (AgentSession) -> Project?,
+    ) -> [Issue] {
+        guard Issue.isOffered(for: self) else { return [] }
+        var keys: Set<String> = []
+        return (sessionIssues(of: sessions, at: now, project: project) + recentIssues())
             .filter { keys.insert($0.key).inserted }
     }
 
     /// The issue the custom block form opens on for this project: the
     /// current issue of its one session that waits or works at `now`. `nil`
-    /// when there is no such session, more than one, or it has no issue, and
-    /// for a project whose time is not tracked, which a block never names.
+    /// when there is no such session, more than one, or it has no issue or
+    /// one the project's tracker said it does not know, and for a project
+    /// whose time is not tracked, which a block never names.
     func openingIssue(
         among sessions: [AgentSession], at now: Date, project: (AgentSession) -> Project?,
     ) -> Issue? {
         guard Issue.isOffered(for: self) else { return nil }
         let active = activeSessions(of: sessions, at: now, project: project)
         guard active.count == 1 else { return nil }
-        return active.first?.issues?.current?.issue
+        return active.first.flatMap(Self.knownIssue)
+    }
+
+    /// The current issue of `session`, unless the project's tracker said it
+    /// does not know it, see ``SessionIssue/isNotFound``.
+    private static func knownIssue(of session: AgentSession) -> Issue? {
+        guard let current = session.issues?.current, !current.isNotFound else { return nil }
+        return current.issue
     }
 
     /// The `sessions` in this project that wait or work at `now`.

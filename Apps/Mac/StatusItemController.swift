@@ -242,7 +242,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
 
     /// ⌘N, only with nothing running, outside "Break for", and a workspace to start.
     private func openCustomBlock(_ event: NSEvent) -> Bool {
-        guard countdown.panel == nil, navigation.page != .customBlock, navigation.page != .breakLength,
+        guard countdown.panel == nil, ![.customBlock, .breakLength, .issue].contains(navigation.page),
               !countdown.workspaces.isEmpty
         else {
             return false

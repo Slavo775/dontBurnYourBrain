@@ -99,7 +99,7 @@ private struct RunningBlock: View {
                         .lineLimit(1)
                     // There while a block runs, unless its project's time is not tracked and it
                     // names no issue. The header's height keeps the actions below in place either way.
-                    if panel.issue != nil || panel.offersIssue {
+                    if panel.showsIssue {
                         BlockIssueLine(issue: panel.issue) {
                             navigation.openBlockIssuePicker(countdown: countdown, sessions: sessions)
                         }

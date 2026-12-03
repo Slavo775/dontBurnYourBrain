@@ -72,6 +72,13 @@ public extension Issue {
         project?.isTimeTracked != false
     }
 
+    /// Whether a form shows the issue of a block or an entry naming
+    /// `project` that has `issue`: when one is offered, see
+    /// ``isOffered(for:)``, and when it has one, which can then be taken off.
+    static func isShown(_ issue: Issue?, for project: Project?) -> Bool {
+        issue != nil || isOffered(for: project)
+    }
+
     /// This issue as a block or an entry naming `project` links it, with the
     /// account it is linked from, or `nil` when it cannot be: for a project
     /// whose time is not tracked, see ``isOffered(for:)``, and as follows.

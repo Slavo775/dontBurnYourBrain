@@ -54,6 +54,20 @@ public struct EntryDraft {
             issue: entry.issueLink?.issue,
         )
     }
+
+    /// Whether saving this draft over `entry` moves it to another workspace.
+    public func movesWorkspace(of entry: TimeEntry) -> Bool {
+        entry.workspace?.id != workspace?.id
+    }
+
+    /// The project an entry names once this draft is saved over `entry`:
+    /// its own, unless the draft moves it to another workspace, which a
+    /// project cannot follow since it names one workspace. `nil` for a new
+    /// entry, with `entry` `nil`, which names none.
+    public func project(savedOver entry: TimeEntry?) -> Project? {
+        guard let entry, !movesWorkspace(of: entry) else { return nil }
+        return entry.project
+    }
 }
 
 /// Corrects, adds, splits and deletes entries by hand, under the timer engine's rules
@@ -116,7 +130,7 @@ public struct EntryEditor {
     /// it was is kept as it was linked.
     public func update(_ entry: TimeEntry, to draft: EntryDraft, at now: Date) throws {
         try TimerEngine(context: context).settle(at: now)
-        let movesWorkspace = entry.workspace?.id != draft.workspace?.id
+        let movesWorkspace = draft.movesWorkspace(of: entry)
         if Self.isNoteOnly(entry) {
             let unchanged = draft.start == entry.start && draft.kind == entry.kind && !movesWorkspace
                 && (entry.end == nil || draft.end == entry.end) && draft.issue == entry.issueLink?.issue
@@ -127,8 +141,7 @@ public struct EntryEditor {
         }
         try check(draft, replacing: entry, at: now)
         let relinks = movesWorkspace || draft.issue != entry.issueLink?.issue
-        // A project names one workspace, so it cannot follow the entry to another.
-        let project = movesWorkspace ? nil : entry.project
+        let project = draft.project(savedOver: entry)
         if relinks {
             try draft.issue?.checkLinkable(for: project)
         }

@@ -102,7 +102,7 @@ struct EntryForm: View {
                         Text(kind.name).tag(kind)
                     }
                 }
-                if draft.issue != nil || Issue.isOffered(for: project) {
+                if Issue.isShown(draft.issue, for: project) {
                     LabeledContent("Issue") {
                         Button(action: openPicker) {
                             if let issue = draft.issue {
@@ -148,10 +148,9 @@ struct EntryForm: View {
         .navigationTitle(entry == nil ? "Add entry" : "Edit entry")
     }
 
-    /// The project the entry names once saved: its own, unless the draft
-    /// moves it to another workspace, which clears it.
+    /// The project the entry names once saved, see ``DontBurnCore/EntryDraft/project(savedOver:)``.
     private var project: Project? {
-        draft.workspace?.id == entry?.workspace?.id ? entry?.project : nil
+        draft.project(savedOver: entry)
     }
 
     /// Opens the issue picker, with the project's tracker, made afresh
