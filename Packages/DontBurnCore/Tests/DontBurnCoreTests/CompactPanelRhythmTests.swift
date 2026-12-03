@@ -161,6 +161,14 @@ func `while a break is due the line names its planned length, and Break starts t
     #expect(try line(desk, at: at(59.6)) == .onBreak(returnTo: "Acme"))
 }
 
+@Test func `a break cut off below a minute in a workspace with a blank name names no workspace`() throws {
+    let desk = try runningOn25()
+    desk.acme.name = "   "
+    try desk.engine.startBreak(minutes: 5, at: at(59.5))
+
+    #expect(try line(desk, at: at(59.6)) == .onBreak(returnTo: ""))
+}
+
 @Test func `a break of exactly one minute names it`() throws {
     let desk = try runningOn25()
     try desk.engine.startBreak(minutes: 5, at: at(59))
