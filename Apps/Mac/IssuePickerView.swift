@@ -58,7 +58,11 @@ struct IssuePickerView: View {
             }
         }
         .onAppear {
-            isFieldFocused = true
+            // A turn later, once the field is in the window. Asked for in this
+            // update, before the field's AppKit view exists, the focus is
+            // dropped once an accessibility client such as VoiceOver has read
+            // the app, and typed keys would go nowhere.
+            Task { isFieldFocused = true }
         }
         .task {
             await picker.loadAssigned()

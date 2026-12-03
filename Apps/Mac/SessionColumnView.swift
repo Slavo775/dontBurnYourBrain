@@ -15,6 +15,9 @@ struct SessionColumnView: View {
     var body: some View {
         if let picker = sessions.picker {
             IssuePickerView(picker: picker, close: sessions.closePicker, take: sessions.take)
+                // A view of its own for each picker, so one opened with ⌥⌘n over
+                // another also focuses its field and loads its assigned issues.
+                .id(ObjectIdentifier(picker))
                 .padding([.horizontal, .top], Self.inset)
                 .frame(width: Self.width, alignment: .leading)
                 .frame(maxHeight: .infinity, alignment: .top)
