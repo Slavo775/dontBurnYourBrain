@@ -35,7 +35,7 @@ Build, run and test only the Dev variant.
 Every time, right before you start the Dev build, check each condition:
 
 - **The screen is unlocked.** `printf '%s\n' 'import CoreGraphics' 'print((CGSessionCopyCurrentDictionary() as? [String: Any]).map { String($0["CGSSessionScreenIsLocked"] as? Bool ?? false) } ?? "no session")' | swift -` prints `false`. It reads the key that "Running the Dev build" in `rules/testing.md` names, and prints `no session` when there is no screen session to read, which fails the condition too.
-- **No other Dev build is running.** `pgrep -fl '/Build/Products/Debug/DontBurn.app/Contents/MacOS/DontBurn'` prints nothing. It finds a Dev build started from any worktree or the main checkout, and never the installed Release app. Stop your own earlier run first, by its process ID.
+- **No other Dev build is running.** `ps -axww -o pid=,comm= | grep '/Build/Products/Debug/DontBurn\.app/Contents/MacOS/DontBurn$'` prints nothing. It finds a Dev build started from any worktree or the main checkout, by its executable's path alone, and prints that path with its process ID. It never finds the installed Release app, or a shell or another session whose command line holds the same path, as `pgrep -f` did on card #76. Stop your own earlier run first, by its process ID.
 - **The worktree is clean.** `git -C <worktree> status --porcelain`, with the card's worktree, prints nothing. Your own test changes count too, so commit them first.
 
 No time with the owner is needed: no role waits for him, as "Running the Dev build" in `rules/testing.md` says.
