@@ -193,6 +193,9 @@ extension Error {
             String(localized: "Trello sent an answer the app can't read. Try again later.")
         case TrackerAccountError.invalidToken:
             String(localized: "Enter the token, with letters and digits only.")
+        // Nobody types Trello's address: only a kept account's can be wrong.
+        case TrackerAccountError.invalidSiteAddress:
+            String(localized: "This account's Trello address can't be used. Remove the account and add it again.")
         default: trackerMessage
         }
     }

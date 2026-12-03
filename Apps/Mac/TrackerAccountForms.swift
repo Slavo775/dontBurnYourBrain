@@ -168,10 +168,13 @@ struct NewTrelloAccountForm: View {
                         SecureField("Token", text: $token, prompt: Text("Paste the token"))
                             .labelsHidden()
                             .accessibilityLabel("Token")
-                        Text("Trello shows a token once you allow read-only access.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text("""
+                        Trello shows a token once you allow read-only access. \
+                        The key and the token are kept in the Keychain on this Mac, never in the app's data.
+                        """)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                         Button("Get a token") {
                             if let tokenPage {
                                 openURL(tokenPage)

@@ -29,7 +29,7 @@ Run from the repository root. Details in `docs/process/checks.md`.
 - Generate the project: `xcodegen generate`. Run it again after every pull or branch switch that adds, removes or renames files, because the project is not in git
 - Build the app and the hook tool: `xcodebuild -project DontBurn.xcodeproj -scheme DontBurn -configuration Debug -derivedDataPath DerivedData build | xcbeautify`
 - Test the shared package: `swift test --package-path Packages/DontBurnCore`
-- Start the development build: `open -g DerivedData/Build/Products/Debug/DontBurn.app`. Note its process ID with `pgrep -f "$PWD/DerivedData/Build/Products/Debug/DontBurn.app"` and stop only that one
+- Start the development build: `open -g DerivedData/Build/Products/Debug/DontBurn.app`. Note its process ID with `ps -axww -o pid=,comm= | awk -v exe="$(pwd -P)/DerivedData/Build/Products/Debug/DontBurn.app/Contents/MacOS/DontBurn" '{ pid = $1; sub(/^ *[0-9]+ /, "") } $0 == exe { print pid }'`, which matches the executable alone, and stop only that one
 - The hook tool: `DerivedData/Build/Products/Debug/dontburn-hook --version`. Without `--version` it waits for an event on stdin and sends it to the Release app. Only exactly `--target dev`, or `DONTBURN_TARGET=dev` with no arguments, sends it to Dev. See `docs/process/releases.md`. Its `issue` command, `dontburn-hook issue --key <key> --target dev`, tells the app which issue a session works on
 - Install the Release build in /Applications: `./scripts/install-release`. The maintainer runs it, or an agent with his yes in this session. See `docs/process/releases.md`
 - Next card: `/next`. Start work on it: `/lead [card]`. Merge: `/release`. A review alone: `/review <PR>`. Design alone: `/design <card and screen>`
