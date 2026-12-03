@@ -109,14 +109,16 @@ struct TrackersPane: View {
             Menu {
                 NewAccountChoices { selection = .new($0) }
             } label: {
-                Image(systemName: "plus")
+                // A label with the text, not a bare image: the menu takes its accessibility
+                // title from the label, and from the image alone it may read "Add".
+                Label("Add an account", systemImage: "plus")
+                    .labelStyle(.iconOnly)
                     .frame(width: 30, height: 26)
                     .contentShape(Rectangle())
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
             .fixedSize()
-            .accessibilityLabel("Add an account")
             Button {
                 if let selected {
                     removalCandidate = AccountName(id: selected.id, name: selected.displayName.shownName)
