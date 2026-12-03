@@ -55,10 +55,9 @@ final class SessionColumn {
     let terminalFocus: TerminalFocus
     private let projects: ModelContext?
     private let folders: ModelContext?
-    /// The tracker of an account, listing and searching in a scope, read
-    /// with the context of the accounts' store. `nil` for none: then no issue
-    /// is looked up, and the picker offers the earlier issues and a typed key only.
-    private let tracker: (@MainActor (TrackerAccount, String?, ModelContext) -> IssuePicker.Tracker)?
+    /// The projects' trackers, or `nil` for none: then no issue is looked up,
+    /// and the picker offers the earlier issues and a typed key only.
+    private let trackers: SessionTrackers?
     /// The instant the column is frozen at, or `nil` to follow the clock.
     /// Settable, so a test moves the column's clock on. The app never changes it.
     var fixedTime: Date?
@@ -89,7 +88,8 @@ final class SessionColumn {
     /// `readHooks` runs only when the column is shown and there is no session,
     /// once each time. With `fixedTime` the list is the one of that instant.
     /// `focus` brings the rows' tabs forward. `tracker` gives the tracker of
-    /// a project's account, which the sessions' issues are looked up in.
+    /// a project's account in a scope, read with the context of the accounts'
+    /// store, which the sessions' issues are looked up in. See ``SessionTrackers``.
     init(
         monitor: SessionMonitor?,
         focus: TerminalFocus,
@@ -101,13 +101,14 @@ final class SessionColumn {
     ) {
         self.monitor = monitor
         terminalFocus = focus
-        projects = container?.mainContext
+        let projects = container?.mainContext
+        self.projects = projects
         folders = localContainer?.mainContext
-        self.tracker = tracker
+        trackers = projects.flatMap { context in tracker.map { SessionTrackers(make: $0, context: context) } }
         self.fixedTime = fixedTime
         self.readHooks = readHooks
         monitor?.onEvent = { [weak self] event in
-            // Every report is looked up again, also of the same key, so a tracker that failed before is asked again.
+            // Every report is looked up again, also of the same key, so a lookup that failed before is asked again.
             if event.name == HookEvent.issueReportName {
                 self?.lookedUpKeys[event.sessionID] = nil
             }
@@ -254,9 +255,12 @@ extension SessionColumn {
     /// list, with its current and earlier issues and its project's tracker.
     func openPicker(for id: AgentSession.ID) {
         guard let row = list.rows.first(where: { $0.id == id }) else { return }
+        // Made afresh: the owner asked, so the Keychain may be read again.
+        let project = sessionProjects[id]
+        let tracker = project?.trackerAccount.flatMap { trackers?.pickerTracker(for: $0, scope: project?.trackerScope) }
         picker = IssuePicker(
-            title: row.name, current: row.issue?.issue, earlier: row.earlierIssues.map(\.issue),
-            tracker: projectTracker(of: id), clock: ContinuousClock(),
+            title: row.name, current: row.issue?.issue, earlier: row.earlierIssues.map(\.issue), tracker: tracker,
+            clock: ContinuousClock(),
         )
         pickerSessionID = id
     }
@@ -315,7 +319,8 @@ extension SessionColumn {
     /// timer. A lookup still running when the column hides is cancelled, and
     /// asked again when it appears. Without a tracker, or for a session
     /// without an issue, nothing is asked. A lookup that gets no answer
-    /// changes nothing.
+    /// changes nothing. A tracker that could not be made is not made again
+    /// for a lookup, as ``SessionTrackers`` says.
     func lookUpIssue(of id: AgentSession.ID) {
         guard let session = monitor?.currentSessions().first(where: { $0.id == id }) else { return }
         lookUp(session)
@@ -344,10 +349,12 @@ extension SessionColumn {
     /// See ``lookUpIssue(of:)``.
     private func lookUp(_ session: AgentSession) {
         let id = session.id
-        guard isShown, let issue = session.issues?.current, lookedUpKeys[id] != issue.key,
-              case let .success(tracker)? = projectTracker(of: id)?.adapter
+        guard isShown, let issue = session.issues?.current, lookedUpKeys[id] != issue.key, let trackers,
+              let project = sessionProjects[id], let account = project.trackerAccount
         else { return }
+        // Before the tracker is made, so one that cannot be made is not asked for again for this key.
         lookedUpKeys[id] = issue.key
+        guard let tracker = trackers.lookUpAdapter(for: account, scope: project.trackerScope) else { return }
         lookups[id]?.cancel()
         // The column cannot wait: a tracker may take up to its timeout to answer.
         lookups[id] = Task { [self] in
@@ -367,32 +374,5 @@ extension SessionColumn {
     private func open(_ address: URL) {
         NSWorkspace.shared.open(address)
         onOpenedAddress?()
-    }
-
-    /// The tracker of the project of the session `id`, as the projects were
-    /// last looked up, which they are whenever the column is shown, or `nil`
-    /// when it has none.
-    private func projectTracker(of id: AgentSession.ID) -> IssuePicker.Tracker? {
-        guard let tracker, let projects, let project = sessionProjects[id], let account = project.trackerAccount
-        else { return nil }
-        return tracker(account, project.trackerScope, projects)
-    }
-}
-
-extension SessionList.Row {
-    /// The project's or the folder's name, as the row, the strip and the notification show it.
-    var name: String {
-        title.isEmpty ? String(localized: "Unknown folder") : title
-    }
-
-    /// The agent with its profile and terminal, without what is not known,
-    /// such as "Claude (acme) in iTerm2".
-    var source: String {
-        switch (profile, terminal?.name) {
-        case let (profile?, terminal?): String(localized: "Claude (\(profile)) in \(terminal)")
-        case let (profile?, nil): String(localized: "Claude (\(profile))")
-        case let (nil, terminal?): String(localized: "Claude in \(terminal)")
-        case (nil, nil): String(localized: "Claude")
-        }
     }
 }

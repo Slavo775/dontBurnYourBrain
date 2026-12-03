@@ -1,6 +1,7 @@
 import DontBurnCore
 import Foundation
 import SwiftData
+import Synchronization
 
 /// The issue trackers' sign-ins and adapters, shared by Settings' Trackers
 /// tab and the project form.
@@ -35,8 +36,9 @@ final class TrackerConnections {
 
     /// The connections of this launch: in memory with the sample data,
     /// otherwise in the Keychain under a service named after the bundle
-    /// identifier, so Dev never reads Release's items. `nil` without a bundle
-    /// identifier, when there is no service to name.
+    /// identifier, so Dev never reads Release's items, each sign-in read from
+    /// it once. `nil` without a bundle identifier, when there is no service
+    /// to name.
     ///
     /// Only the Dev build takes `trelloStandIn`, from `-DontBurnTrelloAddress`,
     /// and only as plain `http` on this Mac, for new Trello accounts. Only the
@@ -53,7 +55,8 @@ final class TrackerConnections {
         }
         return Bundle.main.bundleIdentifier.map {
             TrackerConnections(
-                secrets: KeychainSecrets(service: "\($0).trackers"), isSample: false, trelloStandIn: standIn,
+                secrets: RememberedSecrets(KeychainSecrets(service: "\($0).trackers")), isSample: false,
+                trelloStandIn: standIn,
             )
         }
     }
@@ -125,6 +128,38 @@ final class TrackerConnections {
     /// the sample data, every one but the stand-in's.
     private func isSampled(_ address: String) -> Bool {
         isSample && address != trelloStandIn
+    }
+}
+
+/// The secrets of `base`, each kept in memory once it was read, for the
+/// app's run, so a sign-in is read from the Keychain once: each read may ask
+/// the owner for his login password. A read that failed or found nothing is
+/// not kept, so the next one, such as the owner's, asks again.
+private final class RememberedSecrets: SecretStoring {
+    private let base: any SecretStoring
+    private let read = Mutex<[String: String]>([:])
+
+    init(_ base: any SecretStoring) {
+        self.base = base
+    }
+
+    func secret(for reference: String) throws -> String? {
+        if let secret = read.withLock({ $0[reference] }) {
+            return secret
+        }
+        let secret = try base.secret(for: reference)
+        read.withLock { $0[reference] = secret }
+        return secret
+    }
+
+    func save(_ secret: String, for reference: String) throws {
+        try base.save(secret, for: reference)
+        read.withLock { $0[reference] = secret }
+    }
+
+    func removeSecret(for reference: String) throws {
+        read.withLock { $0[reference] = nil }
+        try base.removeSecret(for: reference)
     }
 }
 
