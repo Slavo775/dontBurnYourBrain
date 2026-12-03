@@ -22,6 +22,12 @@ private struct AnsweringTracker: IssueTracking {
     let answer: Result<DontBurnCore.Issue?, IssueTrackerError>
     let capabilities: Set<TrackerCapability> = [.lookUp]
 
+    func checkSignIn() async throws {}
+
+    func scopes() async throws -> [TrackerScope] {
+        []
+    }
+
     func myIssues() async throws -> [DontBurnCore.Issue] {
         []
     }
