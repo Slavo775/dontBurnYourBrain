@@ -6,6 +6,21 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     case jira
     /// Trello.
     case trello
+
+    /// The tracker's name, which is a brand and is not translated.
+    public var name: String {
+        switch self {
+        case .jira: "Jira"
+        case .trello: "Trello"
+        }
+    }
+
+    /// Whether people know this tracker's scopes by their ids, as Jira
+    /// projects by their keys, so a scope is shown with its id. Trello's
+    /// board ids mean nothing to them.
+    public var hasReadableScopeIDs: Bool {
+        self == .jira
+    }
 }
 
 /// One issue in a tracker, as a plain value.
@@ -112,32 +127,44 @@ public protocol IssueTracking: Sendable {
     func issue(for reference: String) async throws -> Issue?
 }
 
-/// A tracker that serves ``SampleData/issues`` with no network, for tests and
-/// the sample data.
+/// A tracker that serves sample issues and scopes with no network, for tests
+/// and the sample data: ``SampleData/issues`` and ``SampleData/trackerScopes``
+/// by default.
 ///
 /// Its capabilities are set per instance, so one can keep time and another not.
 public struct SampleIssueTracker: IssueTracking {
     /// What this tracker can do.
     public let capabilities: Set<TrackerCapability>
+    /// The issues it serves.
+    public let issues: [Issue]
+    /// The scopes it lists.
+    public let listedScopes: [TrackerScope]
 
-    /// A sample tracker that can do what `capabilities` holds, everything by default.
-    public init(capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases)) {
+    /// A sample tracker that can do what `capabilities` holds, everything by
+    /// default, and serves `issues` and `scopes`.
+    public init(
+        capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases),
+        issues: [Issue] = SampleData.issues,
+        scopes: [TrackerScope] = SampleData.trackerScopes,
+    ) {
         self.capabilities = capabilities
+        self.issues = issues
+        listedScopes = scopes
     }
 
     /// Accepts every sign-in, with no network.
     public func checkSignIn() async throws {}
 
-    /// The sample scopes, ``SampleData/trackerScopes``.
+    /// The sample scopes.
     public func scopes() async throws -> [TrackerScope] {
         try require(.listScopes)
-        return SampleData.trackerScopes
+        return listedScopes
     }
 
     /// Every sample issue.
     public func myIssues() async throws -> [Issue] {
         try require(.listMyIssues)
-        return SampleData.issues
+        return issues
     }
 
     /// The sample issues whose key or title holds `text`, in any case.
@@ -146,7 +173,7 @@ public struct SampleIssueTracker: IssueTracking {
         try require(.search)
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return [] }
-        return SampleData.issues.filter {
+        return issues.filter {
             $0.key.localizedStandardContains(text) || $0.title.localizedStandardContains(text)
         }
     }
@@ -155,7 +182,7 @@ public struct SampleIssueTracker: IssueTracking {
     public func issue(for reference: String) async throws -> Issue? {
         try require(.lookUp)
         let reference = reference.trimmingCharacters(in: .whitespacesAndNewlines)
-        return SampleData.issues.first {
+        return issues.first {
             $0.key.caseInsensitiveCompare(reference) == .orderedSame || $0.webAddress?.absoluteString == reference
         }
     }

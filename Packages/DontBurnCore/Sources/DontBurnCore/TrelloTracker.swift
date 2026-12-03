@@ -1,72 +1,96 @@
 import Foundation
 
-/// Sends one request to an issue tracker and returns the body of its answer
-/// and the HTTP status code. Injected, so tests never touch the network.
-public typealias TrackerTransport = @Sendable (URLRequest) async throws -> (Data, Int)
-
-/// The transport the app uses: an ephemeral session, which keeps no cache and
-/// no cookies on disk, and follows no redirect, so the key and the token are
-/// never sent on to another address.
-public let urlSessionTransport: TrackerTransport = { request in
-    let (data, response) = try await trackerSession.data(for: request, delegate: NoRedirects())
-    return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
-}
-
-private let trackerSession = URLSession(configuration: .ephemeral)
-
-/// Refuses every redirect, so a request ends with the redirect's own answer.
-private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-    func urlSession(
-        _: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse,
-        newRequest _: URLRequest,
-    ) async -> URLRequest? {
-        nil
-    }
-}
-
-/// A Trello API key and a user's token for it, as the app keeps them.
-public struct TrelloCredentials: Hashable, Sendable {
+/// The API key of a Trello Power-Up and a member's token for it, which sign
+/// in to Trello.
+///
+/// Both are kept together in the account's one Keychain item, never in the
+/// store. Its descriptions show neither.
+public struct TrelloSignIn: Codable, Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     /// The API key of the Power-Up the user registered.
     public let key: String
-    /// The token the user gave that key.
+    /// The token the member gave that key.
     public let token: String
 
-    /// The longest key or token that is accepted. Trello's are about 32 and 76 characters.
-    static let maximumLength = 256
-
-    /// `key` and `token` without the whitespace around them, or `nil` unless
-    /// each holds only ASCII letters and digits, up to 256 of them, so neither
-    /// can break the header it is sent in.
-    public init?(key: String, token: String) {
-        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard TrelloTracker.isPlainID(key, length: 1 ... Self.maximumLength),
-              TrelloTracker.isPlainID(token, length: 1 ... Self.maximumLength)
-        else { return nil }
+    /// The sign-in with `key` and `token`.
+    public init(key: String, token: String) {
         self.key = key
         self.token = token
     }
 
-    /// The credentials kept as `secret`, as ``secret`` writes them, or `nil`
-    /// when it is not in that form.
-    public init?(secret: String) {
-        let parts = secret.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count == 2 else { return nil }
-        self.init(key: String(parts[0]), token: String(parts[1]))
+    /// A description that holds neither the key nor the token.
+    public var description: String {
+        "TrelloSignIn(redacted)"
     }
 
-    /// The key and the token as one secret, for one Keychain item.
-    public var secret: String {
-        "\(key):\(token)"
+    /// A description that holds neither the key nor the token.
+    public var debugDescription: String {
+        description
+    }
+}
+
+/// Trello, reached through its REST API with a key and a read-only token.
+///
+/// It lists the open cards in open lists that the member is on, searches
+/// cards, looks one up by its number on the board, its short link or its
+/// address, and lists the member's open boards as its scopes. It keeps no
+/// time. With a board, listing, search and lookup by number stay on that
+/// board. Without one, listing and search span the member's boards, and a
+/// number alone finds nothing.
+///
+/// Every request has a timeout, and is sent only when a method is called.
+/// The key and the token travel only in the `Authorization` header. A `429`
+/// is tried again as Jira's is, see ``JiraTracker``, because Trello's limits
+/// reset every 10 seconds, which those waits span. Every answer is limited in
+/// size, and an item of the wrong shape drops only itself.
+public struct TrelloTracker: IssueTracking {
+    /// Trello's API address.
+    public static let defaultAddress = "https://api.trello.com"
+    /// The longest answer that is read, in bytes. A lookup by number reads a whole board's open cards.
+    static let responseLimit = 4 << 20
+    /// The timeout of each request, in seconds.
+    static let timeout: TimeInterval = 15
+    /// The card fields every request asks for.
+    static let cardFields = "idShort,name,shortLink,idBoard,closed"
+    /// The longest key or token that is accepted. Trello's are about 32 and 76 characters.
+    static let maximumSignInLength = 256
+
+    /// What Trello can do here: everything but keep time.
+    public let capabilities: Set<TrackerCapability> = [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
+
+    private let address: URL
+    private let signIn: TrelloSignIn
+    private let board: String?
+    private let transport: any HTTPFetching
+    private let clock: any Clock<Duration>
+
+    /// Trello at `address`, signed in with `signIn`, on `board` or on none
+    /// with `nil`. Requests go through `transport`, and the waits after a
+    /// `429` run on `clock`.
+    ///
+    /// The address follows a Jira site's rule, ``JiraSite/address(from:)``:
+    /// `https`, or plain `http` only to this Mac, as the Dev build's stand-in
+    /// is, so the token never travels in the clear. Throws
+    /// ``TrackerAccountError/invalidSiteAddress`` otherwise. A board id that
+    /// is not ASCII letters and digits counts as no board.
+    public init(
+        address: String, signIn: TrelloSignIn, board: String?, transport: any HTTPFetching,
+        clock: any Clock<Duration>,
+    ) throws(TrackerAccountError) {
+        guard let root = JiraSite.address(from: address) else { throw .invalidSiteAddress }
+        self.address = root
+        self.signIn = signIn
+        self.board = board.flatMap { Self.isPlainID($0, length: 1 ... 64) ? $0 : nil }
+        self.transport = transport
+        self.clock = clock
     }
 
-    /// The page on Trello where the user gives a read-only token that never
+    /// The page on Trello where the member gives a read-only token that never
     /// expires to `key`, for the app named `appName`, or `nil` when the key is
     /// not well formed. Trello shows the token on the page, since no return
     /// address is given.
     public static func authorizationPage(key: String, appName: String) -> URL? {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard TrelloTracker.isPlainID(key, length: 1 ... maximumLength),
+        guard isPlainID(key, length: 1 ... maximumSignInLength),
               var components = URLComponents(string: "https://trello.com/1/authorize")
         else { return nil }
         components.queryItems = [
@@ -78,54 +102,31 @@ public struct TrelloCredentials: Hashable, Sendable {
         ]
         return components.url
     }
-}
 
-/// Trello, reached through its REST API with a key and a read-only token.
-///
-/// It lists the open cards in open lists that the user is a member of,
-/// searches cards, and looks one up by its number on the board, its short
-/// link or its address. It keeps no time. With a board, listing, search and
-/// lookup by number stay on that board. Without one, listing and search span
-/// the user's boards, and a number alone finds nothing.
-public struct TrelloTracker: IssueTracking {
-    /// Trello's API address.
-    public static let defaultAddress = "https://api.trello.com"
-    /// The largest answer that is decoded at all.
-    static let maximumResponseSize = 4 << 20
-    /// How long one request may take.
-    static let timeout: TimeInterval = 15
-    /// The card fields every request asks for.
-    static let cardFields = "idShort,name,shortLink,idBoard,closed"
-
-    /// Trello lists, searches and looks up, and links time, but keeps none.
-    public let capabilities: Set<TrackerCapability> = [.listMyIssues, .search, .lookUp, .linkTime]
-
-    private let address: URL
-    private let credentials: TrelloCredentials
-    private let board: String?
-    private let transport: TrackerTransport
-
-    /// Trello at `address`, reached with `credentials`, on `board` or on none
-    /// when it is `nil`, through `transport`.
-    ///
-    /// Throws ``IssueTrackerError/unavailable`` unless `address` is `https`,
-    /// or plain `http` to this Mac, as the Dev build's stand-in is, so the
-    /// token never travels in the clear. A board id that is not ASCII letters
-    /// and digits counts as no board.
-    public init(
-        address: String, credentials: TrelloCredentials, board: String? = nil,
-        transport: @escaping TrackerTransport = urlSessionTransport,
-    ) throws {
-        guard let url = URL(string: address),
-              url.scheme == "https" || (url.scheme == "http" && TrelloStandIn.loopbackHosts.contains(url.host() ?? ""))
-        else { throw IssueTrackerError.unavailable }
-        self.address = url
-        self.credentials = credentials
-        self.board = board.flatMap { Self.isPlainID($0, length: 1 ... 64) ? $0 : nil }
-        self.transport = transport
+    /// Asks Trello who the member is, which fails unless the key and the token fit.
+    public func checkSignIn() async throws {
+        _ = try await memberName()
     }
 
-    /// The open cards in open lists the user is a member of, on the board when there is one.
+    /// The member's full name, or the user name when the full name is blank.
+    public func memberName() async throws -> String {
+        let member: Member = try await get("1/members/me", ["fields": "fullName,username"])
+        let name = [member.fullName, member.username].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+        guard let name else { throw IssueTrackerError.unexpectedResponse }
+        return name
+    }
+
+    /// The member's open boards, by name.
+    public func scopes() async throws -> [TrackerScope] {
+        let boards: [Lossy<Board>] = try await get("1/members/me/boards", ["filter": "open", "fields": "name"])
+        return boards.compactMap(\.value)
+            .filter { Self.isPlainID($0.id, length: 1 ... 64) }
+            .map { TrackerScope(id: $0.id, name: $0.name) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The open cards in open lists the member is on, on the board when there is one.
     public func myIssues() async throws -> [Issue] {
         let cards: [Lossy<Card>] = try await get("1/members/me/cards", [
             "filter": "visible", "fields": Self.cardFields,
@@ -134,7 +135,7 @@ public struct TrelloTracker: IssueTracking {
     }
 
     /// The open cards that match `text` as Trello searches, on the board when
-    /// there is one, or on the user's boards. Blank text finds none and sends nothing.
+    /// there is one, or on the member's boards. Blank text finds none and sends nothing.
     public func search(_ text: String) async throws -> [Issue] {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return [] }
@@ -165,23 +166,14 @@ public struct TrelloTracker: IssueTracking {
         }
     }
 
-    /// The user's open boards, by name.
-    public func places() async throws -> [TrackerPlace] {
-        let boards: [Lossy<Board>] = try await get("1/members/me/boards", ["filter": "open", "fields": "name"])
-        return boards.compactMap(\.value)
-            .filter { Self.isPlainID($0.id, length: 1 ... 64) }
-            .map { TrackerPlace(id: $0.id, name: $0.name) }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    /// Whether `value` is only ASCII letters and digits, with a length in `length`.
+    static func isPlainID(_ value: String, length: ClosedRange<Int>) -> Bool {
+        length.contains(value.utf8.count) && value.utf8.allSatisfy {
+            (0x30 ... 0x39).contains($0) || (0x41 ... 0x5A).contains($0) || (0x61 ... 0x7A).contains($0)
+        }
     }
 
-    /// The user's full name, or the user name when the full name is blank.
-    public func accountName() async throws -> String {
-        let member: Member = try await get("1/members/me", ["fields": "fullName,username"])
-        let name = [member.fullName, member.username].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty }
-        guard let name else { throw IssueTrackerError.unexpectedResponse }
-        return name
-    }
+    // MARK: - Requests
 
     /// The open cards among `cards` as issues, only those on the board when
     /// `onBoardOnly` and there is one.
@@ -199,54 +191,66 @@ public struct TrelloTracker: IssueTracking {
         return value
     }
 
-    /// The answer to a GET of `path` with `query`, decoded. With
-    /// `missingIsNil`, a card or board Trello does not know, which it answers
-    /// with 400 or 404, is `nil`.
-    @concurrent
+    /// The answer to a GET of `path` with `query`, decoded, or the error its
+    /// status means. With `missingIsNil`, a card or board Trello does not
+    /// know, which it answers with 400 or 404, is `nil`.
     private func fetch<Value: Decodable>(
         _ path: String, _ query: [String: String], missingIsNil: Bool,
     ) async throws -> Value? {
+        let request = try request(path, query)
+        var tries = 0
+        while true {
+            let (data, response) = try await send(request)
+            switch response.statusCode {
+            case 200 ..< 300:
+                do {
+                    return try JSONDecoder().decode(Value.self, from: data)
+                } catch {
+                    throw IssueTrackerError.unexpectedResponse
+                }
+            case 400 where missingIsNil, 404 where missingIsNil:
+                return nil
+            case 401:
+                throw IssueTrackerError.signInRefused
+            case 429:
+                let retryAfter = response.value(forHTTPHeaderField: "Retry-After")
+                guard let delay = JiraTracker.retryDelay(afterTry: tries, retryAfter: retryAfter) else {
+                    throw IssueTrackerError.busy
+                }
+                try await clock.sleep(for: delay)
+                tries += 1
+            default:
+                throw IssueTrackerError.unexpectedResponse
+            }
+        }
+    }
+
+    private func request(_ path: String, _ query: [String: String]) throws -> URLRequest {
         var components = URLComponents(url: address.appending(path: path), resolvingAgainstBaseURL: false)
         components?.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         // A plus sign in a search would otherwise reach Trello as a space.
         let encodedQuery = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         components?.percentEncodedQuery = encodedQuery
         guard let url = components?.url else { throw IssueTrackerError.unexpectedResponse }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.timeout)
+        var request = URLRequest(url: url, timeoutInterval: Self.timeout)
         // In a header, so neither the key nor the token is ever part of an address.
         request.setValue(
-            "OAuth oauth_consumer_key=\"\(credentials.key)\", oauth_token=\"\(credentials.token)\"",
+            "OAuth oauth_consumer_key=\"\(signIn.key)\", oauth_token=\"\(signIn.token)\"",
             forHTTPHeaderField: "Authorization",
         )
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let data: Data
-        let status: Int
+        return request
+    }
+
+    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         do {
-            (data, status) = try await transport(request)
+            let (data, response) = try await transport.fetch(request, upTo: Self.responseLimit)
+            guard data.count <= Self.responseLimit else { throw IssueTrackerError.unexpectedResponse }
+            return (data, response)
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
         } catch is URLError {
             throw IssueTrackerError.unreachable
-        }
-        switch status {
-        case 200 ... 299: break
-        case 400 where missingIsNil, 404 where missingIsNil: return nil
-        case 401: throw IssueTrackerError.unauthorized
-        case 429: throw IssueTrackerError.rateLimited
-        default: throw IssueTrackerError.unexpectedResponse
-        }
-        guard data.count <= Self.maximumResponseSize else { throw IssueTrackerError.unexpectedResponse }
-        do {
-            return try JSONDecoder().decode(Value.self, from: data)
-        } catch {
-            throw IssueTrackerError.unexpectedResponse
-        }
-    }
-
-    /// Whether `value` is only ASCII letters and digits, with a length in `length`.
-    static func isPlainID(_ value: String, length: ClosedRange<Int>) -> Bool {
-        length.contains(value.utf8.count) && value.utf8.allSatisfy {
-            (0x30 ... 0x39).contains($0) || (0x41 ... 0x5A).contains($0) || (0x61 ... 0x7A).contains($0)
         }
     }
 }
@@ -298,6 +302,8 @@ enum TrelloReference: Equatable {
     }
 }
 
+// The fields of Trello's answers that the app reads. Every other field is left out.
+
 /// One item of a list, or `nil` when its shape is wrong, so one bad item
 /// drops itself and not the whole list.
 private struct Lossy<Value: Decodable>: Decodable {
@@ -339,7 +345,7 @@ private struct Board: Decodable {
     let name: String
 }
 
-/// The user, with the fields the account's name comes from.
+/// The member, with the fields the account's name comes from.
 private struct Member: Decodable {
     let fullName: String?
     let username: String?

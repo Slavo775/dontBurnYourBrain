@@ -74,7 +74,7 @@ private struct TrackerScopePicker: View {
                 Picker("Issues from", selection: $project.trackerScope) {
                     Text("Anywhere in the tracker").tag(String?.none)
                     ForEach(choices, id: \.id) { scope in
-                        Text(verbatim: scope.name.isEmpty ? scope.id : "\(scope.id) · \(scope.name)")
+                        Text(verbatim: title(of: scope))
                             .tag(Optional(scope.id))
                     }
                 }
@@ -108,8 +108,21 @@ private struct TrackerScopePicker: View {
             } catch is CancellationError {
                 // The form went away, so nothing shows the list.
             } catch {
-                loading = .failed(error.trackerMessage)
+                loading = .failed(error.trackerMessage(for: account.kind))
             }
+        }
+    }
+
+    /// What the pop-up shows for `scope`: its id and its name where people
+    /// know scopes by their ids, as Jira projects by their keys, otherwise its
+    /// name. A kept scope that is not in the list has no name, so its id shows.
+    private func title(of scope: TrackerScope) -> String {
+        if scope.name.isEmpty {
+            scope.id
+        } else if account.kind.hasReadableScopeIDs {
+            "\(scope.id) · \(scope.name)"
+        } else {
+            scope.name
         }
     }
 }

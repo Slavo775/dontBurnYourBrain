@@ -7,12 +7,13 @@ public enum TrackerAccountError: Error, Equatable, Sendable {
     case invalidSiteAddress
     /// The email is blank, too long, or holds spaces or no `@`.
     case invalidEmail
-    /// The token is blank, too long, or holds spaces.
+    /// The API key is blank, too long, or holds anything but ASCII letters and digits.
+    case invalidKey
+    /// The token is blank, too long, or holds spaces. A Trello token holds
+    /// only ASCII letters and digits.
     case invalidToken
     /// The account's sign-in is not in the Keychain, or cannot be read.
     case signInMissing
-    /// The app has no adapter for the account's kind of tracker yet.
-    case kindNotSupported
 }
 
 /// Adds and removes tracker accounts, with their sign-in in the Keychain,
@@ -59,12 +60,52 @@ public struct TrackerAccountRoster {
         siteAddress: String, email: String, token: String, displayName: String,
     ) throws -> TrackerAccount {
         let (site, signIn) = try Self.jiraSignIn(siteAddress: siteAddress, email: email, token: token)
-        // JSON of two strings is always UTF-8, so this never fails.
+        let name = displayName.isBlank ? site.host() ?? "" : displayName
+        let account = TrackerAccount(kind: .jira, baseAddress: site.absoluteString, displayName: name)
+        return try add(account, keeping: signIn)
+    }
+
+    /// The sign-in for a Trello account, from what the user typed, with the
+    /// key and the token trimmed. Throws what is wrong first: the key, then
+    /// the token.
+    ///
+    /// Each must be 1 to 256 ASCII letters and digits, as Trello's are, so
+    /// neither can break the header it is sent in.
+    public static func trelloSignIn(key: String, token: String) throws(TrackerAccountError) -> TrelloSignIn {
+        let length = 1 ... TrelloTracker.maximumSignInLength
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard TrelloTracker.isPlainID(key, length: length) else { throw .invalidKey }
+        let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard TrelloTracker.isPlainID(token, length: length) else { throw .invalidToken }
+        return TrelloSignIn(key: key, token: token)
+    }
+
+    /// Adds a Trello account at `address`, Trello's API or a stand-in on this
+    /// Mac, named `displayName`, or "Trello" when that is blank, with `key`
+    /// and `token` kept in its Keychain item.
+    ///
+    /// Checks the input as ``trelloSignIn(key:token:)`` does, and the address
+    /// as ``TrelloTracker`` does. In a cancelled task it adds nothing, so an
+    /// Add the user left while Trello answered leaves nothing behind. It keeps
+    /// the sign-in, then saves the account. When either fails, nothing of the
+    /// account is left.
+    @discardableResult
+    public func addTrello(key: String, token: String, address: String, displayName: String) throws -> TrackerAccount {
+        let signIn = try Self.trelloSignIn(key: key, token: token)
+        guard let root = JiraSite.address(from: address) else { throw TrackerAccountError.invalidSiteAddress }
+        try Task.checkCancellation()
+        let name = displayName.isBlank ? TrackerKind.trello.name : displayName
+        let account = TrackerAccount(kind: .trello, baseAddress: root.absoluteString, displayName: name)
+        return try add(account, keeping: signIn)
+    }
+
+    /// Keeps `signIn` in `account`'s Keychain item, then saves the account.
+    /// When either fails, nothing of the account is left.
+    private func add(_ account: TrackerAccount, keeping signIn: some Encodable) throws -> TrackerAccount {
+        // JSON of strings is always UTF-8, so this never fails.
         guard let kept = try String(bytes: JSONEncoder().encode(signIn), encoding: .utf8) else {
             throw TrackerAccountError.invalidToken
         }
-        let name = displayName.isBlank ? site.host() ?? "" : displayName
-        let account = TrackerAccount(kind: .jira, baseAddress: site.absoluteString, displayName: name)
         try secrets.save(kept, for: account.keychainItemID)
         context.insert(account)
         do {
@@ -97,9 +138,15 @@ public struct TrackerAccountRoster {
     /// The sign-in kept for the Jira `account`. Throws
     /// ``TrackerAccountError/signInMissing`` when there is none or it cannot be read.
     public func jiraSignIn(for account: TrackerAccount) throws -> JiraSignIn {
+        try signIn(for: account)
+    }
+
+    /// The sign-in kept for `account`, decoded. Throws
+    /// ``TrackerAccountError/signInMissing`` when there is none or it cannot be read.
+    private func signIn<SignIn: Decodable>(for account: TrackerAccount) throws -> SignIn {
         // An item that does not decode is as good as none: the account has to be added again.
         guard let kept = try secrets.secret(for: account.keychainItemID),
-              let signIn = try? JSONDecoder().decode(JiraSignIn.self, from: Data(kept.utf8))
+              let signIn = try? JSONDecoder().decode(SignIn.self, from: Data(kept.utf8))
         else { throw TrackerAccountError.signInMissing }
         return signIn
     }
@@ -109,7 +156,7 @@ public struct TrackerAccountRoster {
     /// waiting on `clock`.
     ///
     /// Reads the account's sign-in. Throws when its address or its sign-in
-    /// is not usable, or when the app has no adapter for its kind yet.
+    /// is not usable.
     public func tracker(
         for account: TrackerAccount, scope: String?, transport: any HTTPFetching, clock: any Clock<Duration>,
     ) throws -> any IssueTracking {
@@ -122,7 +169,15 @@ public struct TrackerAccountRoster {
                 site: site, signIn: jiraSignIn(for: account), scope: scope, transport: transport, clock: clock,
             )
         case .trello:
-            throw TrackerAccountError.kindNotSupported
+            let kept: TrelloSignIn = try signIn(for: account)
+            // Checked again, because it goes into a header: an item changed
+            // outside the app is as good as none.
+            guard let signIn = try? Self.trelloSignIn(key: kept.key, token: kept.token) else {
+                throw TrackerAccountError.signInMissing
+            }
+            return try TrelloTracker(
+                address: account.baseAddress, signIn: signIn, board: scope, transport: transport, clock: clock,
+            )
         }
     }
 

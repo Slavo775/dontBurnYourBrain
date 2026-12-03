@@ -26,6 +26,7 @@ struct DontBurnApp: App {
     /// identifier. With the sample data they never reach the Keychain or the network.
     @State private var trackers = TrackerConnections.current(
         sampleData: SampleData.isRequested(by: launchArgument("DontBurnSampleData")),
+        trelloStandIn: launchArgument("DontBurnTrelloAddress"),
     )
 
     /// The open store, or `nil` when it could not be opened.
@@ -168,8 +169,8 @@ struct DontBurnApp: App {
     /// Always `nil` outside the Debug configuration, so a Release build never
     /// runs a frozen clock, a forced appearance, the sample data, a stand-in
     /// home folder for the Claude Code profiles, a short or simulated time away,
-    /// a stand-in login item, a session switcher shown at launch, or a terminal
-    /// or editor that reads as not installed.
+    /// a stand-in login item, a session switcher shown at launch, a terminal
+    /// or editor that reads as not installed, or a stand-in for Trello's API.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
             UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String

@@ -123,6 +123,116 @@ struct NewJiraAccountForm: View {
     }
 }
 
+/// The form of a Trello account being added: the API key, a way to get a
+/// token, the token, and Add, which asks Trello whose they are first and names
+/// the account after that member.
+///
+/// Leaving the form, or an edit, while Add runs stops it, and nothing is added.
+struct NewTrelloAccountForm: View {
+    let connections: TrackerConnections
+    let added: (TrackerAccount) -> Void
+
+    @Environment(\.modelContext) private var context
+    @Environment(\.openURL) private var openURL
+    @State private var key = ""
+    @State private var token = ""
+    /// Counts the presses of Add. 0 after an edit, so an edit stops an Add that runs.
+    @State private var addRequest = 0
+    @State private var isAdding = false
+    @State private var addError: String?
+
+    /// Trello's page for a read-only token that never expires, for the key typed.
+    private var tokenPage: URL? {
+        TrelloTracker.authorizationPage(key: key, appName: Bundle.main.displayName)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 16) {
+                GridRow {
+                    label("API key")
+                    VStack(alignment: .leading, spacing: 6) {
+                        // Prompts, so the two empty fields read as places to type.
+                        TextField("API key", text: $key, prompt: Text("Paste your API key"))
+                            .labelsHidden()
+                            .accessibilityLabel("API key")
+                        Text("The key comes from the Power-Up you registered in Trello's admin portal.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                GridRow {
+                    label("Token")
+                    VStack(alignment: .leading, spacing: 6) {
+                        SecureField("Token", text: $token, prompt: Text("Paste the token"))
+                            .labelsHidden()
+                            .accessibilityLabel("Token")
+                        Text("Trello shows a token once you allow read-only access.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Get a token") {
+                            if let tokenPage {
+                                openURL(tokenPage)
+                            }
+                        }
+                        .disabled(tokenPage == nil)
+                    }
+                }
+                GridRow {
+                    // An empty cell. Unsized, it would keep the fields
+                    // narrower than on the Rhythm tab.
+                    Color.clear
+                        .frame(width: 0, height: 0)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Button("Add account") { addRequest += 1 }
+                                .keyboardShortcut(.defaultAction)
+                                .disabled(isAdding)
+                            if isAdding {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .accessibilityLabel("Adding")
+                            }
+                        }
+                        if let addError {
+                            Label(addError, systemImage: "exclamationmark.triangle.fill")
+                                .font(.callout)
+                                .foregroundStyle(Color.bad)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            .controlSize(.large)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 26)
+        .onChange(of: [key, token]) {
+            addRequest = 0
+            isAdding = false
+            addError = nil
+        }
+        // A task of the form's own, so leaving the form cancels it.
+        .task(id: addRequest) {
+            guard addRequest > 0 else { return }
+            isAdding = true
+            addError = nil
+            do {
+                let account = try await connections.addTrello(key: key, token: token, in: context)
+                added(account)
+            } catch is CancellationError {
+                // An edit or leaving the form stopped it, and nothing was added.
+            } catch {
+                isAdding = false
+                addError = error.trackerMessage(for: .trello)
+            }
+        }
+    }
+}
+
 /// The form of a connected account: its name, its site, where its sign-in
 /// is kept, and Test.
 ///
@@ -152,11 +262,19 @@ struct TrackerAccountForm: View {
                 }
                 GridRow {
                     label("Sign-in")
-                    Text("Email and API token, kept in the Keychain on this Mac.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Kept in the Keychain on this Mac.")
+                            .foregroundStyle(.secondary)
+                        Text("""
+                        After each update, macOS asks once for your login password so the app can read the token. \
+                        Choose Always Allow.
+                        """)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        // Measured at its full width, so the row is no taller than its lines.
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    // Measured at its full width, so the row is no taller than its lines.
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 GridRow {
                     // An empty cell. Unsized, it would keep the fields
@@ -185,7 +303,7 @@ struct TrackerAccountForm: View {
             } catch is CancellationError {
                 // Leaving the form stopped it, so its result means nothing.
             } catch {
-                check = .failed(error.trackerMessage)
+                check = .failed(error.trackerMessage(for: account.kind))
             }
         }
     }
@@ -234,6 +352,14 @@ private func label(_ title: LocalizedStringKey) -> some View {
 #Preview("New Jira account") {
     if let container = ModelContainer.sample {
         NewJiraAccountForm(connections: .sample) { _ in }
+            .modelContainer(container)
+            .frame(width: 539, height: 470)
+    }
+}
+
+#Preview("New Trello account") {
+    if let container = ModelContainer.sample {
+        NewTrelloAccountForm(connections: .sample) { _ in }
             .modelContainer(container)
             .frame(width: 539, height: 470)
     }
