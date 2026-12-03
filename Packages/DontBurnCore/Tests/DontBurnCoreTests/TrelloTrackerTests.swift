@@ -6,11 +6,26 @@ private let cardFields = "idShort,name,shortLink,idBoard,closed"
 
 // MARK: - Capabilities
 
-@Test func `the Trello adapter lists, searches, looks up and links time, but keeps none`() throws {
+@Test func `the Trello adapter lists, searches, looks up, lists boards and links time, but keeps none`() throws {
     let tracker: any IssueTracking = try TrelloStandInTransport().tracker()
 
-    #expect(tracker.capabilities == [.listMyIssues, .search, .lookUp, .linkTime])
+    #expect(tracker.capabilities == [.listMyIssues, .search, .lookUp, .linkTime, .listScopes])
     #expect(!tracker.capabilities.contains(.keepTime))
+}
+
+@Test func `checking the sign-in asks Trello who the member is, and passes when it answers`() async throws {
+    let standIn = TrelloStandInTransport()
+
+    try await standIn.tracker().checkSignIn()
+
+    #expect(standIn.paths == ["/1/members/me"])
+    #expect(standIn.requests.first?.query == ["fields": "fullName,username"])
+}
+
+@Test func `checking the sign-in fails when Trello refuses the key or the token`() async throws {
+    let tracker = try TrelloStandInTransport(body: "invalid token", status: 401).tracker()
+
+    await #expect(throws: IssueTrackerError.signInRefused) { try await tracker.checkSignIn() }
 }
 
 // MARK: - Listing
@@ -99,33 +114,33 @@ func `a blank search finds nothing and sends nothing`(text: String) async throws
     #expect(try await TrelloStandInTransport(body: "{}").tracker().search("checkout").isEmpty)
 }
 
-// MARK: - Places and the account's name
+// MARK: - Boards and the member
 
-@Test func `places are the user's open boards, sorted by name`() async throws {
+@Test func `scopes are the user's open boards, sorted by name`() async throws {
     let standIn = TrelloStandInTransport()
 
-    let places = try await standIn.tracker().places()
+    let scopes = try await standIn.tracker().scopes()
 
     #expect(standIn.paths == ["/1/members/me/boards"])
     #expect(standIn.requests.first?.query == ["filter": "open", "fields": "name"])
-    #expect(places == [
-        TrackerPlace(id: acmeWebBoard, name: "Acme web"), TrackerPlace(id: globexCMSBoard, name: "Globex CMS"),
+    #expect(scopes == [
+        TrackerScope(id: acmeWebBoard, name: "Acme web"), TrackerScope(id: globexCMSBoard, name: "Globex CMS"),
     ])
 }
 
-@Test func `a board whose id is not plain letters and digits, or of the wrong shape, is not a place`() async throws {
+@Test func `a board whose id is not plain letters and digits, or of the wrong shape, is not a scope`() async throws {
     let standIn = TrelloStandInTransport(body: """
     [{"id": "\(acmeWebBoard)", "name": "Acme web"}, {"id": "../members/me", "name": "Odd"},
      {"id": "", "name": "Empty"}, {"name": "No id"}, {"id": "60a000000000000000000009"}]
     """)
 
-    #expect(try await standIn.tracker().places().map(\.name) == ["Acme web"])
+    #expect(try await standIn.tracker().scopes().map(\.name) == ["Acme web"])
 }
 
-@Test func `the account's name is the user's full name`() async throws {
+@Test func `the member's name is the user's full name`() async throws {
     let standIn = TrelloStandInTransport()
 
-    #expect(try await standIn.tracker().accountName() == "Sample User")
+    #expect(try await standIn.tracker().memberName() == "Sample User")
     #expect(standIn.paths == ["/1/members/me"])
     #expect(standIn.requests.first?.query == ["fields": "fullName,username"])
 }
@@ -136,14 +151,14 @@ func `a blank search finds nothing and sends nothing`(text: String) async throws
     (#"{"fullName": " Sample User\n", "username": "sampleuser"}"#, "Sample User"),
 ])
 func `a blank full name gives way to the user name`(body: String, name: String) async throws {
-    #expect(try await TrelloStandInTransport(body: body).tracker().accountName() == name)
+    #expect(try await TrelloStandInTransport(body: body).tracker().memberName() == name)
 }
 
 @Test(arguments: [#"{"fullName": " ", "username": ""}"#, "{}"])
 func `a user with neither name is an unexpected answer`(body: String) async throws {
     let tracker = try TrelloStandInTransport(body: body).tracker()
 
-    await #expect(throws: IssueTrackerError.unexpectedResponse) { try await tracker.accountName() }
+    await #expect(throws: IssueTrackerError.unexpectedResponse) { try await tracker.memberName() }
 }
 
 // MARK: - The key and the token
@@ -152,8 +167,8 @@ func `a user with neither name is an unexpected answer`(body: String) async thro
     let standIn = TrelloStandInTransport()
     let tracker = try standIn.tracker(board: acmeWebBoard)
 
-    _ = try await tracker.accountName()
-    _ = try await tracker.places()
+    _ = try await tracker.memberName()
+    _ = try await tracker.scopes()
     _ = try await tracker.myIssues()
     _ = try await tracker.search("checkout")
     _ = try await tracker.issue(for: "#44")

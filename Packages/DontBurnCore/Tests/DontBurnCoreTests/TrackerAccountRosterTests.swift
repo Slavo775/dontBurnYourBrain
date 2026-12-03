@@ -5,7 +5,7 @@ import Synchronization
 import Testing
 
 /// Secrets in memory that keep every call, and refuse to save or to remove when told to.
-private final class RecordingSecrets: SecretStoring {
+final class RecordingSecrets: SecretStoring {
     struct Refusal: Error {}
 
     private let kept = InMemorySecrets()
@@ -39,7 +39,7 @@ private final class RecordingSecrets: SecretStoring {
     }
 }
 
-private func accounts(in container: ModelContainer) throws -> [TrackerAccount] {
+func accounts(in container: ModelContainer) throws -> [TrackerAccount] {
     try ModelContext(container).fetch(FetchDescriptor<TrackerAccount>())
 }
 
@@ -304,13 +304,16 @@ func `an account whose item is missing or unreadable has no sign-in`(kept: Strin
     }
 }
 
-@Test func `a Trello account has no tracker yet`() throws {
+@Test func `each kind of account gets its own kind's tracker`() throws {
     let roster = try TrackerAccountRoster(context: ModelContext(ModelStore.inMemory()), secrets: InMemorySecrets())
-    let account = TrackerAccount(kind: .trello, baseAddress: "https://acme.example", displayName: "Acme board")
+    let jira = try roster.addJira(siteAddress: "https://acme.example", email: email, token: token, displayName: "")
+    let trello = try roster.addTrello(
+        key: sampleTrelloSignIn.key, token: sampleTrelloSignIn.token, address: TrelloTracker.defaultAddress,
+        displayName: "",
+    )
 
-    #expect(throws: TrackerAccountError.kindNotSupported) {
-        try roster.tracker(for: account, scope: nil, transport: FakeJira(), clock: SkippingClock())
-    }
+    #expect(try roster.tracker(for: jira, scope: nil, transport: FakeJira(), clock: SkippingClock()) is JiraTracker)
+    #expect(try roster.tracker(for: trello, scope: nil, transport: FakeJira(), clock: SkippingClock()) is TrelloTracker)
 }
 
 // MARK: - A project's tracker

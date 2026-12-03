@@ -118,14 +118,14 @@ func `the sample data stays off without the argument or with any other value`(ra
     let trello = try #require(accounts.last)
     #expect(acme.kind == .jira)
     #expect(acme.baseAddress == "https://acme.example")
-    #expect(acme.keychainItemID == "sample.acme-jira")
     #expect(acme.projects?.map(\.name) == ["Web shop"])
     #expect(trello.kind == .trello)
     #expect(trello.baseAddress == TrelloTracker.defaultAddress)
-    #expect(trello.keychainItemID == "sample.personal-trello")
     #expect(trello.projects?.map(\.name) == ["Side project"])
-    // Every sample account is served by a sample tracker, with no secret and no network.
-    #expect(Set(accounts.map(\.keychainItemID)) == Set(SampleData.trackers.keys))
+    // Each keeps its own Keychain item name, as any account does, though the sample data writes none.
+    #expect(Set(accounts.map(\.keychainItemID)).count == 2)
+    // Each is served by its kind's sample tracker: only the Jira one keeps time.
+    #expect(accounts.map { SampleData.tracker(for: $0.kind).capabilities.contains(.keepTime) } == [true, false])
     #expect(projects.map(\.name) == ["Data platform", "Mobile app", "Reading", "Side project", "Web shop"])
     #expect(projects.map { $0.trackerAccount?.id } == [nil, nil, nil, trello.id, acme.id])
     #expect(projects.map(\.trackerScope) == [nil, nil, nil, "5a0000000000000000000b01", "ACM"])

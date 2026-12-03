@@ -2,52 +2,54 @@
 import Foundation
 import Testing
 
-// MARK: - Credentials
+// MARK: - What was typed
 
-@Test func `credentials keep the key and the token without the whitespace around them`() throws {
-    let credentials = try #require(TrelloCredentials(key: "  acmesamplekey\n", token: "\tacmesampletoken "))
+@Test func `a typed Trello sign-in keeps the key and the token without the whitespace around them`() throws {
+    let signIn = try TrackerAccountRoster.trelloSignIn(key: "  acmesamplekey\n", token: "\tacmesampletoken ")
 
-    #expect(credentials.key == "acmesamplekey")
-    #expect(credentials.token == "acmesampletoken")
+    #expect(signIn == sampleTrelloSignIn)
 }
 
 @Test(arguments: [
-    ("", "acmesampletoken"), ("acmesamplekey", ""), ("   ", "acmesampletoken"), ("acme sample key", "acmesampletoken"),
-    ("acmesamplekey", "acme\"token"), ("acme:key", "acmesampletoken"), ("acmesamplekey", "acme,token"),
-    ("acmesamplekey", "acmetöken"), ("acme-sample-key", "acmesampletoken"), ("acmesamplekey", "acme\ntoken"),
+    ("", "acmesampletoken", TrackerAccountError.invalidKey), ("acmesamplekey", "", .invalidToken),
+    ("   ", "acmesampletoken", .invalidKey), ("acme sample key", "acmesampletoken", .invalidKey),
+    ("acmesamplekey", "acme\"token", .invalidToken), ("acme:key", "acmesampletoken", .invalidKey),
+    ("acmesamplekey", "acme,token", .invalidToken), ("acmesamplekey", "acmetöken", .invalidToken),
+    ("acme-sample-key", "acmesampletoken", .invalidKey), ("acmesamplekey", "acme\ntoken", .invalidToken),
+    ("acme key", "acme token", .invalidKey),
 ])
-func `credentials hold only ASCII letters and digits, so neither can break the header`(key: String, token: String) {
-    #expect(TrelloCredentials(key: key, token: token) == nil)
+func `a Trello key and token hold only ASCII letters and digits, so neither can break the header`(
+    key: String, token: String, error: TrackerAccountError,
+) {
+    #expect(throws: error) { try TrackerAccountRoster.trelloSignIn(key: key, token: token) }
 }
 
-@Test func `a key or a token may be 256 characters long, and no longer`() {
+@Test func `a key or a token may be 256 characters long, and no longer`() throws {
     let longest = String(repeating: "a", count: 256)
 
-    #expect(TrelloCredentials(key: longest, token: longest) != nil)
-    #expect(TrelloCredentials(key: longest + "a", token: "acmesampletoken") == nil)
-    #expect(TrelloCredentials(key: "acmesamplekey", token: longest + "a") == nil)
+    #expect(try TrackerAccountRoster.trelloSignIn(key: longest, token: longest) == TrelloSignIn(
+        key: longest, token: longest,
+    ))
+    #expect(throws: TrackerAccountError.invalidKey) {
+        try TrackerAccountRoster.trelloSignIn(key: longest + "a", token: "acmesampletoken")
+    }
+    #expect(throws: TrackerAccountError.invalidToken) {
+        try TrackerAccountRoster.trelloSignIn(key: "acmesamplekey", token: longest + "a")
+    }
 }
 
-@Test func `credentials are kept as one secret and read back from it`() throws {
-    let secrets = InMemorySecrets()
-
-    secrets.save(sampleCredentials.secret, for: "acme-trello")
-
-    #expect(sampleCredentials.secret == "acmesamplekey:acmesampletoken")
-    #expect(try TrelloCredentials(secret: #require(secrets.secret(for: "acme-trello"))) == sampleCredentials)
+@Test func `a Trello sign-in's descriptions show neither the key nor the token`() {
+    for text in [
+        String(describing: sampleTrelloSignIn), String(reflecting: sampleTrelloSignIn), "\(sampleTrelloSignIn)",
+    ] {
+        #expect(text == "TrelloSignIn(redacted)")
+    }
 }
 
-@Test(arguments: [
-    "acmesamplekey", "acmesamplekey:", ":acmesampletoken", "acme:sample:token", "", ":", "acme key:token",
-])
-func `a secret not in that form gives no credentials`(secret: String) {
-    #expect(TrelloCredentials(secret: secret) == nil)
-}
+// MARK: - The page that gives a token
 
 @Test func `the authorization page asks Trello for a read-only token that never expires`() throws {
-    let page = try #require(
-        TrelloCredentials.authorizationPage(key: " acmesamplekey ", appName: "Don't Burn Your Brain"),
-    )
+    let page = try #require(TrelloTracker.authorizationPage(key: " acmesamplekey ", appName: "Don't Burn Your Brain"))
     let components = try #require(URLComponents(url: page, resolvingAgainstBaseURL: false))
     let query = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
 
@@ -63,7 +65,7 @@ func `a secret not in that form gives no credentials`(secret: String) {
 
 @Test(arguments: ["", "  ", "acme sample key", "acme&scope=write", String(repeating: "a", count: 257)])
 func `there is no authorization page for a key that is not well formed`(key: String) {
-    #expect(TrelloCredentials.authorizationPage(key: key, appName: "Don't Burn Your Brain") == nil)
+    #expect(TrelloTracker.authorizationPage(key: key, appName: "Don't Burn Your Brain") == nil)
 }
 
 // MARK: - The Dev build's stand-in address
