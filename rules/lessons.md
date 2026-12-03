@@ -262,7 +262,7 @@ These were learned in the reference flow before this project started. All are `a
 
 - **What happened:** on card #105 (PR #102), round 2, the Tester set `AXFocused` on a field of the add sheet while the Dev app was in the background, and the app came to the front while the maintainer was typing. Two steps started without the 10-second input check, and the Developer pressed Add after 6 seconds without input. Nothing was left behind.
 - **Root cause:** "Running the Dev build" names focus through the accessibility API as the safe way in, and puts the input check only before an opening, a key posted to the whole Mac and a step that brings another app forward.
-- **Proposed change:** in `rules/testing.md`, "Running the Dev build": the input check also comes before each step that sets focus, presses a control or sends keys in the Dev app, with one check's keys and presses as one step, and the focus rule says that setting focus can bring the app forward. Closing what a role's own steps opened needs no input check and is done at once.
+- **Proposed change:** in `rules/testing.md`, "Running the Dev build": the input check also comes before each step that sets focus, presses a control or sends keys in the Dev app, with one check's keys and presses as one step, and the focus rule says that setting focus can bring the app forward. Closing what a role's own steps opened in the Dev app needs no input check and is done at once.
 
 ## 2026-12-03 · A window on another Space looked closed · accepted
 
