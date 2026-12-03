@@ -47,6 +47,75 @@ public enum HookTarget: String, Sendable {
     }
 }
 
+/// Why the hook tool's `issue` command was refused.
+public enum IssueCommandError: Error, Equatable, Sendable {
+    /// The arguments are not one of the command's two forms.
+    case usage
+    /// `--target`, or `DONTBURN_TARGET` without it, names neither `dev` nor `release`.
+    case target
+    /// The command does not run inside a Claude Code session: `CLAUDE_PID`
+    /// is not a number above 0, or `CLAUDE_CODE_SESSION_ID` is not set.
+    case noSession
+    /// The issue was refused, for the reason given.
+    case issue(IssueReportError)
+}
+
+/// The hook tool's `issue` command, with which a session's agent says which
+/// issue the session works on, or that it works on none.
+///
+/// Its two forms are `issue --key <key> [--title <title>] [--url <address>]
+/// [--target dev|release]` and `issue --clear [--target dev|release]`, each
+/// option at most once, in any order. The target is chosen as for events:
+/// `--target`, otherwise `DONTBURN_TARGET`, otherwise ``HookTarget/release``.
+/// The session is the one Claude Code names in the environment of the
+/// agent's Bash tool, `CLAUDE_PID` and `CLAUDE_CODE_SESSION_ID`, which follow
+/// a `/clear` and a `/resume`.
+public struct IssueCommand: Sendable {
+    /// The build the report goes to.
+    public let target: HookTarget
+    /// The message for the app.
+    public let report: HookEvent
+
+    /// The command `arguments`, which follow `issue`, run with `environment`.
+    ///
+    /// Throws the first ``IssueCommandError`` it finds, in the order usage,
+    /// target, session, issue.
+    public init(arguments: [String], environment: [String: String]) throws(IssueCommandError) {
+        var options: [String: String] = [:]
+        var rest = arguments[...]
+        while let option = rest.popFirst() {
+            switch option {
+            case "--clear" where options[option] == nil:
+                options[option] = ""
+            case "--key", "--title", "--url", "--target":
+                guard options[option] == nil, let value = rest.popFirst() else { throw .usage }
+                options[option] = value
+            default:
+                throw .usage
+            }
+        }
+        let isClear = options["--clear"] != nil
+        guard isClear != (options["--key"] != nil),
+              !isClear || options.keys.allSatisfy({ $0 == "--clear" || $0 == "--target" })
+        else { throw .usage }
+        let targetArguments = options["--target"].map { ["--target", $0] } ?? []
+        guard let target = HookTarget(arguments: targetArguments, environment: environment) else { throw .target }
+        guard let processID = environment["CLAUDE_PID"].flatMap(Int32.init), processID > 0,
+              let sessionID = environment["CLAUDE_CODE_SESSION_ID"], !sessionID.isEmpty
+        else { throw .noSession }
+        var issue: IssueReport?
+        if let key = options["--key"] {
+            do {
+                issue = try IssueReport(key: key, title: options["--title"], address: options["--url"])
+            } catch {
+                throw .issue(error)
+            }
+        }
+        self.target = target
+        report = HookEvent(issue: issue, sessionID: sessionID, processID: processID)
+    }
+}
+
 /// Where the hook tool sends events to the app: a Unix datagram socket in the
 /// folder named after the app's bundle identifier, so each build has its own.
 public enum HookChannel {

@@ -9,8 +9,9 @@ import os
 /// app runs on without sessions.
 @MainActor
 final class SessionMonitor {
-    /// The events the hook is installed for, the only names the log shows.
-    private static let knownEventNames = Set(HookEvent.handledNames)
+    /// The events the hook is installed for and the issue command's report,
+    /// the only names the log shows. A report's key, title and address never go to the log.
+    private static let knownEventNames = Set(HookEvent.handledNames + [HookEvent.issueReportName])
 
     /// Called after each event that was received.
     var onEvent: (() -> Void)?
@@ -102,6 +103,9 @@ final class SessionMonitor {
     private func save() {
         guard let directory else { return }
         do {
+            // The file never holds more than a load reads. Dropping what does
+            // not fit here too keeps the sessions in memory the ones saved.
+            try store.fitFile()
             try store.save(in: directory)
         } catch {
             // The error's description holds the path, so only its code is logged.

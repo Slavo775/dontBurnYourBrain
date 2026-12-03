@@ -2,8 +2,8 @@ import Foundation
 
 // Sessions belong to this Mac and change by the second, so they live in a
 // small JSON file next to the local store, never in a synced store. A file
-// that cannot be read loses nothing that matters: each session comes back
-// with its next hook event.
+// that cannot be read gives back no session until its next hook event, and
+// no issue at all, so a save never writes more than a load reads.
 
 /// The agent tool a session runs in.
 public enum AgentTool: String, Codable, Sendable {
@@ -58,8 +58,9 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
 
     /// The tool the session runs in.
     public private(set) var tool = AgentTool.claude
-    /// The session id.
-    public let id: String
+    /// The session id. A `/clear` or a `/resume` gives the row of the same
+    /// `claude` process another one.
+    public internal(set) var id: String
     /// The profile folder, or `nil` when the event named none. The default
     /// profile normally comes as its path, `~/.claude`, since every event
     /// carries `transcript_path`. See ``HookEvent/profile``.
@@ -98,6 +99,9 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
     /// for its main thread, so only that agent's `PostToolUse` or
     /// `PostToolUseFailure` ends the wait.
     fileprivate var waitingAgent: String?
+    /// The issue the session works on and those it worked on before, or
+    /// `nil` when its agent never reported one and the owner chose none.
+    public internal(set) var issues: SessionIssues?
 
     /// How long a stopped turn still reads as working, so two subagents that
     /// finish close together do not make the state flicker.
@@ -249,7 +253,11 @@ private enum Effect: Equatable {
         case "SubagentStart", "SubagentStop":
             guard event.agentType?.isEmpty == false else { return nil }
             self = .activity
-        case "SessionEnd": self = .end
+        // After a /clear or a /resume the same process goes on at once, with
+        // a SessionStart that gives its row the new session id.
+        case "SessionEnd":
+            guard event.reason != "clear", event.reason != "resume" else { return nil }
+            self = .end
         default: return nil
         }
     }
@@ -264,6 +272,12 @@ private enum Effect: Equatable {
 /// `PostToolUseFailure`. Events the app does not use, events without the
 /// `claude` process ID, and any of those three from another process than the
 /// session's change nothing.
+///
+/// One `claude` process keeps one row: a `SessionStart` after a `/clear` or a
+/// `/resume` gives its row the new session id, in its place. The issue
+/// command's reports set the sessions' issues, and the issues of a row that
+/// is dropped or given another id are kept by its old id for seven days,
+/// so a session resumed later gets them back.
 public struct SessionStore: Codable, Equatable, Sendable {
     /// The file's name, next to ``ModelStore/localFileName`` in the same folder.
     public static let fileName = "Sessions.json"
@@ -271,18 +285,36 @@ public struct SessionStore: Codable, Equatable, Sendable {
     public static let maximumFileSize = 1024 * 1024
 
     /// The sessions, oldest first.
-    public private(set) var sessions: [AgentSession] = []
+    public internal(set) var sessions: [AgentSession] = []
+    /// The issues of sessions whose rows are gone, or `nil` for none, so a
+    /// file without any reads and writes as before. See ``endedIssues``.
+    var storedEndedIssues: EndedIssues?
+
+    enum CodingKeys: String, CodingKey {
+        case sessions
+        case storedEndedIssues = "endedIssues"
+    }
 
     /// A store with no sessions.
     public init() {}
 
     /// Applies `event`, which the app received at `now`.
     public mutating func apply(_ event: HookEvent, at now: Date) {
-        guard let processID = event.processID, let effect = Effect(event) else { return }
+        guard let processID = event.processID else { return }
+        endedIssues.dropExpired(at: now)
+        guard event.name != HookEvent.issueReportName else {
+            takeReport(event, from: processID)
+            return
+        }
+        guard let effect = Effect(event) else { return }
+        if event.name == "SessionStart", event.source == "clear" || event.source == "resume" {
+            keepRow(of: processID, goingOnWith: event, at: now)
+        }
         guard let index = sessions.firstIndex(where: { $0.id == event.sessionID }) else {
             guard effect.addsSession else { return }
             var session = AgentSession(id: event.sessionID, event: event, processID: processID, at: now)
             session.apply(effect, at: now)
+            session.issues = endedIssues.take(event.sessionID)
             sessions.append(session)
             return
         }
@@ -308,19 +340,32 @@ public struct SessionStore: Codable, Equatable, Sendable {
     }
 
     /// Drops every session that ended, and every one whose `claude` process
-    /// is gone, as `isAlive` tells.
+    /// is gone, as `isAlive` tells, and keeps their issues as of their last
+    /// activity.
     ///
     /// Call it whenever the sessions are looked at, and after ``load(in:)``.
     /// `isAlive` comes from the app, which checks the process and guards
     /// against a process ID given to another process.
     public mutating func prune(keepingAlive isAlive: (AgentSession) -> Bool) {
-        sessions.removeAll { $0.state == .gone || !isAlive($0) }
+        let dropped = Set(sessions.filter { $0.state == .gone || !isAlive($0) }.map(\.id))
+        forget(where: { dropped.contains($0.id) })
     }
 
-    /// Drops the session `id`, as when Focus found its tab gone. Its next
-    /// event adds it again.
+    /// Drops the session `id`, as when Focus found its tab gone, and keeps
+    /// its issues as of its last activity. Its next event adds it again.
+    ///
+    /// The id of a row that a `/clear` or a `/resume` gave another id names
+    /// no session, so it drops nothing.
     public mutating func forget(_ id: AgentSession.ID) {
-        sessions.removeAll { $0.id == id }
+        forget(where: { $0.id == id })
+    }
+
+    private mutating func forget(where isDropped: (AgentSession) -> Bool) {
+        // The last activity of a session that ended is its SessionEnd, so its issues count from its end.
+        for session in sessions where isDropped(session) {
+            endedIssues.remember(session.issues, of: session.id, since: session.lastActivity)
+        }
+        sessions.removeAll(where: isDropped)
     }
 
     /// The sessions saved in ``fileName`` inside `directory`, or none when
@@ -329,7 +374,7 @@ public struct SessionStore: Codable, Equatable, Sendable {
     /// Fields the file holds beyond the session's own are dropped.
     public static func load(in directory: URL) -> SessionStore {
         let url = directory.appending(path: fileName, directoryHint: .notDirectory)
-        // A missing or unreadable file only loses sessions that come back with their next event.
+        // A missing or unreadable file gives no session until its next event, and no issue.
         guard let handle = try? FileHandle(forReadingFrom: url) else { return SessionStore() }
         // Closing a file that was only read can lose nothing.
         defer { try? handle.close() }
@@ -342,10 +387,13 @@ public struct SessionStore: Codable, Equatable, Sendable {
     }
 
     /// Writes the sessions to ``fileName`` inside `directory`, at once or not
-    /// at all. Creates `directory` when it is missing.
+    /// at all, without the issues ``fitFile()`` drops, so ``load(in:)`` reads
+    /// it back. Creates `directory` when it is missing.
     public func save(in directory: URL) throws {
+        var fitted = self
+        let data = try fitted.fitFile()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appending(path: Self.fileName, directoryHint: .notDirectory)
-        try JSONEncoder().encode(self).write(to: url, options: .atomic)
+        try data.write(to: url, options: .atomic)
     }
 }

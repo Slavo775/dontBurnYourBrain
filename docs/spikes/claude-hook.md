@@ -214,9 +214,33 @@ How the hook tool chooses between the two builds is set in [docs/process/release
 - Real profiles get `dontburn-hook` with no target, which reaches the Release app. Scratch projects get `dontburn-hook --target dev` or `DONTBURN_TARGET=dev`. *24 Nov 2026:* card #48 takes a target only from no arguments or exactly `--target dev` or `--target release`. Any other form, such as `--target=dev`, sends nothing. *24 Nov 2026:* card #49 puts the tool inside the app, at `Contents/Helpers/dontburn-hook`, and writes that absolute path in single quotes. The Release build writes no target. The Dev build writes `--target dev`, and installs only into a stand-in folder, never into a real profile ([dev-setup.md](../spec/dev-setup.md#launch-arguments)).
 - The tool derives its channel from the bundle identifier, such as a socket under `~/Library/Application Support/<bundle id>/`. *24 Nov 2026:* card #48 made it `Hook.socket`, a Unix datagram socket in that folder, and the tool sends each event as one datagram ([tech-stack.md](../spec/tech-stack.md#architecture)).
 - When the channel is missing or refuses the connection, the tool exits 0 at once. The app may not be running, and a session must never wait for it. *24 Nov 2026:* card #48 sends without waiting. With no app, a socket left behind or a full queue, the event is lost.
-- It prints nothing. Anything a `SessionStart` or `UserPromptSubmit` hook prints goes into Claude's context.
+- It prints nothing for a hook event. Anything a `SessionStart` or `UserPromptSubmit` hook prints goes into Claude's context. *2 Dec 2026:* card #106 adds the `issue` command, which reads no stdin and prints one line on stderr only when it refuses its arguments, then exits 64. It never names the title or the address, and a refusal is not a hook event.
 - It finishes well under 100 ms. All `SessionEnd` hooks share a budget of 1.5 seconds. *24 Nov 2026:* card #48 measured the Debug build, 50 calls at a time with an event of 300 to 371 bytes: median 11 to 14 ms, p90 about 16 ms, at most 30 ms, whether the app ran or not. An empty command took 5 to 8 ms in the same harness. A 3 MB event took 26 ms.
-- It sends only the fields listed in the next section. *24 Nov 2026:* card #48 sends fewer, the fields of `HookEvent` from card #47. From the event: `hook_event_name`, `session_id`, `cwd`, `transcript_path`, `source`, `notification_type`, `agent_type`, and the `type` of each entry in `background_tasks`. From the environment: `CLAUDE_CONFIG_DIR`, `__CFBundleIdentifier` and `ITERM_SESSION_ID`. From the process: the `claude` pid from `CLAUDE_PID`, and its tty. *30 Nov 2026:* card #53 adds `agent_id`, which the app only compares and never shows or logs. *1 Dec 2026:* card #89 adds `inside_multiplexer` to the environment it sends: `true` when `TMUX` or `STY` is set, even to an empty value, and absent otherwise. Their values are never sent ([terminal-focus.md](terminal-focus.md#card-89-sessions-inside-tmux-or-screen)).
+- It sends only the fields listed in the next section. *24 Nov 2026:* card #48 sends fewer, the fields of `HookEvent` from card #47. From the event: `hook_event_name`, `session_id`, `cwd`, `transcript_path`, `source`, `notification_type`, `agent_type`, and the `type` of each entry in `background_tasks`. From the environment: `CLAUDE_CONFIG_DIR`, `__CFBundleIdentifier` and `ITERM_SESSION_ID`. From the process: the `claude` pid from `CLAUDE_PID`, and its tty. *30 Nov 2026:* card #53 adds `agent_id`, which the app only compares and never shows or logs. *1 Dec 2026:* card #89 adds `inside_multiplexer` to the environment it sends: `true` when `TMUX` or `STY` is set, even to an empty value, and absent otherwise. Their values are never sent ([terminal-focus.md](terminal-focus.md#card-89-sessions-inside-tmux-or-screen)). *2 Dec 2026:* card #106 adds `reason` from the event ([card #106](#card-106-clear-compact-and-a-resume)).
+
+## Card #106: `/clear`, `/compact` and a resume
+
+*2 Dec 2026.* Tested with Claude Code 2.1.334 on macOS 27.2.1, in a scratch project in a new temporary folder, with the default profile and `CLAUDE_CONFIG_DIR` unset. `/compact`, `/clear` and `/resume` ran in an interactive `claude` in an iTerm2 window the test opened. The resumes from the shell ran with `claude -p`. A logging hook kept only each event's name, `source`, `reason` and `session_id`, with `CLAUDE_PID` and `CLAUDE_CODE_SESSION_ID` from its environment. A script that the agent ran through its Bash tool logged `CLAUDE_PID` and `CLAUDE_CODE_SESSION_ID` as the Bash tool sees them.
+
+| What | Events, in order | Session id | `claude` process |
+|---|---|---|---|
+| `/compact` | `SessionStart` with `source` `compact` | Unchanged | Unchanged |
+| `/clear` | `SessionEnd` with `reason` `clear` under the old id, then `SessionStart` with `source` `clear` under the new id, in the same second | New | Unchanged |
+| `/resume <id>` in a running `claude` | `SessionEnd` with `reason` `resume` under the id it leaves, then `SessionStart` with `source` `resume` under the resumed id | The resumed session's own id | Unchanged |
+| `claude --resume <id> -p` from the shell | `SessionStart` with `source` `resume` | The resumed id, unchanged | New |
+| `claude --continue -p` from the shell | `SessionStart` with `source` `resume` | The last session's id, unchanged | New |
+| `/exit` | `SessionEnd` with `reason` `prompt_input_exit` | | |
+
+- **`CLAUDE_PID` stays** through `/compact`, `/clear` and `/resume`, so one `claude` process can carry several session ids, one after another.
+- **`CLAUDE_CODE_SESSION_ID` follows.** As the Bash tool sees it, it held the new id after a `/clear` and the resumed id after a `/resume`, from the next command on. In the hook's environment it always equals the event's `session_id`, so the `SessionEnd` of a `/clear` still names the old id.
+- **A resume keeps the session id**, from the shell and inside a running `claude`. So the app can give a resumed session back what it kept by that id.
+- `claude` started with `env -i` found no login until `USER` was passed through as well.
+- Not tried: an interactive `claude --resume` from the shell, `--fork-session` and the `fork` source, and "Move to background and exit".
+
+What card #106 does with it:
+
+- The hook tool sends `reason` too. A `SessionEnd` with `reason` `clear` or `resume` no longer ends the session. The `SessionStart` with `source` `clear` or `resume` that follows from the same `claude` process gives that process's row the new id, in its place, so one tab keeps one row. Before, the row ended and a new one was added at the end of the list. `compact` still changes nothing.
+- The hook tool's `issue` command finds the session by `CLAUDE_PID` and `CLAUDE_CODE_SESSION_ID`, which the agent's Bash tool sees. In the Dev build a report reached `Sessions.json` 0.06 s after the command started, and the command itself took 0.03 s.
 
 ## The event format and the fields the app uses
 
@@ -270,7 +294,7 @@ Claude Code also exports `CLAUDE_CODE_SESSION_ID`, equal to `session_id`, and `C
 ## What was not done
 
 - A session in the default profile through a terminal the spike drove. It was only seen in the owner's Cursor run.
-- The `resume`, `clear` and `compact` sources of `SessionStart`.
+- The `resume`, `clear` and `compact` sources of `SessionStart`. *2 Dec 2026:* card #106 tried them ([card #106](#card-106-clear-compact-and-a-resume)).
 - "Move to background and exit" in the exit dialog.
 - Whether running sessions pick up a change to the settings file. *24 Nov 2026:* they do, for a project's settings ([on a real profile](#on-a-real-profile)).
 - A look at whether a profile folder already describes its live sessions. The owner left it out, because it would mean reading other files in the profile folder.
@@ -323,5 +347,5 @@ Card #8 writes `docs/spikes/phase-0.md` across all the spikes and corrects the s
 - What the installer does with a settings file that doesn't survive the round trip, such as a hand-formatted one. *24 Nov 2026:* card #49 refuses it and shows the lines to add by hand ([phase-0.md, question 2](phase-0.md#open-questions-for-the-owner)).
 - Whether running sessions pick up the installed hook without a restart. *24 Nov 2026:* yes for a project's settings, at the next prompt ([phase-0.md, question 3](phase-0.md#open-questions-for-the-owner)).
 - Selecting the tab in Terminal and iTerm2, and the window in VS Code and Cursor.
-- The events of "Move to background and exit", and the `resume`, `clear` and `compact` sources.
+- The events of "Move to background and exit", and the `resume`, `clear` and `compact` sources. *2 Dec 2026:* card #106 tried the three sources. "Move to background and exit" is still open ([card #106](#card-106-clear-compact-and-a-resume)).
 - Whether `workflow` and `teammate` entries look as the documentation says.
