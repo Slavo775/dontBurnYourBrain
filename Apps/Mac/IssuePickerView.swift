@@ -21,6 +21,8 @@ struct IssuePickerView: View {
 
     var body: some View {
         let selected = picker.selectedRow
+        // Once per update: each line compares itself with the first.
+        let rows = picker.rows
         VStack(alignment: .leading, spacing: 14) {
             PanelTitle("Issue for \(picker.title)") {
                 PanelBackButton(action: close)
@@ -43,8 +45,8 @@ struct IssuePickerView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        ForEach(picker.rows, id: \.self) { row in
-                            line(row, isSelected: row == selected, isFirst: row == picker.rows.first)
+                        ForEach(rows, id: \.self) { row in
+                            line(row, isSelected: row == selected, isFirst: row == rows.first)
                                 .id(row)
                         }
                     }
