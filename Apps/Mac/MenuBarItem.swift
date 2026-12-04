@@ -66,6 +66,9 @@ final class Countdown {
     @ObservationIgnored var onLabelChange: ((MenuBarLabel) -> Void)?
     /// Called at each tick of the item's redraw: at least once a minute while there is a store.
     @ObservationIgnored var onTick: (() -> Void)?
+    /// Asks for the permission to notify: ``alerts``, or nothing without them, as while
+    /// frozen. A test replaces it to see whether a start asks.
+    @ObservationIgnored var askPermission: () -> Void
 
     /// The sounds and the notifications, or `nil` when the countdown is frozen.
     let alerts: AlertCenter?
@@ -118,6 +121,7 @@ final class Countdown {
         self.fixedTime = fixedTime
         let alerts = fixedTime == nil ? alerts : nil
         self.alerts = alerts
+        askPermission = { alerts?.askPermissionIfUndetermined() }
         self.defaults = defaults
         away = container.map {
             AwayQuestion(
@@ -218,14 +222,11 @@ final class Countdown {
         askPermissionInPanel()
     }
 
-    /// Asks for the permission to notify while macOS has not asked yet, only
-    /// while the panel is open: its line under the actions gives the reason.
-    /// A start from the command bar or the right-click menu, with the panel
-    /// closed, does not ask. The next start in the panel does, or an install
-    /// in Settings → Sessions. A start that failed announces nothing, so it does not ask.
+    /// Asks for the permission to notify only while the panel is open, whose line gives the reason,
+    /// and not after a failed start, which announces nothing. A later start in the panel asks then.
     private func askPermissionInPanel() {
         guard isPanelOpen, !lastStepFailed else { return }
-        alerts?.askPermissionIfUndetermined()
+        askPermission()
     }
 
     /// Ends the running block now.
