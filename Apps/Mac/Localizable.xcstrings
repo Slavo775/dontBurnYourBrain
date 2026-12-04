@@ -1679,12 +1679,12 @@
         }
       }
     },
-    "Tracked %@, to send %@" : {
+    "Tracked %@, going to the tracker %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Tracked %1$@, to send %2$@"
+            "value" : "Tracked %1$@, going to the tracker %2$@"
           }
         }
       }

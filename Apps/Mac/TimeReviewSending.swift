@@ -1,10 +1,11 @@
 import DontBurnCore
+import SwiftData
 import SwiftUI
 
 /// What the footer's button is doing: what the store's sender does.
 typealias ReviewWork = WorklogSender.Work
 
-/// The prototype's review footer: "Tracked h:mm, to send h:mm" under the
+/// The prototype's review footer: "Tracked h:mm, going to the tracker h:mm" under the
 /// last row, with where the day stands in its trackers below it, and beside
 /// them the button that sends the day, named after what it will do, such as
 /// "Send 2 worklogs (5:00)" or "Send 1 and update 1".
@@ -21,11 +22,13 @@ struct ReviewFooter: View {
                 VStack(alignment: .leading, spacing: 2) {
                     let tracked = MenuBarLabel.hoursAndMinutes(review.tracked)
                     let toSend = MenuBarLabel.hoursAndMinutes(review.toSend)
-                    Text("Tracked \(tracked), to send \(toSend)")
+                    // The prototype's sum of the "Goes to the tracker" column,
+                    // which also counts what is in the tracker already.
+                    Text("Tracked \(tracked), going to the tracker \(toSend)")
                         .fontWeight(.semibold)
                         .monospacedDigit()
                         .accessibilityLabel(Text(
-                            "Tracked \(spokenTime(review.tracked)), to send \(spokenTime(review.toSend))",
+                            "Tracked \(spokenTime(review.tracked)), going to the tracker \(spokenTime(review.toSend))",
                         ))
                     if let status {
                         Text(status)
@@ -228,4 +231,29 @@ private struct StepLine: View {
             Text("The tracker has \(hours) and “\(comment)” now, changed there since it was sent. Yours replaces it.")
         }
     }
+}
+
+// The sample review day with ACM-415 left out after it was sent, and
+// ACM-398 changed in the tracker since: an update with the tracker's values
+// in amber, two adds and a removal, as the sender works them out.
+#Preview("Send sheet") {
+    @Previewable @State var container = ModelContainer.sample
+    @Previewable @State var steps: [WorklogStep] = []
+    SendSheet(steps: steps, cancel: {}, send: {})
+        .task {
+            let now = Date(timeIntervalSince1970: 1_768_466_490)
+            let calendar = Calendar.current
+            guard let context = container?.mainContext,
+                  let day = calendar.date(byAdding: .day, value: -2, to: calendar.startOfDay(for: now))
+            else { return }
+            let review = { try TimeReview(day: day, in: context, now: now, calendar: calendar) { _ in true } }
+            let edited = Worklog(id: "20002", seconds: 3000, comment: "Edited in the tracker")
+            let tracker = SampleIssueTracker(
+                others: SampleData.otherIssues, worklogs: SampleData.sentWorklogs.merging(["ACM-398": [edited]]) { $1 },
+            )
+            let sender = WorklogSender(context: context, timeZone: calendar.timeZone) { _ in tracker }
+            // A preview has nobody to tell, so a failure only leaves the sheet without steps.
+            try? review().rows.first { $0.issue?.key == "ACM-415" }?.keep(isLeftOut: true, in: context)
+            steps = await (try? sender.prepare(review())) ?? []
+        }
 }

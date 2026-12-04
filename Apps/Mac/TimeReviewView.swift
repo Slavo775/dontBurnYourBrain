@@ -227,6 +227,9 @@ struct TimeReviewView: View {
     /// the sheet. When nothing is left to send, each row says why.
     private func prepare(_ review: TimeReview) {
         guard let sender = sender(), sender.work == nil else { return }
+        // A refusal answered an earlier relink. From here each row's state
+        // speaks, so a failure's reason is never hidden behind it.
+        refusals = [:]
         // A button starts it, so it is a task of its own. It only reads, and
         // what it learns is saved row by row.
         Task {
