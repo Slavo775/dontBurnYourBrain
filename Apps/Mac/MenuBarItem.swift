@@ -222,9 +222,9 @@ final class Countdown {
     /// while the panel is open: its line under the actions gives the reason.
     /// A start from the command bar or the right-click menu, with the panel
     /// closed, does not ask. The next start in the panel does, or an install
-    /// in Settings → Sessions.
+    /// in Settings → Sessions. A start that failed announces nothing, so it does not ask.
     private func askPermissionInPanel() {
-        guard isPanelOpen else { return }
+        guard isPanelOpen, !lastStepFailed else { return }
         alerts?.askPermissionIfUndetermined()
     }
 
