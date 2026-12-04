@@ -77,10 +77,13 @@ struct TimeReviewView: View {
             }
         }
         .sheet(item: $picking) { picking in
-            IssuePickerView(picker: picking.picker, close: closePicker, take: { take($0, for: picking.row) })
-                .issuePickerKeys(picking.picker, close: closePicker, take: { take($0, for: picking.row) })
-                .padding(22)
-                .frame(width: 440, height: 420)
+            IssuePickerView(
+                picker: picking.picker, close: closePicker, take: { take($0, for: picking.row) },
+                isForSession: false,
+            )
+            .issuePickerKeys(picking.picker, close: closePicker, take: { take($0, for: picking.row) })
+            .padding(22)
+            .frame(width: 440, height: 420)
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
             savedAt = .now
