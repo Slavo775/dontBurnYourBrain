@@ -98,7 +98,7 @@ How light and dark are checked is in "Checking a screen" of [../../rules/testing
 
 ### Permissions the Mac app will ask you for
 
-- **Notifications**, for timer and agent alerts. Asked at the first start of a block or a break, or after the first hook install in Settings, Sessions that works, never at launch and never at an alert
+- **Notifications**, for timer and agent alerts. Asked at a start of a block or a break made with the compact panel open, or after the first hook install in Settings, Sessions that works, never at launch and never at an alert
 - **Automation**, once per terminal app, to select the right tab in Terminal and iTerm2. Asked at the first Focus for that terminal, never at launch, with the reason "Focus brings the tab that holds an agent session to the front.", which `project.yml` sets as `NSAppleEventsUsageDescription`. Denied, that terminal's sessions have no Focus button, and Settings, Sessions shows how to allow it. The permission belongs to the app that asks, so the Dev and the Release build each ask, because each is its own app. VS Code and Cursor need none, because the app reaches them through LaunchServices and sends them no Apple event
 - **Calendars**, to read meetings (phase 5)
 - **Start at login** asks nothing. It is a switch in Settings → General, off by default, and once it is on, System Settings → Login Items lists the app by its name
