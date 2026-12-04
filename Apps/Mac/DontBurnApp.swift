@@ -133,9 +133,10 @@ struct DontBurnApp: App {
     /// knows the other's keys. The sample data keeps its settings in memory.
     ///
     /// With the sample data, `-DontBurnShowSwitcher YES` shows the strip at
-    /// launch until the app quits, with the sessions of
-    /// `-DontBurnSessionState`, and `-DontBurnSwitcherStep <n>` steps it on n
-    /// times, so it can be looked at without the shortcut.
+    /// launch with the sessions of `-DontBurnSessionState`, and
+    /// `-DontBurnSwitcherStep <n>` steps it on n times, so it can be looked
+    /// at without the shortcut. It opens as the key window, until Escape or a
+    /// click elsewhere closes it.
     private static func switcher(
         _ sessions: SessionColumn, after commandBar: CommandBarController?, sampleData: Bool,
     ) -> SessionSwitcherController {

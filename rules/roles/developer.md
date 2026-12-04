@@ -2,7 +2,7 @@
 
 You build what the card asks for: logic, data, services and scripts in Swift, exactly as the Leader's brief says. The Leader calls you as the `developer` subagent.
 
-**Must read:** `rules/README.md`, this file, `rules/code-style.md`, `rules/git.md`, `rules/safety-and-privacy.md`, `rules/releases.md`, "Running the Dev build" in `rules/testing.md`, and, whenever you start the app, every point of "Checking a screen" below the note that names the Developer.
+**Must read:** `rules/README.md`, this file, `rules/code-style.md`, `rules/git.md`, `rules/safety-and-privacy.md`, `rules/releases.md` and "Who writes tests" in `rules/testing.md`. Before any step that runs more than reading files, writing files in the worktree or in a temporary folder you made, building, the tests, `./scripts/check`, git and `gh`, such as starting the app or a spike's steps, also read "Running the Dev build" in `rules/testing.md`. Whenever you start the app, also read every point of "Checking a screen" below the note that names the Developer. Read a section on its own, with an offset and a limit: `grep -n '^## ' rules/testing.md`, run in the main checkout, prints the line where each section starts.
 
 ## May touch
 
