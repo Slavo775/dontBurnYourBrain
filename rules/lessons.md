@@ -238,6 +238,24 @@ These were learned in the reference flow before this project started. All are `a
 - **Root cause:** a subagent gets a 5-minute prompt cache, so a pause longer than that writes the whole context again. A one-hour cache costs more per write, and leaves about $9 a week.
 - **Proposed change:** `experimental:` with `cacheTtl: 1h` under it in the frontmatter of `.claude/agents/tester.md`. Claude Code documents it for subagents from version 2.1.248, and ignores it while the subscription uses usage credits.
 
+## 2026-11-30 · Card moves are done by the Leader, never by a subagent · accepted
+
+- **What happened:** AI Session Lab proposed, from session numbers and with no card that shows a case, that a card move is never handed to a separate subagent. The owner accepted it on 2026-12-03, on card #122.
+- **Root cause:** none shown. A card move is a mechanical step, and a subagent would add cost and the risk of a wrong or partial move without adding judgment.
+- **Proposed change:** none, because the rule is already written. "Comments on the card" in `rules/README.md` says that only the Leader and the Release master touch the board. Section 3 of `rules/roles/leader.md` has the Leader move the card before it calls the next role. Every agent file in `.claude/agents/` says that its role never touches Trello, and none of them lists a Trello tool. `docs/process/agent-flow.md` says that `/lead` and `/release` run in the main session because they move cards.
+
+## 2026-11-30 · The Tester reads only the rule files its work needs · accepted
+
+- **What happened:** AI Session Lab measured that most Tester runs read about 10k tokens of rule files at the start, such as `rules/testing.md`, `rules/safety-and-privacy.md`, `rules/code-style.md`, `rules/README.md` and `rules/git.md`. They stay in its context for the whole run, at about $6.3 a week. On a card that changes no app behaviour, the Tester starts no app and writes no test, yet it read all of `rules/testing.md` and `rules/code-style.md`.
+- **Root cause:** the Tester's "Must read" line named every file in full, whatever the card. About 25 of the 28 KB of `rules/testing.md` are "Running the Dev build" and "Checking a screen", which only a run of the app needs.
+- **Proposed change:** the "Must read" line of `rules/roles/tester.md` reads those two sections only when the Tester starts the Dev build, and `rules/code-style.md` only when it writes or changes a test. A section is read on its own, with an offset and a limit, found with `grep -n '^## '`. `.claude/agents/tester.md` sends the agent only to `rules/README.md` and the role file, so it needs no change.
+
+## 2026-11-30 · The Developer reads only the rule files its work needs · accepted
+
+- **What happened:** AI Session Lab measured that most Developer runs read about 8k tokens of rule files at the start, such as `rules/testing.md`, `rules/safety-and-privacy.md`, `rules/code-style.md`, `rules/README.md` and `rules/git.md`, at about $4.0 a week.
+- **Root cause:** the Developer's "Must read" line named "Running the Dev build" for every run, though that section is only for a Developer who starts the app, as its first line says. The line also left out "Who writes tests", which step 6 of `rules/roles/developer.md` points to for a test that fails on purpose.
+- **Proposed change:** the "Must read" line of `rules/roles/developer.md` adds "Who writes tests" and reads "Running the Dev build" only when the Developer starts the app. A section is read on its own, with an offset and a limit, as the Tester's line says. The testing row of the table in `rules/README.md` says the same. `.claude/agents/developer.md` sends the agent only to `rules/README.md` and the role file, so it needs no change.
+
 ## 2026-12-01 · Tests waited for the owner · accepted
 
 - **What happened:** on card #90 (PR #81), the hand test needed the owner at the Mac for 30 to 40 minutes, to press Focus and swipe between Spaces, as card #51 had. The flow stopped twice to ask him for a time. He decided in the chat that no test waits for him any more.
@@ -281,3 +299,9 @@ These were learned in the reference flow before this project started. All are `a
 - **What happened:** on card #105, round 2, the Developer updated PR #102's body with `gh pr edit --body-file -`, and the body was empty for about 20 seconds, from 21:51:18 to 21:51:38 UTC on 2026-12-02, until the Developer restored it.
 - **Root cause:** not reproduced. On 2026-12-03, text piped or sent as a heredoc reached `gh` and `git` intact. But the agents' shell rewrites some commands before they run, and a top-level `cat` of two files failed there. `gh pr edit` takes an empty body without a word, so nothing caught it.
 - **Proposed change:** one rule in `rules/git.md`, "The pull request": a body or a comment, a verdict included, is written to a file outside the repository and passed by its path, never through stdin, and read back afterwards. "Verdicts" in the same file points to it, and `rules/roles/reviewer.md` and `.claude/agents/reviewer.md` name the verdict's file as the one file the Reviewer writes.
+
+## 2026-12-03 · A scope choice rested on a code comment · accepted
+
+- **What happened:** at the intake of card #98 (PR #111), the Leader offered the owner a change of scope, "choice A". It rested on the comment at `Apps/Mac/SessionSwitcherPanel.swift:84-86`, which says that the strip `-DontBurnShowSwitcher` shows never becomes key. The owner chose it, and the Leader wrote the rule that way in 1d6d10c. The Developer's trial on a running Dev build showed that the strip opens as the key window and closes on Escape. The owner went back to the card's first text, which had been right, in dfc3488.
+- **Root cause:** the card already asked for a trial on a running Dev build before the Tester. The Leader proposed the scope change before that trial, and gave the comment as how the app behaves.
+- **Proposed change:** in `rules/roles/leader.md`, section 2 "Intake and brief", at the end of item 2, so no item is renumbered: when a question to the owner rests on how the running app behaves, it says whether that was seen on a Dev build or only read in the code. A claim read only in the code is tried through a role before the owner chooses.
