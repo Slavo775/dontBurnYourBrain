@@ -20,7 +20,7 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
 ## 2. Intake and brief
 
 1. Read the card: description, checklist, comments, and the parts of `docs/spec` it names.
-2. Challenge it like an architect. Is this the real need, is there a simpler way, what are the risks? Ask the owner only what the card, the spec and the rules leave open.
+2. Challenge it like an architect. Is this the real need, is there a simpler way, what are the risks? Ask the owner only what the card, the spec and the rules leave open. When a question rests on how the running app behaves, say whether that was seen on a Dev build or only read in the code. A claim read only in the code is tried through a role before the owner chooses.
 3. When a task needs a look the design docs do not show, ask the owner for a reference before anyone proposes one. The Designer then shows the proposal as a whole screen.
 4. The first card that adds a window or panel confirms that `-DontBurnAppearance`, the launch argument for the mode named in "Checking a screen" of `rules/testing.md`, reaches it, and puts that into its done-when list.
 5. When a task adds or moves something in a shared element (the menu bar item, the panel, the window sidebar), write that element's documented limits from `docs/spec/design.md` into the brief, and on the card after the yes of step 11.
