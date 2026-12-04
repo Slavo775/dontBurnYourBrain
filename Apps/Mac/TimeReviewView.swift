@@ -6,7 +6,9 @@ import SwiftUI
 
 /// Time review: a day's tracked time per issue, for the trackers that keep
 /// time, rounded by each workspace's rule. Each row takes his hours, his
-/// comment and another issue, or is left out. Nothing is sent from here yet.
+/// comment and another issue, or is left out. The footer's button sends the
+/// day, only after a sheet that lists each step and its site, through
+/// ``DontBurnCore/WorklogSender``.
 ///
 /// It opens on today, and goes back with previous, next and a picker, never
 /// past today. The rules live in ``DontBurnCore/TimeReview``. The look is the
@@ -25,6 +27,10 @@ struct TimeReviewView: View {
     @State private var refusals: [TimeReview.RowID: String] = [:]
     /// The latest save of the store, so a change shows at once.
     @State private var savedAt = Date.now
+    /// The steps the sheet asks him to confirm, or `nil` while it is closed.
+    @State private var confirming: Confirming?
+    /// What the footer's button is doing, or `nil` while it waits for him.
+    @State private var work: ReviewWork?
 
     init(context: ModelContext, fixedTime: Date?, onChange: @escaping () -> Void) {
         self.context = context
@@ -85,6 +91,9 @@ struct TimeReviewView: View {
             .padding(22)
             .frame(width: 440, height: 420)
         }
+        .sheet(item: $confirming) { confirming in
+            SendSheet(steps: confirming.steps, cancel: { self.confirming = nil }, send: { send(confirming.steps) })
+        }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
             savedAt = .now
         }
@@ -120,7 +129,9 @@ struct TimeReviewView: View {
                                 }
                             }
                         }
-                        ReviewFooter(review: review)
+                        ReviewFooter(review: review, work: work) {
+                            prepare(review)
+                        }
                     }
                     .padding(.horizontal, 28)
                     .padding(.top, 24)
@@ -191,12 +202,71 @@ struct TimeReviewView: View {
             refusals[row.id] = String(
                 localized: "This time includes a block that is still running. Change its issue after the block ends.",
             )
+        } catch TimeReviewError.inTracker {
+            refusals[row.id] = String(
+                localized: "This time is already in the tracker. Remove its worklog before changing the issue.",
+            )
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
                 .error("Could not change a row's issue: \(error.localizedDescription)")
             refusals[row.id] = String(localized: "The issue could not be changed.")
         }
     }
+
+    // MARK: - Sending
+
+    /// The sender of the day's worklogs, through the trackers' connections,
+    /// or `nil` without them.
+    private func sender() -> WorklogSender? {
+        guard let trackers else { return nil }
+        return WorklogSender(context: context, timeZone: .current) { try trackers.tracker(for: $0, in: context) }
+    }
+
+    /// Asks the trackers what the sheet needs for `review`'s day, then shows
+    /// the sheet. When nothing is left to send, each row says why.
+    private func prepare(_ review: TimeReview) {
+        guard work == nil, let sender = sender() else { return }
+        work = .checking
+        // A button starts it, so it is a task of its own. It only reads, and
+        // what it learns is saved row by row.
+        Task {
+            defer { work = nil }
+            do {
+                let steps = try await sender.prepare(review)
+                confirming = steps.isEmpty ? nil : Confirming(steps: steps)
+            } catch {
+                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
+                    .error("Could not get the day ready to send: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Sends `steps`, which he confirmed, one at a time.
+    private func send(_ steps: [WorklogStep]) {
+        confirming = nil
+        guard let sender = sender() else { return }
+        work = .sending
+        // Not the view's task, which a closed window would cancel: once he
+        // confirmed, the steps go out, and each result is kept as it comes.
+        Task {
+            defer { work = nil }
+            do {
+                try await sender.send(steps) { fixedTime ?? .now }
+                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
+                    .info("Sent \(steps.count) worklog steps")
+            } catch {
+                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
+                    .error("Could not keep what was sent: \(error.localizedDescription)")
+            }
+            onChange()
+        }
+    }
+}
+
+/// The steps he is asked to confirm.
+private struct Confirming: Identifiable {
+    let id = UUID()
+    let steps: [WorklogStep]
 }
 
 /// The row whose issue is being chosen, and its picker.
@@ -252,27 +322,6 @@ private struct ProjectHeading: View {
             .padding(.top, 14)
             .padding(.bottom, 6)
             .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// "Tracked h:mm, to send h:mm" under the last row: every row's tracked
-/// time, and what the rows that are sent send.
-private struct ReviewFooter: View {
-    let review: TimeReview
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Color.line.frame(height: 1)
-            let tracked = MenuBarLabel.hoursAndMinutes(review.tracked)
-            let toSend = MenuBarLabel.hoursAndMinutes(review.toSend)
-            Text("Tracked \(tracked), to send \(toSend)")
-                .fontWeight(.semibold)
-                .monospacedDigit()
-                .accessibilityLabel(Text(
-                    "Tracked \(spokenTime(review.tracked)), to send \(spokenTime(review.toSend))",
-                ))
-        }
-        .padding(.top, 26)
     }
 }
 

@@ -62,7 +62,7 @@ struct DontBurnApp: App {
             timeAway: scenario?.timeAway(at: now),
         )
         _awaySettings = State(initialValue: awaySettings)
-        let trackers = Self.trackers(sampleData: sampleData)
+        let trackers = Self.trackers(sampleData: sampleData, container: container)
         _trackers = State(initialValue: trackers)
         let mainWindow = MainWindowController(container: container, fixedTime: Self.fixedTime, trackers: trackers) {
             countdown.reschedule()
@@ -90,12 +90,18 @@ struct DontBurnApp: App {
     }
 
     /// The trackers' connections of this launch, see
-    /// ``TrackerConnections/current(sampleData:trelloStandIn:sampleState:)``.
-    private static func trackers(sampleData: Bool) -> TrackerConnections? {
-        TrackerConnections.current(
+    /// ``TrackerConnections/current(sampleData:trelloStandIn:jiraStandIn:sampleState:)``.
+    /// With the sample data and `-DontBurnJiraAddress`, the sample Jira
+    /// account of `container` moves to the stand-in.
+    private static func trackers(sampleData: Bool, container: ModelContainer?) -> TrackerConnections? {
+        let trackers = TrackerConnections.current(
             sampleData: sampleData, trelloStandIn: launchArgument("DontBurnTrelloAddress"),
-            sampleState: launchArgument("DontBurnTrackerState"),
+            jiraStandIn: launchArgument("DontBurnJiraAddress"), sampleState: launchArgument("DontBurnTrackerState"),
         )
+        if sampleData, let context = container?.mainContext {
+            trackers?.useJiraStandIn(in: context)
+        }
+        return trackers
     }
 
     /// The session column over `monitor`, with the projects and folders of
@@ -194,8 +200,8 @@ struct DontBurnApp: App {
     /// runs a frozen clock, a forced appearance, the sample data, a stand-in
     /// home folder for the Claude Code profiles, a short or simulated time away,
     /// a stand-in login item, a session switcher shown at launch, a terminal
-    /// or editor that reads as not installed, a stand-in for Trello's API, or
-    /// sample trackers that fail or never answer.
+    /// or editor that reads as not installed, a stand-in for Trello's or
+    /// Jira's API, or sample trackers that fail or never answer.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
             UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String
@@ -205,7 +211,8 @@ struct DontBurnApp: App {
     }
 
     /// The sample set in memory with `-DontBurnSampleData YES`, seeded at
-    /// `now` with weeks of history before it and a day for the time review,
+    /// `now` with weeks of history before it and a day for the time review
+    /// with what was sent of it,
     /// otherwise the store on disk in the folder named after the bundle
     /// identifier, with the presets the app comes with, added once.
     ///
@@ -222,6 +229,7 @@ struct DontBurnApp: App {
                 try SampleData.seed(into: container.mainContext, now: now)
                 try SampleData.seedHistory(into: container.mainContext, now: now, calendar: .current)
                 try SampleData.seedReview(into: container.mainContext, now: now, calendar: .current)
+                try SampleData.seedWorklogs(into: container.mainContext, now: now, calendar: .current)
                 if let scenario {
                     try scenario.apply(to: container.mainContext, now: now)
                     log.info("Put the sample timer into the \(scenario.rawValue) state")

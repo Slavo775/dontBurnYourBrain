@@ -75,8 +75,9 @@ public struct JiraSignIn: Codable, Equatable, Sendable, CustomStringConvertible,
 ///
 /// Every request has a timeout, and is sent only when a method is called. A
 /// `429` is tried again after the wait Jira asks for, at most three times and
-/// never longer than ``maximumWait`` at once. Every answer is limited in size
-/// and decoded into the fields the app reads before it is used.
+/// never longer than ``maximumWait`` at once, for reads and worklog changes
+/// alike. Every answer is limited in size and decoded into the fields the app
+/// reads before it is used.
 public struct JiraTracker: IssueTracking {
     /// The longest answer that is read, in bytes.
     static let responseLimit = 1 << 20
@@ -91,8 +92,10 @@ public struct JiraTracker: IssueTracking {
     /// The timeout of each request, in seconds.
     static let timeout: TimeInterval = 15
 
-    /// What Jira can do here. Worklogs arrive with their own card.
-    public let capabilities: Set<TrackerCapability> = [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
+    /// What Jira can do here.
+    public let capabilities: Set<TrackerCapability> = [
+        .listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes,
+    ]
 
     private let site: URL
     private let signIn: JiraSignIn
@@ -265,21 +268,40 @@ public struct JiraTracker: IssueTracking {
 
     // MARK: - Requests
 
-    /// The answer to a GET of `path` with `query`, decoded, or the error its status means.
-    private func answer<Answer: Decodable>(_ path: String, _ query: [URLQueryItem] = []) async throws -> Answer {
-        let (data, status) = try await get(request(path, query))
+    /// The answer to a `method` of `path` with `query` and `body`, a GET with
+    /// none by default, decoded, or the error its status means.
+    func answer<Answer: Decodable>(
+        _ path: String, _ query: [URLQueryItem] = [], method: String = "GET", body: Data? = nil,
+    ) async throws -> Answer {
+        let data = try await data(path, query, method: method, body: body)
+        do {
+            return try JSONDecoder().decode(Answer.self, from: data)
+        } catch {
+            throw IssueTrackerError.unexpectedResponse
+        }
+    }
+
+    /// The body of the answer to a `method` of `path` with `query` and
+    /// `body`, or the error its status means.
+    func data(
+        _ path: String, _ query: [URLQueryItem] = [], method: String = "GET", body: Data? = nil,
+    ) async throws -> Data {
+        var request = try request(path, query)
+        request.httpMethod = method
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, status) = try await exchange(request)
         switch status {
-        case 200 ..< 300:
-            do {
-                return try JSONDecoder().decode(Answer.self, from: data)
-            } catch {
-                throw IssueTrackerError.unexpectedResponse
-            }
+        case 200 ..< 300: return data
         case 401: throw IssueTrackerError.signInRefused
         case 403: throw IssueTrackerError.noPermission
         case 404: throw IssueTrackerError.notFound
         // JQL that names a project the account cannot see is refused as invalid.
         case 400 where scope != nil && path.hasSuffix("/search/jql"): throw IssueTrackerError.scopeNotVisible
+        // Jira answers a worklog change the account may not make with 400, not 403.
+        case 400 where method != "GET": throw IssueTrackerError.noPermission
         default: throw IssueTrackerError.unexpectedResponse
         }
     }
@@ -303,7 +325,7 @@ public struct JiraTracker: IssueTracking {
 
     /// The body and status `request` gets, tried again after each `429` as
     /// ``retryDelay(afterTry:retryAfter:)`` says.
-    private func get(_ request: URLRequest) async throws -> (Data, Int) {
+    private func exchange(_ request: URLRequest) async throws -> (Data, Int) {
         var tries = 0
         while true {
             let (data, response) = try await send(request)
@@ -324,6 +346,8 @@ public struct JiraTracker: IssueTracking {
             return (data, response)
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
+        } catch let error as URLError where request.httpMethod != "GET" && !Self.sentNothing(error.code) {
+            throw IssueTrackerError.noAnswer
         } catch is URLError {
             throw IssueTrackerError.unreachable
         }
@@ -342,7 +366,7 @@ public struct JiraTracker: IssueTracking {
 
 // The fields of Jira's answers that the app reads. Every other field is left out.
 
-private struct JiraUser: Decodable {
+struct JiraUser: Decodable {
     let accountId: String
 }
 

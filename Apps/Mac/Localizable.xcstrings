@@ -255,6 +255,15 @@
         }
       }
     },
+    "%lld to add" : {
+
+    },
+    "%lld to remove" : {
+
+    },
+    "%lld to update" : {
+
+    },
     "5 minutes before a block ends" : {
 
     },
@@ -293,6 +302,16 @@
     },
     "Add" : {
 
+    },
+    "Add %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Add %1$@, %2$@"
+          }
+        }
+      }
     },
     "Add 15 minutes" : {
 
@@ -493,7 +512,16 @@
     "Change the issue" : {
 
     },
+    "Changed in the tracker since it was sent: it has %@ now." : {
+
+    },
+    "Changed in the tracker since it was sent: it has %@ now. Yours replaces it." : {
+
+    },
     "Changes the block's issue" : {
+
+    },
+    "Checking the tracker…" : {
 
     },
     "Choose a Jira project for %@ under Tracker in Settings." : {
@@ -663,6 +691,9 @@
 
     },
     "Entry" : {
+
+    },
+    "Everything is in the tracker" : {
 
     },
     "Expand the panel" : {
@@ -871,6 +902,9 @@
     "No Claude Code profile found." : {
 
     },
+    "No answer came, so the tracker may have it. Trying again looks for it first." : {
+
+    },
     "No block is running." : {
 
     },
@@ -932,6 +966,9 @@
     "Note" : {
 
     },
+    "Nothing goes out until you press Send. Worklogs are seen by everyone who sees the issue." : {
+
+    },
     "Nothing is paused." : {
 
     },
@@ -942,6 +979,9 @@
 
     },
     "Nothing running, %@ untracked" : {
+
+    },
+    "Nothing selected" : {
 
     },
     "Nothing to review" : {
@@ -1082,6 +1122,16 @@
     "Remove %@" : {
 
     },
+    "Remove %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove %1$@, %2$@"
+          }
+        }
+      }
+    },
     "Remove this account" : {
 
     },
@@ -1131,6 +1181,18 @@
 
     },
     "Second part" : {
+
+    },
+    "Send" : {
+
+    },
+    "Send to the tracker?" : {
+
+    },
+    "Send to the tracker…" : {
+
+    },
+    "Sending…" : {
 
     },
     "Session switcher" : {
@@ -1278,6 +1340,15 @@
     "The account could not be removed" : {
 
     },
+    "The account may not log time on this issue." : {
+
+    },
+    "The account this worklog went to is gone, so it can't be changed or removed here." : {
+
+    },
+    "The account's sign-in is missing. Remove the account in Settings and add it again." : {
+
+    },
     "The app's path can't go into a hook command safely. Move the app to another folder." : {
 
     },
@@ -1374,6 +1445,9 @@
     "The site could not be reached. Check the network and the site address, then try again." : {
 
     },
+    "The site did not answer, so it may have taken the change. Check it there, then try again." : {
+
+    },
     "The site is busy. Try again in a few minutes." : {
 
     },
@@ -1387,6 +1461,21 @@
 
     },
     "The stand-in refuses every registration." : {
+
+    },
+    "The tracker asked to wait. Try again in a few minutes." : {
+
+    },
+    "The tracker could not be reached. Nothing went out. Try again." : {
+
+    },
+    "The tracker doesn't know this issue, so it was not sent." : {
+
+    },
+    "The tracker refused the sign-in. Check the account in Settings." : {
+
+    },
+    "The tracker's answer could not be read. Try again later." : {
 
     },
     "These lines change. Nothing else in the file does." : {
@@ -1416,6 +1505,12 @@
     "This time includes a block that is still running. Change its issue after the block ends." : {
 
     },
+    "This time is already in the tracker. Remove its worklog before changing the issue." : {
+
+    },
+    "This time names its issue through another account than the project's. It is not sent." : {
+
+    },
     "This tracker can't do that." : {
 
     },
@@ -1432,6 +1527,9 @@
 
     },
     "Time to stop or start the next one." : {
+
+    },
+    "To %@" : {
 
     },
     "To try the hook in a scratch project, add these lines to its .claude/settings.json." : {
@@ -1527,6 +1625,16 @@
     "Unnamed" : {
 
     },
+    "Update %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Update %1$@ to %2$@"
+          }
+        }
+      }
+    },
     "Use %@" : {
 
     },
@@ -1620,6 +1728,9 @@
     "You can also type" : {
 
     },
+    "account gone" : {
+
+    },
     "added later" : {
 
     },
@@ -1638,10 +1749,19 @@
     "becomes a meeting" : {
 
     },
+    "changed, the tracker has %@" : {
+
+    },
     "cut out like a pause" : {
 
     },
+    "failed" : {
+
+    },
     "hook installed" : {
+
+    },
+    "in the tracker" : {
 
     },
     "left of %@" : {
@@ -1700,7 +1820,13 @@
     "not running" : {
 
     },
+    "not sent" : {
+
+    },
     "nothing changes" : {
+
+    },
+    "nothing to send" : {
 
     },
     "paused" : {
@@ -1752,6 +1878,9 @@
 
     },
     "start a workspace" : {
+
+    },
+    "to remove" : {
 
     },
     "to send" : {

@@ -1,0 +1,164 @@
+import Foundation
+import Synchronization
+
+/// A tracker that serves sample issues and scopes with no network, for tests
+/// and the sample data: ``SampleData/issues`` and ``SampleData/trackerScopes``
+/// by default.
+///
+/// Its capabilities are set per instance, so one can keep time and another
+/// not. One that keeps time keeps its worklogs in memory, shared by its copies.
+public struct SampleIssueTracker: IssueTracking {
+    /// What this tracker can do.
+    public let capabilities: Set<TrackerCapability>
+    /// The issues it serves, all assigned to the user.
+    public let issues: [Issue]
+    /// The issues assigned to someone else, which only search and lookup find.
+    public let others: [Issue]
+    /// The scopes it lists.
+    public let listedScopes: [TrackerScope]
+    private let worklogs: SampleWorklogs
+
+    /// A sample tracker that can do what `capabilities` holds, everything by
+    /// default, and serves `issues`, `others` and `scopes`. It starts with
+    /// `worklogs`, by issue key.
+    public init(
+        capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases),
+        issues: [Issue] = SampleData.issues,
+        others: [Issue] = [],
+        scopes: [TrackerScope] = SampleData.trackerScopes,
+        worklogs: [String: [Worklog]] = [:],
+    ) {
+        self.capabilities = capabilities
+        self.issues = issues
+        self.others = others
+        listedScopes = scopes
+        self.worklogs = SampleWorklogs(worklogs)
+    }
+
+    /// Accepts every sign-in, with no network.
+    public func checkSignIn() async throws {}
+
+    /// The sample scopes.
+    public func scopes() async throws -> [TrackerScope] {
+        try require(.listScopes)
+        return listedScopes
+    }
+
+    /// Every sample issue.
+    public func myIssues() async throws -> [Issue] {
+        try require(.listMyIssues)
+        return issues
+    }
+
+    /// The sample issues, its own then the others, whose key or title holds
+    /// `text`, in any case. Blank text matches none.
+    public func search(_ text: String) async throws -> [Issue] {
+        try require(.search)
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return [] }
+        return (issues + others).filter {
+            $0.key.localizedStandardContains(text) || $0.title.localizedStandardContains(text)
+        }
+    }
+
+    /// The sample issue, its own or another, whose key, in any case, or web
+    /// address is `reference`.
+    public func issue(for reference: String) async throws -> Issue? {
+        try require(.lookUp)
+        let reference = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (issues + others).first {
+            $0.key.caseInsensitiveCompare(reference) == .orderedSame || $0.webAddress?.absoluteString == reference
+        }
+    }
+
+    /// Keeps `draft` as a worklog of the sample issue `issueKey`. Throws
+    /// ``IssueTrackerError/notFound`` for a key it does not serve.
+    public func addWorklog(_ draft: WorklogDraft, to issueKey: String) async throws -> Worklog {
+        try require(.keepTime)
+        guard (issues + others).contains(where: { $0.key.caseInsensitiveCompare(issueKey) == .orderedSame }) else {
+            throw IssueTrackerError.notFound
+        }
+        return worklogs.add(draft, to: issueKey.uppercased())
+    }
+
+    /// Changes the kept worklog `id`. Throws ``IssueTrackerError/notFound`` when there is none.
+    public func updateWorklog(
+        _ id: String, on issueKey: String, seconds: Int, comment: String,
+    ) async throws -> Worklog {
+        try require(.keepTime)
+        guard let worklog = worklogs.update(id, on: issueKey.uppercased(), seconds: seconds, comment: comment) else {
+            throw IssueTrackerError.notFound
+        }
+        return worklog
+    }
+
+    /// Removes the kept worklog `id`. Throws ``IssueTrackerError/notFound`` when there is none.
+    public func removeWorklog(_ id: String, from issueKey: String) async throws {
+        try require(.keepTime)
+        guard worklogs.remove(id, from: issueKey.uppercased()) else { throw IssueTrackerError.notFound }
+    }
+
+    /// The kept worklog `id`, or `nil` when there is none.
+    public func worklog(_ id: String, on issueKey: String) async throws -> Worklog? {
+        try require(.keepTime)
+        return worklogs.worklog(on: issueKey.uppercased()) { $0.worklog.id == id }
+    }
+
+    /// The kept worklog with `draft`'s seconds and start, or `nil` when there is none.
+    public func worklog(matching draft: WorklogDraft, on issueKey: String) async throws -> Worklog? {
+        try require(.keepTime)
+        return worklogs.worklog(on: issueKey.uppercased()) {
+            $0.worklog.seconds == draft.seconds && $0.start == draft.start
+        }
+    }
+
+    private func require(_ capability: TrackerCapability) throws(IssueTrackerError) {
+        guard capabilities.contains(capability) else { throw .unsupported(capability) }
+    }
+}
+
+/// The worklogs of a ``SampleIssueTracker``, by issue key, in memory.
+private final class SampleWorklogs: Sendable {
+    struct Kept {
+        var worklog: Worklog
+        /// When it started, or `distantPast` for one it started with.
+        let start: Date
+    }
+
+    private let state: Mutex<(next: Int, byKey: [String: [Kept]])>
+
+    init(_ worklogs: [String: [Worklog]]) {
+        let byKey = worklogs.mapValues { $0.map { Kept(worklog: $0, start: .distantPast) } }
+        state = Mutex((30001, byKey))
+    }
+
+    func add(_ draft: WorklogDraft, to key: String) -> Worklog {
+        state.withLock { state in
+            let worklog = Worklog(id: String(state.next), seconds: draft.seconds, comment: draft.comment)
+            state.next += 1
+            state.byKey[key, default: []].append(Kept(worklog: worklog, start: draft.start))
+            return worklog
+        }
+    }
+
+    func update(_ id: String, on key: String, seconds: Int, comment: String) -> Worklog? {
+        state.withLock { state in
+            guard let index = state.byKey[key]?.firstIndex(where: { $0.worklog.id == id }) else { return nil }
+            let worklog = Worklog(id: id, seconds: seconds, comment: comment)
+            state.byKey[key]?[index].worklog = worklog
+            return worklog
+        }
+    }
+
+    func remove(_ id: String, from key: String) -> Bool {
+        state.withLock { state in
+            guard let index = state.byKey[key]?.firstIndex(where: { $0.worklog.id == id }) else { return false }
+            state.byKey[key]?.remove(at: index)
+            return true
+        }
+    }
+
+    func worklog(on key: String, where matches: (Kept) -> Bool) -> Worklog? {
+        state.withLock { $0.byKey[key]?.first(where: matches)?.worklog }
+    }
+}

@@ -1,0 +1,191 @@
+#!/bin/bash
+# A stand-in for Jira Cloud's REST API version 3, for the Dev build and its
+# checks: serves neutral Acme answers that match the app's sample data on
+# 127.0.0.1 only, so macOS asks nothing about the local network, and keeps
+# worklogs in memory. The Authorization header is ignored, so any email and
+# token work. Usage: scripts/jira-stand-in/serve [port], a free port by
+# default. Prints the address, the process ID and the log file, then serves
+# until stopped by that ID.
+#
+# It answers /rest/api/3/myself, /search/jql, /issue/{key}, /project/search,
+# and an issue's worklogs: add (POST), list (GET, with startedAfter and
+# startedBefore), read, update (PUT) and delete. An unknown issue gets 404.
+# It starts with the two worklogs the sample data says were sent: 20001 on
+# ACM-415 and 20002 on ACM-398. Start the Dev build with -DontBurnSampleData
+# YES -DontBurnJiraAddress <address> to send the sample review day here.
+#
+# The log file gets one line per request: the time, the method, the path, the
+# status or "dropped", and for a worklog write its seconds and started. Never
+# a comment, a title or a header.
+#
+# Switches, as environment variables, each counting the worklog writes (POST,
+# PUT, DELETE) from the start:
+#   JIRA_STAND_IN_BUSY=<n>         answer 429 to the next n writes, with
+#                                  Retry-After: JIRA_STAND_IN_RETRY_AFTER (1 by default)
+#   JIRA_STAND_IN_CUT_AFTER=<n>    after n writes, drop every request without
+#                                  an answer, reads too: the network is gone
+#   JIRA_STAND_IN_LOSE=<n>         take the next n writes, then drop their answers
+# kill -USR1 <process ID> turns every switch off, keeping the worklogs, so a
+# retry after a cut reaches the same stand-in.
+set -euo pipefail
+if ! command -v python3 >/dev/null; then
+    echo "The stand-in needs python3, which comes with Xcode's command line tools: xcode-select --install" >&2
+    exit 1
+fi
+log="$(mktemp -t jira-stand-in)"
+# exec, so the printed process ID is the server's own.
+exec python3 -I -c '
+import datetime, http.server, json, os, re, signal, sys, threading
+
+ACCOUNT = "acme-sample-0001"
+ISSUES = {
+    "ACM-412": ("10412", "Checkout redirect loops on the payment page"),
+    "ACM-415": ("10415", "Order history shows the wrong currency"),
+    "ACM-398": ("10398", "Release checklist for the mobile app"),
+    "ACM-436": ("10436", "Payment page times out on slow networks"),
+}
+PROJECTS = [("ACM", "Acme Web Shop"), ("ACMAPP", "Acme Mobile App")]
+lock = threading.Lock()
+worklogs = {
+    "ACM-415": [{"id": "20001", "started": "2026-01-01T17:31:00.000+0000", "seconds": 3600, "comment": "Currency fix"}],
+    "ACM-398": [{"id": "20002", "started": "2026-01-01T12:00:00.000+0000", "seconds": 1800, "comment": ""}],
+}
+state = {"next": 20003, "writes": 0}
+switches = {name: int(os.environ.get("JIRA_STAND_IN_" + name, "0") or 0) for name in ("BUSY", "CUT_AFTER", "LOSE")}
+retry_after = os.environ.get("JIRA_STAND_IN_RETRY_AFTER", "1")
+signal.signal(signal.SIGUSR1, lambda *_: switches.update(BUSY=0, CUT_AFTER=0, LOSE=0))
+
+def document(text):
+    lines = text.split("\n") if text else []
+    return {"type": "doc", "version": 1, "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": line}]} if line else {"type": "paragraph"}
+        for line in lines]}
+
+def plain(node):
+    if node.get("type") == "text":
+        return node.get("text", "")
+    parts = [plain(child) for child in node.get("content", [])]
+    return ("\n" if node.get("type") == "doc" else "").join(parts)
+
+def worklog_json(key, worklog):
+    answer = {"id": worklog["id"], "issueId": ISSUES[key][0], "started": worklog["started"],
+              "timeSpentSeconds": worklog["seconds"],
+              "author": {"accountId": ACCOUNT, "displayName": "Acme Developer"}}
+    if worklog["comment"]:
+        answer["comment"] = document(worklog["comment"])
+    return answer
+
+def issue_json(key):
+    return {"id": ISSUES[key][0], "key": key, "fields": {"summary": ISSUES[key][1]}}
+
+def millis(started):
+    return datetime.datetime.strptime(started, "%Y-%m-%dT%H:%M:%S.%f%z").timestamp() * 1000
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def note(self, status, extra=""):
+        stamp = datetime.datetime.now().strftime("%H:%M:%S")
+        path = self.path.partition("?")[0]
+        with open(sys.argv[2], "a") as log:
+            log.write(f"{stamp} {self.command} {path} {status}{extra}\n")
+
+    def reply(self, status, body=None, headers=None, extra=""):
+        data = json.dumps(body).encode() if body is not None else b""
+        self.send_response(status)
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
+        if data:
+            self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+        self.note(status, extra)
+
+    def drop(self, extra=""):
+        self.close_connection = True
+        self.note("dropped", extra)
+
+    def body(self):
+        length = min(int(self.headers.get("Content-Length") or 0), 1 << 20)
+        try:
+            return json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            return None
+
+    def handle_any(self):
+        path, _, query = self.path.partition("?")
+        params = dict(part.partition("=")[::2] for part in query.split("&") if part)
+        write = self.command != "GET"
+        with lock:
+            if switches["CUT_AFTER"] and state["writes"] >= switches["CUT_AFTER"]:
+                return self.drop()
+            if write and switches["BUSY"] > 0:
+                switches["BUSY"] -= 1
+                return self.reply(429, {"errorMessages": ["Rate limit exceeded."]}, {"Retry-After": retry_after})
+            match = re.fullmatch(r"/rest/api/3/issue/([A-Z][A-Z0-9_]*-[0-9]+)/worklog(?:/([0-9]+))?", path)
+            if match:
+                return self.worklogs(match.group(1), match.group(2), params, write)
+            if write:
+                return self.reply(405)
+            if path == "/rest/api/3/myself":
+                return self.reply(200, {"accountId": ACCOUNT, "displayName": "Acme Developer", "active": True})
+            if path == "/rest/api/3/search/jql":
+                return self.reply(200, {"issues": [issue_json(key) for key in ISSUES], "isLast": True})
+            if path == "/rest/api/3/project/search":
+                values = [{"id": str(10000 + n), "key": key, "name": name} for n, (key, name) in enumerate(PROJECTS)]
+                return self.reply(200, {"isLast": True, "values": values})
+            match = re.fullmatch(r"/rest/api/3/issue/([A-Z][A-Z0-9_]*-[0-9]+)", path)
+            if match and match.group(1) in ISSUES:
+                return self.reply(200, issue_json(match.group(1)))
+            return self.reply(404, {"errorMessages": ["Issue does not exist or you do not have permission to see it."]})
+
+    def worklogs(self, key, worklog_id, params, write):
+        if key not in ISSUES:
+            return self.reply(404, {"errorMessages": ["Issue does not exist or you do not have permission to see it."]})
+        kept = worklogs.setdefault(key, [])
+        found = next((w for w in kept if w["id"] == worklog_id), None)
+        if not write:
+            if worklog_id:
+                return self.reply(200, worklog_json(key, found)) if found else self.reply(404)
+            after, before = float(params.get("startedAfter", "-inf")), float(params.get("startedBefore", "inf"))
+            listed = [worklog_json(key, w) for w in kept if after <= millis(w["started"]) <= before]
+            return self.reply(200, {"startAt": 0, "maxResults": 5000, "total": len(listed), "worklogs": listed})
+        body = self.body() if self.command != "DELETE" else {}
+        if body is None:
+            return self.reply(400, {"errorMessages": ["The request body is not JSON."]})
+        state["writes"] += 1
+        seconds = body.get("timeSpentSeconds")
+        started = body.get("started")
+        extra = f" seconds={seconds}" + (f" started={started}" if self.command == "POST" else "")
+        lose = switches["LOSE"] > 0
+        if lose:
+            switches["LOSE"] -= 1
+        if self.command == "POST" and worklog_id is None:
+            if not isinstance(seconds, int) or seconds <= 0 or not body.get("started"):
+                return self.reply(400, {"errorMessages": ["Worklog must have time spent and a start."]}, extra=extra)
+            made = {"id": str(state["next"]), "started": body["started"], "seconds": seconds,
+                    "comment": plain(body.get("comment") or {})}
+            state["next"] += 1
+            kept.append(made)
+            return self.drop(extra) if lose else self.reply(201, worklog_json(key, made), extra=extra)
+        if found is None:
+            return self.reply(404, extra=extra)
+        if self.command == "PUT":
+            if isinstance(seconds, int) and seconds > 0:
+                found["seconds"] = seconds
+            if "comment" in body:
+                found["comment"] = plain(body["comment"] or {})
+            return self.drop(extra) if lose else self.reply(200, worklog_json(key, found), extra=extra)
+        if self.command == "DELETE":
+            kept.remove(found)
+            return self.drop("") if lose else self.reply(204)
+        return self.reply(405)
+
+    do_GET = do_POST = do_PUT = do_DELETE = handle_any
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler)
+print(f"Jira stand-in on http://127.0.0.1:{server.server_port}, process {os.getpid()}, log {sys.argv[2]}", flush=True)
+server.serve_forever()
+' "${1:-0}" "$log"

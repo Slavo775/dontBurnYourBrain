@@ -5,8 +5,9 @@ import SwiftUI
 
 /// One row of Time review, as the prototype draws it: the switch, the issue
 /// with its workspace's dot and title, the tracked time with its part in
-/// breaks, what goes to the tracker with − and + and the row's state, and the
-/// comment. A row without an issue offers only to choose one.
+/// breaks, what goes to the tracker with − and + and the row's state in its
+/// tracker, and the comment. A row without an issue offers only to choose
+/// one, and a row whose worklog's account is gone offers nothing.
 struct ReviewRow: View {
     let row: TimeReview.Row
     let workspace: Workspace
@@ -48,8 +49,9 @@ struct ReviewRow: View {
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             }
-            if let refusal {
-                Text(refusal)
+            .disabled(row.worklogState == .accountGone)
+            if let note = refusal ?? stateNote {
+                Text(note)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.bad)
                     .padding(.leading, ReviewColumns.check + ReviewColumns.spacing)
@@ -167,7 +169,19 @@ struct ReviewRow: View {
                 difference
                     .opacity(row.isLeftOut ? 0.5 : 1)
             }
-            ReviewState(isLeftOut: row.isLeftOut)
+            ReviewState(state: row.worklogState)
+        }
+    }
+
+    /// Why the row failed or is not sent, under the row, or `nil` for none.
+    private var stateNote: String? {
+        switch row.worklogState {
+        case let .failed(failure): failure.message
+        case .otherAccount:
+            String(localized: "This time names its issue through another account than the project's. It is not sent.")
+        case .accountGone:
+            String(localized: "The account this worklog went to is gone, so it can't be changed or removed here.")
+        default: nil
         }
     }
 
@@ -203,24 +217,63 @@ struct ReviewRow: View {
     }
 }
 
-/// The row's state under its number: "to send" in amber, or "left out", each
-/// after a dot of its color.
+/// The row's state in its tracker under its number, after a dot of its
+/// color: amber while something waits, green once it is in the tracker, red
+/// when it failed, and muted when nothing goes.
 private struct ReviewState: View {
-    let isLeftOut: Bool
+    let state: WorklogState
 
     var body: some View {
         HStack(spacing: 6) {
             Circle()
                 .frame(width: 7, height: 7)
                 .accessibilityHidden(true)
-            if isLeftOut {
-                Text("left out")
-            } else {
-                Text("to send")
-            }
+            Text(label)
         }
         .font(.system(size: 12))
-        .foregroundStyle(isLeftOut ? Color.muted : Color.warn)
+        .foregroundStyle(color)
+    }
+
+    private var label: String {
+        switch state {
+        case .toSend: String(localized: "to send")
+        case .leftOut, .noIssue: String(localized: "left out")
+        case .nothingToSend: String(localized: "nothing to send")
+        case .otherAccount: String(localized: "not sent")
+        case .sent: String(localized: "in the tracker")
+        case let .changed(seconds):
+            String(localized: "changed, the tracker has \(MenuBarLabel.hoursAndMinutes(TimeInterval(seconds)))")
+        case .toRemove: String(localized: "to remove")
+        case .failed: String(localized: "failed")
+        case .accountGone: String(localized: "account gone")
+        }
+    }
+
+    private var color: Color {
+        switch state {
+        case .toSend, .changed, .toRemove: .warn
+        case .sent: .good
+        case .failed, .otherAccount: .bad
+        case .leftOut, .noIssue, .nothingToSend, .accountGone: .muted
+        }
+    }
+}
+
+extension WorklogFailure {
+    /// What the row says about the failure: what went wrong, and what to do.
+    var message: String {
+        switch self {
+        case .unknownIssue: String(localized: "The tracker doesn't know this issue, so it was not sent.")
+        case .signInRefused: String(localized: "The tracker refused the sign-in. Check the account in Settings.")
+        case .signInMissing:
+            String(localized: "The account's sign-in is missing. Remove the account in Settings and add it again.")
+        case .noPermission: String(localized: "The account may not log time on this issue.")
+        case .unreachable: String(localized: "The tracker could not be reached. Nothing went out. Try again.")
+        case .busy: String(localized: "The tracker asked to wait. Try again in a few minutes.")
+        case .noAnswer:
+            String(localized: "No answer came, so the tracker may have it. Trying again looks for it first.")
+        case .unexpectedResponse: String(localized: "The tracker's answer could not be read. Try again later.")
+        }
     }
 }
 
