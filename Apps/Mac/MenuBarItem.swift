@@ -194,15 +194,15 @@ final class Countdown {
                 breakMinutes = minutes
             }
         }
-        // Its end is announced too, so a first break asks as a first start does.
-        alerts?.askPermissionIfUndetermined()
+        // Its end is announced too, so a break asks as a block's start does.
+        askPermissionInPanel()
     }
 
     /// Takes the planned break that is due now, of `minutes`. It leaves the
     /// remembered length alone, because he did not choose this one.
     func startPlannedBreak(minutes: Int) {
         act("take a planned break") { try $0.startBreak(minutes: minutes, at: $1) }
-        alerts?.askPermissionIfUndetermined()
+        askPermissionInPanel()
     }
 
     /// Starts a block for `workspace` now at its default length and rhythm.
@@ -214,7 +214,17 @@ final class Countdown {
 
     func startBlock(_ body: (TimerEngine, Date) throws -> Void) {
         act("start a block", body)
-        // The first start asks for the permission to notify, never the launch.
+        // Its end is announced, so its start asks, never the launch.
+        askPermissionInPanel()
+    }
+
+    /// Asks for the permission to notify while macOS has not asked yet, only
+    /// while the panel is open: its line under the actions gives the reason.
+    /// A start from the command bar or the right-click menu, with the panel
+    /// closed, does not ask. The next start in the panel does, or an install
+    /// in Settings → Sessions.
+    private func askPermissionInPanel() {
+        guard isPanelOpen else { return }
         alerts?.askPermissionIfUndetermined()
     }
 
