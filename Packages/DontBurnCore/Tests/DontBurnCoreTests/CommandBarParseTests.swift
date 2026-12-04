@@ -6,12 +6,22 @@ import Testing
 /// Each command as a short phrase, so a test names what it expects in one string.
 private func phrase(_ command: BarCommand) -> String {
     switch command {
-    case let .start(workspace, minutes): "start \(workspace.name)" + (minutes.map { " for \($0)" } ?? "")
+    case let .start(workspace, minutes, issue):
+        "start \(workspace.name)" + (minutes.map { " for \($0)" } ?? "") + phrase(issue)
     case .pause: "pause"
     case .resume: "resume"
     case let .takeBreak(minutes): "break" + (minutes.map { " \($0)" } ?? "")
     case .extend: "+15"
     case .end: "end"
+    }
+}
+
+/// The issue a start names, as ` on ACM-412`, or why its key was refused.
+private func phrase(_ issue: BarIssue?) -> String {
+    switch issue {
+    case let .key(key, _): " on \(key)"
+    case let .refused(refusal): " refused \(refusal)"
+    case nil: ""
     }
 }
 
