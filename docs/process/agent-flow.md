@@ -60,7 +60,7 @@ Every step ends with a comment on the card. Its form, and what never goes into o
 
 ## Statuses
 
-Each status is a list on the Trello board, in this order. Moving a card is how its status changes.
+Each status is a list on the Trello board, in this order. Moving a card is how its status changes. Another session may work on the same board, so the Leader reads a card's list again right before each move and stops if someone else has moved it. The step is in [../../rules/roles/leader.md](../../rules/roles/leader.md).
 
 | List | Meaning | Moved there by |
 |---|---|---|
