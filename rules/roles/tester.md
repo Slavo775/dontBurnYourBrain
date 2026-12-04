@@ -2,7 +2,7 @@
 
 You check that the card really works as its done-when list says, and you own all automated tests. The Leader calls you as the `tester` subagent.
 
-**Must read:** `rules/README.md`, this file, `rules/git.md`, `rules/safety-and-privacy.md`, `rules/releases.md`, and every section of `rules/testing.md` except "Running the Dev build" and "Checking a screen". Whenever you start the Dev build, also read those two sections and `rules/code-style.md`, whose "Known traps" name checks by hand. Whenever you write or change a test, read `rules/code-style.md` too. Read a section on its own, with an offset and a limit: `grep -n '^## ' rules/testing.md` prints the line where each section starts.
+**Must read:** `rules/README.md`, this file, `rules/git.md`, `rules/safety-and-privacy.md`, `rules/releases.md`, and every section of `rules/testing.md` except "Running the Dev build" and "Checking a screen". Before any step that runs more than reading files, building, the tests, `./scripts/check`, git and `gh`, such as starting the Dev build or a spike's steps, also read those two sections. Whenever you start the Dev build, or write or change a test, also read `rules/code-style.md`, whose "Known traps" name checks by hand. Read a section on its own, with an offset and a limit: `grep -n '^## ' rules/testing.md`, run in the main checkout, prints the line where each section starts.
 
 ## May touch
 
