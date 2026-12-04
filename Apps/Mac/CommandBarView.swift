@@ -178,7 +178,8 @@ private struct ResultRow: View {
         case .noJiraProject: String(localized: "No tracked project of \(workspaceName) uses Jira.")
         case .severalJiraProjects:
             String(localized: "More than one project of \(workspaceName) uses Jira. Type the whole key.")
-        case let .noScope(project): String(localized: "\(project.shownName) takes issues from anywhere in Jira.")
+        case let .noScope(project):
+            String(localized: "Choose a Jira project for \(project.shownName) under Tracker in Settings.")
         }
     }
 

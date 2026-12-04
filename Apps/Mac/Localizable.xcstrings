@@ -35,9 +35,6 @@
         }
       }
     },
-    "%@ takes issues from anywhere in Jira." : {
-
-    },
     "%@, %@" : {
       "localizations" : {
         "en" : {
@@ -428,6 +425,9 @@
 
     },
     "Changes the block's issue" : {
+
+    },
+    "Choose a Jira project for %@ under Tracker in Settings." : {
 
     },
     "Choose a preset" : {

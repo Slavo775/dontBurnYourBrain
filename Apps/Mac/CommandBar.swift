@@ -40,15 +40,9 @@ final class CommandBarModel {
         }
     }
 
-    /// The result ⌘ Return takes: after a start on a typed key, the same
-    /// start without the issue, which ``BarCommand/results(in:dueBreakMinutes:lastBreakMinutes:)``
-    /// puts right after it, and otherwise the selected one, as Return.
+    /// The result ⌘ Return takes, as ``BarCommand/commandReturnRow(in:selected:)`` says.
     var commandReturnSelection: Int {
-        let results = results
-        guard results.indices.contains(selection), case .start(_, _, _?) = results[selection].action else {
-            return selection
-        }
-        return selection + 1
+        BarCommand.commandReturnRow(in: results, selected: selection)
     }
 
     /// The workspaces that 1 to 3 start with the field empty, in their order.

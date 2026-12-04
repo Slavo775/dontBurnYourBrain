@@ -67,9 +67,11 @@ public enum BarCommand: Equatable {
     /// names it. A key may come last, as ``BarReading/all(of:readingKeys:)``
     /// says. Each workspace takes the first reading that fits it, see
     /// ``BarReading/start(of:named:)``, the one with the longest name first.
-    /// The workspaces the whole text names come first, then the others, each
-    /// in Settings order, so `acme 2` offers "Acme 2" at its default length
-    /// before Acme for 2 minutes.
+    /// The starts come in the order of their readings, so the workspaces the
+    /// whole text names come first, then the longest name first, each reading
+    /// in Settings order. So `acme 2` offers "Acme 2" at its default length
+    /// before Acme for 2 minutes, and `acme 2 25` offers Acme 2 for 25 minutes
+    /// before Acme for 2 minutes on a key.
     private static func starts(_ words: [String], in workspaces: [Workspace]) -> [Self] {
         let active = workspaces.filter { !$0.isArchived }
         let readings = BarReading.all(of: words, readingKeys: active.contains { !$0.trackedJiraProjects.isEmpty })
@@ -79,8 +81,10 @@ public enum BarCommand: Equatable {
                 readings[index].start(of: workspace, named: name).map { (index, $0) }
             }.first
         }
-        // The first reading is the whole text.
-        return matches.filter { $0.reading == 0 }.map(\.start) + matches.filter { $0.reading != 0 }.map(\.start)
+        // The offset is the Settings order, so the order is the same however the sort treats ties.
+        return matches.enumerated()
+            .sorted { ($0.element.reading, $0.offset) < ($1.element.reading, $1.offset) }
+            .map(\.element.start)
     }
 
     /// The minutes in one or two typed words, or `nil`.
@@ -164,6 +168,21 @@ public enum BarCommand: Equatable {
         guard case let .start(workspace, minutes, _?) = self else { return [own] }
         let withoutIssue = BarAction.startWithoutIssue(workspace, minutes: minutes ?? workspace.defaultBlockMinutes)
         return [own, BarResult(withoutIssue, refusal: Self.refusal(ofLength: minutes))]
+    }
+
+    /// The row ⌘ Return takes among `results`, as
+    /// ``results(in:dueBreakMinutes:lastBreakMinutes:)`` gives them, with the
+    /// row at `selection` selected.
+    ///
+    /// On a start on a typed key, fitting or refused, it is the next row, the
+    /// same start without the issue. On any other row it is `selection`, as
+    /// Return takes.
+    public static func commandReturnRow(in results: [BarResult], selected selection: Int) -> Int {
+        let next = selection + 1
+        guard results.indices.contains(selection), results.indices.contains(next),
+              case .start(_, _, _?) = results[selection].action, case .startWithoutIssue = results[next].action
+        else { return selection }
+        return next
     }
 
     /// ``BarRefusal/blockTooLong`` for a typed length longer than a day, the
