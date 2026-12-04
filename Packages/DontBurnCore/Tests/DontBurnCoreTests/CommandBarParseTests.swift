@@ -6,12 +6,22 @@ import Testing
 /// Each command as a short phrase, so a test names what it expects in one string.
 private func phrase(_ command: BarCommand) -> String {
     switch command {
-    case let .start(workspace, minutes): "start \(workspace.name)" + (minutes.map { " for \($0)" } ?? "")
+    case let .start(workspace, minutes, issue):
+        "start \(workspace.name)" + (minutes.map { " for \($0)" } ?? "") + phrase(issue)
     case .pause: "pause"
     case .resume: "resume"
     case let .takeBreak(minutes): "break" + (minutes.map { " \($0)" } ?? "")
     case .extend: "+15"
     case .end: "end"
+    }
+}
+
+/// The issue a start names, as ` on ACM-412`, or why its key was refused.
+private func phrase(_ issue: BarIssue?) -> String {
+    switch issue {
+    case let .key(key, _): " on \(key)"
+    case let .refused(refusal): " refused \(refusal)"
+    case nil: ""
     }
 }
 
@@ -211,4 +221,170 @@ func `a command with the wrong word or a length it does not take gives nothing`(
 @Test(arguments: ["", " ", "   ", "\t", "\n", " \t "])
 func `an empty field, or one of spaces only, gives nothing`(text: String) throws {
     #expect(try read(text).isEmpty)
+}
+
+// MARK: - Issue keys
+
+/// What `text` reads as against the sample workspaces of `desk`, where
+/// Acme's Web shop is tracked in Jira on ACM and Mobile app has no tracker.
+private func readKeys(_ text: String, in desk: IssueDesk? = nil) throws -> [String] {
+    let desk = try desk ?? IssueDesk()
+    return BarCommand.commands(for: text, in: [desk.desk.acme, desk.desk.globex, desk.desk.personal]).map(phrase)
+}
+
+@Test(arguments: [
+    ("ac 2h 412", "start Acme for 120 on ACM-412"), ("ac 2h ACM-412", "start Acme for 120 on ACM-412"),
+    ("ac 2h acm-412", "start Acme for 120 on ACM-412"), ("AC 2H Acm-412", "start Acme for 120 on ACM-412"),
+    ("acme 2h 412", "start Acme for 120 on ACM-412"), ("ac ACM-412", "start Acme on ACM-412"),
+    ("ac 1h ACM-30", "start Acme for 60 on ACM-30"), ("ac 90 412", "start Acme for 90 on ACM-412"),
+    ("ac 90m 412", "start Acme for 90 on ACM-412"), ("ac 1h30 412", "start Acme for 90 on ACM-412"),
+    ("ac 1:30 412", "start Acme for 90 on ACM-412"), ("ac 1h 30m 412", "start Acme for 90 on ACM-412"),
+    ("ac 90 min 412", "start Acme for 90 on ACM-412"), ("ac 25h ACM-1", "start Acme for 1500 on ACM-1"),
+])
+func `a key after the length, or alone after the name, starts on that issue in capitals`(
+    text: String, expected: String,
+) throws {
+    #expect(try readKeys(text) == [expected])
+}
+
+@Test func `a key names the tracked Jira project whose scope is its prefix`() throws {
+    let desk = try IssueDesk()
+    let onWebShop = BarCommand.start(desk.desk.acme, minutes: 120, issue: .key("ACM-412", project: desk.webShop))
+    #expect(BarCommand.commands(for: "ac 2h 412", in: [desk.desk.acme]) == [onWebShop])
+    #expect(BarCommand.commands(for: "ac 2h acm-412", in: [desk.desk.acme]) == [onWebShop])
+}
+
+@Test(arguments: [
+    ("ac 1h 30", "start Acme for 90"), ("ac 2h 59", "start Acme for 179"), ("ac 2h 0", "start Acme for 120"),
+    ("ac 2h 60", "start Acme for 120 on ACM-60"), ("ac 2h 412", "start Acme for 120 on ACM-412"),
+    // Globex has no tracked Jira project, and Personal only an untracked project.
+    ("gl 2h 412", "start Globex for 532"), ("gl 2h 60", "start Globex for 180"), ("pe 1h 31", "start Personal for 91"),
+])
+func `after hours a number under 60 stays minutes, and 60 or more is the issue where Jira is tracked`(
+    text: String, expected: String,
+) throws {
+    #expect(try readKeys(text) == [expected])
+}
+
+@Test func `a bare number with no length before it is the length, never a key`() throws {
+    #expect(try readKeys("ac 412") == ["start Acme for 412"])
+    #expect(try readKeys("acme 60") == ["start Acme for 60"])
+}
+
+@Test(arguments: [
+    ("ac 2h ACMAPP-3", #"start Acme for 120 refused noProject(prefix: "ACMAPP")"#),
+    ("ac ACMAPP-3", #"start Acme refused noProject(prefix: "ACMAPP")"#),
+    ("gl 1h GLX-88", #"start Globex for 60 refused noProject(prefix: "GLX")"#),
+    ("gl 90 412", "start Globex for 90 refused noJiraProject"),
+    ("pe 90 412", "start Personal for 90 refused noJiraProject"),
+])
+func `a key that fits no project of the typed workspace is refused with its reason`(
+    text: String, expected: String,
+) throws {
+    #expect(try readKeys(text) == [expected])
+}
+
+@Test(arguments: [
+    "ac 2h #31", "ac #31", "ac 90 #31", "ACM-412", "412", "ac 2h ACM412", "ac 2h -412", "ac 2h ACM-412x",
+    "ac ACM-412 2h", "ac 2h 412 30m", "ac 2h ACM-412 ACM-413", "ac 2h ٤١٢", "ac 2h ４１２",
+])
+func `a Trello key such as #31, a key that is not last, and other words are not read as keys`(text: String) throws {
+    #expect(try readKeys(text).isEmpty)
+}
+
+@Test func `a key longer than a report's key may be is not read`() throws {
+    let digits = String(repeating: "1", count: IssueReport.maximumKeyLength - "ACM-".count)
+    #expect(try readKeys("ac 2h ACM-\(digits)") == ["start Acme for 120 on ACM-\(digits)"])
+    #expect(try readKeys("ac 90 \(digits)") == ["start Acme for 90 on ACM-\(digits)"])
+    #expect(try readKeys("ac 2h ACM-\(digits)1").isEmpty)
+    #expect(try readKeys("ac 90 \(digits)1").isEmpty)
+}
+
+@Test func `a scope matches the key's prefix without regard to case`() throws {
+    let desk = try IssueDesk()
+    desk.webShop.trackerScope = "acm"
+    #expect(try readKeys("ac 2h ACM-412", in: desk) == ["start Acme for 120 on ACM-412"])
+    #expect(try readKeys("ac 2h 412", in: desk) == ["start Acme for 120 on ACM-412"])
+}
+
+@Test func `an untracked or archived Jira project counts as none`() throws {
+    for change in [{ (project: Project) in project.isTimeTracked = false }, { $0.isArchived = true }] {
+        let desk = try IssueDesk()
+        change(desk.webShop)
+        #expect(try readKeys("ac 2h ACM-412", in: desk).isEmpty)
+        #expect(try readKeys("ac 2h 412", in: desk) == ["start Acme for 532"])
+    }
+}
+
+@Test(arguments: [
+    ("gl 1h GLX-88", []), ("ac 2h ACM-412", []), ("ac ACM-412", []), ("ac 90 412", []), ("pe 2h #31", []),
+    ("ac 2h 412", ["start Acme for 532"]), ("ac 1h 30", ["start Acme for 90"]), ("ac 412", ["start Acme for 412"]),
+])
+func `with no tracked Jira project in any workspace, keys are not read and the bar reads as before`(
+    text: String, expected: [String],
+) throws {
+    // A Trello project is no Jira project.
+    let desk = try Desk()
+    let trello = TrackerAccount(
+        kind: .trello, baseAddress: TrelloTracker.defaultAddress, displayName: "Personal Trello",
+    )
+    let sideProject = Project(name: "Side project", workspace: desk.personal)
+    sideProject.trackerAccount = trello
+    sideProject.trackerScope = "5a0000000000000000000b01"
+    desk.context.insert(trello)
+    desk.context.insert(sideProject)
+    try desk.context.save()
+    #expect(BarCommand.commands(for: text, in: [desk.acme, desk.globex, desk.personal]).map(phrase) == expected)
+}
+
+@Test func `a Jira project of an archived workspace does not make keys read`() throws {
+    let desk = try IssueDesk()
+    desk.desk.acme.isArchived = true
+    #expect(try readKeys("gl 1h GLX-88", in: desk).isEmpty)
+    #expect(try readKeys("gl 2h 412", in: desk) == ["start Globex for 532"])
+}
+
+@Test func `with two Jira projects a whole key picks by its scope, and a number or a shared scope is refused`() throws {
+    let desk = try IssueDesk()
+    desk.mobileApp.trackerAccount = desk.jira
+    desk.mobileApp.trackerScope = "ACMAPP"
+    let acme = desk.desk.acme
+    #expect(try readKeys("ac 2h 412", in: desk) == ["start Acme for 120 refused severalJiraProjects"])
+    #expect(BarCommand.commands(for: "ac 2h ACMAPP-3", in: [acme])
+        == [.start(acme, minutes: 120, issue: .key("ACMAPP-3", project: desk.mobileApp))])
+    #expect(BarCommand.commands(for: "ac 2h ACM-412", in: [acme])
+        == [.start(acme, minutes: 120, issue: .key("ACM-412", project: desk.webShop))])
+
+    desk.mobileApp.trackerScope = "acm"
+    #expect(try readKeys("ac 2h ACM-412", in: desk) == [#"start Acme for 120 refused severalProjects(prefix: "ACM")"#])
+}
+
+@Test(arguments: [nil, "", "  "] as [String?])
+func `a number for a Jira project with no scope is refused, and a whole key finds no project`(scope: String?) throws {
+    let desk = try IssueDesk()
+    desk.webShop.trackerScope = scope
+    #expect(try readKeys("ac 2h 412", in: desk) == [#"start Acme for 120 refused noScope(project: "Web shop")"#])
+    #expect(try readKeys("ac 2h ACM-412", in: desk) == [#"start Acme for 120 refused noProject(prefix: "ACM")"#])
+}
+
+@Test func `a workspace whose name ends in a number keeps it while another workspace has a Jira project`() throws {
+    let desk = try IssueDesk()
+    let copy = Workspace(name: "Acme 2", color: .teal, sortOrder: 3)
+    desk.context.insert(copy)
+    // The longest name comes first, before Settings order, so either order reads the same.
+    for workspaces in [[desk.desk.acme, copy], [copy, desk.desk.acme]] {
+        func read(_ text: String) -> [String] {
+            BarCommand.commands(for: text, in: workspaces).map(phrase)
+        }
+        #expect(read("acme 2") == ["start Acme 2", "start Acme for 2"])
+        #expect(read("acme 2 25") == ["start Acme 2 for 25", "start Acme for 2 on ACM-25"])
+        #expect(read("acme 2 90") == ["start Acme 2 for 90", "start Acme for 2 on ACM-90"])
+        #expect(read("acme 2 ACM-412")
+            == [#"start Acme 2 refused noProject(prefix: "ACM")"#, "start Acme for 2 on ACM-412"])
+        #expect(read("acme 2 1h") == ["start Acme 2 for 60"])
+        #expect(read("acme 2 1h 30") == ["start Acme 2 for 90"])
+        #expect(read("acme 2 2h 412") == ["start Acme 2 for 532"])
+        // A name both begin with: each workspace reads its own way, and a key comes before a length.
+        #expect(read("acme 2h 412") == ["start Acme for 120 on ACM-412", "start Acme 2 for 532"])
+    }
 }

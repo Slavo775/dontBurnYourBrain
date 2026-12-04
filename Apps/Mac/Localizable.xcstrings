@@ -427,6 +427,9 @@
     "Changes the block's issue" : {
 
     },
+    "Choose a Jira project for %@ under Tracker in Settings." : {
+
+    },
     "Choose a preset" : {
 
     },
@@ -738,6 +741,19 @@
     "Month" : {
 
     },
+    "More than one project of %@ uses %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "More than one project of %1$@ uses %2$@."
+          }
+        }
+      }
+    },
+    "More than one project of %@ uses Jira. Type the whole key." : {
+
+    },
     "Name" : {
 
     },
@@ -793,6 +809,19 @@
 
     },
     "No sessions on this Mac." : {
+
+    },
+    "No tracked project of %@ uses %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No tracked project of %1$@ uses %2$@."
+          }
+        }
+      }
+    },
+    "No tracked project of %@ uses Jira." : {
 
     },
     "No tracker answered at this address. Check the site address." : {
@@ -1076,6 +1105,16 @@
     },
     "Start %@ for %@" : {
 
+    },
+    "Start %@ for %@ without an issue" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start %1$@ for %2$@ without an issue"
+          }
+        }
+      }
     },
     "Start a block when you're ready." : {
 
