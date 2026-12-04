@@ -82,8 +82,10 @@ final class SessionSwitcherController: NSObject, NSWindowDelegate {
 
     /// Shows the strip as the shortcut would, `steps` steps on, for looking
     /// at it and capturing it by its window ID in the Dev build with the
-    /// sample data. It never becomes key, so it takes no keys, and nothing
-    /// watches the modifiers, so it never jumps. It stays until the app quits.
+    /// sample data. It opens as the key window, because a `KeyPanel` can
+    /// become key, so it takes the keys from the start. Escape closes it, and
+    /// so does a click elsewhere, and it is not shown again until the next
+    /// start. Nothing watches the modifiers on it, so it never jumps.
     func showForScreenshots(steps: Int) {
         // Once the app runs, not while its scene is still being made.
         Task { [self] in
