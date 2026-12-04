@@ -371,14 +371,20 @@ func `a number for a Jira project with no scope is refused, and a whole key find
     let desk = try IssueDesk()
     let copy = Workspace(name: "Acme 2", color: .teal, sortOrder: 3)
     desk.context.insert(copy)
-    let workspaces = [desk.desk.acme, desk.desk.globex, desk.desk.personal, copy]
-    func read(_ text: String) -> [String] {
-        BarCommand.commands(for: text, in: workspaces).map(phrase)
+    // The longest name comes first, before Settings order, so either order reads the same.
+    for workspaces in [[desk.desk.acme, copy], [copy, desk.desk.acme]] {
+        func read(_ text: String) -> [String] {
+            BarCommand.commands(for: text, in: workspaces).map(phrase)
+        }
+        #expect(read("acme 2") == ["start Acme 2", "start Acme for 2"])
+        #expect(read("acme 2 25") == ["start Acme 2 for 25", "start Acme for 2 on ACM-25"])
+        #expect(read("acme 2 90") == ["start Acme 2 for 90", "start Acme for 2 on ACM-90"])
+        #expect(read("acme 2 ACM-412")
+            == [#"start Acme 2 refused noProject(prefix: "ACM")"#, "start Acme for 2 on ACM-412"])
+        #expect(read("acme 2 1h") == ["start Acme 2 for 60"])
+        #expect(read("acme 2 1h 30") == ["start Acme 2 for 90"])
+        #expect(read("acme 2 2h 412") == ["start Acme 2 for 532"])
+        // A name both begin with: each workspace reads its own way, and a key comes before a length.
+        #expect(read("acme 2h 412") == ["start Acme for 120 on ACM-412", "start Acme 2 for 532"])
     }
-    #expect(read("acme 2") == ["start Acme 2", "start Acme for 2"])
-    #expect(read("acme 2 1h") == ["start Acme 2 for 60"])
-    #expect(read("acme 2 1h 30") == ["start Acme 2 for 90"])
-    #expect(read("acme 2 2h 412") == ["start Acme 2 for 532"])
-    // A name both begin with: each workspace reads its own way.
-    #expect(read("acme 2h 412") == ["start Acme for 120 on ACM-412", "start Acme 2 for 532"])
 }

@@ -227,3 +227,56 @@ private func rows(_ command: BarCommand, in state: TimerState) -> [BarResult] {
     #expect(BarIssue.key("ACM-412", project: desk.webShop).refusal == nil)
     #expect(BarIssue.refused(.noJiraProject).refusal == .noJiraProject)
 }
+
+// MARK: - ⌘ Return
+
+@Test func `command Return takes the row without the issue after a start on a key, fitting or refused`() throws {
+    let desk = try IssueDesk()
+    let workspaces = [desk.desk.acme, desk.desk.globex, desk.desk.personal]
+    func row(_ text: String, selected: Int) -> Int {
+        let results = BarCommand.commands(for: text, in: workspaces).flatMap { rows($0, in: .working) }
+        return BarCommand.commandReturnRow(in: results, selected: selected)
+    }
+    #expect(row("ac 2h 412", selected: 0) == 1)
+    #expect(row("ac 2h ACMAPP-3", selected: 0) == 1)
+    // On the row without the issue itself, as Return.
+    #expect(row("ac 2h 412", selected: 1) == 1)
+    #expect(row("ac 2h ACMAPP-3", selected: 1) == 1)
+}
+
+@Test func `command Return takes the selected row on any other row, out of range and with no rows`() throws {
+    let desk = try IssueDesk()
+    let workspaces = [desk.desk.acme, desk.desk.globex, desk.desk.personal]
+    func row(_ text: String, selected: Int) -> Int {
+        let results = BarCommand.commands(for: text, in: workspaces).flatMap { rows($0, in: .working) }
+        return BarCommand.commandReturnRow(in: results, selected: selected)
+    }
+    #expect(row("ac 2h", selected: 0) == 0)
+    // Pause, then Personal at its default length.
+    #expect(row("p", selected: 0) == 0)
+    #expect(row("p", selected: 1) == 1)
+    for selected in [-1, 2, 5] {
+        #expect(row("ac 2h 412", selected: selected) == selected)
+    }
+    #expect(BarCommand.commandReturnRow(in: [], selected: 0) == 0)
+    // A start on a key that is the last row, or not followed by its row without the issue.
+    let onKey = BarResult(.start(desk.desk.acme, minutes: 120, issue: .key("ACM-412", project: desk.webShop)))
+    #expect(BarCommand.commandReturnRow(in: [onKey], selected: 0) == 0)
+    #expect(BarCommand.commandReturnRow(in: [onKey, BarResult(.pause)], selected: 0) == 0)
+}
+
+@Test func `each start on a key keeps its row without the issue right after it, in reading order`() throws {
+    let desk = try IssueDesk()
+    let (acme, copy) = (desk.desk.acme, Workspace(name: "Acme 2", color: .teal, sortOrder: 3))
+    desk.context.insert(copy)
+    let results = BarCommand.commands(for: "acme 2 ACM-412", in: [acme, copy]).flatMap { rows($0, in: .idle) }
+    let noACM = BarRefusal.noProject(prefix: "ACM")
+    #expect(results == [
+        BarResult(.start(copy, minutes: 60, issue: .refused(noACM)), refusal: noACM),
+        BarResult(.startWithoutIssue(copy, minutes: 60)),
+        BarResult(.start(acme, minutes: 2, issue: .key("ACM-412", project: desk.webShop))),
+        BarResult(.startWithoutIssue(acme, minutes: 2)),
+    ])
+    #expect(BarCommand.commandReturnRow(in: results, selected: 0) == 1)
+    #expect(BarCommand.commandReturnRow(in: results, selected: 2) == 3)
+}
