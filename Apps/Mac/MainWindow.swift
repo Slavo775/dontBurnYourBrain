@@ -64,9 +64,12 @@ final class MainWindowController {
 private enum WindowPage: Hashable {
     case today
     case history
+    case review
 }
 
-/// The sidebar with Today and History and last week's totals, and the chosen page.
+/// The sidebar with Today, History and Time review and last week's totals,
+/// and the chosen page. Time review shows only while a project's tracker
+/// keeps time.
 struct MainWindowView: View {
     let container: ModelContainer?
     let fixedTime: Date?
@@ -75,13 +78,20 @@ struct MainWindowView: View {
     var trackers: TrackerConnections?
 
     @State private var page: WindowPage? = .today
+    /// The latest save of the store, so a tracker added or removed in
+    /// Settings shows or hides Time review at once.
+    @State private var savedAt = Date.now
 
     var body: some View {
+        let isReviewOffered = isReviewOffered(at: savedAt)
         NavigationSplitView {
             List(selection: $page) {
-                // The prototype's icons: a clock for Today, bars for History.
+                // The prototype's icons: a clock for Today, bars for History, a check for Time review.
                 Label("Today", systemImage: "clock").tag(WindowPage.today)
                 Label("History", systemImage: "chart.bar").tag(WindowPage.history)
+                if isReviewOffered {
+                    Label("Time review", systemImage: "checkmark.circle").tag(WindowPage.review)
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 if let context = container?.mainContext {
@@ -99,6 +109,8 @@ struct MainWindowView: View {
                         HistoryView(context: context, fixedTime: fixedTime, onChange: onChange) {
                             page = .today
                         }
+                    case .review where isReviewOffered:
+                        TimeReviewView(context: context, fixedTime: fixedTime, onChange: onChange)
                     default:
                         DayView(context: context, fixedTime: fixedTime, historyDay: nil, onChange: onChange)
                     }
@@ -115,6 +127,16 @@ struct MainWindowView: View {
             .background(Color.surface)
         }
         .environment(\.trackers, trackers)
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
+            savedAt = .now
+        }
+    }
+
+    /// Whether a project's tracker keeps time, as the store stood at `savedAt`.
+    private func isReviewOffered(at _: Date) -> Bool {
+        guard let context = container?.mainContext, let trackers else { return false }
+        // A failed read hides the review, and Today and History say why.
+        return (try? TimeReview.isOffered(in: context) { trackers.keepsTime($0, in: context) }) ?? false
     }
 }
 
@@ -179,8 +201,10 @@ struct LastWeekTotals: View {
 }
 
 #Preview("Sample data") {
-    MainWindowView(container: .sample, fixedTime: Date(timeIntervalSince1970: 1_768_466_490), onChange: {})
-        .frame(width: 860, height: 560)
+    MainWindowView(
+        container: .sample, fixedTime: Date(timeIntervalSince1970: 1_768_466_490), onChange: {}, trackers: .sample,
+    )
+    .frame(width: 860, height: 560)
 }
 
 #Preview("No store") {

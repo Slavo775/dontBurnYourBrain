@@ -89,6 +89,13 @@ final class TrackerConnections {
         )
     }
 
+    /// Whether `account`'s adapter keeps time, so its projects' time shows in
+    /// the time review.
+    func keepsTime(_ account: TrackerAccount, in context: ModelContext) -> Bool {
+        // An adapter that can't be made, as with no sign-in, can take no worklog.
+        (try? tracker(for: account, in: context))?.capabilities.contains(.keepTime) == true
+    }
+
     /// The tracker of `account`, listing and searching in `scope`, as the
     /// issue picker and the sessions' lookups take it: its name, its kind,
     /// and its adapter, or why the adapter could not be made.
