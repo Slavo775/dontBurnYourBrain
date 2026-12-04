@@ -9,7 +9,9 @@ import SwiftUI
 /// comment and another issue, or is left out. Nothing is sent from here yet.
 ///
 /// It opens on today, and goes back with previous, next and a picker, never
-/// past today. The rules live in ``DontBurnCore/TimeReview``.
+/// past today. The rules live in ``DontBurnCore/TimeReview``. The look is the
+/// prototype's review screen: a header row, one row per issue with a line
+/// above it, and the totals under the last row.
 struct TimeReviewView: View {
     let context: ModelContext
     let fixedTime: Date?
@@ -41,6 +43,14 @@ struct TimeReviewView: View {
         .navigationTitle("Time review")
         .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
         .toolbar {
+            // The prototype's subtitle at the right of the header, as plain text.
+            ToolbarItem {
+                Text("Rounding and breaks follow each workspace")
+                    .foregroundStyle(Color.muted)
+                    .fixedSize()
+                    .padding(.trailing, 8)
+            }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItemGroup {
                 Button("Previous day", systemImage: "chevron.left") {
                     day = DayLog.day(before: day, calendar: .current)
@@ -82,35 +92,33 @@ struct TimeReviewView: View {
             if review.workspaces.isEmpty {
                 ContentUnavailableView(
                     "Nothing to review",
-                    systemImage: "checkmark.circle",
+                    systemImage: "checkmark",
                     description: Text("No time on this day went to a project whose tracker keeps time."),
                 )
             } else {
-                List {
-                    ForEach(review.workspaces) { workspace in
-                        Section {
+                // The prototype's main area: 24 pt above, 28 pt at the sides and below.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ReviewColumns.header
+                        ForEach(review.workspaces) { workspace in
                             ForEach(workspace.projects) { project in
-                                Text(project.project.name.shownName)
-                                    .font(.headline)
+                                ProjectHeading(workspace: workspace.workspace, project: project.project)
                                 ForEach(project.rows) { row in
-                                    ReviewRow(row: row, refusal: refusals[row.id], context: context) {
+                                    Color.line.frame(height: 1)
+                                    ReviewRow(
+                                        row: row, workspace: workspace.workspace, refusal: refusals[row.id],
+                                        context: context,
+                                    ) {
                                         openPicker(for: row)
                                     }
                                 }
                             }
-                        } header: {
-                            WorkspaceName(workspace: workspace.workspace)
                         }
+                        ReviewFooter(review: review)
                     }
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    let tracked = MenuBarLabel.hoursAndMinutes(review.tracked)
-                    let toSend = MenuBarLabel.hoursAndMinutes(review.toSend)
-                    Text("Tracked \(tracked), to send \(toSend)")
-                        .fontWeight(.semibold)
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
+                    .padding(.horizontal, 28)
+                    .padding(.top, 24)
+                    .padding(.bottom, 28)
                 }
             }
         } else {
@@ -178,155 +186,69 @@ private struct Picking: Identifiable {
     }
 }
 
-/// One row: the switch, the issue, the tracked time, what goes to the
-/// tracker and the comment. A row without an issue offers only to choose one.
-private struct ReviewRow: View {
-    let row: TimeReview.Row
-    /// Why its issue was not changed, or `nil`.
-    let refusal: String?
-    let context: ModelContext
-    let chooseIssue: () -> Void
+/// The prototype's review columns: the switch, the task, the tracked time,
+/// what goes to the tracker, and the comment. The task and the comment share
+/// what is left of the width.
+enum ReviewColumns {
+    static let spacing: CGFloat = 16
+    static let check: CGFloat = 20
+    static let tracked: CGFloat = 96
+    static let toTracker: CGFloat = 170
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                issue
-                    .frame(width: 220, alignment: .leading)
-                tracked
-                    .frame(width: 110, alignment: .trailing)
-                if row.issue != nil {
-                    toTracker
-                    TextField("Comment", text: comment, prompt: Text("Comment for the tracker"))
-                } else {
-                    Button("Choose an issue", action: chooseIssue)
-                    Text("Stays out until you choose an issue.")
-                        .foregroundStyle(Color.muted)
-                }
-            }
-            if let refusal {
-                Text(refusal)
-                    .foregroundStyle(Color.bad)
-            }
+    static var header: some View {
+        HStack(alignment: .lastTextBaseline, spacing: spacing) {
+            Color.clear.frame(width: check, height: 1)
+            Text("Task").frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            Text("Tracked").frame(width: tracked, alignment: .trailing)
+            Text("Goes to the tracker").frame(width: toTracker, alignment: .leading)
+            Text("Comment for the tracker").frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 4)
-    }
-
-    /// The switch, the issue's key, which opens the picker, and its title.
-    @ViewBuilder
-    private var issue: some View {
-        if let issue = row.issue {
-            HStack(alignment: .firstTextBaseline) {
-                Toggle(isOn: Binding(get: { !row.isLeftOut }, set: { isIncluded in
-                    save { try row.keep(isLeftOut: !isIncluded, in: context) }
-                })) {
-                    Text("Include \(issue.key)")
-                }
-                .toggleStyle(.checkbox)
-                .labelsHidden()
-                VStack(alignment: .leading) {
-                    Button(issue.key, action: chooseIssue)
-                        .buttonStyle(.link)
-                        .help("Change the issue")
-                    Text(issue.title)
-                        .foregroundStyle(Color.muted)
-                        .lineLimit(1)
-                }
-            }
-        } else {
-            Text("No issue")
-        }
-    }
-
-    /// His comment, kept as he types and cut to what the tracker takes.
-    private var comment: Binding<String> {
-        Binding(get: { row.comment }, set: { text in save { try row.keep(comment: text, in: context) } })
-    }
-
-    /// The tracked time, and its part in breaks.
-    private var tracked: some View {
-        VStack(alignment: .trailing) {
-            Text(MenuBarLabel.hoursAndMinutes(row.time.tracked))
-            if row.time.breaks > 0 {
-                Text("\(MenuBarLabel.hoursAndMinutes(row.time.breaks)) in breaks")
-                    .foregroundStyle(Color.muted)
-            } else {
-                Text("no breaks")
-                    .foregroundStyle(Color.muted)
-            }
-        }
-        .monospacedDigit()
-    }
-
-    /// What goes to the tracker, with − and +, its difference from the
-    /// tracked time, and the row's state.
-    private var toTracker: some View {
-        HStack(spacing: 6) {
-            Button("Less time", systemImage: "minus") {
-                save { try row.keep(row.stepped(-1), in: context) }
-            }
-            .disabled(row.stepped(-1) == row.toTracker)
-            HoursField(time: row.toTracker) { time in
-                save { try row.keep(time, in: context) }
-            }
-            Button("More time", systemImage: "plus") {
-                save { try row.keep(row.stepped(1), in: context) }
-            }
-            .disabled(row.stepped(1) == row.toTracker)
-            if row.difference != 0 {
-                let sign = row.difference < 0 ? "−" : "+"
-                Text(verbatim: "\(sign)\(MenuBarLabel.hoursAndMinutes(abs(row.difference)))")
-                    .foregroundStyle(Color.muted)
-                    .monospacedDigit()
-            }
-            (row.isLeftOut ? Text("left out") : Text("to send"))
-                .foregroundStyle(row.isLeftOut ? Color.muted : Color.warn)
-        }
-        .labelStyle(.iconOnly)
-    }
-
-    /// Runs `change`, which saves, and logs why it failed.
-    private func save(_ change: () throws -> Void) {
-        do {
-            try change()
-        } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not keep a change to a row: \(error.localizedDescription)")
-        }
+        // Two lines rather than cut, while the window is narrower than the prototype's.
+        .lineLimit(2)
+        .fixedSize(horizontal: false, vertical: true)
+        .font(.callout.weight(.semibold))
+        .foregroundStyle(Color.muted)
+        .padding(.bottom, 6)
+        .frame(minHeight: 30, alignment: .bottom)
+        // Each row's controls and numbers name what they are.
+        .accessibilityHidden(true)
     }
 }
 
-/// What goes to the tracker, typed as `h:mm`. Anything else goes back to
-/// the number before.
-private struct HoursField: View {
-    let time: TimeInterval
-    let keep: (TimeInterval) -> Void
-
-    /// What is typed, or `nil` while it shows `time`.
-    @State private var typed: String?
-    @FocusState private var isFocused: Bool
+/// A project's rows start under its workspace's and its own name, in the
+/// prototype's style for a group in a list.
+private struct ProjectHeading: View {
+    let workspace: Workspace
+    let project: Project
 
     var body: some View {
-        TextField(
-            "Goes to the tracker",
-            text: Binding(get: { typed ?? MenuBarLabel.hoursAndMinutes(time) }, set: { typed = $0 }),
-        )
-        .labelsHidden()
-        .monospacedDigit()
-        .frame(width: 56)
-        .focused($isFocused)
-        .onSubmit(commit)
-        .onChange(of: isFocused) {
-            if !isFocused {
-                commit()
-            }
-        }
+        Text("\(workspace.name.shownName) · \(project.name.shownName)")
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Color.muted)
+            .lineLimit(1)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
     }
+}
 
-    private func commit() {
-        if let typed, let time = TimeReview.time(typed: typed) {
-            keep(time)
+/// "Tracked 2:47, to send 2:30" under the last row.
+private struct ReviewFooter: View {
+    let review: TimeReview
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Color.line.frame(height: 1)
+            let tracked = MenuBarLabel.hoursAndMinutes(review.tracked)
+            let toSend = MenuBarLabel.hoursAndMinutes(review.toSend)
+            Text("Tracked \(tracked), to send \(toSend)")
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .accessibilityLabel(Text(
+                    "Tracked \(spokenTime(review.tracked)), to send \(spokenTime(review.toSend))",
+                ))
         }
-        typed = nil
+        .padding(.top, 26)
     }
 }
 

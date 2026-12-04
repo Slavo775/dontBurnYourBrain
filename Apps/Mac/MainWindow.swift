@@ -90,7 +90,7 @@ struct MainWindowView: View {
                 Label("Today", systemImage: "clock").tag(WindowPage.today)
                 Label("History", systemImage: "chart.bar").tag(WindowPage.history)
                 if isReviewOffered {
-                    Label("Time review", systemImage: "checkmark.circle").tag(WindowPage.review)
+                    Label("Time review", systemImage: "checkmark").tag(WindowPage.review)
                 }
             }
             .safeAreaInset(edge: .bottom) {

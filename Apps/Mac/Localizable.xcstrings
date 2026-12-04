@@ -25,6 +25,12 @@
     "%@ is not running." : {
 
     },
+    "%@ less than tracked" : {
+
+    },
+    "%@ more than tracked" : {
+
+    },
     "%@ needs you" : {
 
     },
@@ -34,6 +40,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ needs you, %2$@"
+          }
+        }
+      }
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
           }
         }
       }
@@ -173,6 +189,50 @@
         }
       }
     },
+    "%lld minutes less" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minute less"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutes less"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld minutes more" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minute more"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutes more"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld sessions need you" : {
       "localizations" : {
         "en" : {
@@ -235,6 +295,9 @@
 
     },
     "Add 15 minutes" : {
+
+    },
+    "Add a comment" : {
 
     },
     "Add a note" : {
@@ -494,6 +557,9 @@
     "Comment" : {
 
     },
+    "Comment for %@" : {
+
+    },
     "Comment for the tracker" : {
 
     },
@@ -638,6 +704,9 @@
     "Hours" : {
 
     },
+    "Hours for %@" : {
+
+    },
     "Idle" : {
 
     },
@@ -735,9 +804,6 @@
     "Length" : {
 
     },
-    "Less time" : {
-
-    },
     "Loading" : {
 
     },
@@ -757,9 +823,6 @@
 
     },
     "Month" : {
-
-    },
-    "More time" : {
 
     },
     "Name" : {
@@ -1011,6 +1074,9 @@
     "Rhythm" : {
 
     },
+    "Rounding and breaks follow each workspace" : {
+
+    },
     "Rounds before the long break" : {
 
     },
@@ -1138,6 +1204,9 @@
 
     },
     "Take each group with this command out of the file by hand:" : {
+
+    },
+    "Task" : {
 
     },
     "Teal" : {
@@ -1340,6 +1409,19 @@
     },
     "Track time" : {
 
+    },
+    "Tracked" : {
+
+    },
+    "Tracked %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tracked %1$@, %2$@"
+          }
+        }
+      }
     },
     "Tracked %@, to send %@" : {
       "localizations" : {
