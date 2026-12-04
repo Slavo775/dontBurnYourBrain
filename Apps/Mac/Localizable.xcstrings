@@ -255,13 +255,7 @@
         }
       }
     },
-    "%lld to add" : {
-
-    },
-    "%lld to remove" : {
-
-    },
-    "%lld to update" : {
+    "%lld waiting" : {
 
     },
     "5 minutes before a block ends" : {
@@ -303,15 +297,8 @@
     "Add" : {
 
     },
-    "Add %@, %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Add %1$@, %2$@"
-          }
-        }
-      }
+    "Add %@" : {
+
     },
     "Add 15 minutes" : {
 
@@ -510,12 +497,6 @@
 
     },
     "Change the issue" : {
-
-    },
-    "Changed in the tracker since it was sent: it has %@ now." : {
-
-    },
-    "Changed in the tracker since it was sent: it has %@ now. Yours replaces it." : {
 
     },
     "Changes the block's issue" : {
@@ -811,6 +792,9 @@
     "Its history and its folders stay. You can restore it from the Archived list." : {
 
     },
+    "Its issue comes from another account than the project's, so it is not sent." : {
+
+    },
     "Its sign-in is deleted from the Keychain. Its projects lose their tracker, and linked issues keep their key and title." : {
 
     },
@@ -969,6 +953,9 @@
     "Nothing goes out until you press Send. Worklogs are seen by everyone who sees the issue." : {
 
     },
+    "Nothing has been sent yet." : {
+
+    },
     "Nothing is paused." : {
 
     },
@@ -1122,12 +1109,24 @@
     "Remove %@" : {
 
     },
-    "Remove %@, %@" : {
+    "Remove %lld worklogs from the tracker" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Remove %1$@, %2$@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove %lld worklog from the tracker"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove %lld worklogs from the tracker"
+                }
+              }
+            }
           }
         }
       }
@@ -1186,13 +1185,107 @@
     "Send" : {
 
     },
+    "Send %lld and remove %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send %1$lld and remove %2$lld"
+          }
+        }
+      }
+    },
+    "Send %lld and update %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send %1$lld and update %2$lld"
+          }
+        }
+      }
+    },
+    "Send %lld worklogs (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send %#@worklogs@ (%2$@)"
+          },
+          "substitutions" : {
+            "worklogs" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg worklog"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg worklogs"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Send %lld worklogs, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send %#@worklogs@, %2$@"
+          },
+          "substitutions" : {
+            "worklogs" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg worklog"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg worklogs"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Send %lld, update %lld and remove %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send %1$lld, update %2$lld and remove %3$lld"
+          }
+        }
+      }
+    },
     "Send to the tracker?" : {
 
     },
-    "Send to the tracker…" : {
+    "Sending…" : {
 
     },
-    "Sending…" : {
+    "Sent. Change a number or untick a row, then send again." : {
 
     },
     "Session switcher" : {
@@ -1472,6 +1565,32 @@
     "The tracker doesn't know this issue, so it was not sent." : {
 
     },
+    "The tracker has %@ and “%@” now, changed there since it was sent." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The tracker has %1$@ and “%2$@” now, changed there since it was sent."
+          }
+        }
+      }
+    },
+    "The tracker has %@ and “%@” now, changed there since it was sent. Yours replaces it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The tracker has %1$@ and “%2$@” now, changed there since it was sent. Yours replaces it."
+          }
+        }
+      }
+    },
+    "The tracker has %@ now, changed there since it was sent." : {
+
+    },
+    "The tracker has %@ now, changed there since it was sent. Yours replaces it." : {
+
+    },
     "The tracker refused the sign-in. Check the account in Settings." : {
 
     },
@@ -1505,10 +1624,7 @@
     "This time includes a block that is still running. Change its issue after the block ends." : {
 
     },
-    "This time is already in the tracker. Remove its worklog before changing the issue." : {
-
-    },
-    "This time names its issue through another account than the project's. It is not sent." : {
+    "This time is in the tracker. Untick the row and send to remove it, then change the issue." : {
 
     },
     "This tracker can't do that." : {
@@ -1625,12 +1741,37 @@
     "Unnamed" : {
 
     },
-    "Update %@ to %@" : {
+    "Update %@" : {
+
+    },
+    "Update %lld and remove %lld" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Update %1$@ to %2$@"
+            "value" : "Update %1$lld and remove %2$lld"
+          }
+        }
+      }
+    },
+    "Update %lld worklogs in the tracker" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Update %lld worklog in the tracker"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Update %lld worklogs in the tracker"
+                }
+              }
+            }
           }
         }
       }
@@ -1749,7 +1890,7 @@
     "becomes a meeting" : {
 
     },
-    "changed, the tracker has %@" : {
+    "changed, tracker has %@" : {
 
     },
     "cut out like a pause" : {

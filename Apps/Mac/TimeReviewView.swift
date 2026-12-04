@@ -203,8 +203,9 @@ struct TimeReviewView: View {
                 localized: "This time includes a block that is still running. Change its issue after the block ends.",
             )
         } catch TimeReviewError.inTracker {
+            // Says how: unticking and sending removes the worklog, then the issue can change.
             refusals[row.id] = String(
-                localized: "This time is already in the tracker. Remove its worklog before changing the issue.",
+                localized: "This time is in the tracker. Untick the row and send to remove it, then change the issue.",
             )
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")

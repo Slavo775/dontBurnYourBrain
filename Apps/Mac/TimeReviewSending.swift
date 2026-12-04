@@ -9,19 +9,21 @@ enum ReviewWork {
     case sending
 }
 
-/// "Tracked h:mm, to send h:mm" under the last row: every row's tracked
-/// time, and what the rows that are sent send. Beside it the button that
-/// sends the day, with what it will do.
+/// The prototype's review footer: "Tracked h:mm, to send h:mm" under the
+/// last row, with where the day stands in its trackers below it, and beside
+/// them the button that sends the day, named after what it will do, such as
+/// "Send 2 worklogs (5:00)" or "Send 1 and update 1".
 struct ReviewFooter: View {
     let review: TimeReview
     let work: ReviewWork?
     let send: () -> Void
 
     var body: some View {
+        // A line, then 18 pt down to the totals and the button, centred on each other.
         VStack(alignment: .leading, spacing: 18) {
             Color.line.frame(height: 1)
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
                     let tracked = MenuBarLabel.hoursAndMinutes(review.tracked)
                     let toSend = MenuBarLabel.hoursAndMinutes(review.toSend)
                     Text("Tracked \(tracked), to send \(toSend)")
@@ -30,79 +32,129 @@ struct ReviewFooter: View {
                         .accessibilityLabel(Text(
                             "Tracked \(spokenTime(review.tracked)), to send \(spokenTime(review.toSend))",
                         ))
-                    if let pending {
-                        Text(pending)
-                            .font(.callout)
+                    if let status {
+                        Text(status)
+                            .font(.system(size: 12))
                             .foregroundStyle(Color.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Button(action: send) {
                     Text(buttonTitle)
+                        .monospacedDigit()
                 }
-                .buttonStyle(PanelButtonStyle(isProminent: true))
-                .disabled(work != nil || pending == nil)
+                .buttonStyle(PanelButtonStyle(isProminent: true, isLarge: true))
+                .disabled(work != nil || waiting == nil)
+                .accessibilityLabel(Text(work == nil ? waiting?.spoken ?? buttonTitle : buttonTitle))
             }
         }
         .padding(.top, 26)
     }
 
-    /// The rows that wait, by what sending does with them, such as "2 to add
-    /// and 1 to update", or `nil` when none waits.
-    private var pending: String? {
-        let actions = review.rows.compactMap(\.pendingAction)
-        let parts = [
-            (WorklogAction.add, String(localized: "\(actions.count { $0 == .add }) to add")),
-            (.update, String(localized: "\(actions.count { $0 == .update }) to update")),
-            (.remove, String(localized: "\(actions.count { $0 == .remove }) to remove")),
-        ]
-        .filter { action, _ in actions.contains(action) }
-        .map(\.1)
-        return parts.isEmpty ? nil : parts.formatted(.list(type: .and))
+    /// What sending does now, or `nil` when no row waits.
+    private var waiting: (shown: String, spoken: String)? {
+        let actions = review.rows.compactMap { row in row.pendingAction.map { (row, $0) } }
+        let adds = actions.filter { $0.1 == .add }
+        let addTime = adds.reduce(0) { $0 + $1.0.toTracker }
+        let updates = actions.count { $0.1 == .update }
+        let removals = actions.count { $0.1 == .remove }
+        let title = switch (adds.count, updates, removals) {
+        case (0, 0, 0): nil as String?
+        case let (add, 0, 0):
+            String(localized: "Send \(add) worklogs (\(MenuBarLabel.hoursAndMinutes(addTime)))")
+        case let (0, update, 0): String(localized: "Update \(update) worklogs in the tracker")
+        case let (0, 0, removal): String(localized: "Remove \(removal) worklogs from the tracker")
+        case let (add, update, 0): String(localized: "Send \(add) and update \(update)")
+        case let (add, 0, removal): String(localized: "Send \(add) and remove \(removal)")
+        case let (0, update, removal): String(localized: "Update \(update) and remove \(removal)")
+        case let (add, update, removal): String(localized: "Send \(add), update \(update) and remove \(removal)")
+        }
+        guard let title else { return nil }
+        // VoiceOver reads "5:00" as a time of day, so the add alone speaks its hours.
+        let spoken = updates == 0 && removals == 0
+            ? String(localized: "Send \(adds.count) worklogs, \(spokenTime(addTime))")
+            : title
+        return (title, spoken)
     }
 
     private var buttonTitle: String {
         switch work {
         case .checking: String(localized: "Checking the tracker…")
         case .sending: String(localized: "Sending…")
-        case nil where pending != nil: String(localized: "Send to the tracker…")
-        case nil where review.rows.contains(where: { $0.worklogState == .sent }):
-            String(localized: "Everything is in the tracker")
-        case nil: String(localized: "Nothing selected")
+        case nil:
+            if let waiting {
+                waiting.shown
+            } else if review.rows.contains(where: { $0.worklogState == .sent }) {
+                String(localized: "Everything is in the tracker")
+            } else {
+                String(localized: "Nothing selected")
+            }
         }
+    }
+
+    /// Where the day stands in its trackers, under the totals, or `nil` while
+    /// a failure leaves it open.
+    private var status: String? {
+        var isOpen = false
+        for row in review.rows {
+            switch row.worklogState {
+            case .sent, .changed, .toRemove:
+                return String(localized: "Sent. Change a number or untick a row, then send again.")
+            // A failed row may have gone out before, and a gone account's did,
+            // so neither says whether anything of the day is in a tracker.
+            case .failed, .accountGone:
+                isOpen = true
+            case .noIssue, .leftOut, .nothingToSend, .otherAccount, .toSend:
+                break
+            }
+        }
+        return isOpen ? nil : String(localized: "Nothing has been sent yet.")
     }
 }
 
-/// The sheet that names every step before anything goes out: what each does,
-/// with its issue's key and hours, under its site's address, and where the
-/// tracker holds other values than were sent, those too. His values win.
+/// The sheet that names every step before anything goes out: under its
+/// site's address, what each does with its issue's key and hours, and his
+/// comment. Where the tracker holds other values than were sent, those
+/// too, beside his. His values win. It follows the hook's install sheet.
 struct SendSheet: View {
     let steps: [WorklogStep]
     let cancel: () -> Void
     let send: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Send to the tracker?")
-                .font(.title3.weight(.semibold))
+                .font(.headline)
             Text("Nothing goes out until you press Send. Worklogs are seen by everyone who sees the issue.")
                 .foregroundStyle(Color.muted)
                 .fixedSize(horizontal: false, vertical: true)
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     ForEach(sites, id: \.self) { site in
                         Text("To \(site)")
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(Color.muted)
                             .padding(.top, 6)
-                        ForEach(steps.filter { $0.site == site }) { step in
-                            StepLine(step: step)
+                            .accessibilityAddTraits(.isHeader)
+                        // The steps of a site in one box, as the prototype groups a list.
+                        VStack(alignment: .leading, spacing: 0) {
+                            let siteSteps = steps.filter { $0.site == site }
+                            ForEach(siteSteps) { step in
+                                if step.id != siteSteps.first?.id {
+                                    Color.line.frame(height: 1)
+                                }
+                                StepLine(step: step)
+                            }
                         }
+                        .background(Color.sunken, in: .rect(cornerRadius: 8))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // As tall as the steps, up to where the list scrolls.
             .frame(maxHeight: 320)
+            .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel, action: cancel)
@@ -110,8 +162,9 @@ struct SendSheet: View {
                 Button("Send", action: send)
                     .keyboardShortcut(.defaultAction)
             }
+            .padding(.top, 4)
         }
-        .padding(22)
+        .padding(20)
         .frame(width: 460)
     }
 
@@ -125,32 +178,59 @@ struct SendSheet: View {
     }
 }
 
-/// One step of the sheet, and what the tracker holds now when it differs.
+/// One step of the sheet: what it does with the issue's key on the left and
+/// its hours on the right, then the comment it sends, and what the tracker
+/// holds now when that differs from what was sent.
 private struct StepLine: View {
     let step: WorklogStep
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            let key = step.issueKey
-            let time = MenuBarLabel.hoursAndMinutes(TimeInterval(step.seconds))
-            switch step.action {
-            case .add: Text("Add \(key), \(time)")
-            case .update: Text("Update \(key) to \(time)")
-            case .remove: Text("Remove \(key), \(time)")
-            }
-            if let has = step.trackerHas {
-                let hours = MenuBarLabel.hoursAndMinutes(TimeInterval(has.seconds))
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                let key = Text(verbatim: step.issueKey).fontWeight(.semibold)
                 Group {
-                    if step.action == .remove {
-                        Text("Changed in the tracker since it was sent: it has \(hours) now.")
-                    } else {
-                        Text("Changed in the tracker since it was sent: it has \(hours) now. Yours replaces it.")
+                    switch step.action {
+                    case .add: Text("Add \(key)")
+                    case .update: Text("Update \(key)")
+                    case .remove: Text("Remove \(key)")
                     }
                 }
-                .font(.callout)
-                .foregroundStyle(Color.warn)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: MenuBarLabel.hoursAndMinutes(TimeInterval(step.seconds)))
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .accessibilityLabel(Text(verbatim: spokenTime(TimeInterval(step.seconds))))
+            }
+            // What goes out with it. A removal sends nothing.
+            if step.action != .remove, !step.comment.isEmpty {
+                Text(verbatim: step.comment)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.muted)
+                    .lineLimit(2)
+            }
+            if let has = step.trackerHas {
+                trackerHas(has)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.warn)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .monospacedDigit()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What the tracker holds now, and for a change, that his values replace it.
+    private func trackerHas(_ has: Worklog) -> Text {
+        let hours = MenuBarLabel.hoursAndMinutes(TimeInterval(has.seconds))
+        let comment = has.comment
+        return switch (step.action == .remove, comment.isEmpty) {
+        case (true, true): Text("The tracker has \(hours) now, changed there since it was sent.")
+        case (true, false): Text("The tracker has \(hours) and “\(comment)” now, changed there since it was sent.")
+        case (false, true): Text("The tracker has \(hours) now, changed there since it was sent. Yours replaces it.")
+        case (false, false):
+            Text("The tracker has \(hours) and “\(comment)” now, changed there since it was sent. Yours replaces it.")
+        }
     }
 }

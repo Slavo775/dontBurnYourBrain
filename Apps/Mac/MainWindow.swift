@@ -90,9 +90,19 @@ struct MainWindowView: View {
                 Label("Today", systemImage: "clock").tag(WindowPage.today)
                 Label("History", systemImage: "chart.bar").tag(WindowPage.history)
                 if isReviewOffered {
-                    Label("Time review", systemImage: "checkmark")
-                        .badge(waitingCount(at: savedAt))
-                        .tag(WindowPage.review)
+                    let waiting = waitingCount(at: savedAt)
+                    Label {
+                        HStack(spacing: 8) {
+                            Text("Time review")
+                            Spacer(minLength: 0)
+                            if waiting > 0 {
+                                WaitingBadge(count: waiting)
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: "checkmark")
+                    }
+                    .tag(WindowPage.review)
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -148,6 +158,23 @@ struct MainWindowView: View {
         guard let context = container?.mainContext, let trackers else { return false }
         // A failed read hides the review, and Today and History say why.
         return (try? TimeReview.isOffered(in: context) { trackers.keepsTime($0, in: context) }) ?? false
+    }
+}
+
+/// The prototype's amber count at the end of a sidebar item (`m-count`):
+/// amber, as everywhere, for time a tracker keeps but has not received yet.
+private struct WaitingBadge: View {
+    let count: Int
+
+    var body: some View {
+        Text(count, format: .number)
+            .font(.system(size: 12, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(Color.warn)
+            .padding(.horizontal, 6)
+            .frame(minWidth: 20, minHeight: 20)
+            .background(Color.warnSoft, in: .capsule)
+            .accessibilityLabel(Text("\(count) waiting"))
     }
 }
 

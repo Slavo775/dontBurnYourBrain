@@ -53,7 +53,9 @@ struct ReviewRow: View {
             if let note = refusal ?? stateNote {
                 Text(note)
                     .font(.system(size: 12))
-                    .foregroundStyle(Color.bad)
+                    // A gone account is no error he can fix, so it stays as quiet as its state.
+                    .foregroundStyle(refusal == nil && row.worklogState == .accountGone ? Color.muted : Color.bad)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, ReviewColumns.check + ReviewColumns.spacing)
             }
         }
@@ -178,7 +180,7 @@ struct ReviewRow: View {
         switch row.worklogState {
         case let .failed(failure): failure.message
         case .otherAccount:
-            String(localized: "This time names its issue through another account than the project's. It is not sent.")
+            String(localized: "Its issue comes from another account than the project's, so it is not sent.")
         case .accountGone:
             String(localized: "The account this worklog went to is gone, so it can't be changed or removed here.")
         default: nil
@@ -241,8 +243,9 @@ private struct ReviewState: View {
         case .nothingToSend: String(localized: "nothing to send")
         case .otherAccount: String(localized: "not sent")
         case .sent: String(localized: "in the tracker")
+        // Short enough for one line in the 170 pt column, as the prototype's "changed, Jira has 3:15".
         case let .changed(seconds):
-            String(localized: "changed, the tracker has \(MenuBarLabel.hoursAndMinutes(TimeInterval(seconds)))")
+            String(localized: "changed, tracker has \(MenuBarLabel.hoursAndMinutes(TimeInterval(seconds)))")
         case .toRemove: String(localized: "to remove")
         case .failed: String(localized: "failed")
         case .accountGone: String(localized: "account gone")

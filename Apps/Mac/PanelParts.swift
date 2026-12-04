@@ -79,17 +79,20 @@ struct PanelBackButton: View {
 struct PanelButtonStyle: ButtonStyle {
     /// The dark one, ink on the surface, such as Focus.
     var isProminent = false
+    /// The prototype's `big` one, a window's main action, such as Time review's Send.
+    var isLarge = false
 
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
+        let corner: CGFloat = isLarge ? 10 : 8
         configuration.label
-            .font(.system(size: 13, weight: .medium))
+            .font(.system(size: isLarge ? 14 : 13, weight: .medium))
             .foregroundStyle(isProminent ? Color.surface : Color.ink)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(background(isPressed: configuration.isPressed), in: .rect(cornerRadius: 8))
-            .contentShape(.rect(cornerRadius: 8))
+            .padding(.horizontal, isLarge ? 18 : 12)
+            .padding(.vertical, isLarge ? 12 : 8)
+            .background(background(isPressed: configuration.isPressed), in: .rect(cornerRadius: corner))
+            .contentShape(.rect(cornerRadius: corner))
             .opacity(isEnabled ? 1 : 0.45)
     }
 
