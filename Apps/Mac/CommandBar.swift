@@ -31,13 +31,24 @@ final class CommandBarModel {
 
     /// The rows for the typed text, with the timer as it is now.
     var results: [BarResult] {
-        BarCommand.commands(for: text, in: countdown.workspaces).map {
-            $0.result(
+        BarCommand.commands(for: text, in: countdown.workspaces).flatMap {
+            $0.results(
                 in: countdown.state,
                 dueBreakMinutes: countdown.panel?.dueBreakMinutes,
                 lastBreakMinutes: countdown.breakMinutes,
             )
         }
+    }
+
+    /// The result ⌘ Return takes: after a start on a typed key, the same
+    /// start without the issue, which ``BarCommand/results(in:dueBreakMinutes:lastBreakMinutes:)``
+    /// puts right after it, and otherwise the selected one, as Return.
+    var commandReturnSelection: Int {
+        let results = results
+        guard results.indices.contains(selection), case .start(_, _, _?) = results[selection].action else {
+            return selection
+        }
+        return selection + 1
     }
 
     /// The workspaces that 1 to 3 start with the field empty, in their order.
@@ -160,8 +171,10 @@ final class CommandBarController: NSObject, NSWindowDelegate {
     }
 
     /// Escape closes, ↑ and ↓ move the selection, and Return or the keypad's
-    /// Enter takes it. With the field empty, 1 to 3 start the first three
-    /// workspaces at once. Every other key types. Returns whether the key was used.
+    /// Enter takes it. With ⌘, a start on a typed key starts without it, see
+    /// ``CommandBarModel/commandReturnSelection``. With the field empty, 1 to 3
+    /// start the first three workspaces at once. Every other key types.
+    /// Returns whether the key was used.
     ///
     /// A held key acts once, as in the panel. While an input method is still
     /// composing, every key is its own.
@@ -178,7 +191,7 @@ final class CommandBarController: NSObject, NSWindowDelegate {
             model.moveSelection(by: 1)
         case 36, 76:
             if !event.isARepeat {
-                take(model.selection)
+                take(event.modifierFlags.contains(.command) ? model.commandReturnSelection : model.selection)
             }
         default:
             return startQuick(event)
@@ -215,7 +228,12 @@ final class CommandBarController: NSObject, NSWindowDelegate {
     /// Takes `action` on the countdown, as the panel's buttons do, and returns whether it was taken.
     private func perform(_ action: BarAction) -> Bool {
         switch action {
-        case let .start(workspace, minutes):
+        case let .start(workspace, minutes, .key(key, project)?):
+            // Typed by hand, so it is saved as the project's tracker's issue without asking the tracker.
+            let issue = Issue(trackerKind: nil, key: key, title: "")
+            let presetID = workspace.focusPreset?.id
+            countdown.start(workspace, minutes: minutes, presetID: presetID, project: project, issue: issue)
+        case let .start(workspace, minutes, _), let .startWithoutIssue(workspace, minutes):
             countdown.start(workspace, minutes: minutes, presetID: workspace.focusPreset?.id)
         case .pause, .resume: countdown.perform(.pauseOrResume)
         case let .startBreak(minutes): countdown.startBreak(minutes: minutes)

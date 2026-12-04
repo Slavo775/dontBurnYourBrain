@@ -1,11 +1,12 @@
 import Foundation
 
 /// Something typed into the command bar, before the timer's state decides
-/// what it does. See ``result(in:dueBreakMinutes:lastBreakMinutes:)``.
+/// what it does. See ``results(in:dueBreakMinutes:lastBreakMinutes:)``.
 public enum BarCommand: Equatable {
     /// Start a block for the workspace, of `minutes`, or of its default length
-    /// when `nil`, with its default rhythm. While a block runs it switches.
-    case start(Workspace, minutes: Int?)
+    /// when `nil`, with its default rhythm, on `issue` when a key was typed
+    /// after the length. While a block runs it switches.
+    case start(Workspace, minutes: Int?, issue: BarIssue? = nil)
     /// Pause, or Resume while paused, as P in the panel.
     case pause
     /// Resume the paused block.
@@ -33,7 +34,9 @@ public enum BarCommand: Equatable {
     /// `break 10`, and `+15` adds 15 minutes. A workspace matches when its
     /// name begins with what was typed before the length, without regard to
     /// case, as `ac 2h` for Acme. An archived workspace never matches. A
-    /// length is read by ``minutes(in:)``.
+    /// length is read by ``minutes(in:)``. An issue's key may follow the
+    /// length, as ``BarIssue`` says, once some workspace has a tracked Jira
+    /// project. Without one, keys are not read at all.
     public static func commands(for text: String, in workspaces: [Workspace]) -> [Self] {
         let words = text.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         guard let first = words.first else { return [] }
@@ -61,19 +64,20 @@ public enum BarCommand: Equatable {
     ///
     /// The length is the last word, or the last two as in `1h 30m`, and the
     /// words before it name the workspace. Without a length the whole text
-    /// names it. Each workspace takes the first reading that matches it, the
-    /// one with the longest name first. The workspaces the whole text names
-    /// come first, then the others, each in Settings order, so `acme 2`
-    /// offers "Acme 2" at its default length before Acme for 2 minutes.
+    /// names it. A key may come last, as ``BarReading/all(of:readingKeys:)``
+    /// says. Each workspace takes the first reading that fits it, see
+    /// ``BarReading/start(of:named:)``, the one with the longest name first.
+    /// The workspaces the whole text names come first, then the others, each
+    /// in Settings order, so `acme 2` offers "Acme 2" at its default length
+    /// before Acme for 2 minutes.
     private static func starts(_ words: [String], in workspaces: [Workspace]) -> [Self] {
-        let readings: [(name: String, minutes: Int?)] = (0 ... min(2, words.count - 1)).compactMap { count in
-            guard count > 0 else { return (words.joined(separator: " "), nil) }
-            return length(of: Array(words.suffix(count))).map { (words.dropLast(count).joined(separator: " "), $0) }
-        }
-        let matches = workspaces.filter { !$0.isArchived }.compactMap { workspace -> (reading: Int, start: Self)? in
+        let active = workspaces.filter { !$0.isArchived }
+        let readings = BarReading.all(of: words, readingKeys: active.contains { !$0.trackedJiraProjects.isEmpty })
+        let matches = active.compactMap { workspace -> (reading: Int, start: Self)? in
             let name = workspace.name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            return readings.firstIndex { name.range(of: $0.name, options: [.anchored, .caseInsensitive]) != nil }
-                .map { ($0, .start(workspace, minutes: readings[$0].minutes)) }
+            return readings.indices.lazy.compactMap { index in
+                readings[index].start(of: workspace, named: name).map { (index, $0) }
+            }.first
         }
         // The first reading is the whole text.
         return matches.filter { $0.reading == 0 }.map(\.start) + matches.filter { $0.reading != 0 }.map(\.start)
@@ -84,7 +88,7 @@ public enum BarCommand: Equatable {
     /// Two words are one length only as hours then minutes (`1h 30m`, `1h 30`)
     /// or as a number then its unit (`90 min`). So `2 1h` and `1 30` are not
     /// one length, and a name that ends in a number, such as "Acme 2", keeps it.
-    private static func length(of words: [String]) -> Int? {
+    static func length(of words: [String]) -> Int? {
         let hours = /\d+h/.asciiOnlyDigits(), minutes = /\d+(?:m|min)?/.asciiOnlyDigits()
         switch words.count {
         case 1:
@@ -132,14 +136,14 @@ public enum BarCommand: Equatable {
     /// while paused or on a break, a break with nothing running is at most
     /// ``IdleBreak/maximumLength``, and on a break with no block there is
     /// nothing to pause or end. A typed length for a block is at most
-    /// ``IdleBreak/maximumLength`` too.
+    /// ``IdleBreak/maximumLength`` too. A start on a refused key is refused
+    /// with the key's reason, unless its length is refused, which says why first.
     public func result(in state: TimerState, dueBreakMinutes: Int?, lastBreakMinutes: Int) -> BarResult {
         switch self {
-        case let .start(workspace, minutes):
+        case let .start(workspace, minutes, issue):
             BarResult(
-                .start(workspace, minutes: minutes ?? workspace.defaultBlockMinutes),
-                // The same day a break with nothing running may last, for a typed length only.
-                refusal: minutes.map { TimeInterval($0) * 60 > IdleBreak.maximumLength } == true ? .blockTooLong : nil,
+                .start(workspace, minutes: minutes ?? workspace.defaultBlockMinutes, issue: issue),
+                refusal: Self.refusal(ofLength: minutes) ?? issue?.refusal,
             )
         case .pause: Self.pause(in: state)
         case .resume: Self.resume(in: state)
@@ -148,6 +152,24 @@ public enum BarCommand: Equatable {
         case .extend: BarResult(.extend, refusal: state == .idle ? .nothingRunning : nil)
         case .end: Self.end(in: state)
         }
+    }
+
+    /// The rows this command gives in `state`: its own, as
+    /// ``result(in:dueBreakMinutes:lastBreakMinutes:)`` says, and right after
+    /// a start on a typed key, fitting or refused, the same start without the
+    /// issue and without a project, which ⌘ Return takes. That row is
+    /// refused only when the length is.
+    public func results(in state: TimerState, dueBreakMinutes: Int?, lastBreakMinutes: Int) -> [BarResult] {
+        let own = result(in: state, dueBreakMinutes: dueBreakMinutes, lastBreakMinutes: lastBreakMinutes)
+        guard case let .start(workspace, minutes, _?) = self else { return [own] }
+        let withoutIssue = BarAction.startWithoutIssue(workspace, minutes: minutes ?? workspace.defaultBlockMinutes)
+        return [own, BarResult(withoutIssue, refusal: Self.refusal(ofLength: minutes))]
+    }
+
+    /// ``BarRefusal/blockTooLong`` for a typed length longer than a day, the
+    /// same day a break with nothing running may last. A default length is never refused.
+    private static func refusal(ofLength minutes: Int?) -> BarRefusal? {
+        minutes.map { TimeInterval($0) * 60 > IdleBreak.maximumLength } == true ? .blockTooLong : nil
     }
 
     private static func pause(in state: TimerState) -> BarResult {
@@ -198,8 +220,12 @@ public enum BarCommand: Equatable {
 
 /// What a command in the command bar does, with its lengths filled in.
 public enum BarAction: Equatable {
-    /// Start a block for the workspace, of `minutes`, or switch to it.
-    case start(Workspace, minutes: Int)
+    /// Start a block for the workspace, of `minutes`, or switch to it, on
+    /// `issue` and its project when it fits one.
+    case start(Workspace, minutes: Int, issue: BarIssue? = nil)
+    /// The same start as the row before, which names a typed key, without
+    /// the issue and without a project.
+    case startWithoutIssue(Workspace, minutes: Int)
     /// Pause the block, which on a break ends the break.
     case pause
     /// Resume the paused block.
@@ -232,6 +258,19 @@ public enum BarRefusal: Equatable, Sendable {
     case tooLong
     /// A block of the typed length would be longer than ``IdleBreak/maximumLength``, a day.
     case blockTooLong
+    /// No tracked Jira project of the workspace has `prefix`, a typed key's
+    /// part before its dash, as its scope.
+    case noProject(prefix: String)
+    /// Two or more tracked Jira projects of the workspace have `prefix` as their scope.
+    case severalProjects(prefix: String)
+    /// A number was typed as the key, and the workspace has no tracked Jira project.
+    case noJiraProject
+    /// A number was typed as the key, and the workspace has several tracked
+    /// Jira projects, so only a whole key says which.
+    case severalJiraProjects
+    /// A number was typed as the key, and the workspace's one tracked Jira
+    /// project, named `project`, has no scope to put before it.
+    case noScope(project: String)
 }
 
 /// One row of the command bar: an action and, when it cannot be taken, why.

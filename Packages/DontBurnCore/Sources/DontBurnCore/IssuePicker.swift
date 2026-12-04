@@ -326,8 +326,9 @@ public final class IssuePicker {
     }
 
     /// `text` as a key: `ACM-412` in capitals, or `#31`, no longer than a
-    /// report's key may be. `nil` for anything else.
-    private static func key(in text: String) -> String? {
+    /// report's key may be. `nil` for anything else. The command bar reads
+    /// its keys with it too.
+    nonisolated static func key(in text: String) -> String? {
         guard text.utf8.count <= IssueReport.maximumKeyLength else { return nil }
         if text.wholeMatch(of: /#[0-9]+/) != nil {
             return text

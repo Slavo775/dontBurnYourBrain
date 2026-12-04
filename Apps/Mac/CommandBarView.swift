@@ -33,11 +33,13 @@ struct CommandBarView: View {
                         .padding(.horizontal, 18)
                         .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
                 }
+                let commandReturn = model.commandReturnSelection
                 ForEach(Array(results.enumerated()), id: \.offset) { index, result in
                     Button { take(index) } label: {
                         ResultRow(
                             result: result,
                             isSelected: index == model.selection,
+                            takesCommandReturn: index == commandReturn && index != model.selection,
                             hasFailed: index == model.failedSelection,
                         )
                     }
@@ -63,11 +65,13 @@ struct CommandBarView: View {
     }
 }
 
-/// One result: what it does, and why it cannot when it cannot. The selected
-/// one has the sunken background and the Return key.
+/// One result: what it does, and the issue's key or why it cannot when it
+/// cannot. The selected one has the sunken background and the Return key,
+/// and the one ⌘ Return takes instead has ⌘↵.
 private struct ResultRow: View {
     let result: BarResult
     let isSelected: Bool
+    let takesCommandReturn: Bool
     let hasFailed: Bool
 
     var body: some View {
@@ -80,15 +84,15 @@ private struct ResultRow: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(reason == nil ? Color.ink : Color.muted)
                     .lineLimit(1)
-                if let reason {
-                    Text(reason)
+                if let detail {
+                    Text(detail)
                         .font(.system(size: 12))
                         .foregroundStyle(Color.muted)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if isSelected, reason == nil {
-                KeyCap("↵")
+            if reason == nil, isSelected || takesCommandReturn {
+                KeyCap(isSelected ? "↵" : "⌘↵")
             }
         }
         .padding(.horizontal, 18)
@@ -97,12 +101,12 @@ private struct ResultRow: View {
         .background(isSelected ? Color.sunken : Color.clear)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(reason.map { "\(title), \($0)" } ?? title)
+        .accessibilityLabel(detail.map { "\(title), \($0)" } ?? title)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
     @ViewBuilder private var icon: some View {
-        if case let .start(workspace, _) = result.action {
+        if let workspace {
             WorkspaceDot(color: workspace.color)
         } else {
             Image(systemName: symbol)
@@ -110,9 +114,27 @@ private struct ResultRow: View {
         }
     }
 
+    /// The workspace a start names, or `nil` for any other row.
+    private var workspace: Workspace? {
+        switch result.action {
+        case let .start(workspace, _, _), let .startWithoutIssue(workspace, _): workspace
+        default: nil
+        }
+    }
+
+    /// The small line: why the row cannot be taken, otherwise the key of the
+    /// issue it starts on, or `nil` for none.
+    private var detail: String? {
+        if let reason {
+            return reason
+        }
+        guard case let .start(_, _, .key(key, _)?) = result.action else { return nil }
+        return key
+    }
+
     private var symbol: String {
         switch result.action {
-        case .start: "circle"
+        case .start, .startWithoutIssue: "circle"
         case .pause: "pause"
         case .resume: "play"
         case .startBreak, .plannedBreak, .endBreak: "cup.and.heat.waves"
@@ -123,8 +145,10 @@ private struct ResultRow: View {
 
     private var title: String {
         switch result.action {
-        case let .start(workspace, minutes):
+        case let .start(workspace, minutes, _):
             String(localized: "Start \(workspace.name.shownName) for \(blockLength(minutes))")
+        case let .startWithoutIssue(workspace, minutes):
+            String(localized: "Start \(workspace.name.shownName) for \(blockLength(minutes)) without an issue")
         case .pause: String(localized: "Pause")
         case .resume: String(localized: "Resume")
         case let .startBreak(minutes): String(localized: "Break for \(blockLength(minutes))")
@@ -148,7 +172,19 @@ private struct ResultRow: View {
         case .noBlock: String(localized: "No block is running.")
         case .tooLong: String(localized: "A break can't be longer than a day.")
         case .blockTooLong: String(localized: "A block can't be longer than a day.")
+        case let .noProject(prefix): String(localized: "No tracked project of \(workspaceName) uses \(prefix).")
+        case let .severalProjects(prefix):
+            String(localized: "More than one project of \(workspaceName) uses \(prefix).")
+        case .noJiraProject: String(localized: "No tracked project of \(workspaceName) uses Jira.")
+        case .severalJiraProjects:
+            String(localized: "More than one project of \(workspaceName) uses Jira. Type the whole key.")
+        case let .noScope(project): String(localized: "\(project.shownName) takes issues from anywhere in Jira.")
         }
+    }
+
+    /// The name of the workspace a start names, as shown.
+    private var workspaceName: String {
+        workspace?.name.shownName ?? ""
     }
 }
 
@@ -227,6 +263,14 @@ private func previewModel(_ text: String) -> CommandBarModel {
 
 #Preview("Refused") {
     CommandBarView(model: previewModel("end")) { _ in }
+}
+
+#Preview("An issue") {
+    CommandBarView(model: previewModel("ac 2h 412")) { _ in }
+}
+
+#Preview("A refused key") {
+    CommandBarView(model: previewModel("ac 2h ACMAPP-3")) { _ in }
 }
 
 #Preview("No match") {
