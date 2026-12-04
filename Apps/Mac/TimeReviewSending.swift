@@ -1,13 +1,8 @@
 import DontBurnCore
 import SwiftUI
 
-/// What the footer's button is doing.
-enum ReviewWork {
-    /// Asking the trackers what the sheet needs.
-    case checking
-    /// Sending what he confirmed.
-    case sending
-}
+/// What the footer's button is doing: what the store's sender does.
+typealias ReviewWork = WorklogSender.Work
 
 /// The prototype's review footer: "Tracked h:mm, to send h:mm" under the
 /// last row, with where the day stands in its trackers below it, and beside

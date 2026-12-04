@@ -103,7 +103,8 @@ public extension TimeReview.Row {
     }
 
     /// Where the row stands with its tracker. A failure shows while there is
-    /// still something to do.
+    /// still something to do. An add that went out with no answer yet, and
+    /// no reason kept, is still to send.
     var worklogState: WorklogState {
         guard issue != nil else { return .noIssue }
         if let push, push.worklogID != nil || push.isOutcomeUnknown {
@@ -151,8 +152,9 @@ extension TimeReview.Row {
         return switch action {
         case .remove: .toRemove
         case .update: .changed(trackerSeconds: push.sentSeconds)
-        // An add with no answer always keeps why it failed.
-        case .add: .failed(.noAnswer)
+        // An add with no reason kept is going out now, or a quit cut it off
+        // before its answer: the next send looks for it before adding.
+        case .add: .toSend
         case nil: .sent
         }
     }

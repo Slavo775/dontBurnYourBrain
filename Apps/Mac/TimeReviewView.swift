@@ -29,8 +29,6 @@ struct TimeReviewView: View {
     @State private var savedAt = Date.now
     /// The steps the sheet asks him to confirm, or `nil` while it is closed.
     @State private var confirming: Confirming?
-    /// What the footer's button is doing, or `nil` while it waits for him.
-    @State private var work: ReviewWork?
 
     init(context: ModelContext, fixedTime: Date?, onChange: @escaping () -> Void) {
         self.context = context
@@ -42,9 +40,11 @@ struct TimeReviewView: View {
     var body: some View {
         let saved = savedAt
         let now = fixedTime ?? .now
+        // The store's sender's, which outlives this view, so a send still running holds the button off.
+        let work = sender()?.work
         // Every second, so today's running entry counts up.
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            content(now: fixedTime ?? timeline.date, savedAt: saved)
+            content(now: fixedTime ?? timeline.date, savedAt: saved, work: work)
         }
         // Rows of another day are other rows, so nothing half typed in one
         // shows in the row with the same issue on the next day.
@@ -99,9 +99,10 @@ struct TimeReviewView: View {
         }
     }
 
-    /// The day's rows and totals as the store stood at `savedAt`.
+    /// The day's rows and totals as the store stood at `savedAt`, and the
+    /// footer's button as `work` leaves it.
     @ViewBuilder
-    private func content(now: Date, savedAt _: Date) -> some View {
+    private func content(now: Date, savedAt _: Date, work: ReviewWork?) -> some View {
         // A failed read shows a note instead of the rows; the log has the reason.
         if let review = review(at: now) {
             if review.workspaces.isEmpty {
@@ -216,22 +217,19 @@ struct TimeReviewView: View {
 
     // MARK: - Sending
 
-    /// The sender of the day's worklogs, through the trackers' connections,
-    /// or `nil` without them.
+    /// The store's one sender of the day's worklogs, through the trackers'
+    /// connections, or `nil` without them.
     private func sender() -> WorklogSender? {
-        guard let trackers else { return nil }
-        return WorklogSender(context: context, timeZone: .current) { try trackers.tracker(for: $0, in: context) }
+        trackers?.worklogSender(in: context)
     }
 
     /// Asks the trackers what the sheet needs for `review`'s day, then shows
     /// the sheet. When nothing is left to send, each row says why.
     private func prepare(_ review: TimeReview) {
-        guard work == nil, let sender = sender() else { return }
-        work = .checking
+        guard let sender = sender(), sender.work == nil else { return }
         // A button starts it, so it is a task of its own. It only reads, and
         // what it learns is saved row by row.
         Task {
-            defer { work = nil }
             do {
                 let steps = try await sender.prepare(review)
                 confirming = steps.isEmpty ? nil : Confirming(steps: steps)
@@ -246,11 +244,9 @@ struct TimeReviewView: View {
     private func send(_ steps: [WorklogStep]) {
         confirming = nil
         guard let sender = sender() else { return }
-        work = .sending
         // Not the view's task, which a closed window would cancel: once he
         // confirmed, the steps go out, and each result is kept as it comes.
         Task {
-            defer { work = nil }
             do {
                 try await sender.send(steps) { fixedTime ?? .now }
                 Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")

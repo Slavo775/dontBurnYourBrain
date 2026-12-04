@@ -30,6 +30,8 @@ final class TrackerConnections {
     @ObservationIgnored private let sampleState: SampleTrackerState?
     /// The one session every request goes through.
     @ObservationIgnored private let fetcher = URLSessionFetcher()
+    /// The time review's sender of worklogs for each store, see ``worklogSender(in:)``.
+    @ObservationIgnored private var worklogSenders: [ObjectIdentifier: WorklogSender] = [:]
 
     init(
         secrets: any SecretStoring, isSample: Bool, trelloStandIn: String? = nil, jiraStandIn: String? = nil,
@@ -125,6 +127,21 @@ final class TrackerConnections {
         return try roster(context).tracker(
             for: account, scope: scope, transport: fetcher, clock: ContinuousClock(),
         )
+    }
+
+    /// The time review's sender of worklogs over `context`, one for the
+    /// launch, so a send that outlives the view that started it still holds
+    /// off another. It writes starts in the Mac's time zone as it is then.
+    func worklogSender(in context: ModelContext) -> WorklogSender {
+        if let sender = worklogSenders[ObjectIdentifier(context)] {
+            return sender
+        }
+        // Unowned: the connections last for the launch, longer than any sender they keep.
+        let sender = WorklogSender(context: context, timeZone: .autoupdatingCurrent) { [unowned self] in
+            try tracker(for: $0, in: context)
+        }
+        worklogSenders[ObjectIdentifier(context)] = sender
+        return sender
     }
 
     /// Whether `account`'s adapter keeps time, so its projects' time shows in

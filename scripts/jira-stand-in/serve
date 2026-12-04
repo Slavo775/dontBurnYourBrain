@@ -25,6 +25,8 @@
 #   JIRA_STAND_IN_CUT_AFTER=<n>    after n writes, drop every request without
 #                                  an answer, reads too: the network is gone
 #   JIRA_STAND_IN_LOSE=<n>         take the next n writes, then drop their answers
+#   JIRA_STAND_IN_GARBLE=<n>       take the next n adds and changes, then answer
+#                                  them 2xx with a body of a shape the app can't read
 # kill -USR1 <process ID> turns every switch off, keeping the worklogs, so a
 # retry after a cut reaches the same stand-in.
 set -euo pipefail
@@ -51,9 +53,10 @@ worklogs = {
     "ACM-398": [{"id": "20002", "started": "2026-01-01T12:00:00.000+0000", "seconds": 1800, "comment": ""}],
 }
 state = {"next": 20003, "writes": 0}
-switches = {name: int(os.environ.get("JIRA_STAND_IN_" + name, "0") or 0) for name in ("BUSY", "CUT_AFTER", "LOSE")}
+switches = {name: int(os.environ.get("JIRA_STAND_IN_" + name, "0") or 0)
+            for name in ("BUSY", "CUT_AFTER", "LOSE", "GARBLE")}
 retry_after = os.environ.get("JIRA_STAND_IN_RETRY_AFTER", "1")
-signal.signal(signal.SIGUSR1, lambda *_: switches.update(BUSY=0, CUT_AFTER=0, LOSE=0))
+signal.signal(signal.SIGUSR1, lambda *_: switches.update(BUSY=0, CUT_AFTER=0, LOSE=0, GARBLE=0))
 
 def document(text):
     lines = text.split("\n") if text else []
@@ -162,6 +165,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         lose = switches["LOSE"] > 0
         if lose:
             switches["LOSE"] -= 1
+        garble = not lose and self.command != "DELETE" and switches["GARBLE"] > 0
+        if garble:
+            switches["GARBLE"] -= 1
+        # Answers a write that was taken: dropped, garbled or as it is.
+        def taken(status, answer):
+            if lose:
+                return self.drop(extra)
+            if garble:
+                return self.reply(status, {"garbled": True}, extra=extra + " garbled")
+            return self.reply(status, answer, extra=extra)
         if self.command == "POST" and worklog_id is None:
             if not isinstance(seconds, int) or seconds <= 0 or not body.get("started"):
                 return self.reply(400, {"errorMessages": ["Worklog must have time spent and a start."]}, extra=extra)
@@ -169,7 +182,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "comment": plain(body.get("comment") or {})}
             state["next"] += 1
             kept.append(made)
-            return self.drop(extra) if lose else self.reply(201, worklog_json(key, made), extra=extra)
+            return taken(201, worklog_json(key, made))
         if found is None:
             return self.reply(404, extra=extra)
         if self.command == "PUT":
@@ -177,7 +190,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 found["seconds"] = seconds
             if "comment" in body:
                 found["comment"] = plain(body["comment"] or {})
-            return self.drop(extra) if lose else self.reply(200, worklog_json(key, found), extra=extra)
+            return taken(200, worklog_json(key, found))
         if self.command == "DELETE":
             kept.remove(found)
             return self.drop("") if lose else self.reply(204)

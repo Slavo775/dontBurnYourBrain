@@ -48,8 +48,9 @@ public enum SchemaV5: VersionedSchema {
         public internal(set) var sentComment = ""
         /// The start the worklog was sent with.
         public internal(set) var sentStart = SchemaV1.unsetDate
-        /// Whether an add went out and no answer came, so the tracker may hold
-        /// a worklog the app does not know the id of.
+        /// Whether an add went out, or is going out, and no answer the app
+        /// could read came, so the tracker may hold a worklog the app does not
+        /// know the id of.
         public internal(set) var isOutcomeUnknown = false
         /// The stored form of ``failure``.
         public internal(set) var failureRaw: String?
@@ -94,7 +95,8 @@ public enum WorklogFailure: String, Sendable {
     /// The request went out and no answer came, so whether the tracker took
     /// it is unknown. The next try looks for it first.
     case noAnswer
-    /// The tracker's answer could not be read.
+    /// The tracker's answer could not be read. After an add, the next try
+    /// looks for it first, since the tracker may have taken it.
     case unexpectedResponse
 
     /// The failure `error` means.

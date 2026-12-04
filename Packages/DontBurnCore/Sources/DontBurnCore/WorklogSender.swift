@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftData
 
 /// One thing sending the day does in a tracker, as the sheet lists it
@@ -39,6 +40,14 @@ public struct WorklogStep: Identifiable, Sendable {
     }
 }
 
+/// Why a sender did not start.
+public enum WorklogSenderError: Error, Equatable, Sendable {
+    /// It is getting the day ready or sending it already. The two never
+    /// overlap, so a look for a lost add never runs while that add may still
+    /// be going out.
+    case busy
+}
+
 /// Sends a day of the time review to the trackers that keep time, only
 /// after he confirmed the sheet that lists each step.
 ///
@@ -49,8 +58,23 @@ public struct WorklogStep: Identifiable, Sendable {
 /// the others. Nothing is tried again by itself, but a `429` as the adapter
 /// waits for it. A row that was sent is updated, never added again, and an
 /// add whose answer was lost is looked for before it goes again.
+///
+/// One sender serves one store for as long as the app runs, and does one
+/// thing at a time, ``work``, so a send that outlives the view that started
+/// it still holds off another.
 @MainActor
-public struct WorklogSender {
+@Observable
+public final class WorklogSender {
+    /// What a sender does while it runs.
+    public enum Work: Sendable {
+        /// Asks the trackers what the sheet needs.
+        case checking
+        /// Sends what he confirmed.
+        case sending
+    }
+
+    /// What it does now, or `nil` while it waits for him.
+    public private(set) var work: Work?
     private let context: ModelContext
     private let timeZone: TimeZone
     private let tracker: (TrackerAccount) throws -> any IssueTracking
@@ -74,7 +98,10 @@ public struct WorklogSender {
     /// to not sent, and one changed in the tracker shows its values beside
     /// his. An add whose answer was lost is looked for, and taken as sent when
     /// it is there. What it learns is saved, and a failure stays on its row.
+    /// Throws ``WorklogSenderError/busy`` while it prepares or sends already.
     public func prepare(_ review: TimeReview) async throws -> [WorklogStep] {
+        try start(.checking)
+        defer { work = nil }
         var steps: [WorklogStep] = []
         for row in review.rows where row.pendingAction != nil {
             guard !Task.isCancelled else { break }
@@ -88,11 +115,26 @@ public struct WorklogSender {
 
     /// Sends `steps`, one at a time, and saves each result as it arrives,
     /// with the time `now` gives. Stops before the next step when the task
-    /// is cancelled, and throws when a result cannot be saved.
+    /// is cancelled, and throws when a result cannot be saved, or
+    /// ``WorklogSenderError/busy`` while it prepares or sends already.
+    ///
+    /// An add is skipped when its row holds a worklog by then, or may, as
+    /// after an earlier send of the same steps. Before an add goes out, its
+    /// row is saved as maybe sent, so a quit before the answer leaves an add
+    /// that the next try looks for first. A failure that proves nothing was
+    /// made clears that again.
     public func send(_ steps: [WorklogStep], at now: () -> Date) async throws {
+        try start(.sending)
+        defer { work = nil }
         for step in steps {
             guard !Task.isCancelled else { break }
             let push = try push(of: step)
+            if step.action == .add {
+                // In the tracker, or maybe, since the sheet: another add could make a second worklog.
+                guard push.worklogID == nil, !push.isOutcomeUnknown else { continue }
+                push.markAdding(step)
+                try context.save()
+            }
             do {
                 let tracker = try tracker(account(step.accountID))
                 switch step.action {
@@ -116,10 +158,16 @@ public struct WorklogSender {
                 // Gone in the tracker: nothing is left to change or remove.
                 context.delete(push)
             } catch {
-                push.fail(WorklogFailure(error), sending: step.action == .add ? step : nil)
+                push.fail(WorklogFailure(error), afterAdd: step.action == .add)
             }
             try context.save()
         }
+    }
+
+    /// Starts `next`, or throws ``WorklogSenderError/busy`` while other work runs.
+    private func start(_ next: Work) throws {
+        guard work == nil else { throw WorklogSenderError.busy }
+        work = next
     }
 
     // MARK: - Preparing
@@ -137,7 +185,7 @@ public struct WorklogSender {
                     push = nil
                 }
             } catch {
-                lost.fail(WorklogFailure(error), sending: nil)
+                lost.fail(WorklogFailure(error))
                 return nil
             }
         }
@@ -157,7 +205,7 @@ public struct WorklogSender {
                 context.delete(sent)
                 push = nil
             } catch {
-                sent.fail(WorklogFailure(error), sending: nil)
+                sent.fail(WorklogFailure(error))
                 return nil
             }
         }
@@ -183,7 +231,7 @@ public struct WorklogSender {
         }
         let failed = push ?? insertedPush(day: row.day, projectID: row.project.id, key: key, accountID: account.id)
         failed.trackerAccountID = account.id
-        failed.fail(failure, sending: nil)
+        failed.fail(failure)
         return nil
     }
 
@@ -258,16 +306,33 @@ private extension WorklogPush {
         failure = nil
     }
 
-    /// Keeps `failure`. For an add with no answer, `step` is what went out,
-    /// which the next try looks for before it adds again.
-    func fail(_ failure: WorklogFailure, sending step: WorklogStep?) {
-        self.failure = failure
-        guard let step, failure == .noAnswer, worklogID == nil else { return }
+    /// Keeps that `step`, an add, goes out now, so until its answer comes
+    /// the tracker may hold its worklog.
+    func markAdding(_ step: WorklogStep) {
         isOutcomeUnknown = true
+        failure = nil
         trackerAccountID = step.accountID
         sentSeconds = step.seconds
         sentComment = step.comment
         sentStart = step.start
         trackedSeconds = step.trackedSeconds
+    }
+
+    /// Keeps `failure`. After an add, the outcome stays unknown, so the next
+    /// try looks for the worklog first, unless `failure` proves none was made.
+    func fail(_ failure: WorklogFailure, afterAdd: Bool = false) {
+        self.failure = failure
+        if afterAdd {
+            isOutcomeUnknown = failure.mayHaveMadeWorklog
+        }
+    }
+}
+
+private extension WorklogFailure {
+    /// Whether an add that failed so may have made its worklog all the same:
+    /// no answer came, or one the app can't read, such as a `2xx` it can't
+    /// decode or a `5xx`. Every other failure is a refusal, or nothing went out.
+    var mayHaveMadeWorklog: Bool {
+        self == .noAnswer || self == .unexpectedResponse
     }
 }
