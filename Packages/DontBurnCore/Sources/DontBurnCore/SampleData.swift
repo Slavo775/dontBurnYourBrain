@@ -288,9 +288,16 @@ public extension SampleData {
     /// which counts in Acme, on `ACM-412`, then 0:53 on `ACM-415`, both from
     /// Acme's Jira, then 0:23 with no issue, each right after the one before.
     ///
-    /// With Acme's step of 15 minutes the review shows 1:31 going as 1:30,
+    /// With Acme's step of 15 minutes, when that day is a Tuesday, Thursday,
+    /// Saturday or Sunday, the review shows `ACM-412` at 1:31 going as 1:30,
     /// 0:53 as 1:00 and the 0:23 without an issue, and "Tracked 2:47, to send
-    /// 2:30". Call it after ``seed(into:now:)``. Nothing the sample set or its
+    /// 2:30". On a Monday, Wednesday or Friday ``seedHistory(into:now:calendar:)``
+    /// adds 9:00 to 10:30 on `ACM-412`, so it shows 3:01 going as 3:00, and
+    /// "Tracked 4:17, to send 4:00". When today is a Monday or a Tuesday, that
+    /// day lies in last week, so the window's last-week total for Acme holds
+    /// these 2:47 too.
+    ///
+    /// Call it after ``seed(into:now:)``. Nothing the sample set or its
     /// history adds lies on that day between 16:00 and 19:00, at any `now`.
     static func seedReview(into context: ModelContext, now: Date, calendar: Calendar) throws {
         guard let webShop = try context.fetch(FetchDescriptor<Project>()).first(where: { $0.name == "Web shop" }),

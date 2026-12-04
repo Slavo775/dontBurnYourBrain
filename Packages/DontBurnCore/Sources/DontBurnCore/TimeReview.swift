@@ -50,6 +50,9 @@ public struct TimeReview {
         let day: Date
         /// The entries whose time the row holds.
         let entries: [TimeEntry]
+        /// The issue keys of the project's rows that day, `nil` for its time
+        /// without an issue, so a relink knows when two rows become one.
+        let projectKeys: Set<String?>
 
         /// The project and the issue's key.
         public var id: RowID {
@@ -149,11 +152,15 @@ public struct TimeReview {
         }
         let projects = byProject.values.compactMap { project, items -> (workspace: Workspace, rows: ProjectRows)? in
             guard let workspace = project.workspace else { return nil }
+            let keys = Set(items.keys)
             let rows = items
                 .sorted { Self.isListed($0.key, before: $1.key) }
                 .map { key, items in
                     let change = changes.first { $0.projectID == project.id && $0.issueKey == key }
-                    return Row(project: project, day: day, items: items, change: change, workspace: workspace)
+                    return Row(
+                        project: project, day: day, items: items, change: change, workspace: workspace,
+                        projectKeys: keys,
+                    )
                 }
             return (workspace, ProjectRows(project: project, rows: rows))
         }
@@ -230,7 +237,10 @@ public struct TimeReview {
 extension TimeReview.Row {
     /// The row of `items`, the day's parts of the project's entries on one
     /// issue or on none, with `change` applied and `workspace`'s step.
-    init(project: Project, day: Date, items: [DayLog.Item], change: ReviewChange?, workspace: Workspace) {
+    init(
+        project: Project, day: Date, items: [DayLog.Item], change: ReviewChange?, workspace: Workspace,
+        projectKeys: Set<String?>,
+    ) {
         var time = Tally()
         for item in items {
             time.add(item)
@@ -247,6 +257,7 @@ extension TimeReview.Row {
         isLeftOut = change?.isLeftOut ?? false
         self.day = day
         entries = items.map(\.entry)
+        self.projectKeys = projectKeys
     }
 }
 
@@ -269,16 +280,21 @@ public extension TimeReview.Row {
     }
 
     /// Links the row's entries to `issue`, or to none with `nil`, as the
-    /// entry sheet links an entry's issue, and moves his changes with the
-    /// row. The same key as the row's changes nothing.
+    /// entry sheet links an entry's issue, and carries his changes along. The
+    /// same key as the row's changes nothing.
     ///
     /// Every entry is checked first, and nothing changes when one is refused:
     /// with ``EntryChangeError/runningBlock`` when it runs or its block runs,
     /// as ``EntryEditor/update(_:to:at:)`` refuses, or with an
     /// ``IssueLinkError`` when its project cannot link `issue`. An entry that
     /// crosses midnight is stored once, so it takes the issue on both days.
-    /// His changes move to the row of `issue`, unless that row has changes of
-    /// its own, which win. Rows that end up on one issue are one row.
+    ///
+    /// When the project has no row on `issue` that day, his changes move with
+    /// the row. When it has one, the two rows are one from then on, and the
+    /// merged row starts fresh, as the owner asked: both rows lose his number
+    /// and his left-out choice, so it goes with the rounded time and is sent.
+    /// Both comments stay, the other row's first, then "; " and the moved
+    /// row's, cut to ``TimeReview/commentLimit``.
     func relink(to issue: Issue?, in context: ModelContext, at now: Date) throws {
         guard issue?.key != self.issue?.key else { return }
         try TimerEngine(context: context).settle(at: now)
@@ -289,12 +305,26 @@ public extension TimeReview.Row {
         for entry in entries {
             try entry.link(fitting: issue)
         }
-        if let own = try stored(id, in: context) {
-            if try stored(TimeReview.RowID(projectID: project.id, issueKey: issue?.key), in: context) == nil {
-                own.issueKey = issue?.key
-            } else {
+        let own = try stored(id, in: context)
+        let other = try stored(TimeReview.RowID(projectID: project.id, issueKey: issue?.key), in: context)
+        let merges = projectKeys.contains(issue?.key)
+        let comments = [other?.comment, own?.comment].compactMap(\.self).filter { !$0.isEmpty }
+        // With no row on `issue` that day, a change kept for it belongs to no
+        // row, so it goes, and the moved row's changes take its place.
+        if let other {
+            context.delete(other)
+        }
+        if merges {
+            if let own {
                 context.delete(own)
             }
+            if !comments.isEmpty {
+                let merged = ReviewChange(day: day, projectID: project.id, issueKey: issue?.key)
+                merged.comment = TimeReview.capped(comments.joined(separator: "; "))
+                context.insert(merged)
+            }
+        } else {
+            own?.issueKey = issue?.key
         }
         try context.save()
     }

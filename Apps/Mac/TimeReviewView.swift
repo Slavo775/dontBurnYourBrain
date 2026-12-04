@@ -21,7 +21,7 @@ struct TimeReviewView: View {
     @State private var day: Date
     /// The row whose issue is being chosen, with its picker, or `nil`.
     @State private var picking: Picking?
-    /// Why a row's issue was not changed, by row.
+    /// Why a row's issue was not changed, by row, on the day shown.
     @State private var refusals: [TimeReview.RowID: String] = [:]
     /// The latest save of the store, so a change shows at once.
     @State private var savedAt = Date.now
@@ -39,6 +39,12 @@ struct TimeReviewView: View {
         // Every second, so today's running entry counts up.
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             content(now: fixedTime ?? timeline.date, savedAt: saved)
+        }
+        // Rows of another day are other rows, so nothing half typed in one
+        // shows in the row with the same issue on the next day.
+        .id(day)
+        .onChange(of: day) {
+            refusals = [:]
         }
         .navigationTitle("Time review")
         .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
@@ -85,10 +91,7 @@ struct TimeReviewView: View {
     @ViewBuilder
     private func content(now: Date, savedAt _: Date) -> some View {
         // A failed read shows a note instead of the rows; the log has the reason.
-        if let review = try? TimeReview(
-            day: day, in: context, now: now, calendar: .current,
-            keepsTime: { trackers?.keepsTime($0, in: context) == true },
-        ) {
+        if let review = review(at: now) {
             if review.workspaces.isEmpty {
                 ContentUnavailableView(
                     "Nothing to review",
@@ -123,6 +126,20 @@ struct TimeReviewView: View {
             }
         } else {
             ContentUnavailableView("The review could not be read", systemImage: "exclamationmark.triangle")
+        }
+    }
+
+    /// The day's review at `now`, or `nil` once the reason it could not be read is logged.
+    private func review(at now: Date) -> TimeReview? {
+        do {
+            return try TimeReview(
+                day: day, in: context, now: now, calendar: .current,
+                keepsTime: { trackers?.keepsTime($0, in: context) == true },
+            )
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
+                .error("Could not read a day's review: \(error.localizedDescription)")
+            return nil
         }
     }
 
@@ -166,8 +183,11 @@ struct TimeReviewView: View {
             try row.relink(to: issue, in: context, at: fixedTime ?? .now)
             refusals[row.id] = nil
             onChange()
-        } catch let error as EntryChangeError {
-            refusals[row.id] = error.sentence
+        } catch EntryChangeError.runningBlock {
+            // The entry sheet's sentence speaks of a note, which the review has none of.
+            refusals[row.id] = String(
+                localized: "This time includes a block that is still running. Change its issue after the block ends.",
+            )
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
                 .error("Could not change a row's issue: \(error.localizedDescription)")
@@ -232,7 +252,8 @@ private struct ProjectHeading: View {
     }
 }
 
-/// "Tracked 2:47, to send 2:30" under the last row.
+/// "Tracked h:mm, to send h:mm" under the last row: every row's tracked
+/// time, and what the rows that are sent send.
 private struct ReviewFooter: View {
     let review: TimeReview
 
