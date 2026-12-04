@@ -67,7 +67,7 @@ The card's list is its status. Move the card before you call the next role.
 
 At every step:
 
-1. Move the card, then comment as Leader when the step needs explaining.
+1. Right before each move of the card, here and in sections 4 and 6, read its list again. When it is not in the list you last saw it in, at the start or after your own last move, read its newest comments. A Release master's hand-back is routed as the table says. Any other move means someone else has the card: move nothing, and tell the owner who moved it and where. Then move the card, and comment as Leader when the step needs explaining.
 2. Call the role's subagent with the brief.
 3. Read its `RESULT:` line first. Then check its claims yourself: the pull request exists (`gh pr view`), the verdict comment is on the pull request and names the head commit, and the `local/check` status is on that commit. For a `DONE` that is committed but not pushed, check the commit in the worktree instead (`git log`). For the Tester's push-only `DONE`, check that the commit is on `origin` (`git ls-remote`) and carries `local/check`.
 4. Comment on the card for that role, from its report: `**Tester**: <what it did> → <next>`.
