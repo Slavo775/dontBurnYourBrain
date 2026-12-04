@@ -66,6 +66,9 @@ final class Countdown {
     @ObservationIgnored var onLabelChange: ((MenuBarLabel) -> Void)?
     /// Called at each tick of the item's redraw: at least once a minute while there is a store.
     @ObservationIgnored var onTick: (() -> Void)?
+    /// Asks for the permission to notify: ``alerts``, or nothing without them, as while
+    /// frozen. A test replaces it to see whether a start asks.
+    @ObservationIgnored var askPermission: () -> Void
 
     /// The sounds and the notifications, or `nil` when the countdown is frozen.
     let alerts: AlertCenter?
@@ -118,6 +121,7 @@ final class Countdown {
         self.fixedTime = fixedTime
         let alerts = fixedTime == nil ? alerts : nil
         self.alerts = alerts
+        askPermission = { alerts?.askPermissionIfUndetermined() }
         self.defaults = defaults
         away = container.map {
             AwayQuestion(
@@ -194,15 +198,15 @@ final class Countdown {
                 breakMinutes = minutes
             }
         }
-        // Its end is announced too, so a first break asks as a first start does.
-        alerts?.askPermissionIfUndetermined()
+        // Its end is announced too, so a break asks as a block's start does.
+        askPermissionInPanel()
     }
 
     /// Takes the planned break that is due now, of `minutes`. It leaves the
     /// remembered length alone, because he did not choose this one.
     func startPlannedBreak(minutes: Int) {
         act("take a planned break") { try $0.startBreak(minutes: minutes, at: $1) }
-        alerts?.askPermissionIfUndetermined()
+        askPermissionInPanel()
     }
 
     /// Starts a block for `workspace` now at its default length and rhythm.
@@ -214,8 +218,15 @@ final class Countdown {
 
     func startBlock(_ body: (TimerEngine, Date) throws -> Void) {
         act("start a block", body)
-        // The first start asks for the permission to notify, never the launch.
-        alerts?.askPermissionIfUndetermined()
+        // Its end is announced, so its start asks, never the launch.
+        askPermissionInPanel()
+    }
+
+    /// Asks for the permission to notify only while the panel is open, whose line gives the reason,
+    /// and not after a failed start, which announces nothing. A later start in the panel asks then.
+    private func askPermissionInPanel() {
+        guard isPanelOpen, !lastStepFailed else { return }
+        askPermission()
     }
 
     /// Ends the running block now.

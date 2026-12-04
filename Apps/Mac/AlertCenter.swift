@@ -353,3 +353,15 @@ private extension PlannedAlert {
         }
     }
 }
+
+extension LocalizedStringResource {
+    /// "Focus", which brings a session's tab or window forward: on a row, the
+    /// strip and a notification. A key of its own, because Rhythm's "Focus"
+    /// names the focus interval, and a translator gives each its own word.
+    static var focusSession: LocalizedStringResource {
+        LocalizedStringResource(
+            "session.focus", defaultValue: "Focus",
+            comment: "Button: brings an agent session's terminal tab or editor window to the front. A verb.",
+        )
+    }
+}
