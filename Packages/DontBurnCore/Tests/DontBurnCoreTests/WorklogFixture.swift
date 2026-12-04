@@ -1,0 +1,198 @@
+@testable import DontBurnCore
+import Foundation
+import SwiftData
+import Synchronization
+import Testing
+
+// Card #111's desk: card #110's review desk, with a tracker that keeps
+// worklogs in memory, writes down every call, and fails the calls it is told
+// to. Nothing reaches the network.
+
+/// Acme's Jira as a sample tracker that knows ``SampleData/otherIssues`` too
+/// and keeps worklogs, which writes down each call as `verb key`, such as
+/// `add ACM-412` or `read ACM-398 20002`, and fails the calls it was told to.
+final class WorklogTracker: IssueTracking {
+    private struct State {
+        var calls: [String] = []
+        var failures: [String: [any Error & Sendable]] = [:]
+        var lost: Set<String> = []
+    }
+
+    let capabilities: Set<TrackerCapability>
+    private let sample: SampleIssueTracker
+    private let state = Mutex(State())
+
+    init(worklogs: [String: [Worklog]] = [:], capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases)) {
+        self.capabilities = capabilities
+        sample = SampleIssueTracker(
+            capabilities: capabilities, others: SampleData.otherIssues, worklogs: worklogs,
+        )
+    }
+
+    /// Every call so far, in order.
+    var calls: [String] {
+        state.withLock { $0.calls }
+    }
+
+    /// The calls whose verb is one of `verbs`, in order.
+    func calls(_ verbs: String...) -> [String] {
+        calls.filter { call in verbs.contains { call.hasPrefix("\($0) ") } }
+    }
+
+    /// Makes the next call that starts with `call` throw `error`, once.
+    func fail(_ call: String, with error: any Error & Sendable) {
+        state.withLock { $0.failures[call, default: []].append(error) }
+    }
+
+    /// Makes the next add of `key` take effect and then lose its answer.
+    func loseAnswer(toAdd key: String) {
+        state.withLock { _ = $0.lost.insert("add \(key)") }
+    }
+
+    /// Forgets every failure still waiting, as when the network comes back.
+    func heal() {
+        state.withLock { state in
+            state.failures = [:]
+            state.lost = []
+        }
+    }
+
+    /// What the tracker keeps for `key` under `id` now, read without writing a call down.
+    func kept(_ id: String, on key: String) async throws -> Worklog? {
+        try await sample.worklog(id, on: key)
+    }
+
+    private func record(_ call: String) throws {
+        let failure = state.withLock { state -> (any Error)? in
+            state.calls.append(call)
+            guard let match = state.failures.keys.sorted().first(where: { call.hasPrefix($0) }),
+                  var queued = state.failures[match], !queued.isEmpty
+            else { return nil }
+            let error = queued.removeFirst()
+            state.failures[match] = queued.isEmpty ? nil : queued
+            return error
+        }
+        if let failure {
+            throw failure
+        }
+    }
+
+    private func isLost(_ call: String) -> Bool {
+        state.withLock { $0.lost.remove(call) != nil }
+    }
+
+    func checkSignIn() async throws {}
+
+    func scopes() async throws -> [TrackerScope] {
+        try await sample.scopes()
+    }
+
+    func myIssues() async throws -> [DontBurnCore.Issue] {
+        try await sample.myIssues()
+    }
+
+    func search(_ text: String) async throws -> [DontBurnCore.Issue] {
+        try await sample.search(text)
+    }
+
+    func issue(for reference: String) async throws -> DontBurnCore.Issue? {
+        try record("look up \(reference)")
+        return try await sample.issue(for: reference)
+    }
+
+    func addWorklog(_ draft: WorklogDraft, to issueKey: String) async throws -> Worklog {
+        try record("add \(issueKey) \(draft.seconds)")
+        let made = try await sample.addWorklog(draft, to: issueKey)
+        if isLost("add \(issueKey)") {
+            throw IssueTrackerError.noAnswer
+        }
+        return made
+    }
+
+    func updateWorklog(_ id: String, on issueKey: String, seconds: Int, comment: String) async throws -> Worklog {
+        try record("update \(issueKey) \(id) \(seconds)")
+        return try await sample.updateWorklog(id, on: issueKey, seconds: seconds, comment: comment)
+    }
+
+    func removeWorklog(_ id: String, from issueKey: String) async throws {
+        try record("remove \(issueKey) \(id)")
+        try await sample.removeWorklog(id, from: issueKey)
+    }
+
+    func worklog(_ id: String, on issueKey: String) async throws -> Worklog? {
+        try record("read \(issueKey) \(id)")
+        return try await sample.worklog(id, on: issueKey)
+    }
+
+    func worklog(matching draft: WorklogDraft, on issueKey: String) async throws -> Worklog? {
+        try record("match \(issueKey) \(draft.seconds)")
+        return try await sample.worklog(matching: draft, on: issueKey)
+    }
+}
+
+/// A fixed instant for `sentAt`: Thursday 15 January 2026, 20:00 UTC.
+let sentTime = at(660)
+
+extension ReviewDesk {
+    /// A sender over the desk that reaches every account through `tracker`, writing starts in Prague's time.
+    @MainActor
+    func sender(_ tracker: WorklogTracker) -> WorklogSender {
+        WorklogSender(context: context, timeZone: prague.timeZone) { _ in tracker }
+    }
+
+    /// Prepares the review of nine's day and sends every step, as pressing Send on the sheet does.
+    @MainActor
+    @discardableResult
+    func sendDay(through tracker: WorklogTracker) async throws -> [WorklogStep] {
+        let steps = try await sender(tracker).prepare(review())
+        try await sender(tracker).send(steps) { sentTime }
+        return steps
+    }
+
+    /// The stored pushes, each as `key worklogID sent/tracked failure`, with `-` for none and `?` while unknown.
+    func pushLines() throws -> [String] {
+        try context.fetch(FetchDescriptor<WorklogPush>(sortBy: [SortDescriptor(\.issueKey)])).map { push in
+            let id = push.isOutcomeUnknown ? "?" : push.worklogID ?? "-"
+            let numbers = "\(push.sentSeconds / 60)/\(push.trackedSeconds / 60)"
+            return "\(push.issueKey) \(id) \(numbers) \(push.failure.map { "\($0)" } ?? "-")"
+        }
+    }
+
+    /// The stored push of `key`.
+    func push(_ key: String) throws -> WorklogPush {
+        try #require(try context.fetch(FetchDescriptor<WorklogPush>()).first { $0.issueKey == key })
+    }
+
+    /// A push for nine's day on Web shop's `key` through Web shop's account, sent as worklog `id`
+    /// with `minutes` and `comment`, started at `start`, as sending would have stored it.
+    @discardableResult
+    func sentPush(
+        _ key: String, id: String?, minutes: Int, comment: String = "", start: Date = nine, isUnknown: Bool = false,
+    ) throws -> WorklogPush {
+        let push = WorklogPush(
+            day: prague.startOfDay(for: nine), projectID: webShop.id, issueKey: key, trackerAccountID: issues.jira.id,
+        )
+        push.worklogID = id
+        push.sentSeconds = minutes * 60
+        push.sentComment = comment
+        push.sentStart = start
+        push.trackedSeconds = minutes * 60
+        push.isOutcomeUnknown = isUnknown
+        push.sentAt = isUnknown ? nil : sentTime
+        context.insert(push)
+        try context.save()
+        return push
+    }
+}
+
+/// Each row of `review` as `key state action`, with `-` for no issue and no action.
+func stateLines(_ review: TimeReview) -> [String] {
+    review.rows.map { row in
+        let state = if case let .failed(failure) = row.worklogState {
+            "failed(\(failure.rawValue))"
+        } else {
+            "\(row.worklogState)"
+        }
+        return "\(row.issue?.key ?? "-") \(state) \(row.pendingAction.map { "\($0)" } ?? "-")"
+    }
+}
