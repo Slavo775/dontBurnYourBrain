@@ -140,19 +140,23 @@ public struct TimerEngine {
     /// Whatever runs ends first, at the same instant. The new block starts at
     /// `now`, or after the latest timer entry when the clock moved back. The length is
     /// `minutes`, or the workspace's default length when `nil`. The block copies
-    /// the `rhythm` it is given, when there is one, and keeps it. Throws
-    /// ``TimerEngineError/invalidMinutes`` or a ``ProjectAssignmentError``
-    /// before changing anything.
+    /// the `rhythm` it is given, when there is one, and keeps it. The block
+    /// and its entries name `issue` as `project` takes it, see
+    /// ``Issue/linkable(for:)``. Throws ``TimerEngineError/invalidMinutes``,
+    /// a ``ProjectAssignmentError`` or an ``IssueLinkError`` before changing
+    /// anything.
     public func start(
         _ workspace: Workspace,
         minutes: Int? = nil,
         project: Project? = nil,
+        issue: Issue? = nil,
         rhythm: BlockRhythm = .workspaceDefault,
         at now: Date,
     ) throws {
         let minutes = minutes ?? workspace.defaultBlockMinutes
         guard minutes > 0 else { throw TimerEngineError.invalidMinutes }
         try project?.checkAssignable(to: workspace)
+        try issue?.checkLinkable(for: project)
         try settle(at: now)
 
         var start = now
@@ -167,6 +171,7 @@ public struct TimerEngine {
         let block = TimeBlock(workspace: workspace, plannedStart: start, plannedMinutes: minutes, state: .running)
         context.insert(block)
         block.project = project
+        try block.link(fitting: issue)
         let preset: FocusPreset? = switch rhythm {
         case .workspaceDefault: workspace.focusPreset
         case .none: nil
@@ -270,7 +275,7 @@ public struct TimerEngine {
     // MARK: - Reading the store
 
     /// Settles, then returns the current block when its state is in `allowed`.
-    private func current(at now: Date, allowed: Set<TimerState>) throws -> (TimeBlock, TimerState) {
+    func current(at now: Date, allowed: Set<TimerState>) throws -> (TimeBlock, TimerState) {
         let status = try settle(at: now)
         guard allowed.contains(status.state), let block = try runningBlocks().last else {
             throw TimerEngineError.notAllowed(status.state)
@@ -292,7 +297,7 @@ public struct TimerEngine {
         try context.fetch(FetchDescriptor<TimeEntry>(predicate: #Predicate { $0.end == nil }))
     }
 
-    private func openEntry(of block: TimeBlock) -> TimeEntry? {
+    func openEntry(of block: TimeBlock) -> TimeEntry? {
         block.entries?.first { $0.end == nil }
     }
 
@@ -375,18 +380,20 @@ public struct TimerEngine {
 
     /// Ends `entry` at `time`, or at its start when `time` is earlier, and returns the end.
     @discardableResult
-    private func close(_ entry: TimeEntry, at time: Date) -> Date {
+    func close(_ entry: TimeEntry, at time: Date) -> Date {
         let end = max(time, entry.start)
         entry.end = end
         return end
     }
 
-    /// A running entry in `block`, with the block's workspace and project.
+    /// A running entry in `block`, with its workspace and project, and the
+    /// issue of `other` or else the block's, so a break belongs to it too.
     @discardableResult
-    func begin(_ kind: TimeEntryKind, in block: TimeBlock, at start: Date) -> TimeEntry {
+    func begin(_ kind: TimeEntryKind, in block: TimeBlock, at start: Date, like other: TimeEntry? = nil) -> TimeEntry {
         let entry = TimeEntry(workspace: block.workspace, start: start, end: nil, kind: kind, block: block)
         context.insert(entry)
         entry.project = block.project
+        entry.issueLink = (other == nil ? block.issueLink : other?.issueLink)?.copied()
         return entry
     }
 }

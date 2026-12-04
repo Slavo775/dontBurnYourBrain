@@ -37,7 +37,7 @@ struct ExpandedPanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 20) {
-                TimerPart(countdown: countdown, navigation: navigation)
+                TimerPart(countdown: countdown, navigation: navigation, sessions: sessions)
             }
             // Each column is read as a whole, not line by line across both.
             .accessibilityElement(children: .contain)

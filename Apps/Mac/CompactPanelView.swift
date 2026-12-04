@@ -11,7 +11,7 @@ struct CompactPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            TimerPart(countdown: countdown, navigation: navigation)
+            TimerPart(countdown: countdown, navigation: navigation, sessions: needsYou.column)
             // Under the actions, so they keep their places. The expanded panel lists the sessions instead.
             if navigation.page == .main, !needsYou.rows.isEmpty {
                 NeedsYouStrip(needsYou: needsYou, navigation: navigation)
@@ -27,29 +27,38 @@ struct CompactPanelView: View {
 }
 
 /// The running block or break, its four quick actions and End block, the list
-/// of workspaces to switch to, the break's lengths, or, when nothing runs, the
-/// quick start list and the custom block form. A question about time away
-/// waits above the main page. The compact panel's content, and the expanded
-/// panel's left column.
+/// of workspaces to switch to, the break's lengths, the issue picker, or,
+/// when nothing runs, the quick start list and the custom block form. A
+/// question about time away waits above the main page. The compact panel's
+/// content, and the expanded panel's left column.
 struct TimerPart: View {
     let countdown: Countdown
     let navigation: PanelNavigation
+    /// The sessions, whose issues and trackers the issue picker offers.
+    let sessions: SessionColumn
 
     var body: some View {
         if navigation.page == .main, let away = countdown.away?.timeAway {
             // At the top, where he looks first when he opens the panel.
             AwayQuestionView(away: away, countdown: countdown)
         }
-        if navigation.page == .breakLength {
+        if navigation.page == .issue, let picker = navigation.issuePicker {
+            IssuePickerView(
+                picker: picker, close: navigation.closeIssuePicker, take: navigation.takeIssueRow,
+                isForSession: false,
+            )
+            // The list scrolls inside a fixed height, so the panel does not grow with it.
+            .frame(height: 360)
+        } else if navigation.page == .breakLength {
             BreakLengthList(countdown: countdown, navigation: navigation)
         } else if let panel = countdown.panel {
             if navigation.page == .switching {
                 WorkspaceList(title: "Switch to", countdown: countdown, navigation: navigation)
             } else {
-                RunningBlock(panel: panel, countdown: countdown, navigation: navigation)
+                RunningBlock(panel: panel, countdown: countdown, navigation: navigation, sessions: sessions)
             }
         } else if navigation.page == .customBlock {
-            CustomBlockForm(countdown: countdown, navigation: navigation)
+            CustomBlockForm(countdown: countdown, navigation: navigation, sessions: sessions)
         } else if countdown.hasStore, countdown.workspaces.isEmpty {
             NoWorkspaces(navigation: navigation)
         } else {
@@ -71,6 +80,7 @@ private struct RunningBlock: View {
     let panel: CompactPanel
     let countdown: Countdown
     let navigation: PanelNavigation
+    let sessions: SessionColumn
 
     var body: some View {
         HStack(spacing: 10) {
@@ -83,9 +93,18 @@ private struct RunningBlock: View {
                     .font(.system(size: 15, weight: .semibold))
             } else {
                 WorkspaceDot(color: panel.color)
-                Text(panel.name)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(panel.name)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                    // There while a block runs, unless its project's time is not tracked and it
+                    // names no issue. The header's height keeps the actions below in place either way.
+                    if panel.showsIssue {
+                        BlockIssueLine(issue: panel.issue) {
+                            navigation.openBlockIssuePicker(countdown: countdown, sessions: sessions)
+                        }
+                    }
+                }
             }
             Spacer(minLength: 0)
             ExpandButton(navigation: navigation)

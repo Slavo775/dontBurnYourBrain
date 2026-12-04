@@ -55,6 +55,15 @@ public struct CompactPanel: Equatable, Sendable {
     public let dueBreakMinutes: Int?
     /// Today's tracked time in hours and minutes, such as `0:10`.
     public let trackedToday: String
+    /// The running block's issue, or `nil` when it names none and on a break
+    /// with no block.
+    public let issue: Issue?
+    /// Whether the running block may be given an issue: not when its project's
+    /// time is not tracked, see ``Issue/isOffered(for:)``, nor on a break with no block.
+    public let offersIssue: Bool
+    /// Whether the panel shows the issue line, see ``Issue/isShown(_:for:)``.
+    /// Never on a break with no block.
+    public let showsIssue: Bool
 
     /// What the panel shows for `status`, or `nil` when nothing runs.
     ///
@@ -78,6 +87,9 @@ public struct CompactPanel: Equatable, Sendable {
         progress = planned > 0 ? min(1, max(0, 1 - blockLeft / planned)) : 1
         gaps = status.plannedEnd.flatMap { rhythm?.breakFractions(of: block, plannedEnd: $0) } ?? []
         trackedToday = MenuBarLabel.hoursAndMinutes(tracked)
+        issue = block.issueLink?.issue
+        offersIssue = Issue.isOffered(for: block.project)
+        showsIssue = Issue.isShown(issue, for: block.project)
     }
 
     /// What the panel shows for `idleBreak`, the break with nothing running, at `now`.
@@ -94,6 +106,9 @@ public struct CompactPanel: Equatable, Sendable {
         gaps = []
         dueBreakMinutes = nil
         trackedToday = MenuBarLabel.hoursAndMinutes(tracked)
+        issue = nil
+        offersIssue = false
+        showsIssue = false
     }
 
     /// The line under the countdown for a block of `planned` seconds in the

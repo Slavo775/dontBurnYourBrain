@@ -33,12 +33,30 @@ public struct Tally: Equatable, Sendable {
 /// Each day's entries are clipped to that day and to `now` as the day view
 /// clips them, and their whole minutes are added up.
 public struct RangeTotals {
-    /// One project's time.
+    /// One issue's time, its entries grouped by the issue's key.
+    public struct IssueTotal: Identifiable {
+        /// The issue's key, such as `ACM-412`.
+        public let key: String
+        /// The title its latest entry with one names, or empty.
+        public let title: String
+        /// Its counted time.
+        public let time: Tally
+
+        /// The issue's key.
+        public var id: String {
+            key
+        }
+    }
+
+    /// One project's time, with its issues.
     public struct ProjectTotal: Identifiable {
         /// The project, archived or not.
         public let project: Project
         /// Its counted time.
         public let time: Tally
+        /// The issues its entries in the range name, by key. Entries without
+        /// an issue are in ``time`` alone.
+        public let issues: [IssueTotal]
 
         /// The project's identifier.
         public var id: PersistentIdentifier {
@@ -55,6 +73,8 @@ public struct RangeTotals {
         /// Its projects with an entry in the range, in their order. Entries
         /// without a project are in ``time`` alone.
         public let projects: [ProjectTotal]
+        /// The issues its entries without a project name, by key.
+        public let issues: [IssueTotal]
 
         /// The workspace's identifier.
         public var id: PersistentIdentifier {
@@ -108,33 +128,70 @@ public struct RangeTotals {
         (totals, total) = Self.tally(bars.flatMap(\.days))
     }
 
-    /// The time per workspace and project, and over all, of every item in `logs`.
+    /// The time per workspace, project and issue, and over all, of every item in `logs`.
     ///
     /// The one rule behind every total: Week and Month use it per bar and per range, the Day view over one day.
     public static func tally(_ logs: [DayLog]) -> (totals: [WorkspaceTotal], total: Tally) {
         var total = Tally()
         var workspaces: [PersistentIdentifier: (workspace: Workspace, time: Tally)] = [:]
         var projects: [PersistentIdentifier: [PersistentIdentifier: (project: Project, time: Tally)]] = [:]
+        // By workspace, then by project or none, then by the issue's key.
+        var issues: [PersistentIdentifier: [PersistentIdentifier?: [String: IssueTally]]] = [:]
         for item in logs.flatMap(\.items) {
             total.add(item)
             guard let workspace = item.entry.workspace else { continue }
             let key = workspace.persistentModelID
             workspaces[key, default: (workspace, Tally())].time.add(item)
-            if let project = item.entry.project {
+            let project = item.entry.project
+            if let project {
                 projects[key, default: [:]][project.persistentModelID, default: (project, Tally())].time.add(item)
+            }
+            if let link = item.entry.issueLink {
+                let projectKey = project?.persistentModelID
+                issues[key, default: [:]][projectKey, default: [:]][link.key, default: IssueTally()]
+                    .add(item, title: link.title)
             }
         }
         let totals = workspaces.values
             .sorted { $0.workspace.isListed(before: $1.workspace) }
             .map { workspace, time in
-                WorkspaceTotal(
+                let issues = issues[workspace.persistentModelID] ?? [:]
+                return WorkspaceTotal(
                     workspace: workspace,
                     time: time,
                     projects: (projects[workspace.persistentModelID] ?? [:]).values
                         .sorted { $0.project.isListed(before: $1.project) }
-                        .map { ProjectTotal(project: $0.project, time: $0.time) },
+                        .map { total in
+                            ProjectTotal(
+                                project: total.project, time: total.time,
+                                issues: IssueTally.totals(issues[total.project.persistentModelID]),
+                            )
+                        },
+                    issues: IssueTally.totals(issues[nil]),
                 )
             }
         return (totals, total)
+    }
+}
+
+/// One issue's time and title while ``RangeTotals/tally(_:)`` adds it up.
+private struct IssueTally {
+    var title = ""
+    var time = Tally()
+
+    /// Adds `item`, whose entry names the issue with `title`. Items come
+    /// earliest first, so the latest title that is not empty stays.
+    mutating func add(_ item: DayLog.Item, title: String) {
+        time.add(item)
+        if !title.isEmpty {
+            self.title = title
+        }
+    }
+
+    /// The totals of `tallies`, by key, in the order keys sort in Finder.
+    static func totals(_ tallies: [String: IssueTally]?) -> [RangeTotals.IssueTotal] {
+        (tallies ?? [:])
+            .sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+            .map { RangeTotals.IssueTotal(key: $0.key, title: $0.value.title, time: $0.value.time) }
     }
 }

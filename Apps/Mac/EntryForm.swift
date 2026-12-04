@@ -1,10 +1,14 @@
+import AppKit
 import DontBurnCore
 import os
 import SwiftData
 import SwiftUI
 
 /// The sheet that corrects an entry or adds one by hand: start, end,
-/// workspace, kind and note. A refused change shows the sentence that says why.
+/// workspace, kind, issue and note. A refused change shows the sentence that
+/// says why. The issue's picker shows in place of the form, with the
+/// tracker of the entry's project when it has one. For a project whose time
+/// is not tracked, the issue shows only when the entry has one, to take off.
 struct EntryForm: View {
     /// What the form does.
     enum Mode: Identifiable {
@@ -27,8 +31,11 @@ struct EntryForm: View {
     let onChange: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.trackers) private var trackers
     @State private var draft: EntryDraft
     @State private var refusal: String?
+    /// The open issue picker, shown in place of the form, or `nil`.
+    @State private var picker: IssuePicker?
 
     init(mode: Mode, context: ModelContext, fixedTime: Date?, onChange: @escaping () -> Void) {
         self.mode = mode
@@ -57,6 +64,17 @@ struct EntryForm: View {
     }
 
     var body: some View {
+        if let picker {
+            IssuePickerView(picker: picker, close: closePicker, take: take, isForSession: false)
+                .issuePickerKeys(picker, close: closePicker, take: take)
+                .padding(22)
+                .frame(width: 440, height: 420)
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
         Form {
             if isNoteOnly {
                 Label(
@@ -82,6 +100,22 @@ struct EntryForm: View {
                 Picker("Kind", selection: $draft.kind) {
                     ForEach(EntryEditor.kindChoices(keeping: entry?.kind), id: \.self) { kind in
                         Text(kind.name).tag(kind)
+                    }
+                }
+                if Issue.isShown(draft.issue, for: project) {
+                    LabeledContent("Issue") {
+                        Button(action: openPicker) {
+                            if let issue = draft.issue {
+                                Text(verbatim: issue.title.isEmpty ? issue.key : "\(issue.key)  \(issue.title)")
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                            } else {
+                                Text("None")
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Issue")
+                        .accessibilityValue(draft.issue.map { Text(verbatim: $0.key) } ?? Text("None"))
                     }
                 }
             }
@@ -112,6 +146,50 @@ struct EntryForm: View {
         }
         .frame(width: 440)
         .navigationTitle(entry == nil ? "Add entry" : "Edit entry")
+    }
+
+    /// The project the entry names once saved, see ``DontBurnCore/EntryDraft/project(savedOver:)``.
+    private var project: Project? {
+        draft.project(savedOver: entry)
+    }
+
+    /// Opens the issue picker, with the project's tracker, made afresh
+    /// because the owner asked, and the issues its entries named lately. For
+    /// a project whose time is not tracked, it offers only to take the issue off.
+    private func openPicker() {
+        let project = project
+        let offers = Issue.isOffered(for: project)
+        let tracker = offers ? project?.trackerAccount.flatMap { account in
+            trackers?.pickerTracker(for: account, scope: project?.trackerScope, in: context)
+        } : nil
+        picker = IssuePicker(
+            title: project?.name.shownName ?? draft.workspace?.name.shownName ?? "", current: draft.issue,
+            earlier: project?.recentIssues() ?? [], tracker: tracker, clock: ContinuousClock(),
+            offersIssues: offers,
+        )
+    }
+
+    private func closePicker() {
+        picker = nil
+    }
+
+    /// Does what `row` of the picker offers: opens the current issue's
+    /// address, takes it off, or takes the chosen or typed issue. Saving the
+    /// form stores it.
+    private func take(_ row: IssuePicker.Row) {
+        switch row {
+        case let .open(_, address):
+            // Only an `https` address, and only because the owner asked.
+            NSWorkspace.shared.open(address)
+        case .takeOff:
+            draft.issue = nil
+            picker = nil
+        case let .use(issue), let .issue(issue):
+            draft.issue = issue
+            picker = nil
+        case .heading, .loading, .failed, .noMatch, .noIssues:
+            break
+        }
     }
 
     /// The active workspaces, and the entry's own when it is archived.

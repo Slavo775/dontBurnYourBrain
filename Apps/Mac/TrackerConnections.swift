@@ -1,6 +1,7 @@
 import DontBurnCore
 import Foundation
 import SwiftData
+import SwiftUI
 
 /// The issue trackers' sign-ins and adapters, shared by Settings' Trackers
 /// tab and the project form.
@@ -128,6 +129,12 @@ final class TrackerConnections {
     private func isSampled(_ address: String) -> Bool {
         isSample && address != trelloStandIn
     }
+}
+
+extension EnvironmentValues {
+    /// The issue trackers' connections, for the window's issue pickers, or
+    /// `nil` for none: then a picker offers the recent issues and a typed key only.
+    @Entry var trackers: TrackerConnections?
 }
 
 /// A sample tracker that fails every request as an unreachable one does, or
