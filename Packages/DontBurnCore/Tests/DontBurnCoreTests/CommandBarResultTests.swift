@@ -137,3 +137,93 @@ private func expect(
     #expect(results("ac 1441", .idle) == [BarResult(.start(desk.acme, minutes: 1441), refusal: .blockTooLong)])
     #expect(results("ac 9999999999999999h", .working).map(\.refusal) == [.blockTooLong])
 }
+
+// MARK: - Starts on an issue
+
+/// The rows `command` gives in `state`, with no break due and 15 minutes as
+/// the last break length used.
+private func rows(_ command: BarCommand, in state: TimerState) -> [BarResult] {
+    command.results(in: state, dueBreakMinutes: nil, lastBreakMinutes: 15)
+}
+
+@Test func `ac 2h ACM-412 starts on Web shop with that issue, and the row after it starts without it`() throws {
+    let desk = try IssueDesk()
+    let (acme, workspaces) = (desk.desk.acme, [desk.desk.acme, desk.desk.globex, desk.desk.personal])
+    let onIssue = BarResult(.start(acme, minutes: 120, issue: .key("ACM-412", project: desk.webShop)))
+    for text in ["ac 2h ACM-412", "ac 2h 412", "AC 2H acm-412"] {
+        for state in TimerState.allCases {
+            let results = BarCommand.commands(for: text, in: workspaces).flatMap { rows($0, in: state) }
+            #expect(results == [onIssue, BarResult(.startWithoutIssue(acme, minutes: 120))], "\(text) \(state)")
+        }
+    }
+}
+
+@Test func `a start on a key without a length takes the default length in both rows`() throws {
+    let desk = try IssueDesk()
+    let acme = desk.desk.acme
+    let key = BarIssue.key("ACM-412", project: desk.webShop)
+    for state in TimerState.allCases {
+        #expect(rows(.start(acme, minutes: nil, issue: key), in: state) == [
+            BarResult(.start(acme, minutes: 60, issue: key)), BarResult(.startWithoutIssue(acme, minutes: 60)),
+        ])
+    }
+}
+
+@Test func `a refused key refuses its start with its reason, and the start without the issue is not refused`() throws {
+    let desk = try Desk()
+    let globex = desk.globex
+    for refusal in [
+        BarRefusal.noProject(prefix: "GLX"), .severalProjects(prefix: "GLX"), .noJiraProject, .severalJiraProjects,
+        .noScope(project: "Data platform"),
+    ] {
+        for state in TimerState.allCases {
+            #expect(rows(.start(globex, minutes: 60, issue: .refused(refusal)), in: state) == [
+                BarResult(.start(globex, minutes: 60, issue: .refused(refusal)), refusal: refusal),
+                BarResult(.startWithoutIssue(globex, minutes: 60)),
+            ])
+        }
+    }
+}
+
+@Test func `a length longer than a day refuses both rows, and says so before the key's reason`() throws {
+    let desk = try IssueDesk()
+    let acme = desk.desk.acme
+    let refused = BarIssue.refused(.noProject(prefix: "ACMAPP"))
+    let key = BarIssue.key("ACM-1", project: desk.webShop)
+    for issue in [refused, key] {
+        #expect(rows(.start(acme, minutes: 1500, issue: issue), in: .idle) == [
+            BarResult(.start(acme, minutes: 1500, issue: issue), refusal: .blockTooLong),
+            BarResult(.startWithoutIssue(acme, minutes: 1500), refusal: .blockTooLong),
+        ])
+    }
+    // A default length longer than a day is never refused, with a key or without.
+    acme.defaultBlockMinutes = 2000
+    #expect(rows(.start(acme, minutes: nil, issue: refused), in: .working) == [
+        BarResult(.start(acme, minutes: 2000, issue: refused), refusal: refused.refusal),
+        BarResult(.startWithoutIssue(acme, minutes: 2000)),
+    ])
+    let workspaces = [acme, desk.desk.globex, desk.desk.personal]
+    let typed = BarCommand.commands(for: "ac 25h ACM-1", in: workspaces).flatMap { rows($0, in: .idle) }
+    #expect(typed.map(\.refusal) == [.blockTooLong, .blockTooLong])
+}
+
+@Test func `a start without a key, and every other command, gives one row`() throws {
+    let desk = try IssueDesk()
+    let commands: [BarCommand] = [
+        .start(desk.desk.acme, minutes: 120), .start(desk.desk.acme, minutes: nil), .pause, .resume,
+        .takeBreak(minutes: nil), .takeBreak(minutes: 10), .extend, .end,
+    ]
+    for command in commands {
+        for state in TimerState.allCases {
+            #expect(rows(command, in: state) == [command.result(in: state, dueBreakMinutes: nil, lastBreakMinutes: 15)])
+        }
+    }
+    #expect(BarCommand.commands(for: "ac 1h 30", in: [desk.desk.acme]).flatMap { rows($0, in: .idle) }
+        == [BarResult(.start(desk.desk.acme, minutes: 90))])
+}
+
+@Test func `a fitting key has no reason, and a refused one has its own`() throws {
+    let desk = try IssueDesk()
+    #expect(BarIssue.key("ACM-412", project: desk.webShop).refusal == nil)
+    #expect(BarIssue.refused(.noJiraProject).refusal == .noJiraProject)
+}
