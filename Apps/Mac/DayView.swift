@@ -109,7 +109,7 @@ struct DayView: View {
     @ViewBuilder
     private func content(day: Date, now: Date) -> some View {
         // A failed read shows a note instead of the list; the log has the reason.
-        if let log = try? DayLog(day: day, in: context, now: now, calendar: .current) {
+        if let log = log(of: day, at: now) {
             let tally = RangeTotals.tally([log])
             Group {
                 // As in Week and Month, an empty day shows the note alone.
@@ -158,6 +158,17 @@ struct DayView: View {
             .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
         } else {
             ContentUnavailableView("The entries could not be read", systemImage: "exclamationmark.triangle")
+        }
+    }
+
+    /// The log of `day` at `now`, or `nil` once the reason it could not be read is logged.
+    private func log(of day: Date, at now: Date) -> DayLog? {
+        do {
+            return try DayLog(day: day, in: context, now: now, calendar: .current)
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                .error("Could not read a day's entries: \(error.localizedDescription)")
+            return nil
         }
     }
 

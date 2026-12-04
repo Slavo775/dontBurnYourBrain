@@ -1,0 +1,353 @@
+import Foundation
+import SwiftData
+
+/// One day's tracked time per issue, for the trackers that keep time, rounded
+/// by each workspace's rule, with what he changed kept beside it.
+///
+/// Only a project whose time is tracked and whose tracker account keeps time
+/// shows, see ``isOffered(in:keepsTime:)``, so time with no project never
+/// does. Each issue key its entries name on the day is a row, and its time
+/// without an issue one more. The day's items come from ``DayLog``, so
+/// midnight, `now` and the breaks count as the day view counts them. Stored
+/// entries are never rounded: rounding happens here only, and both numbers
+/// are kept.
+public struct TimeReview {
+    /// The longest comment kept, in UTF-16 code units, as Jira counts them:
+    /// Jira Cloud's limit for a text field, which it does not let a site change.
+    public static let commentLimit = 32767
+    /// The longest time a row can send: a whole day.
+    public static let maximumTime: TimeInterval = 24 * 60 * 60
+
+    /// What tells the rows apart: the project, and the issue's key or none.
+    public struct RowID: Hashable, Sendable {
+        /// The project's identifier.
+        public let projectID: UUID
+        /// The issue's key, or `nil` for the time without an issue.
+        public let issueKey: String?
+    }
+
+    /// One project's time on one issue, or on none, on the day.
+    public struct Row: Identifiable {
+        /// The project the time is for.
+        public let project: Project
+        /// The issue, as its latest entry with a title names it, or `nil` for
+        /// the project's time without an issue, which is never sent.
+        public let issue: Issue?
+        /// The tracked time and its part in breaks, as the day view counts them.
+        public let time: Tally
+        /// ``time`` rounded to the nearest step of the workspace, see
+        /// ``TimeReview/rounded(_:toStep:)``.
+        public let rounded: TimeInterval
+        /// His own number, or `nil` while he has not changed the rounded one.
+        public let ownTime: TimeInterval?
+        /// His comment for the tracker.
+        public let comment: String
+        /// Whether he left the row out.
+        public let isLeftOut: Bool
+        /// The workspace's rounding step in minutes, at least 1.
+        public let stepMinutes: Int
+        /// Midnight at the start of the day.
+        let day: Date
+        /// The entries whose time the row holds.
+        let entries: [TimeEntry]
+        /// The issue keys of the project's rows that day, `nil` for its time
+        /// without an issue, so a relink knows when two rows become one.
+        let projectKeys: Set<String?>
+
+        /// The project and the issue's key.
+        public var id: RowID {
+            RowID(projectID: project.id, issueKey: issue?.key)
+        }
+
+        /// What goes to the tracker: his own number, or the rounded one.
+        public var toTracker: TimeInterval {
+            ownTime ?? rounded
+        }
+
+        /// ``toTracker`` less the tracked time.
+        public var difference: TimeInterval {
+            toTracker - time.tracked
+        }
+
+        /// Whether the row goes to the tracker: it has an issue and is not left out.
+        public var isSendable: Bool {
+            issue != nil && !isLeftOut
+        }
+
+        /// ``toTracker`` moved by `steps` of the workspace's step, up for a
+        /// positive number and down for a negative one, held between 0:00
+        /// and ``TimeReview/maximumTime``. A number he typed off the steps
+        /// keeps its minutes: 3:11 and one step of 15 give 3:26.
+        public func stepped(_ steps: Int) -> TimeInterval {
+            TimeReview.held(toTracker + TimeInterval(steps * stepMinutes * 60))
+        }
+    }
+
+    /// One project's rows: its issues by key, then its time without one.
+    public struct ProjectRows: Identifiable {
+        /// The project, archived or not.
+        public let project: Project
+        /// Its rows.
+        public let rows: [Row]
+
+        /// The project's identifier.
+        public var id: PersistentIdentifier {
+            project.persistentModelID
+        }
+    }
+
+    /// One workspace's projects with rows, in their order.
+    public struct WorkspaceRows: Identifiable {
+        /// The workspace, archived or not.
+        public let workspace: Workspace
+        /// Its projects with rows.
+        public let projects: [ProjectRows]
+
+        /// The workspace's identifier.
+        public var id: PersistentIdentifier {
+            workspace.persistentModelID
+        }
+    }
+
+    /// Midnight at the start of the day.
+    public let day: Date
+    /// The workspaces with rows: active ones in their order, then archived ones.
+    public let workspaces: [WorkspaceRows]
+
+    /// Every row, in order.
+    public var rows: [Row] {
+        workspaces.flatMap(\.projects).flatMap(\.rows)
+    }
+
+    /// The tracked time of every row.
+    public var tracked: TimeInterval {
+        rows.reduce(0) { $0 + $1.time.tracked }
+    }
+
+    /// What goes to the tracker: the sum of the rows that are sent, see ``Row/isSendable``.
+    public var toSend: TimeInterval {
+        rows.filter(\.isSendable).reduce(0) { $0 + $1.toTracker }
+    }
+
+    /// The review of the day that contains `date`, read from `context` as it
+    /// stands at `now`. `keepsTime` tells whether an account's tracker keeps
+    /// time, as its adapter's ``TrackerCapability/keepTime`` says.
+    public init(
+        day date: Date, in context: ModelContext, now: Date, calendar: Calendar,
+        keepsTime: (TrackerAccount) -> Bool,
+    ) throws {
+        let log = try DayLog(day: date, in: context, now: now, calendar: calendar)
+        let day = log.day
+        self.day = day
+        let changes = try context.fetch(FetchDescriptor<ReviewChange>(predicate: #Predicate { $0.day == day }))
+        var reviewed: [PersistentIdentifier: Bool] = [:]
+        var byProject: [PersistentIdentifier: (project: Project, items: [String?: [DayLog.Item]])] = [:]
+        for item in log.items {
+            guard let project = item.entry.project else { continue }
+            let id = project.persistentModelID
+            let isReviewed = reviewed[id] ?? Self.isReviewed(project, keepsTime: keepsTime)
+            reviewed[id] = isReviewed
+            guard isReviewed else { continue }
+            byProject[id, default: (project, [:])].items[item.entry.issueLink?.key, default: []].append(item)
+        }
+        let projects = byProject.values.compactMap { project, items -> (workspace: Workspace, rows: ProjectRows)? in
+            guard let workspace = project.workspace else { return nil }
+            let keys = Set(items.keys)
+            let rows = items
+                .sorted { Self.isListed($0.key, before: $1.key) }
+                .map { key, items in
+                    let change = changes.first { $0.projectID == project.id && $0.issueKey == key }
+                    return Row(
+                        project: project, day: day, items: items, change: change, workspace: workspace,
+                        projectKeys: keys,
+                    )
+                }
+            return (workspace, ProjectRows(project: project, rows: rows))
+        }
+        workspaces = Dictionary(grouping: projects) { $0.workspace.persistentModelID }.values
+            .compactMap { group -> WorkspaceRows? in
+                guard let workspace = group.first?.workspace else { return nil }
+                let projects = group.map(\.rows).sorted { $0.project.isListed(before: $1.project) }
+                return WorkspaceRows(workspace: workspace, projects: projects)
+            }
+            .sorted { $0.workspace.isListed(before: $1.workspace) }
+    }
+
+    /// Whether the window offers the review: some project's time is tracked
+    /// and its tracker account keeps time, as `keepsTime` says.
+    public static func isOffered(in context: ModelContext, keepsTime: (TrackerAccount) -> Bool) throws -> Bool {
+        try context.fetch(FetchDescriptor<Project>()).contains { isReviewed($0, keepsTime: keepsTime) }
+    }
+
+    /// `time` rounded to the nearest multiple of `step` minutes, a tie
+    /// upward, from its whole minutes. A step of 0 or less rounds nothing.
+    /// With 15, 3:11 gives 3:15, 1:49 gives 1:45 and 0:07 gives 0:00.
+    public static func rounded(_ time: TimeInterval, toStep step: Int) -> TimeInterval {
+        let step = max(1, step)
+        let minutes = Int((max(0, time) / 60).rounded(.down))
+        return TimeInterval((minutes + step / 2) / step * step * 60)
+    }
+
+    /// The time `text` names as `h:mm` or as whole hours, such as `3:15` or
+    /// `2`, or `nil` when it names none or more than ``maximumTime``.
+    public static func time(typed text: String) -> TimeInterval? {
+        guard let match = text.trimmingCharacters(in: .whitespaces).wholeMatch(of: /([0-9]{1,2})(?::([0-5][0-9]))?/),
+              let hours = Int(match.1)
+        else { return nil }
+        let time = TimeInterval((hours * 60 + (match.2.flatMap { Int($0) } ?? 0)) * 60)
+        return time <= maximumTime ? time : nil
+    }
+
+    /// The day after `day`, or `nil` when it is later than the day of `now`.
+    /// The review never goes past today.
+    public static func day(after day: Date, now: Date, calendar: Calendar) -> Date? {
+        let next = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day)) ?? day
+        return next <= calendar.startOfDay(for: now) ? next : nil
+    }
+
+    /// Whether `project`'s rows show: its time is tracked, and its tracker
+    /// account keeps time, as `keepsTime` says.
+    static func isReviewed(_ project: Project, keepsTime: (TrackerAccount) -> Bool) -> Bool {
+        project.isTimeTracked && project.trackerAccount.map(keepsTime) == true
+    }
+
+    /// Whether the row of `key` lists before the row of `other`: issues in the
+    /// order keys sort in Finder, then the time without an issue.
+    private static func isListed(_ key: String?, before other: String?) -> Bool {
+        guard let key else { return false }
+        guard let other else { return true }
+        return key.localizedStandardCompare(other) == .orderedAscending
+    }
+
+    /// `time` in whole minutes, from 0:00 to ``maximumTime``.
+    static func held(_ time: TimeInterval) -> TimeInterval {
+        (min(max(0, time), maximumTime) / 60).rounded(.down) * 60
+    }
+
+    /// `text` cut to ``commentLimit`` UTF-16 code units, whole characters only.
+    static func capped(_ text: String) -> String {
+        var count = 0
+        return String(text.prefix { character in
+            count += character.utf16.count
+            return count <= commentLimit
+        })
+    }
+}
+
+extension TimeReview.Row {
+    /// The row of `items`, the day's parts of the project's entries on one
+    /// issue or on none, with `change` applied and `workspace`'s step.
+    init(
+        project: Project, day: Date, items: [DayLog.Item], change: ReviewChange?, workspace: Workspace,
+        projectKeys: Set<String?>,
+    ) {
+        var time = Tally()
+        for item in items {
+            time.add(item)
+        }
+        let links = items.compactMap(\.entry.issueLink)
+        self.project = project
+        // As History's issue totals: the latest title that is not empty.
+        issue = (links.last { !$0.title.isEmpty } ?? links.last)?.issue
+        self.time = time
+        stepMinutes = max(1, workspace.roundingStepMinutes)
+        rounded = TimeReview.rounded(time.tracked, toStep: stepMinutes)
+        ownTime = change?.minutes.map { TimeInterval($0 * 60) }
+        comment = change?.comment ?? ""
+        isLeftOut = change?.isLeftOut ?? false
+        self.day = day
+        entries = items.map(\.entry)
+        self.projectKeys = projectKeys
+    }
+}
+
+public extension TimeReview.Row {
+    /// Keeps `time` as his own number for the tracker, in whole minutes from
+    /// 0:00 to ``TimeReview/maximumTime``, and saves it.
+    func keep(_ time: TimeInterval, in context: ModelContext) throws {
+        try change(in: context) { $0.minutes = Int(TimeReview.held(time) / 60) }
+    }
+
+    /// Keeps `comment` as his comment for the tracker, cut to
+    /// ``TimeReview/commentLimit``, and saves it.
+    func keep(comment: String, in context: ModelContext) throws {
+        try change(in: context) { $0.comment = TimeReview.capped(comment) }
+    }
+
+    /// Keeps whether he left the row out, and saves it.
+    func keep(isLeftOut: Bool, in context: ModelContext) throws {
+        try change(in: context) { $0.isLeftOut = isLeftOut }
+    }
+
+    /// Links the row's entries to `issue`, or to none with `nil`, as the
+    /// entry sheet links an entry's issue, and carries his changes along. The
+    /// same key as the row's changes nothing.
+    ///
+    /// Every entry is checked first, and nothing changes when one is refused:
+    /// with ``EntryChangeError/runningBlock`` when it runs or its block runs,
+    /// as ``EntryEditor/update(_:to:at:)`` refuses, or with an
+    /// ``IssueLinkError`` when its project cannot link `issue`. An entry that
+    /// crosses midnight is stored once, so it takes the issue on both days.
+    ///
+    /// When the project has no row on `issue` that day, his changes move with
+    /// the row. When it has one, the two rows are one from then on, and the
+    /// merged row starts fresh, as the owner asked: both rows lose his number
+    /// and his left-out choice, so it goes with the rounded time and is sent.
+    /// Both comments stay, the other row's first, then "; " and the moved
+    /// row's, cut to ``TimeReview/commentLimit``.
+    func relink(to issue: Issue?, in context: ModelContext, at now: Date) throws {
+        guard issue?.key != self.issue?.key else { return }
+        try TimerEngine(context: context).settle(at: now)
+        for entry in entries {
+            guard !EntryEditor.isNoteOnly(entry) else { throw EntryChangeError.runningBlock }
+            try issue?.checkLinkable(for: entry.project)
+        }
+        for entry in entries {
+            try entry.link(fitting: issue)
+        }
+        let own = try stored(id, in: context)
+        let other = try stored(TimeReview.RowID(projectID: project.id, issueKey: issue?.key), in: context)
+        let merges = projectKeys.contains(issue?.key)
+        let comments = [other?.comment, own?.comment].compactMap(\.self).filter { !$0.isEmpty }
+        // With no row on `issue` that day, a change kept for it belongs to no
+        // row, so it goes, and the moved row's changes take its place.
+        if let other {
+            context.delete(other)
+        }
+        if merges {
+            if let own {
+                context.delete(own)
+            }
+            if !comments.isEmpty {
+                let merged = ReviewChange(day: day, projectID: project.id, issueKey: issue?.key)
+                merged.comment = TimeReview.capped(comments.joined(separator: "; "))
+                context.insert(merged)
+            }
+        } else {
+            own?.issueKey = issue?.key
+        }
+        try context.save()
+    }
+
+    /// Applies `edit` to the row's stored change, made first when it has
+    /// none, and saves it.
+    private func change(in context: ModelContext, _ edit: (ReviewChange) -> Void) throws {
+        let change = try stored(id, in: context) ?? {
+            let change = ReviewChange(day: day, projectID: project.id, issueKey: issue?.key)
+            context.insert(change)
+            return change
+        }()
+        edit(change)
+        try context.save()
+    }
+
+    /// The stored change of the row `id` on the row's day, or `nil` for none.
+    private func stored(_ id: TimeReview.RowID, in context: ModelContext) throws -> ReviewChange? {
+        let (day, projectID, key) = (day, id.projectID, id.issueKey)
+        // ponytail: the first of several. Only sync can make a second one;
+        // merge them when it arrives.
+        return try context.fetch(FetchDescriptor<ReviewChange>(predicate: #Predicate {
+            $0.day == day && $0.projectID == projectID && $0.issueKey == key
+        })).first
+    }
+}

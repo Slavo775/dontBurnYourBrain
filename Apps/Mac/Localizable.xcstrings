@@ -19,7 +19,16 @@
     "%@ finished" : {
 
     },
+    "%@ in breaks" : {
+
+    },
     "%@ is not running." : {
+
+    },
+    "%@ less than tracked" : {
+
+    },
+    "%@ more than tracked" : {
 
     },
     "%@ needs you" : {
@@ -31,6 +40,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ needs you, %2$@"
+          }
+        }
+      }
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
           }
         }
       }
@@ -170,6 +189,50 @@
         }
       }
     },
+    "%lld minutes less" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minute less"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutes less"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld minutes more" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minute more"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutes more"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld sessions need you" : {
       "localizations" : {
         "en" : {
@@ -232,6 +295,9 @@
 
     },
     "Add 15 minutes" : {
+
+    },
+    "Add a comment" : {
 
     },
     "Add a note" : {
@@ -424,6 +490,9 @@
     "Cancel the new account" : {
 
     },
+    "Change the issue" : {
+
+    },
     "Changes the block's issue" : {
 
     },
@@ -486,6 +555,15 @@
 
     },
     "Command bar shortcut" : {
+
+    },
+    "Comment" : {
+
+    },
+    "Comment for %@" : {
+
+    },
+    "Comment for the tracker" : {
 
     },
     "Connected" : {
@@ -620,10 +698,16 @@
     "Get a token" : {
 
     },
+    "Goes to the tracker" : {
+
+    },
     "History" : {
 
     },
     "Hours" : {
+
+    },
+    "Hours for %@" : {
 
     },
     "Idle" : {
@@ -633,6 +717,9 @@
 
     },
     "If the shortcut doesn't open the switcher, another app may use it." : {
+
+    },
+    "Include %@" : {
 
     },
     "Indigo" : {
@@ -793,6 +880,9 @@
     "No install of the hook into this file is on record." : {
 
     },
+    "No issue" : {
+
+    },
     "No issues in this session yet." : {
 
     },
@@ -809,6 +899,9 @@
 
     },
     "No sessions on this Mac." : {
+
+    },
+    "No time on this day went to a project whose tracker keeps time." : {
 
     },
     "No tracked project of %@ uses %@." : {
@@ -849,6 +942,9 @@
 
     },
     "Nothing running, %@ untracked" : {
+
+    },
+    "Nothing to review" : {
 
     },
     "Nothing tracked" : {
@@ -1007,6 +1103,9 @@
     "Rhythm" : {
 
     },
+    "Rounding and breaks follow each workspace" : {
+
+    },
     "Rounds before the long break" : {
 
     },
@@ -1125,6 +1224,9 @@
     "Starting at login is off for %@. Allow it in System Settings → Login Items." : {
 
     },
+    "Stays out until you choose an issue." : {
+
+    },
     "Switch" : {
 
     },
@@ -1141,6 +1243,9 @@
 
     },
     "Take each group with this command out of the file by hand:" : {
+
+    },
+    "Task" : {
 
     },
     "Teal" : {
@@ -1248,10 +1353,16 @@
     "The hooks in settings.json are not in the form Claude Code writes." : {
 
     },
+    "The issue could not be changed." : {
+
+    },
     "The key comes from the Power-Up you registered in Trello's admin portal." : {
 
     },
     "The profile has no settings.json." : {
+
+    },
+    "The review could not be read" : {
 
     },
     "The session switcher uses this shortcut." : {
@@ -1302,6 +1413,9 @@
     "This session's tab is gone." : {
 
     },
+    "This time includes a block that is still running. Change its issue after the block ends." : {
+
+    },
     "This tracker can't do that." : {
 
     },
@@ -1312,6 +1426,9 @@
 
     },
     "Time for a break" : {
+
+    },
+    "Time review" : {
 
     },
     "Time to stop or start the next one." : {
@@ -1334,6 +1451,29 @@
     },
     "Track time" : {
 
+    },
+    "Tracked" : {
+
+    },
+    "Tracked %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tracked %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Tracked %@, to send %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tracked %1$@, to send %2$@"
+          }
+        }
+      }
     },
     "Tracker" : {
 
@@ -1530,6 +1670,9 @@
     "left of %@, break in less than 1 min" : {
 
     },
+    "left out" : {
+
+    },
     "less than 1 min" : {
 
     },
@@ -1543,6 +1686,9 @@
 
     },
     "min" : {
+
+    },
+    "no breaks" : {
 
     },
     "not found" : {
@@ -1606,6 +1752,9 @@
 
     },
     "start a workspace" : {
+
+    },
+    "to send" : {
 
     },
     "“%@” already belongs to %@." : {

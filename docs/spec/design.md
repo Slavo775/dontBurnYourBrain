@@ -454,7 +454,7 @@ Only ⌥ Space and ⌥ Tab are global. Both can be changed in Settings, in case 
 
 ## The window
 
-Opened with ⌘O. It is used a few times a week, so it can afford detail. A sidebar on the left, 210 pt wide: Today, History, Sessions and Time review with a count of what is waiting. At the bottom of the sidebar, last week's totals per workspace, which double as the legend for the charts.
+Opened with ⌘O. It is used a few times a week, so it can afford detail. A sidebar on the left, 210 pt wide: Today, History, Sessions and Time review. At the bottom of the sidebar, last week's totals per workspace, which double as the legend for the charts.
 
 ### Today: plan the whole day
 
@@ -472,28 +472,30 @@ Opened with ⌘O. It is used a few times a week, so it can afford detail. A side
 
 ### Time review: the hours are yours to change
 
-Only for trackers that keep time, such as Jira. A project whose tracker keeps no time never appears here, and neither does a project whose time is not tracked.
+Only for projects whose tracker keeps time (`keepTime`), such as Jira. A project whose tracker keeps no time never appears here, and neither does a project whose time is not tracked. Jira declares `keepTime` with the sending card (#111), so with real data Time review stays hidden until then. The sample data shows it. The sidebar item, with the `checkmark` icon, appears only when at least one project has such a tracker. The words on the screen are generic, not Jira's.
 
-One row per task for the chosen day:
+Since card 110 any day can be reviewed. It opens on today, with previous, next and a date picker. A week at once is not built. A heading names each project, and under it one row per issue for the day:
 
-- a checkbox, the issue and its title
-- **Tracked:** what the timer measured, with the part spent in breaks ("3:11, 0:20 in breaks")
-- **Goes to the tracker:** the tracked time rounded by the workspace rule, with − and + to change it in steps, or a typed value
-- a comment for the tracker
-- a state: to send, sent, changed since it was sent, or left out
+- a switch to leave the row out, the issue and its title
+- **Tracked:** what the timer measured. Breaks count by each workspace's switch.
+- **Goes to the tracker:** the tracked time rounded by the workspace's step, with − and + to change it in steps, or a typed value. Each row rounds to the nearest step on its own, a tie goes up, and less than half a step is 0:00. Rows are not balanced against each other. A half-typed number stays on its day.
+- **Comment for the tracker:** at most 32,767 characters, Jira's maximum.
+- the issue can be changed from a picker headed "Recent", with the project's recent issues.
 
-Below: "Tracked 5:00, to send 5:00", and one button, "Send 2 worklogs (5:00)".
+The footer reads "Tracked 5:00, to send 5:00". There is no Send button yet. Sending, and the states after it, come with card #111, and the sidebar's count of what is waiting and the panel's "Log time" button come later.
 
-- A task without an issue stays out until one is chosen.
-- Nothing leaves until the button is pressed.
-- After sending, changing a number offers to update that worklog in the tracker. Removing a row deletes the worklog there.
+- A project's time without an issue is one "No issue" row with "Choose an issue". It is never sendable.
+- His changes are stored per day, project and issue in `ReviewChange`, and nothing leaves the Mac.
+- **Changing a row's issue** relinks that day's entries by the entry sheet's rules, and History shows the same. A row that includes a running block is refused: "This time includes a block that is still running. Change its issue after the block ends." A refusal stays on its day.
+- **Two rows on one issue.** When a relink puts a row onto an issue that already has a row that day, the merged row starts fresh. His hours and "left out" are dropped for both, so it shows the rounded tracked time and is included. Both comments are kept, joined by "; " and capped at 32,767. A move onto an issue with no row that day carries his changes.
+- Planned for sending, not built: after sending, changing a number offers to update that worklog in the tracker, and removing a row deletes the worklog there.
 
 ### What phase 1 builds
 
 A list of the day's entries instead of the timeline, and corrections by hand. The rules live in `DayLog` and `EntryEditor` in `DontBurnCore`.
 
 - **Opening.** ⌘O in the compact panel closes the panel and opens the window, once per press. The right-click menu has "Open the window" on ⌘O. The app stays an accessory app with no Dock icon. The window follows `-DontBurnAppearance`.
-- **The sidebar** is 210 pt and holds Today and History. Card 60 added last week's totals at its bottom ([below](#what-phase-2-builds)). The timeline comes in phase 5, and Sessions and Time review with their phases.
+- **The sidebar** is 210 pt and holds Today and History, and since card 110 Time review. Card 60 added last week's totals at its bottom ([below](#what-phase-2-builds)). The timeline comes in phase 5, and Sessions with its phase.
 - **A day** opens with the same table as Week and Month, since card 83: a row per workspace with its dot, its projects indented under it, the columns Work, Breaks and Total, then a Total row. It counts the one day by the rules of [the Week and Month table](#what-phase-2-builds), with active workspaces in the order from Settings, then archived ones, each only when it has time that day. The table is the list's first row, so a day with many projects scrolls as one. Below it a column header: Time, Workspace with its dot, Kind, Length and Note. The subtitle names the day alone.
 - **Lengths** are whole minutes, rounded down per entry, and every total is the sum of the rows.
 - **The running entry** reads "21:31–now" and counts up.

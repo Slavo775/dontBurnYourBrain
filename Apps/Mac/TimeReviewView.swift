@@ -1,0 +1,287 @@
+import AppKit
+import DontBurnCore
+import os
+import SwiftData
+import SwiftUI
+
+/// Time review: a day's tracked time per issue, for the trackers that keep
+/// time, rounded by each workspace's rule. Each row takes his hours, his
+/// comment and another issue, or is left out. Nothing is sent from here yet.
+///
+/// It opens on today, and goes back with previous, next and a picker, never
+/// past today. The rules live in ``DontBurnCore/TimeReview``. The look is the
+/// prototype's review screen: a header row, one row per issue with a line
+/// above it, and the totals under the last row.
+struct TimeReviewView: View {
+    let context: ModelContext
+    let fixedTime: Date?
+    let onChange: () -> Void
+
+    @Environment(\.trackers) private var trackers
+    @State private var day: Date
+    /// The row whose issue is being chosen, with its picker, or `nil`.
+    @State private var picking: Picking?
+    /// Why a row's issue was not changed, by row, on the day shown.
+    @State private var refusals: [TimeReview.RowID: String] = [:]
+    /// The latest save of the store, so a change shows at once.
+    @State private var savedAt = Date.now
+
+    init(context: ModelContext, fixedTime: Date?, onChange: @escaping () -> Void) {
+        self.context = context
+        self.fixedTime = fixedTime
+        self.onChange = onChange
+        _day = State(initialValue: Calendar.current.startOfDay(for: fixedTime ?? .now))
+    }
+
+    var body: some View {
+        let saved = savedAt
+        let now = fixedTime ?? .now
+        // Every second, so today's running entry counts up.
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            content(now: fixedTime ?? timeline.date, savedAt: saved)
+        }
+        // Rows of another day are other rows, so nothing half typed in one
+        // shows in the row with the same issue on the next day.
+        .id(day)
+        .onChange(of: day) {
+            refusals = [:]
+        }
+        .navigationTitle("Time review")
+        .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+        .toolbar {
+            // The prototype's subtitle at the right of the header, as plain text.
+            ToolbarItem {
+                Text("Rounding and breaks follow each workspace")
+                    .foregroundStyle(Color.muted)
+                    .fixedSize()
+                    .padding(.trailing, 8)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarItemGroup {
+                Button("Previous day", systemImage: "chevron.left") {
+                    day = DayLog.day(before: day, calendar: .current)
+                }
+                DatePicker(
+                    "Day",
+                    selection: Binding(get: { day }, set: { day = Calendar.current.startOfDay(for: $0) }),
+                    in: ...now,
+                    displayedComponents: .date,
+                )
+                .labelsHidden()
+                Button("Next day", systemImage: "chevron.right") {
+                    if let next = TimeReview.day(after: day, now: now, calendar: .current) {
+                        day = next
+                    }
+                }
+                .disabled(TimeReview.day(after: day, now: now, calendar: .current) == nil)
+            }
+        }
+        .sheet(item: $picking) { picking in
+            IssuePickerView(
+                picker: picking.picker, close: closePicker, take: { take($0, for: picking.row) },
+                isForSession: false,
+            )
+            .issuePickerKeys(picking.picker, close: closePicker, take: { take($0, for: picking.row) })
+            .padding(22)
+            .frame(width: 440, height: 420)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
+            savedAt = .now
+        }
+    }
+
+    /// The day's rows and totals as the store stood at `savedAt`.
+    @ViewBuilder
+    private func content(now: Date, savedAt _: Date) -> some View {
+        // A failed read shows a note instead of the rows; the log has the reason.
+        if let review = review(at: now) {
+            if review.workspaces.isEmpty {
+                ContentUnavailableView(
+                    "Nothing to review",
+                    systemImage: "checkmark",
+                    description: Text("No time on this day went to a project whose tracker keeps time."),
+                )
+            } else {
+                // The prototype's main area: 24 pt above, 28 pt at the sides and below.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ReviewColumns.header
+                        ForEach(review.workspaces) { workspace in
+                            ForEach(workspace.projects) { project in
+                                ProjectHeading(workspace: workspace.workspace, project: project.project)
+                                ForEach(project.rows) { row in
+                                    Color.line.frame(height: 1)
+                                    ReviewRow(
+                                        row: row, workspace: workspace.workspace, refusal: refusals[row.id],
+                                        context: context,
+                                    ) {
+                                        openPicker(for: row)
+                                    }
+                                }
+                            }
+                        }
+                        ReviewFooter(review: review)
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.top, 24)
+                    .padding(.bottom, 28)
+                }
+            }
+        } else {
+            ContentUnavailableView("The review could not be read", systemImage: "exclamationmark.triangle")
+        }
+    }
+
+    /// The day's review at `now`, or `nil` once the reason it could not be read is logged.
+    private func review(at now: Date) -> TimeReview? {
+        do {
+            return try TimeReview(
+                day: day, in: context, now: now, calendar: .current,
+                keepsTime: { trackers?.keepsTime($0, in: context) == true },
+            )
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
+                .error("Could not read a day's review: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// Opens the issue picker for `row`, with its project's tracker and the
+    /// issues the project's entries named lately.
+    private func openPicker(for row: TimeReview.Row) {
+        let project = row.project
+        let tracker = project.trackerAccount.flatMap { account in
+            trackers?.pickerTracker(for: account, scope: project.trackerScope, in: context)
+        }
+        picking = Picking(row: row, picker: IssuePicker(
+            title: project.name.shownName, current: row.issue, earlier: project.recentIssues(), tracker: tracker,
+            clock: ContinuousClock(),
+        ))
+    }
+
+    private func closePicker() {
+        picking = nil
+    }
+
+    /// Does what `choice` of the picker offers for `row`: opens the current
+    /// issue's address, or links the row to the chosen issue or to none.
+    private func take(_ choice: IssuePicker.Row, for row: TimeReview.Row) {
+        switch choice {
+        case let .open(_, address):
+            // Only an `https` address, and only because the owner asked.
+            NSWorkspace.shared.open(address)
+        case .takeOff:
+            relink(row, to: nil)
+        case let .use(issue), let .issue(issue):
+            relink(row, to: issue)
+        case .heading, .loading, .failed, .noMatch, .noIssues:
+            break
+        }
+    }
+
+    /// Links `row`'s entries to `issue`, or says why not under the row.
+    private func relink(_ row: TimeReview.Row, to issue: Issue?) {
+        picking = nil
+        do {
+            try row.relink(to: issue, in: context, at: fixedTime ?? .now)
+            refusals[row.id] = nil
+            onChange()
+        } catch EntryChangeError.runningBlock {
+            // The entry sheet's sentence speaks of a note, which the review has none of.
+            refusals[row.id] = String(
+                localized: "This time includes a block that is still running. Change its issue after the block ends.",
+            )
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
+                .error("Could not change a row's issue: \(error.localizedDescription)")
+            refusals[row.id] = String(localized: "The issue could not be changed.")
+        }
+    }
+}
+
+/// The row whose issue is being chosen, and its picker.
+private struct Picking: Identifiable {
+    let row: TimeReview.Row
+    let picker: IssuePicker
+
+    var id: TimeReview.RowID {
+        row.id
+    }
+}
+
+/// The prototype's review columns: the switch, the task, the tracked time,
+/// what goes to the tracker, and the comment. The task and the comment share
+/// what is left of the width.
+enum ReviewColumns {
+    static let spacing: CGFloat = 16
+    static let check: CGFloat = 20
+    static let tracked: CGFloat = 96
+    static let toTracker: CGFloat = 170
+
+    static var header: some View {
+        HStack(alignment: .lastTextBaseline, spacing: spacing) {
+            Color.clear.frame(width: check, height: 1)
+            Text("Task").frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            Text("Tracked").frame(width: tracked, alignment: .trailing)
+            Text("Goes to the tracker").frame(width: toTracker, alignment: .leading)
+            Text("Comment for the tracker").frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
+        // Two lines rather than cut, while the window is narrower than the prototype's.
+        .lineLimit(2)
+        .fixedSize(horizontal: false, vertical: true)
+        .font(.callout.weight(.semibold))
+        .foregroundStyle(Color.muted)
+        .padding(.bottom, 6)
+        .frame(minHeight: 30, alignment: .bottom)
+        // Each row's controls and numbers name what they are.
+        .accessibilityHidden(true)
+    }
+}
+
+/// A project's rows start under its workspace's and its own name, in the
+/// prototype's style for a group in a list.
+private struct ProjectHeading: View {
+    let workspace: Workspace
+    let project: Project
+
+    var body: some View {
+        Text("\(workspace.name.shownName) · \(project.name.shownName)")
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Color.muted)
+            .lineLimit(1)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// "Tracked h:mm, to send h:mm" under the last row: every row's tracked
+/// time, and what the rows that are sent send.
+private struct ReviewFooter: View {
+    let review: TimeReview
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Color.line.frame(height: 1)
+            let tracked = MenuBarLabel.hoursAndMinutes(review.tracked)
+            let toSend = MenuBarLabel.hoursAndMinutes(review.toSend)
+            Text("Tracked \(tracked), to send \(toSend)")
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .accessibilityLabel(Text(
+                    "Tracked \(spokenTime(review.tracked)), to send \(spokenTime(review.toSend))",
+                ))
+        }
+        .padding(.top, 26)
+    }
+}
+
+#Preview {
+    if let container = ModelContainer.sample {
+        TimeReviewView(
+            context: container.mainContext, fixedTime: Date(timeIntervalSince1970: 1_768_466_490), onChange: {},
+        )
+        .environment(\.trackers, .sample)
+        .frame(width: 900, height: 400)
+    }
+}

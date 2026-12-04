@@ -205,9 +205,9 @@ struct DontBurnApp: App {
     }
 
     /// The sample set in memory with `-DontBurnSampleData YES`, seeded at
-    /// `now` with weeks of history before it, otherwise the store on disk in
-    /// the folder named after the bundle identifier, with the presets the app
-    /// comes with, added once.
+    /// `now` with weeks of history before it and a day for the time review,
+    /// otherwise the store on disk in the folder named after the bundle
+    /// identifier, with the presets the app comes with, added once.
     ///
     /// With the sample set, `scenario`, from `-DontBurnTimerState <scenario>`,
     /// also puts the timer into one of the ``TimerScenario`` states.
@@ -221,6 +221,7 @@ struct DontBurnApp: App {
                 let container = try ModelStore.inMemory()
                 try SampleData.seed(into: container.mainContext, now: now)
                 try SampleData.seedHistory(into: container.mainContext, now: now, calendar: .current)
+                try SampleData.seedReview(into: container.mainContext, now: now, calendar: .current)
                 if let scenario {
                     try scenario.apply(to: container.mainContext, now: now)
                     log.info("Put the sample timer into the \(scenario.rawValue) state")
