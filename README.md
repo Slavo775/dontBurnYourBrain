@@ -4,7 +4,7 @@ One menu bar for time, tasks and agent terminals.
 
 A macOS app, with an iPhone companion later, for people who work across several organizations with many AI agent sessions open at once. You commit a block of time to one workspace, see which agent sessions belong to it and jump to the right terminal in one click, and end the day with hours ready to log to Jira.
 
-**Status: early.** Nothing here is usable yet. The plan is in [docs/spec/plan.md](docs/spec/plan.md).
+**Status: early.** Version 0.4.0 is the first with issue trackers: you can connect Jira and Trello, see the issue each agent session works on, and send a day's hours to Jira. It is built from source and not signed. The changes of each version are in [CHANGELOG.md](CHANGELOG.md). The plan is in [docs/spec/plan.md](docs/spec/plan.md).
 
 ## What it will do
 
