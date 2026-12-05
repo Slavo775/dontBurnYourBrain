@@ -213,7 +213,7 @@ What card 109 builds: a block can start on an issue, and its entries carry it. T
 - **The custom block form** has an Issue row after Project. It opens on the issue of the project's one waiting or working session. ⌘N does nothing while its issue page shows.
 - **Changing the issue mid-block.** While working, the running work entry ends at now and a new one starts with the new issue. An entry under 60 s old is relabelled instead (`TimerEngine.relabelSeconds`). While paused or on a break, only the block changes, and the next work entry takes the new issue. A running break keeps its issue. Taking the issue off follows the same rule. A break takes the block's issue when it begins.
 - **A project whose time is not tracked** is never offered an issue (`Issue.isOffered`, `Issue.linkable`, `IssueLinkError.notTimeTracked`). A stored issue stays visible and can only be opened or taken off.
-- **A typed key,** or one a session reports, on a project with a tracker is saved as that tracker's issue without asking the tracker. Sending worklogs must look the key up first.
+- **A typed key,** or one a session reports, on a project with a tracker is saved as that tracker's issue without asking the tracker. Sending worklogs looks the key up first, since card #111.
 - **Today's entry sheet** has an Issue row with the same picker. For a project whose time is not tracked it shows only while an issue is stored.
 - **History and Today.** The tables put issue rows under their project, or under the workspace for an entry with no project, sorted by key and indented. Each row sums its entries. An issue whose only entries are breaks that do not count shows 0:00, as projects do.
 - **The CSV file** has the columns `issue` (the key) and `issue title` after `project`, with the same formula guard as the other text.
@@ -454,7 +454,7 @@ Only ⌥ Space and ⌥ Tab are global. Both can be changed in Settings, in case 
 
 ## The window
 
-Opened with ⌘O. It is used a few times a week, so it can afford detail. A sidebar on the left, 210 pt wide: Today, History, Sessions and Time review. At the bottom of the sidebar, last week's totals per workspace, which double as the legend for the charts.
+Opened with ⌘O. It is used a few times a week, so it can afford detail. A sidebar on the left, 210 pt wide: Today, History, Sessions and Time review, with an amber count of what is waiting today. At the bottom of the sidebar, last week's totals per workspace, which double as the legend for the charts.
 
 ### Today: plan the whole day
 
@@ -472,7 +472,7 @@ Opened with ⌘O. It is used a few times a week, so it can afford detail. A side
 
 ### Time review: the hours are yours to change
 
-Only for projects whose tracker keeps time (`keepTime`), such as Jira. A project whose tracker keeps no time never appears here, and neither does a project whose time is not tracked. Jira declares `keepTime` with the sending card (#111), so with real data Time review stays hidden until then. The sample data shows it. The sidebar item, with the `checkmark` icon, appears only when at least one project has such a tracker. The words on the screen are generic, not Jira's.
+Only for projects whose tracker keeps time (`keepTime`), such as Jira. A project whose tracker keeps no time never appears here, and neither does a project whose time is not tracked. Jira declares `keepTime` since card #111, so a project on a Jira account has Time review. Trello keeps no time. The sample data shows it too. The sidebar item, with the `checkmark` icon, appears only when at least one project has such a tracker. The words on the screen are generic, not Jira's.
 
 Since card 110 any day can be reviewed. It opens on today, with previous, next and a date picker. A week at once is not built. A heading names each project, and under it one row per issue for the day:
 
@@ -482,13 +482,35 @@ Since card 110 any day can be reviewed. It opens on today, with previous, next a
 - **Comment for the tracker:** at most 32,767 characters, Jira's maximum.
 - the issue can be changed from a picker headed "Recent", with the project's recent issues.
 
-The footer reads "Tracked 5:00, to send 5:00". There is no Send button yet. Sending, and the states after it, come with card #111, and the sidebar's count of what is waiting and the panel's "Log time" button come later.
+The panel's "Log time" button comes later. See [Sending](#time-review-sending) below for the footer, the Send button and the states after it.
 
 - A project's time without an issue is one "No issue" row with "Choose an issue". It is never sendable.
 - His changes are stored per day, project and issue in `ReviewChange`, and nothing leaves the Mac.
 - **Changing a row's issue** relinks that day's entries by the entry sheet's rules, and History shows the same. A row that includes a running block is refused: "This time includes a block that is still running. Change its issue after the block ends." A refusal stays on its day.
 - **Two rows on one issue.** When a relink puts a row onto an issue that already has a row that day, the merged row starts fresh. His hours and "left out" are dropped for both, so it shows the rounded tracked time and is included. Both comments are kept, joined by "; " and capped at 32,767. A move onto an issue with no row that day carries his changes.
-- Planned for sending, not built: after sending, changing a number offers to update that worklog in the tracker, and removing a row deletes the worklog there.
+- **A row with a worklog in the tracker** cannot change its issue. The relink is refused with "This time is in the tracker. Untick the row and send to remove it, then change the issue." (`TimeReviewError.inTracker`). Pressing Send clears the message.
+- **Deleted time.** A sent row whose time is deleted stays at 0:00, so its worklog can still be removed.
+
+#### Time review: sending
+
+What card #111 builds. Sending is one confirmed click, and the worklogs can be changed or removed afterwards. The rules live in `WorklogSender`, `TimeReview+Worklogs` and `SchemaV5.WorklogPush` in `DontBurnCore`, and the views in `Apps/Mac/TimeReviewSending.swift`. Only an adapter that declares `keepTime` gets a Send button, and so far that is Jira. With no tracker that keeps time, Time review is hidden and nothing nags.
+
+- **The footer** reads "Tracked 5:17, going to the tracker 5:15". The status line is "Nothing has been sent yet." or "Sent. Change a number or untick a row, then send again." The button says what it will do: "Send 2 worklogs (5:00)", "Send 2, update 1 and remove 1", "Everything is in the tracker", "Nothing selected" or "Sending…".
+- **The sheet** is titled "Send to the tracker?", then "To <site>", then one step per row: Add, Update or Remove. Nothing goes out before he confirms. Unticking a sent row means remove. The app never sends by itself.
+- **Before the sheet** the app only reads. It looks each key up, checks the account, and reads the worklog before an update or a removal. It does not read Jira when a day opens.
+- **A worklog changed in Jira by hand.** When Jira's hours or comment differ from what was sent, the sheet shows an amber line: "The tracker has 0:20 and "…" now, changed there since it was sent. Yours replaces it." His click decides. A worklog deleted in Jira (404) turns the row back to "not sent".
+- **The start.** A worklog starts at the row's first entry that day, in the Mac's time zone. For an entry from the day before, it starts at midnight.
+- **Row states:** to send, in the tracker, "changed, tracker has 0:30", failed with its reason, and left out. A row also has a note when its tracker account is gone, or when the worklog went to another account.
+- **Failure reasons:**
+  - "The tracker asked to wait. Try again in a few minutes."
+  - "No answer came, so the tracker may have it. Trying again looks for it first."
+  - "The tracker could not be reached. Nothing went out. Try again."
+  - "The tracker's answer could not be read. Try again later."
+- **One failure does not stop the others.** Retry is the same button, never automatic.
+- **Sending twice never makes two worklogs.** A row whose add may have been made is looked for among the issue's worklogs before it is added again, by author, a start within a minute, and the seconds. Only a match is taken as sent.
+- **Estimates.** Jira's defaults are kept, so adds and removals change the issue's remaining estimate, as Jira's own Log work does, and Jira notifies the people it usually notifies.
+- **The sidebar** shows an amber count beside Time review: today's rows waiting to be sent, updated or removed. Other days are not counted. The sidebar stays 210 pt.
+- **Not built:** Tempo, which the owner does not use, and sending a week at once.
 
 ### What phase 1 builds
 

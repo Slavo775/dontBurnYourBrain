@@ -40,6 +40,7 @@ The app reads these arguments from the command line, so a check or a screenshot 
 | `-DontBurnSimulatedIdle 90` | Replaces the real idle reading: input comes once every that many seconds from launch, so each cycle is a time away that ends in a return. It repeats, so a second cycle before the answer widens the question. Use a cycle longer than the threshold, such as 90 with `-DontBurnAwayMinutes 1`. Only ASCII digits, at most six of them, from 1 to 86400. Anything else is ignored. It cannot simulate a sleep. With `-DontBurnFixedTime` the clock stands still, and no time away is noticed at all. |
 | `-DontBurnExportFolder <folder>` | The folder History's save panel opens in for Export…. The value must be an absolute path of at most 1024 bytes to a folder that exists, or it is ignored. It only sets where the panel opens: nothing is written until Save. |
 | `-DontBurnTrelloAddress http://127.0.0.1:8099` | Points the Trello adapter at a local stand-in instead of `api.trello.com`. Only plain http to a loopback address works, at most 64 characters. Anything else is ignored. See [Trello stand-in](#trello-stand-in). |
+| `-DontBurnJiraAddress http://127.0.0.1:8099` | With `-DontBurnSampleData`, points the sample Jira accounts at a local stand-in, each with a made-up sign-in kept in memory, so the sample review day can be sent. Read only in the Dev build, and only plain http to a loopback address works, at most 64 characters. Anything else is ignored. See [Jira stand-in](#jira-stand-in). |
 | `-DontBurnLoginItem stand-in` | Shows the Start at login switch in Settings → General, which the Dev build otherwise leaves out. Dev never registers with the system either way. Values: `system` (the Dev app's own status, read from the system, with the switch disabled), `stand-in` (a login item in memory that starts off and follows the switch for the life of the app), `refuse` (in memory, and every registration fails with "macOS refused the change: The stand-in refuses every registration."), and `approval` (in memory, already switched off in System Settings, so the note and the Open button show). An unknown value, or one longer than 16 bytes, is ignored, and the section stays hidden. |
 
 ```sh
@@ -49,6 +50,19 @@ open -g DerivedData/Build/Products/Debug/DontBurn.app --args -DontBurnFixedTime 
 ### Trello stand-in
 
 `scripts/trello-stand-in/serve [port]` serves neutral Trello answers from `scripts/trello-stand-in/responses/` on 127.0.0.1 only, so macOS asks nothing about the local network. It prints its address and process ID, and runs until stopped by that ID. It ignores the query and the `Authorization` header, so any key and token work. Start the Dev build with `-DontBurnTrelloAddress` and the printed address. A Release build ignores the argument.
+
+### Jira stand-in
+
+`scripts/jira-stand-in/serve [port]` serves Jira Cloud REST v3 answers on 127.0.0.1 only, with Acme issues and worklogs kept in memory. It prints its address, process ID and log file, and runs until stopped by that ID. Any email and token work. It starts with the two worklogs the sample data says were sent. Start the Dev build with `-DontBurnSampleData YES -DontBurnJiraAddress` and the printed address, then send the sample review day. The log has one line per request, never a comment or a header. Switches are environment variables, counting worklog writes from the start:
+
+| Switch | Effect |
+|---|---|
+| `JIRA_STAND_IN_BUSY=<n>` | Answers 429 to the next n writes, with `Retry-After` from `JIRA_STAND_IN_RETRY_AFTER` (1 by default). |
+| `JIRA_STAND_IN_CUT_AFTER=<n>` | After n writes, drops every request without an answer, as if the network were gone. |
+| `JIRA_STAND_IN_LOSE=<n>` | Takes the next n writes, then drops their answers. |
+| `JIRA_STAND_IN_GARBLE=<n>` | Takes the next n adds and changes, then answers 2xx with a body the app cannot read. |
+
+`kill -USR1 <process ID>` turns every switch off and keeps the worklogs, so a retry reaches the same stand-in.
 
 Without `-DontBurnSampleData`, the Dev build keeps its data in `~/Library/Application Support/io.github.slavo775.dontburn.dev/DontBurn.store`, the projects' folders in `Local.store` next to it, and the agent sessions in `Sessions.json`. Its hook channel, `Hook.socket`, sits in the same folder, and is not opened with the sample data. The hook installer's records and backups, in `HookInstalls/`, sit there too, with the sample data as well. The folder is named after the bundle identifier, so the Release app's data is never touched.
 
