@@ -6,16 +6,19 @@ import Testing
 
 // Card #111's desk: card #110's review desk, with a tracker that keeps
 // worklogs in memory, writes down every call, and fails the calls it is told
-// to. Nothing reaches the network.
+// to, or holds until the test lets it go. Nothing reaches the network.
 
 /// Acme's Jira as a sample tracker that knows ``SampleData/otherIssues`` too
 /// and keeps worklogs, which writes down each call as `verb key`, such as
-/// `add ACM-412` or `read ACM-398 20002`, and fails the calls it was told to.
+/// `add ACM-412` or `read ACM-398 20002`, fails the calls it was told to, and
+/// holds a call it was told to hold until ``release(_:)``.
 final class WorklogTracker: IssueTracking {
     private struct State {
         var calls: [String] = []
         var failures: [String: [any Error & Sendable]] = [:]
-        var lost: Set<String> = []
+        var lost: [String: any Error & Sendable] = [:]
+        var holds: Set<String> = []
+        var held: [String: CheckedContinuation<Void, Never>] = [:]
     }
 
     let capabilities: Set<TrackerCapability>
@@ -44,16 +47,42 @@ final class WorklogTracker: IssueTracking {
         state.withLock { $0.failures[call, default: []].append(error) }
     }
 
-    /// Makes the next add of `key` take effect and then lose its answer.
-    func loseAnswer(toAdd key: String) {
-        state.withLock { _ = $0.lost.insert("add \(key)") }
+    /// Makes the next add of `key` take effect and then throw `error`, as an
+    /// answer that was lost, or one that came and can't be read.
+    func loseAnswer(toAdd key: String, with error: any Error & Sendable = IssueTrackerError.noAnswer) {
+        state.withLock { $0.lost["add \(key)"] = error }
+    }
+
+    /// Makes the next call that starts with `call` wait, once it is written
+    /// down and before it takes effect, until ``release(_:)``.
+    func hold(_ call: String) {
+        state.withLock { _ = $0.holds.insert(call) }
+    }
+
+    /// Whether a call that starts with `call` waits now.
+    func isHolding(_ call: String) -> Bool {
+        state.withLock { $0.held[call] != nil }
+    }
+
+    /// Lets the call held for `call` go on.
+    func release(_ call: String) {
+        state.withLock { $0.held.removeValue(forKey: call) }?.resume()
+    }
+
+    /// Waits, by yielding and never sleeping, until a call that starts with
+    /// `call` is held.
+    func waitUntilHolding(_ call: String) async throws {
+        for _ in 0 ..< 100_000 where !isHolding(call) {
+            await Task.yield()
+        }
+        try #require(isHolding(call))
     }
 
     /// Forgets every failure still waiting, as when the network comes back.
     func heal() {
         state.withLock { state in
             state.failures = [:]
-            state.lost = []
+            state.lost = [:]
         }
     }
 
@@ -77,8 +106,18 @@ final class WorklogTracker: IssueTracking {
         }
     }
 
-    private func isLost(_ call: String) -> Bool {
-        state.withLock { $0.lost.remove(call) != nil }
+    private func lostAnswer(_ call: String) -> (any Error)? {
+        state.withLock { $0.lost.removeValue(forKey: call) }
+    }
+
+    private func waitIfHeld(_ call: String) async {
+        let hold = state.withLock { state in
+            state.holds.first { call.hasPrefix($0) }.map { state.holds.remove($0) ?? $0 }
+        }
+        guard let hold else { return }
+        await withCheckedContinuation { continuation in
+            state.withLock { $0.held[hold] = continuation }
+        }
     }
 
     func checkSignIn() async throws {}
@@ -97,14 +136,16 @@ final class WorklogTracker: IssueTracking {
 
     func issue(for reference: String) async throws -> DontBurnCore.Issue? {
         try record("look up \(reference)")
+        await waitIfHeld("look up \(reference)")
         return try await sample.issue(for: reference)
     }
 
     func addWorklog(_ draft: WorklogDraft, to issueKey: String) async throws -> Worklog {
         try record("add \(issueKey) \(draft.seconds)")
+        await waitIfHeld("add \(issueKey) \(draft.seconds)")
         let made = try await sample.addWorklog(draft, to: issueKey)
-        if isLost("add \(issueKey)") {
-            throw IssueTrackerError.noAnswer
+        if let error = lostAnswer("add \(issueKey)") {
+            throw error
         }
         return made
     }

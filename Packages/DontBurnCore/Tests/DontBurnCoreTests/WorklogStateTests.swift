@@ -188,3 +188,13 @@ private let issue436 = SampleData.otherIssues[0]
     #expect(try count(at: at(600 + 1440)) == 0)
     #expect(try TimeReview.waitingCount(in: desk.context, now: at(600), calendar: prague) { _ in false } == 0)
 }
+
+@Test func `an add going out, or cut off by a quit, with no reason kept, reads to send`() throws {
+    let desk = try ReviewDesk()
+    try desk.entry(0, 60, on: issue412)
+    try desk.sentPush("ACM-412", id: nil, minutes: 60, isUnknown: true)
+
+    #expect(try stateLines(desk.review()) == ["ACM-412 toSend add"])
+    #expect(try TimeReview.waitingCount(in: desk.context, now: at(600), calendar: prague, keepsTime: sampleKeepsTime)
+        == 1)
+}
