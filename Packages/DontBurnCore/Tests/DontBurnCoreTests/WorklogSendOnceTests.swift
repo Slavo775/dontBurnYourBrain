@@ -9,7 +9,8 @@ import Testing
 // nothing was made clears that.
 
 @MainActor
-@Test func `while a send runs, another check or send on the same sender is refused as busy`() async throws {
+@Test(.timeLimit(.minutes(1)))
+func `while a send runs, another check or send on the same sender is refused as busy`() async throws {
     let desk = try ReviewDesk()
     let tracker = WorklogTracker()
     try desk.entry(0, 60, on: issue412)
@@ -32,7 +33,8 @@ import Testing
 }
 
 @MainActor
-@Test func `while a check runs, another check or a send is refused, and work ends after a failure too`() async throws {
+@Test(.timeLimit(.minutes(1)))
+func `while a check runs, another check or a send is refused, and work ends after a failure too`() async throws {
     let desk = try ReviewDesk()
     let tracker = WorklogTracker()
     try desk.entry(0, 60, on: issue412)
@@ -58,7 +60,8 @@ import Testing
 }
 
 @MainActor
-@Test func `two sends of the same add, the second started before the first is answered, post it once`() async throws {
+@Test(.timeLimit(.minutes(1)))
+func `two sends of the same add, the second started before the first is answered, post it once`() async throws {
     let desk = try ReviewDesk()
     let tracker = WorklogTracker()
     try desk.entry(0, 60, on: issue412)
@@ -172,7 +175,8 @@ func `an add refused, or that never left, clears the maybe-sent mark`(
 }
 
 @MainActor
-@Test func `the row is saved as maybe sent before its add goes out, and reads to send meanwhile`() async throws {
+@Test(.timeLimit(.minutes(1)))
+func `the row is saved as maybe sent before its add goes out, and reads to send meanwhile`() async throws {
     let desk = try ReviewDesk()
     let tracker = WorklogTracker()
     try desk.entry(0, 60, on: issue412)

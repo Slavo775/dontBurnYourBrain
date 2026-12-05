@@ -19,6 +19,13 @@ final class WorklogTracker: IssueTracking {
         var lost: [String: any Error & Sendable] = [:]
         var holds: Set<String> = []
         var held: [String: CheckedContinuation<Void, Never>] = [:]
+        var waiting: [String: [Waiter]] = [:]
+    }
+
+    /// A test waiting for a held call, see ``waitUntilHolding(_:)``.
+    private struct Waiter {
+        let id: UUID
+        let continuation: CheckedContinuation<Void, Never>
     }
 
     let capabilities: Set<TrackerCapability>
@@ -59,23 +66,42 @@ final class WorklogTracker: IssueTracking {
         state.withLock { _ = $0.holds.insert(call) }
     }
 
-    /// Whether a call that starts with `call` waits now.
-    func isHolding(_ call: String) -> Bool {
-        state.withLock { $0.held[call] != nil }
-    }
-
     /// Lets the call held for `call` go on.
     func release(_ call: String) {
         state.withLock { $0.held.removeValue(forKey: call) }?.resume()
     }
 
-    /// Waits, by yielding and never sleeping, until a call that starts with
-    /// `call` is held.
+    /// Returns once the call held for `call` waits: at once when it waits
+    /// already, or when it starts to. It waits for that event, never for a
+    /// time or a count of yields, so a busy machine only makes it later.
+    ///
+    /// When the test is cancelled first, as its time limit does, it stops
+    /// waiting and fails, so a call that is never held fails the test instead
+    /// of hanging the run.
     func waitUntilHolding(_ call: String) async throws {
-        for _ in 0 ..< 100_000 where !isHolding(call) {
-            await Task.yield()
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let isReady = state.withLock { state in
+                    if state.held[call] != nil || Task.isCancelled {
+                        return true
+                    }
+                    state.waiting[call, default: []].append(Waiter(id: id, continuation: continuation))
+                    return false
+                }
+                if isReady {
+                    continuation.resume()
+                }
+            }
+        } onCancel: {
+            // Taken out under the lock, so it is resumed once, here or by the held call.
+            let waiter = state.withLock { state -> Waiter? in
+                guard let index = state.waiting[call]?.firstIndex(where: { $0.id == id }) else { return nil }
+                return state.waiting[call]?.remove(at: index)
+            }
+            waiter?.continuation.resume()
         }
-        try #require(isHolding(call))
+        try #require(state.withLock { $0.held[call] != nil }, "\(call) was never held")
     }
 
     /// Forgets every failure still waiting, as when the network comes back.
@@ -116,7 +142,14 @@ final class WorklogTracker: IssueTracking {
         }
         guard let hold else { return }
         await withCheckedContinuation { continuation in
-            state.withLock { $0.held[hold] = continuation }
+            // Kept and announced under one lock, so no waiter can miss it.
+            let waiters = state.withLock { state in
+                state.held[hold] = continuation
+                return state.waiting.removeValue(forKey: hold) ?? []
+            }
+            for waiter in waiters {
+                waiter.continuation.resume()
+            }
         }
     }
 
