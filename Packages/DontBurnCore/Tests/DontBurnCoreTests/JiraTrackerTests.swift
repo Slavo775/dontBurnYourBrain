@@ -354,9 +354,8 @@ func `a network failure means the site could not be reached`(code: URLError.Code
 
 // MARK: - Capabilities
 
-@Test func `a Jira tracker lists, searches, looks up, links time and lists scopes, but keeps no time yet`() throws {
+@Test func `a Jira tracker lists, searches, looks up, links time, keeps time and lists scopes`() throws {
     let tracker: any IssueTracking = try acmeJira(FakeJira())
 
-    #expect(tracker.capabilities == [.listMyIssues, .search, .lookUp, .linkTime, .listScopes])
-    #expect(!tracker.capabilities.contains(.keepTime))
+    #expect(tracker.capabilities == [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes])
 }

@@ -13,6 +13,7 @@ extension ModelContainer {
             try SampleData.seed(into: container.mainContext, now: now)
             try SampleData.seedHistory(into: container.mainContext, now: now, calendar: .current)
             try SampleData.seedReview(into: container.mainContext, now: now, calendar: .current)
+            try SampleData.seedWorklogs(into: container.mainContext, now: now, calendar: .current)
             return container
         } catch {
             return nil

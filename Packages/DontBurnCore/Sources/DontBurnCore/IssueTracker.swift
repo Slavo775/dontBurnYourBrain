@@ -111,6 +111,47 @@ public enum IssueTrackerError: Error, Equatable, Sendable {
     case busy
     /// The tracker's answer was too large, of a shape or status the app does not expect.
     case unexpectedResponse
+    /// A change went out and no answer came, as when the connection dropped
+    /// or timed out after the request was sent, so whether the tracker made
+    /// it is unknown.
+    case noAnswer
+}
+
+/// What one worklog sends to a tracker.
+public struct WorklogDraft: Hashable, Sendable {
+    /// The time, in seconds.
+    public let seconds: Int
+    /// When the work started.
+    public let start: Date
+    /// The time zone `start` is written in, the Mac's.
+    public let timeZone: TimeZone
+    /// The comment, empty for none.
+    public let comment: String
+
+    /// A worklog of `seconds` from `start`, written in `timeZone`, with `comment`.
+    public init(seconds: Int, start: Date, timeZone: TimeZone, comment: String) {
+        self.seconds = seconds
+        self.start = start
+        self.timeZone = timeZone
+        self.comment = comment
+    }
+}
+
+/// One worklog as a tracker keeps it.
+public struct Worklog: Hashable, Sendable {
+    /// The tracker's id of the worklog.
+    public let id: String
+    /// The time, in seconds.
+    public let seconds: Int
+    /// The comment as plain text, empty for none.
+    public let comment: String
+
+    /// The worklog `id` of `seconds`, with `comment`.
+    public init(id: String, seconds: Int, comment: String) {
+        self.id = id
+        self.seconds = seconds
+        self.comment = comment
+    }
 }
 
 /// One issue tracker, reached through its adapter.
@@ -150,6 +191,30 @@ public protocol IssueTracking: Sendable {
     /// number on a project with no board, its `nil` says nothing. Asks nothing
     /// of the tracker.
     func canLookUp(_ reference: String) -> Bool
+
+    /// Adds `draft` as a worklog to the issue `issueKey`, and returns it.
+    /// Needs ``TrackerCapability/keepTime``.
+    ///
+    /// Throws ``IssueTrackerError/noAnswer`` when the request went out and no
+    /// answer came, so the worklog may exist: look for it with
+    /// ``worklog(matching:on:)`` before adding it again.
+    func addWorklog(_ draft: WorklogDraft, to issueKey: String) async throws -> Worklog
+
+    /// Changes the worklog `id` of the issue `issueKey` to `seconds` and
+    /// `comment`, and returns it. Its start stays. Needs ``TrackerCapability/keepTime``.
+    func updateWorklog(_ id: String, on issueKey: String, seconds: Int, comment: String) async throws -> Worklog
+
+    /// Removes the worklog `id` of the issue `issueKey`. Needs ``TrackerCapability/keepTime``.
+    func removeWorklog(_ id: String, from issueKey: String) async throws
+
+    /// The worklog `id` of the issue `issueKey`, or `nil` when the tracker
+    /// says it is gone. Any other failure throws. Needs ``TrackerCapability/keepTime``.
+    func worklog(_ id: String, on issueKey: String) async throws -> Worklog?
+
+    /// The worklog of the issue `issueKey` that adding `draft` made, or `nil`
+    /// when there is none, for an add whose answer was lost. Needs
+    /// ``TrackerCapability/keepTime``.
+    func worklog(matching draft: WorklogDraft, on issueKey: String) async throws -> Worklog?
 }
 
 public extension IssueTracking {
@@ -158,74 +223,29 @@ public extension IssueTracking {
     func canLookUp(_: String) -> Bool {
         true
     }
-}
 
-/// A tracker that serves sample issues and scopes with no network, for tests
-/// and the sample data: ``SampleData/issues`` and ``SampleData/trackerScopes``
-/// by default.
-///
-/// Its capabilities are set per instance, so one can keep time and another not.
-public struct SampleIssueTracker: IssueTracking {
-    /// What this tracker can do.
-    public let capabilities: Set<TrackerCapability>
-    /// The issues it serves, all assigned to the user.
-    public let issues: [Issue]
-    /// The issues assigned to someone else, which only search and lookup find.
-    public let others: [Issue]
-    /// The scopes it lists.
-    public let listedScopes: [TrackerScope]
-
-    /// A sample tracker that can do what `capabilities` holds, everything by
-    /// default, and serves `issues`, `others` and `scopes`.
-    public init(
-        capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases),
-        issues: [Issue] = SampleData.issues,
-        others: [Issue] = [],
-        scopes: [TrackerScope] = SampleData.trackerScopes,
-    ) {
-        self.capabilities = capabilities
-        self.issues = issues
-        self.others = others
-        listedScopes = scopes
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
+    func addWorklog(_: WorklogDraft, to _: String) async throws -> Worklog {
+        throw IssueTrackerError.unsupported(.keepTime)
     }
 
-    /// Accepts every sign-in, with no network.
-    public func checkSignIn() async throws {}
-
-    /// The sample scopes.
-    public func scopes() async throws -> [TrackerScope] {
-        try require(.listScopes)
-        return listedScopes
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
+    func updateWorklog(_: String, on _: String, seconds _: Int, comment _: String) async throws -> Worklog {
+        throw IssueTrackerError.unsupported(.keepTime)
     }
 
-    /// Every sample issue.
-    public func myIssues() async throws -> [Issue] {
-        try require(.listMyIssues)
-        return issues
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
+    func removeWorklog(_: String, from _: String) async throws {
+        throw IssueTrackerError.unsupported(.keepTime)
     }
 
-    /// The sample issues, its own then the others, whose key or title holds
-    /// `text`, in any case. Blank text matches none.
-    public func search(_ text: String) async throws -> [Issue] {
-        try require(.search)
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return [] }
-        return (issues + others).filter {
-            $0.key.localizedStandardContains(text) || $0.title.localizedStandardContains(text)
-        }
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
+    func worklog(_: String, on _: String) async throws -> Worklog? {
+        throw IssueTrackerError.unsupported(.keepTime)
     }
 
-    /// The sample issue, its own or another, whose key, in any case, or web
-    /// address is `reference`.
-    public func issue(for reference: String) async throws -> Issue? {
-        try require(.lookUp)
-        let reference = reference.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (issues + others).first {
-            $0.key.caseInsensitiveCompare(reference) == .orderedSame || $0.webAddress?.absoluteString == reference
-        }
-    }
-
-    private func require(_ capability: TrackerCapability) throws(IssueTrackerError) {
-        guard capabilities.contains(capability) else { throw .unsupported(capability) }
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
+    func worklog(matching _: WorklogDraft, on _: String) async throws -> Worklog? {
+        throw IssueTrackerError.unsupported(.keepTime)
     }
 }
