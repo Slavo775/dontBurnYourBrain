@@ -113,17 +113,83 @@ private func storedLines(_ desk: Desk) throws -> [String] {
     #expect(try storedLines(desk) == ["Acme 11:00+120", "Globex 13:00+30"])
 }
 
-@Test func `a block whose start has passed cannot change its length, even while it is due`() throws {
+@Test func `a due block may be shortened or lengthened while its new end lies after now`() throws {
     let desk = try Desk()
     let block = try desk.add(desk.acme, monday(11), 60)
     let now = monday(11, 15)
     #expect(try desk.dayPlan(at: now).due === block)
 
+    try desk.planner.changeLength(of: block, to: 30, on: mondayMeetings, now: now)
+    #expect(try storedLines(desk) == ["Acme 11:00+30"])
+
+    try desk.planner.changeLength(of: block, to: 120, on: mondayMeetings, now: now)
+    #expect(try storedLines(desk) == ["Acme 11:00+120"])
+    #expect(try desk.dayPlan(at: now).due === block)
+}
+
+@Test func `a new length that ends a due block at or before now is refused, and nothing is saved`() throws {
+    let desk = try Desk()
+    let block = try desk.add(desk.acme, monday(11), 60)
+    func change(_ minutes: Int, at now: Date) throws {
+        try desk.planner.changeLength(of: block, to: minutes, on: mondayMeetings, now: now)
+    }
+
+    #expect(throws: DayPlanError.endInPast) { try change(15, at: monday(11, 15)) }
+    #expect(throws: DayPlanError.endInPast) { try change(5, at: monday(11, 15)) }
+    #expect(throws: DayPlanError.invalidMinutes) { try change(0, at: monday(11, 15)) }
+    #expect(try storedLines(desk) == ["Acme 11:00+60"])
+
+    try change(16, at: monday(11, 16) - 1)
+    #expect(try storedLines(desk) == ["Acme 11:00+16"])
+}
+
+@Test func `lengthening a due block onto a meeting, a planned block or past midnight is still refused`() throws {
+    let desk = try Desk()
+    let block = try desk.add(desk.acme, monday(9), 30)
+    try desk.add(desk.globex, monday(11), 60)
+    let now = monday(9, 10)
+    func change(_ minutes: Int) throws {
+        try desk.planner.changeLength(of: block, to: minutes, on: mondayMeetings, now: now)
+    }
+
+    #expect(throws: DayPlanError.inTheWay(.meeting(stretch(monday(10), monday(11))))) { try change(90) }
+    #expect(throws: DayPlanError.inTheWay(.meeting(stretch(monday(10), monday(11))))) { try change(150) }
+    #expect(throws: DayPlanError.outsideDay) { try change(15 * 60 + 1) }
+    #expect(try storedLines(desk) == ["Acme 9:00+30", "Globex 11:00+60"])
+
+    try change(60)
+    #expect(try storedLines(desk) == ["Acme 9:00+60", "Globex 11:00+60"])
+}
+
+@Test func `a due block still cannot move to a start before now`() throws {
+    let desk = try Desk()
+    let block = try desk.add(desk.acme, monday(11), 60)
+    let now = monday(11, 15)
+
     #expect(throws: DayPlanError.startInPast) {
-        try desk.planner.changeLength(of: block, to: 30, on: mondayMeetings, now: now)
+        try desk.planner.move(block, to: monday(11, 5), on: mondayMeetings, now: now)
+    }
+    #expect(throws: DayPlanError.startInPast) {
+        try desk.planner.move(block, to: now - 1, on: mondayMeetings, now: now)
     }
 
     #expect(try storedLines(desk) == ["Acme 11:00+60"])
+}
+
+@Test func `a missed block lengthened to end after now is due again, and one ending at now is refused`() throws {
+    let desk = try Desk()
+    let block = try desk.add(desk.acme, monday(11), 30)
+    let now = monday(12)
+    #expect(try blockLines(desk.dayPlan(at: now).missed) == ["Acme 11:00+30"])
+
+    #expect(throws: DayPlanError.endInPast) {
+        try desk.planner.changeLength(of: block, to: 60, on: mondayMeetings, now: now)
+    }
+    try desk.planner.changeLength(of: block, to: 90, on: mondayMeetings, now: now)
+
+    let plan = try desk.dayPlan(at: now)
+    #expect(plan.missed.isEmpty)
+    #expect(plan.due === block)
 }
 
 // MARK: - Removing
