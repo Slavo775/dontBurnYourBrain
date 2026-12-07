@@ -1,5 +1,6 @@
 @testable import DontBurnCore
 import Foundation
+import Synchronization
 import Testing
 
 // Card #126: the calendar reader kept in memory, for tests and the sample
@@ -86,6 +87,48 @@ func `a save tells every stream of changes made before it, and the saved event i
             == ["Acme offsite"],
     )
     #expect(try await reader.events(touching: dayOf(local(12, 8, 12)), in: bothCalendars).count == 6)
+}
+
+/// How often a reader's `generated` closure ran.
+private final class Generations: Sendable {
+    private let count = Mutex(0)
+
+    var value: Int {
+        count.withLock { $0 }
+    }
+
+    func add() {
+        count.withLock { $0 += 1 }
+    }
+}
+
+@Test func `asked about no calendar, a sample calendar lists no event and generates none`() async throws {
+    let generations = Generations()
+    let reader = SampleCalendar(
+        calendars: SampleData.calendars, events: [calendarEvent("Acme weekly", monday(9, 30), monday(10))],
+    ) { interval in
+        generations.add()
+        return SampleData.meetings(on: interval.start, in: prague)
+    }
+
+    #expect(try await reader.events(touching: dayOf(monday(12)), in: []) == [])
+    #expect(generations.value == 0)
+    #expect(try await reader.events(touching: dayOf(monday(12)), in: [acmeTeam]).count == 5)
+    #expect(generations.value == 1)
+}
+
+@Test func `a sample calendar lists only the events of the calendars asked about`() async throws {
+    let weekly = calendarEvent("Acme weekly", monday(9, 30), monday(10))
+    let planning = calendarEvent("Globex planning", monday(10), monday(11), in: globexProjects)
+    let reader = SampleCalendar(calendars: SampleData.calendars, events: [weekly, planning])
+    let day = dayOf(monday(12))
+
+    #expect(try await reader.events(touching: day, in: [acmeTeam]) == [weekly])
+    #expect(try await reader.events(touching: day, in: [globexProjects]) == [planning])
+    #expect(try await reader.events(touching: day, in: bothCalendars) == [weekly, planning])
+    #expect(try await reader.events(touching: day, in: ["sample-gone"]) == [])
+    let globex = try await SampleData.calendarReader(in: prague).events(touching: day, in: [globexProjects])
+    #expect(globex.map(\.title) == ["Globex planning", "Globex all hands"])
 }
 
 // MARK: - The sample day
