@@ -30,7 +30,7 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
    - who or what the feature does not reach;
    - its limits, as `docs/spec/design.md` names them;
    - everything the app writes outside its own data folder, such as a hook in another tool's settings file, and the steps that remove it before the app is deleted.
-9. List the open pull requests and the files they change: `gh pr list --json number,title,files`. When one touches the same files, write the merge order, after the yes of step 11, on this card and on the card of each pull request it names, so the Release master of either card sees it.
+9. List the open pull requests and the files they change: `gh pr list --json number,title,files`. When one touches the same files, write the merge order, after the yes of step 11, in a comment on this card and on the card of each pull request it names, so the Release master of either card sees it.
 10. Choose the branch and the worktree as `rules/git.md` says.
 11. **One yes per card.** List for the owner every change the flow will make for the card on the board and on GitHub:
     - its moves, up to Done;
