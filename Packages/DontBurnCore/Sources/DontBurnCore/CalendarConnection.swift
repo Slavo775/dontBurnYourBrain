@@ -205,20 +205,26 @@ public final class CalendarConnection {
     /// while the permission is allowed, then reads again at every change of
     /// the calendars, until the task that calls it is cancelled.
     ///
-    /// Throws when the first reading fails. A reading at a change that fails
-    /// goes to `onFailure`, for the caller to log, and following goes on, so
-    /// the next change reads again.
+    /// A reading that fails, the first one too, goes to `onFailure` for the
+    /// caller to log, and following goes on, so the next change reads again.
+    /// It throws nothing today. The signature stays throwing so its callers
+    /// keep handling an error, should a later reading need to end it.
     public func follow(onFailure: (any Error) -> Void = { _ in }) async throws {
         // Made first, so a change during the first reading is not missed.
         let changes = reader.changes()
-        try await reload()
+        await read(onFailure: onFailure)
         await refetch()
         for await _ in changes {
-            do {
-                try await reload()
-            } catch {
-                onFailure(error)
-            }
+            await read(onFailure: onFailure)
+        }
+    }
+
+    /// Reads as ``reload()`` does, and hands an error to `onFailure`.
+    private func read(onFailure: (any Error) -> Void) async {
+        do {
+            try await reload()
+        } catch {
+            onFailure(error)
         }
     }
 
