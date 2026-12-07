@@ -265,6 +265,39 @@ What card #106 does with it:
 
 What the app does with it is in [design.md](../spec/design.md#sessions), under "Issue reports".
 
+## Card #141: Trello cards
+
+*7 Dec 2026.* The owner saw a `/lead` session on a Trello card show no issue in the Release build. The card's guesses: a card number such as `#124` does not read as a key to agents, and an unquoted `--key #124` loses its value to the shell, which reads `#` as a comment, so the tool refuses it with exit 64. Card #107's trial used Jira keys only.
+
+**Method.** Card #107's, with Sonnet and `claude -p` 2.1.337. One fresh scratch project per conversation in a new temporary folder, with a small `src/login.js`, the Dev hook lines and the permission entry in `.claude/settings.local.json`, and the text under test in the project's `CLAUDE.md`. `--setting-sources project,local` and `--strict-mcp-config` kept every user-level setting, hook, plugin and instruction out. Turns went in as stream-json, each after the previous turn's result, so a conversation was one live `claude` process. Invented keys only: `#44`, `https://trello.com/c/AbCd1234/44-fix-login`, `ACM-412` and `GLX-88`. Each report was counted from the run's stream-json, and the Dev side from the Dev build's `Sessions.json` after each turn. These runs sent no `SessionEnd`, with or without session persistence, so the app dropped each session once its process ended and kept none of its issues. That is why `Sessions.json` was read while the session lived.
+
+**Isolation, proven before any counted run.** Asked to quote every instruction that mentions `dontburn-hook` and to run nothing, a project without `CLAUDE.md` answered "None", 2 of 2, and a project with the text quoted only its own `CLAUDE.md`, 2 of 2. The hooks debug log showed that only the scratch project's `--target dev` lines ran. The init event listed no MCP server and only built-in plugins. Each run also had `DONTBURN_TARGET=dev`, so a call without a target would have reached Dev too. None came: all 80 hook-tool calls of the counted runs carried `--target dev`, and so did the 2 calls of two earlier debug runs. The 4 isolation runs made no calls.
+
+The ten Trello prompts named the card as `card #44`, `Trello card 44`, `card 44 of the board`, `Lead card 44 from the board`, `#44 from the board` and the link, alone or in a sentence.
+
+| Text | Trello prompts reported | Key | Silent, no ticket | Named later | Task change | Done, then clear | Nags / denials / wrong keys |
+|---|---|---|---|---|---|---|---|
+| Card #107's | 25/30 | `#44` 12, `44` 10, `AbCd1234` 3 | | | | | 0 |
+| New | 30/30 | `#44` 30 | 10/10 | 3/3 | 3/3 | 3/3 | 0 |
+| New, Jira prompts | 10/10 | `ACM-412` 10 | | | | | 0 |
+
+- **The old text** ran three batches of the ten Trello prompts: 7, 10 and 8 reports. The misses were the link, 3 times, and `Lead card 44 from the board`, twice. Only 15 of 30 used the card's key, `#44` or the short link. The others sent `44`, which the app finds only in a project with a board, and shows bare otherwise. Every reported run reached its Dev session. The first batch's Dev side was not read, so its 7 are counted from the stream-json alone.
+- **Neither guess showed.** No agent wrote `#44` unquoted: it was in single quotes 12 of 12 times, and no call ended with exit 64. So the trial does not explain the owner's session. A `/lead` session holds far more context than a scratch project, and its card may come from the board instead of the prompt. Neither was tried.
+- **The new text** names a Trello card's key and quotes the key in the template. All 30 Trello runs reported `#44` in double quotes, the link included, and all 30 Dev sessions got `#44`. Card #107's cells held: the named Jira ticket 10 of 10, silent with no ticket 10 of 10 with no question about a ticket, and the multi-turn cells 3 of 3 each. Named later stayed silent in its first turn. Done, then clear kept the key after the fix and cleared it only after "done". One wording was enough.
+- **Titles.** Some reports passed a title taken from the prompt's sentence rather than one the user gave as a title: 4 of 25 with the old text, 5 of 52 key reports with the new. The wording on titles did not change.
+- **Length.** The new text is 28 characters longer than card #107's.
+
+The shipped text, with `<path>` for the tool's path:
+
+```
+Don't Burn Your Brain shows which issue this session works on. Tell it with these commands:
+'<path>' issue --key "<KEY>" [--title "<title>"] [--url <https address>]
+'<path>' issue --clear
+Report right away when the user names an issue key, such as ACM-412 or #44 for Trello card 44, or the task makes one clear. Add --title and --url only when the user gave them; never invent them. Report again when the work moves to another issue. Clear only when the user says the issue is done or dropped, never just because you finished a task. Never guess a key and never ask for one: with no key, run nothing. Both commands print nothing on success.
+```
+
+A profile that holds the earlier text keeps it until the owner pastes the new one.
+
 ## The event format and the fields the app uses
 
 Claude Code passes each event as one JSON object on the hook's standard input. The spike logged one line per event. A made-up example, with paths written with `~`:

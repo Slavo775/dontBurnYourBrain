@@ -4,9 +4,10 @@ import Testing
 
 private let toolPath = "/Applications/DontBurn.app/Contents/Helpers/dontburn-hook"
 
-/// What every build's text says after its two commands, the wording card #107's trial measured.
+/// What every build's text says after its two commands, the wording the trials of cards #107 and #141 measured.
 private let rules = """
-Report right away when the user names an issue key, such as ACM-412, or the task makes one clear. \
+Report right away when the user names an issue key, such as ACM-412 or #44 for Trello card 44, \
+or the task makes one clear. \
 Add --title and --url only when the user gave them; never invent them. \
 Report again when the work moves to another issue. \
 Clear only when the user says the issue is done or dropped, never just because you finished a task. \
@@ -45,7 +46,7 @@ private func shellWords(_ command: String) throws -> String? {
 
     #expect(instruction.text == """
     Don't Burn Your Brain Dev shows which issue this session works on. Tell it with these commands:
-    '\(toolPath)' issue --target dev --key <KEY> [--title "<title>"] [--url <https address>]
+    '\(toolPath)' issue --target dev --key "<KEY>" [--title "<title>"] [--url <https address>]
     '\(toolPath)' issue --target dev --clear
     \(rules)
     """)
@@ -59,7 +60,7 @@ private func shellWords(_ command: String) throws -> String? {
 
     #expect(instruction.text == """
     Don't Burn Your Brain shows which issue this session works on. Tell it with these commands:
-    '\(toolPath)' issue --key <KEY> [--title "<title>"] [--url <https address>]
+    '\(toolPath)' issue --key "<KEY>" [--title "<title>"] [--url <https address>]
     '\(toolPath)' issue --clear
     \(rules)
     """)
@@ -88,6 +89,22 @@ func `the shell reads the tool's path, then issue, whatever the path holds`(path
 
     #expect(try shellWords(report) == "\(path)\nissue\n\(targetWords)")
     #expect(try shellWords(lines[2]) == "\(path)\nissue\n\(targetWords)--clear\n")
+}
+
+@Test(arguments: [HookTarget.dev, .release])
+func `the shell reads a Trello key whole, because the text quotes it`(target: HookTarget) throws {
+    let instruction = try #require(IssueInstruction(
+        toolPath: toolPath, target: target, appName: "Don't Burn Your Brain",
+    ))
+    let lines = instruction.text.split(separator: "\n").map(String.init)
+    try #require(lines.count == 4)
+    // The optional flags hold `<`, which a shell reads as a redirect, so the line ends at the key.
+    let report = try #require(lines[1].components(separatedBy: " [--title").first)
+    let words = "\(toolPath)\nissue\n\(target == .dev ? "--target\ndev\n" : "")--key\n"
+
+    #expect(try shellWords(report.replacingOccurrences(of: "<KEY>", with: "#44")) == words + "#44\n")
+    // Unquoted, the shell reads `#44` as a comment, and the key never reaches the tool.
+    #expect(try shellWords(report.replacingOccurrences(of: "\"<KEY>\"", with: "#44")) == words)
 }
 
 @Test(arguments: awkwardPaths, [HookTarget.dev, .release])
