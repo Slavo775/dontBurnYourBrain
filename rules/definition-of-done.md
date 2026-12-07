@@ -24,6 +24,7 @@ Two checklists. The Leader goes through the first before a card moves to Ready t
 - [ ] A Tester `APPROVE:` and a Reviewer `APPROVE:` are on the pull request, with no later `REJECTED:`, and both still count for the head commit.
 - [ ] The Documenter's note is on the card: what was documented, or why nothing was needed.
 - [ ] The pull request's `mergeStateStatus` is `CLEAN`.
+- [ ] No open pull request is named in the card's comments to merge before this one.
 - [ ] The card has a comment for every step.
 - [ ] The owner said yes to this pull request, in this session, after seeing every changed file under the gated paths of `rules/README.md` named.
 

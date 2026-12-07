@@ -30,15 +30,15 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
    - who or what the feature does not reach;
    - its limits, as `docs/spec/design.md` names them;
    - everything the app writes outside its own data folder, such as a hook in another tool's settings file, and the steps that remove it before the app is deleted.
-9. List the open pull requests and the files they change: `gh pr list --json number,title,files`. When one touches the same files, name it on the card with the merge order, after the yes of step 11.
+9. List the open pull requests and the files they change: `gh pr list --json number,title,files`. When one touches the same files, write the merge order, after the yes of step 11, on this card and on the card of each pull request it names, so the Release master of either card sees it.
 10. Choose the branch and the worktree as `rules/git.md` says.
 11. **One yes per card.** List for the owner every change the flow will make for the card on the board and on GitHub:
     - its moves, up to Done;
-    - a comment for each step, its checklist ticks, and the notes of steps 5 and 9;
+    - a comment for each step, its checklist ticks, and the notes of steps 5 and 9, the merge order of step 9 also on every other card it names;
     - the branch, its pushes and their receipts;
     - the pull request and its verdicts.
 
-    Ask for one yes, and change nothing on the board or on GitHub before it. A Leader that resumes the card or takes it over does not ask again. Each of these needs a yes of its own, asked with the exact list of items: a new card, a change to another card, a label, a delete of anything the flow did not make for the card, or a bulk change to files or branches that the card does not ask for.
+    Ask for one yes, and change nothing on the board or on GitHub before it. A Leader that resumes the card or takes it over does not ask again. Each of these needs a yes of its own, asked with the exact list of items: a new card, a change to another card other than step 9's merge order, a label, a delete of anything the flow did not make for the card, or a bulk change to files or branches that the card does not ask for.
 12. Comment on the card: `**Leader**: <the owner's yes, the plan, who works on it> → <next>`.
 
 **A brief** to a subagent holds: the card number, title and link (for reference, since subagents never touch Trello), the goal, the done-when list, the branch, the worktree path, what to do, the reports of the roles before it in full, the findings of earlier rounds and the round number. Never ask the owner for a time or a hand step before a role checks the card in the Dev build: no role waits for him. A step the card gives him is done with the stand-ins of "Running the Dev build" in `rules/testing.md`, and the brief says which. Paste the card text into the brief. The subagent cannot read Trello.
