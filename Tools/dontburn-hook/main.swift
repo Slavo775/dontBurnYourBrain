@@ -13,6 +13,15 @@ import Foundation
 // session works on. That command reads no standard input, prints one line on
 // standard error and exits 64 when it is refused, so the agent sees why, and
 // otherwise prints nothing and exits 0 at once, sent or not.
+//
+// The owner's assistant runs `dontburn-hook run "<command>"` to start a block
+// or a break, in the command bar's grammar, and `dontburn-hook status` to ask
+// what is running. They read no standard input and wait up to two seconds for
+// the app's answer, which they print as one line: on standard output with
+// exit 0 when the app took the request, on standard error with exit 1 when it
+// refused it, as while "Commands from outside" is off. Bad arguments exit 64,
+// and an app that is not running or does not answer exits 69, each with one
+// line on standard error.
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 /// The Info.plist built into the binary: the tool's version, and the app's
@@ -58,6 +67,100 @@ func explanation(of error: IssueCommandError) -> String {
     case .issue(.address):
         "the address must be an https address with a host and no user name,"
             + " at most \(IssueReport.maximumAddressLength) characters"
+    }
+}
+
+/// Why the app gave no answer, in words for the terminal.
+struct Unanswered: Error {
+    let reason: String
+}
+
+/// Sends `request` to the app of `target` and waits up to two seconds for its
+/// answer, from a socket of the tool's own in a new folder that only this user
+/// can open, which it removes again.
+@MainActor
+func ask(_ request: OutsideRequest, of target: HookTarget) -> Result<OutsideAnswer, Unanswered> {
+    let app = "the \(target.rawValue) app"
+    // Every failure here ends the same way, with the line it returns, so each `try?` is enough.
+    guard let bundleIdentifier = target.bundleIdentifier(in: info),
+          let address = try? UnixSocketAddress(path: HookChannel.url(
+              bundleIdentifier: bundleIdentifier,
+              applicationSupport: .applicationSupportDirectory,
+          ).path(percentEncoded: false))
+    else { return .failure(Unanswered(reason: "the tool does not know where \(app) listens")) }
+    let folderTemplate = FileManager.default.temporaryDirectory.appending(path: "dontburn-hook.XXXXXX")
+    var folderPath = Array(folderTemplate.path(percentEncoded: false).utf8CString)
+    // mkdtemp makes the folder with mode 0700, so only this user can send into it.
+    guard mkdtemp(&folderPath) != nil, let folder = String(utf8String: folderPath) else {
+        return .failure(Unanswered(reason: "no folder for the answer"))
+    }
+    defer { rmdir(folder) }
+    let path = folder + "/answer"
+    let socket = Darwin.socket(AF_UNIX, SOCK_DGRAM, 0)
+    guard socket >= 0, let own = try? UnixSocketAddress(path: path),
+          own.withSocketAddress({ bind(socket, $0, $1) }) == 0
+    else {
+        if socket >= 0 {
+            close(socket)
+        }
+        return .failure(Unanswered(reason: "no socket for the answer"))
+    }
+    defer {
+        close(socket)
+        unlink(path)
+    }
+    // A datagram may not be larger than the send buffer, 2048 bytes by default, and the answer needs room.
+    var sendSize = Int32(HookEvent.maximumSize), receiveSize = Int32(2 * OutsideAnswer.maximumSize)
+    var timeout = timeval(tv_sec: 2, tv_usec: 0)
+    setsockopt(socket, SOL_SOCKET, SO_SNDBUF, &sendSize, socklen_t(MemoryLayout<Int32>.size))
+    setsockopt(socket, SOL_SOCKET, SO_RCVBUF, &receiveSize, socklen_t(MemoryLayout<Int32>.size))
+    setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+    let message = request.message
+    let sent = message.withUnsafeBytes { bytes in
+        address.withSocketAddress { sendto(socket, bytes.baseAddress, bytes.count, MSG_DONTWAIT, $0, $1) }
+    }
+    guard sent == message.count else {
+        // No socket file, or one a copy that crashed left behind.
+        let isGone = errno == ENOENT || errno == ECONNREFUSED
+        return .failure(Unanswered(reason: isGone ? "\(app) is not running" : "\(app) cannot be reached"))
+    }
+    var buffer = [UInt8](repeating: 0, count: OutsideAnswer.maximumSize + 1)
+    let count = recv(socket, &buffer, buffer.count, 0)
+    guard count >= 0 else { return .failure(Unanswered(reason: "\(app) did not answer within 2 seconds")) }
+    guard let answer = OutsideAnswer(message: Data(buffer[..<count])) else {
+        return .failure(Unanswered(reason: "\(app)'s answer could not be read"))
+    }
+    return .success(answer)
+}
+
+/// Prints `line` on standard error after the command's `name`, and exits with `status`.
+func fail(_ name: String, _ line: String, status: Int32) -> Never {
+    FileHandle.standardError.write(Data("\(name): \(line)\n".utf8))
+    exit(status)
+}
+
+if let name = arguments.first, name == "run" || name == "status" {
+    let command: OutsideCommandLine
+    do {
+        command = try OutsideCommandLine(arguments: arguments, environment: environment)
+    } catch {
+        let reason = switch error {
+        case .usage:
+            "usage: dontburn-hook run \"<command>\" [--target dev|release]"
+                + ", or dontburn-hook status [--target dev|release]"
+        case .target: "the target must be dev or release"
+        case let .text(refusal): refusal.text
+        }
+        fail("dontburn-hook \(name)", reason, status: EX_USAGE)
+    }
+    switch ask(command.request, of: command.target) {
+    case let .success(answer) where answer.isRefused:
+        fail("dontburn-hook \(name)", answer.text, status: 1)
+    case let .success(answer):
+        print(answer.text)
+        exit(0)
+    case let .failure(unanswered):
+        fail("dontburn-hook \(name)", unanswered.reason, status: EX_UNAVAILABLE)
     }
 }
 

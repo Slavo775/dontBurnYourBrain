@@ -133,6 +133,28 @@ final class AlertCenter {
         }
     }
 
+    /// Shows at once what a command from outside the app did, titled `title`.
+    /// It has no switch of its own: commands from outside are on whenever one
+    /// comes. Only when notifications are allowed: this never asks for the
+    /// permission, which switching the commands on in Settings does.
+    func notifyCommand(_ title: String) {
+        enqueue { [self] in
+            let status = await center.notificationSettings().authorizationStatus
+            guard status == .authorized || status == .provisional else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = String(localized: "A command from outside the app did this.")
+            // An identifier of its own, so each command's notification stays in the list.
+            let identifier = "\(Bundle.main.bundleIdentifier ?? "").command.\(UUID().uuidString)"
+            do {
+                // No trigger: it shows now.
+                try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+            } catch {
+                log.error("Could not show what a command did: \(error.localizedDescription)")
+            }
+        }
+    }
+
     /// Takes the notification about time away off the screen, once its question is answered or dropped.
     func withdrawAway() {
         enqueue { [self] in

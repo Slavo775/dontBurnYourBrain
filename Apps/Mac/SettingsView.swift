@@ -47,12 +47,17 @@ struct SettingsView: View {
     let alerts: AlertCenter?
     /// The issue trackers' sign-ins and adapters, or `nil` without a bundle identifier.
     let trackers: TrackerConnections?
+    /// Commands from outside, whose switch General shows.
+    let outsideCommands: OutsideCommands
     @Bindable var navigation: SettingsNavigation
 
     var body: some View {
         TabView(selection: $navigation.tab) {
             Tab("General", systemImage: "gearshape", value: .general) {
-                GeneralPane(awaySettings: awaySettings)
+                GeneralPane(
+                    awaySettings: awaySettings, outsideCommands: outsideCommands,
+                    instruction: hookSetup.commandInstruction, alerts: alerts,
+                )
             }
             Tab("Workspaces", systemImage: "square.grid.2x2", value: .workspaces) {
                 if let container {
@@ -107,9 +112,12 @@ struct SettingsView: View {
 }
 
 /// The General tab: the alerts' switches, the question about time away, the
-/// Start at login switch, and the app's version at the bottom.
+/// Start at login switch, commands from outside, and the app's version at the bottom.
 private struct GeneralPane: View {
     let awaySettings: AwaySettings
+    let outsideCommands: OutsideCommands
+    let instruction: OutsideCommandInstruction?
+    let alerts: AlertCenter?
     @State private var isNotificationRefused = false
 
     var body: some View {
@@ -124,6 +132,7 @@ private struct GeneralPane: View {
             if let loginItem = LoginItem.current {
                 LoginItemSection(item: loginItem)
             }
+            OutsideCommandsSection(commands: outsideCommands, instruction: instruction, alerts: alerts)
             if isNotificationRefused {
                 Section {
                     HStack {
@@ -364,7 +373,7 @@ struct OpenSettingsButton: View {
         container: container, localContainer: .sampleFolders(for: container), hookSetup: .sample,
         terminalFocus: TerminalFocus(isSample: true), awaySettings: AwaySettings(defaults: nil),
         commandBarShortcut: .preview(.commandBar), switcherShortcut: .preview(.sessionSwitcher), alerts: nil,
-        trackers: .sample, navigation: SettingsNavigation(),
+        trackers: .sample, outsideCommands: .preview, navigation: SettingsNavigation(),
     )
 }
 
@@ -372,7 +381,7 @@ struct OpenSettingsButton: View {
     SettingsView(
         container: nil, localContainer: nil, hookSetup: .sample, terminalFocus: TerminalFocus(isSample: true),
         awaySettings: AwaySettings(defaults: nil), commandBarShortcut: nil,
-        switcherShortcut: .preview(.sessionSwitcher), alerts: nil, trackers: nil,
+        switcherShortcut: .preview(.sessionSwitcher), alerts: nil, trackers: nil, outsideCommands: .preview,
         navigation: SettingsNavigation(),
     )
 }
