@@ -10,6 +10,7 @@ enum SettingsTab: String {
     case rhythm
     case sessions
     case trackers
+    case calendars
     case shortcuts
 }
 
@@ -27,12 +28,14 @@ final class SettingsNavigation {
     }
 }
 
-/// The Settings window: General, Workspaces, Rhythm, Sessions, Trackers and Shortcuts for now.
+/// The Settings window: General, Workspaces, Rhythm, Sessions, Trackers, Calendars and Shortcuts for now.
 struct SettingsView: View {
     /// The open store, or `nil` when it could not be opened.
     let container: ModelContainer?
     /// The open local store, this Mac's own, or `nil` when it could not be opened.
     let localContainer: ModelContainer?
+    /// The Mac's calendars and the choices for them, or `nil` without a local store.
+    let calendars: CalendarConnection?
     /// The Claude Code profiles and their hook.
     let hookSetup: HookSetup
     /// Whether macOS lets the app control each terminal.
@@ -91,6 +94,18 @@ struct SettingsView: View {
                         "The data could not be opened",
                         systemImage: "exclamationmark.triangle",
                         description: Text("Trackers can't be shown or changed right now."),
+                    )
+                }
+            }
+            Tab("Calendars", systemImage: "calendar", value: .calendars) {
+                if let container, let calendars {
+                    CalendarsPane(calendars: calendars)
+                        .modelContainer(container)
+                } else {
+                    ContentUnavailableView(
+                        "The data could not be opened",
+                        systemImage: "exclamationmark.triangle",
+                        description: Text("Calendars can't be shown or changed right now."),
                     )
                 }
             }
@@ -360,8 +375,13 @@ struct OpenSettingsButton: View {
 
 #Preview("Sample data") {
     let container = ModelContainer.sample
+    let local = ModelContainer.sampleFolders(for: container)
     SettingsView(
-        container: container, localContainer: .sampleFolders(for: container), hookSetup: .sample,
+        container: container, localContainer: local,
+        calendars: local.map {
+            SampleData.calendarConnection(access: .allowed, context: $0.mainContext, calendar: .current)
+        },
+        hookSetup: .sample,
         terminalFocus: TerminalFocus(isSample: true), awaySettings: AwaySettings(defaults: nil),
         commandBarShortcut: .preview(.commandBar), switcherShortcut: .preview(.sessionSwitcher), alerts: nil,
         trackers: .sample, navigation: SettingsNavigation(),
@@ -370,7 +390,8 @@ struct OpenSettingsButton: View {
 
 #Preview("No store") {
     SettingsView(
-        container: nil, localContainer: nil, hookSetup: .sample, terminalFocus: TerminalFocus(isSample: true),
+        container: nil, localContainer: nil, calendars: nil, hookSetup: .sample,
+        terminalFocus: TerminalFocus(isSample: true),
         awaySettings: AwaySettings(defaults: nil), commandBarShortcut: nil,
         switcherShortcut: .preview(.sessionSwitcher), alerts: nil, trackers: nil,
         navigation: SettingsNavigation(),

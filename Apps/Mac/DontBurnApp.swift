@@ -22,6 +22,9 @@ struct DontBurnApp: App {
     @State private var sessionSwitcher: SessionSwitcherController
     /// Focus for Terminal and iTerm2, shared by the sessions and Settings.
     @State private var terminalFocus: TerminalFocus
+    /// The Mac's calendars and the choices for them, or `nil` without a local
+    /// store. Asks for the permission only from Settings, Calendars.
+    @State private var calendars: CalendarConnection?
     /// The issue trackers' sign-ins and adapters, shared by Settings and the
     /// sessions, or `nil` without a bundle identifier. With the sample data
     /// they never reach the Keychain or the network.
@@ -52,8 +55,7 @@ struct DontBurnApp: App {
         )
         let idleCycle = Self.launchArgument("DontBurnSimulatedIdle").flatMap(AwayStandIn.idleCycle(from:))
         let countdown = Countdown(
-            container: container,
-            fixedTime: Self.fixedTime,
+            container: container, fixedTime: Self.fixedTime,
             alerts: AlertCenter(),
             defaults: sampleData ? nil : .standard,
             idleBreak: scenario?.idleBreak(at: now),
@@ -86,6 +88,7 @@ struct DontBurnApp: App {
         _hookSetup = State(initialValue: hookSetup)
         _terminalFocus = State(initialValue: terminalFocus)
         _settings = State(initialValue: settings)
+        _calendars = State(initialValue: CalendarConnection.current(sampleData: sampleData, local: localContainer))
         Self.applyAppearance()
     }
 
@@ -267,8 +270,8 @@ struct DontBurnApp: App {
 
     /// The local store in memory with `-DontBurnSampleData YES`, holding the
     /// sample folders for the projects in `sampleProjects`, and those that
-    /// `sampleSessions` need, otherwise the local store on disk next to the
-    /// synced one.
+    /// `sampleSessions` need, and the sample calendar choices, otherwise the
+    /// local store on disk next to the synced one.
     ///
     /// The sample folders are made below ``Foundation/Bundle/sampleRoot``, so no
     /// real folder shows. A local store that cannot be opened is logged, and
@@ -292,8 +295,11 @@ struct DontBurnApp: App {
                             root: sampleRoot,
                         )
                     }
+                    try SampleData.seedCalendarChoices(
+                        into: container.mainContext, workspaces: sampleProjects.mainContext,
+                    )
                 }
-                log.info("Opened the sample folders in memory")
+                log.info("Opened the sample folders and calendar choices in memory")
                 return container
             }
             let directory = StoreLocation.directory(
@@ -346,7 +352,7 @@ struct DontBurnApp: App {
     var body: some Scene {
         Settings {
             SettingsView(
-                container: container, localContainer: localContainer, hookSetup: hookSetup,
+                container: container, localContainer: localContainer, calendars: calendars, hookSetup: hookSetup,
                 terminalFocus: terminalFocus, awaySettings: awaySettings,
                 commandBarShortcut: statusItem.commandBar?.shortcut, switcherShortcut: sessionSwitcher.shortcut,
                 alerts: statusItem.alerts, trackers: trackers, navigation: settings,
