@@ -248,3 +248,32 @@ private func meetingsOnMonday(choices: CalendarChoices = bothCounted) -> Meeting
     #expect(day.items.map(\.end) == [local(12, 8, 1)])
     #expect(runningStatus(day)?.countdownLeft == TimeInterval(30 * 60))
 }
+
+// MARK: - Lengths
+
+@Test func `a running block's length is its whole planned length past midnight, pauses included`() throws {
+    let desk = try Desk()
+    try desk.engine.start(desk.acme, minutes: 120, rhythm: .none, at: monday(23))
+
+    let running = try #require(timeline(desk, meetings: nil, at: monday(23, 30)).items.first)
+    #expect(running.end == local(12, 8))
+    #expect(running.length == TimeInterval(120 * 60))
+
+    try desk.engine.pause(at: monday(23, 30))
+    try desk.engine.resume(at: monday(23, 40))
+    let resumed = try #require(timeline(desk, meetings: nil, at: monday(23, 45)).items.first)
+    #expect(resumed.length == TimeInterval(130 * 60))
+}
+
+@Test func `a meeting's length is its whole length, and an entry's is its part of the day`() throws {
+    let desk = try Desk()
+    try insert(desk.context, desk.personal, local(12, 6, 23), monday(0, 30))
+    try insert(desk.context, desk.globex, monday(8), monday(8, 20))
+    let late = calendarEvent("Acme migration", monday(23, 30), local(12, 8, 0, 30))
+
+    let day = try timeline(desk, meetings: meetingDay([late]), at: monday(23, 59))
+
+    #expect(day.items.map(kindName) == ["entry Personal", "entry Globex", "meeting Acme migration"])
+    #expect(day.items.map(\.length) == [TimeInterval(30 * 60), TimeInterval(20 * 60), TimeInterval(60 * 60)])
+    #expect(day.items.last?.end == local(12, 8))
+}

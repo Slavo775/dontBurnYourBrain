@@ -31,13 +31,13 @@ private func bothCountedChoices(acme: UUID? = acmeWorkspace, globex: UUID? = glo
     ]
 }
 
-/// A connection to `reader` whose clock is `now` in Prague.
+/// A connection to `reader` whose clock is `now` in `calendar`, Prague unless said otherwise.
 @MainActor
 private func connection(
     _ permission: FakeCalendarPermission, reader: any CalendarReading, context: ModelContext,
-    now: @escaping () -> Date,
+    calendar: Calendar = prague, now: @escaping () -> Date,
 ) -> CalendarConnection {
-    CalendarConnection(permission: permission, reader: reader, context: context, today: (prague, now))
+    CalendarConnection(permission: permission, reader: reader, context: context, today: (calendar, now))
 }
 
 // MARK: - When there is no today
@@ -176,6 +176,54 @@ func `while the permission is not allowed there is no today and no choice, and n
     try await calendars.reload()
     #expect(calendars.today == nil)
     #expect(!calendars.choices.counts(acmeTeam))
+}
+
+// MARK: - The time zone
+
+/// Gregorian in Asia/Tokyo, eight hours ahead of Prague in December.
+private let tokyo: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Asia/Tokyo") ?? .gmt
+    return calendar
+}()
+
+// The app passes `Calendar.autoupdatingCurrent` and reloads at
+// `.NSSystemTimeZoneDidChange`. Neither can be driven here without changing
+// the time zone of the system or of the whole test process, so these tests
+// pin what a reading does with the zone its clock gives.
+
+@MainActor
+@Test func `today is the day in the clock's time zone, and a timeline in that zone keeps its meetings`() async throws {
+    let context = try localCalendarContext()
+    try keep(bothCountedChoices(), in: context)
+    let reader = SampleData.calendarReader(in: prague)
+    // Monday 20:00 in Prague is Tuesday 4:00 in Tokyo.
+    let moment = monday(20)
+    let inPrague = connection(FakeCalendarPermission(.allowed), reader: reader, context: context) { moment }
+    let inTokyo = connection(FakeCalendarPermission(.allowed), reader: reader, context: context, calendar: tokyo) {
+        moment
+    }
+
+    try await inPrague.reload()
+    try await inTokyo.reload()
+
+    #expect(inPrague.today?.bounds == MeetingDay.bounds(ofDayContaining: moment, in: prague))
+    let tuesday = MeetingDay.bounds(ofDayContaining: moment, in: tokyo)
+    #expect(inTokyo.today?.bounds == tuesday)
+    #expect(tuesday.start == monday(16))
+    // Tokyo's Tuesday holds Prague's Tuesday morning, and none of Monday's meetings.
+    #expect(inTokyo.today?.meetings.map(\.start) == [local(12, 8, 9, 30), local(12, 8, 10), local(12, 8, 10, 30)])
+    let desk = try Desk()
+    let kept = try DayTimeline(
+        day: moment, entries: [], meetings: inTokyo.today, choices: inTokyo.choices, in: desk.context, now: moment,
+        calendar: tokyo,
+    )
+    let dropped = try DayTimeline(
+        day: moment, entries: [], meetings: inTokyo.today, choices: inTokyo.choices, in: desk.context, now: moment,
+        calendar: prague,
+    )
+    #expect(kept.items.count == 3)
+    #expect(dropped.items.isEmpty)
 }
 
 // MARK: - A moved meeting

@@ -114,3 +114,24 @@ func `a block of no minutes runs into no meeting`(minutes: Int) {
 
     #expect(meetingDay([tomorrow]).meeting(startingInBlockFrom: monday(23, 30), minutes: 120) == nil)
 }
+
+// MARK: - The footer's meeting
+
+@Test(arguments: [TimerState.working, .paused, .onBreak])
+func `while a block runs the footer names the next meeting`(state: TimerState) {
+    #expect(meetingDay(threeMeetings).footerMeeting(at: monday(9), while: state)?.title == "Acme weekly")
+}
+
+@Test(arguments: [TimerState.idle, .idleBreak])
+func `while no block runs the footer names no meeting`(state: TimerState) {
+    #expect(meetingDay(threeMeetings).footerMeeting(at: monday(9), while: state) == nil)
+}
+
+@Test func `the footer names no meeting when none is ahead, nor the one under way`() {
+    let weekly = meetingDay([calendarEvent("Acme weekly", monday(9, 30), monday(10))])
+
+    #expect(weekly.footerMeeting(at: monday(9, 45), while: .working) == nil)
+    #expect(weekly.footerMeeting(at: monday(9, 30), while: .working) == nil)
+    #expect(weekly.footerMeeting(at: monday(12), while: .paused) == nil)
+    #expect(meetingDay([]).footerMeeting(at: monday(9), while: .onBreak) == nil)
+}

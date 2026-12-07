@@ -12,6 +12,8 @@ enum CalendarStep: Equatable {
     case permissionRead
     /// A stream of changes yielded.
     case change
+    /// A reading failed and was handed on.
+    case failed
     /// The work ended.
     case ended
 }
