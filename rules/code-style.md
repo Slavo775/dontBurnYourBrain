@@ -39,6 +39,7 @@ The compiler runs in Swift 6 mode with warnings as errors, SwiftFormat owns the 
 - Never block to wait for async work: no `DispatchSemaphore`, no `DispatchGroup.wait()`, no sleeping.
 - Global and static state is a `let` constant or belongs to an actor.
 - `@unchecked Sendable`, `nonisolated(unsafe)` and `@preconcurrency` each need a comment that says why it is safe. The Reviewer checks every one.
+- State that guards a write to another service, such as "in flight" or "maybe made", lives in `DontBurnCore` or in one object per store, never in a view's `@State`, because the work can outlive the view. It is read again right before the write. A failure counts as "nothing was written" only when it proves it. Otherwise, such as after a timeout once the request went out, an answer that cannot be read, or a 5xx, the next try looks for the write first.
 
 ## SwiftUI
 
