@@ -155,10 +155,16 @@ private func storedLines(_ desk: Desk) throws -> [String] {
     #expect(throws: DayPlanError.inTheWay(.meeting(stretch(monday(10), monday(11))))) { try change(90) }
     #expect(throws: DayPlanError.inTheWay(.meeting(stretch(monday(10), monday(11))))) { try change(150) }
     #expect(throws: DayPlanError.outsideDay) { try change(15 * 60 + 1) }
-    #expect(try storedLines(desk) == ["Acme 9:00+30", "Globex 11:00+60"])
+    // Due at 12:10, with nothing but Globex's 13:00 block within reach of 90 minutes.
+    let noon = try desk.add(desk.acme, monday(12), 30)
+    try desk.add(desk.globex, monday(13), 60)
+    #expect(throws: DayPlanError.inTheWay(.plannedBlock(stretch(monday(13), monday(14))))) {
+        try desk.planner.changeLength(of: noon, to: 90, on: mondayMeetings, now: monday(12, 10))
+    }
+    #expect(try storedLines(desk) == ["Acme 9:00+30", "Globex 11:00+60", "Acme 12:00+30", "Globex 13:00+60"])
 
     try change(60)
-    #expect(try storedLines(desk) == ["Acme 9:00+60", "Globex 11:00+60"])
+    #expect(try storedLines(desk) == ["Acme 9:00+60", "Globex 11:00+60", "Acme 12:00+30", "Globex 13:00+60"])
 }
 
 @Test func `a due block still cannot move to a start before now`() throws {
