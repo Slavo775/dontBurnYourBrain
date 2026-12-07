@@ -5,7 +5,8 @@ import SwiftUI
 
 @main
 struct DontBurnApp: App {
-    private static let fixedTime = launchArgument("DontBurnFixedTime").flatMap(FixedTime.date(from:))
+    /// The frozen clock of `-DontBurnFixedTime`, or `nil` for the live one.
+    static let fixedTime = launchArgument("DontBurnFixedTime").flatMap(FixedTime.date(from:))
 
     /// The menu bar item, its panel and its menu. Kept for the life of the app.
     @State private var statusItem: StatusItemController
@@ -22,9 +23,6 @@ struct DontBurnApp: App {
     @State private var sessionSwitcher: SessionSwitcherController
     /// Focus for Terminal and iTerm2, shared by the sessions and Settings.
     @State private var terminalFocus: TerminalFocus
-    /// The Mac's calendars and the choices for them, or `nil` without a local
-    /// store. Asks for the permission only from Settings, Calendars.
-    @State private var calendars: CalendarConnection?
     /// The issue trackers' sign-ins and adapters, shared by Settings and the
     /// sessions, or `nil` without a bundle identifier. With the sample data
     /// they never reach the Keychain or the network.
@@ -67,9 +65,10 @@ struct DontBurnApp: App {
         _awaySettings = State(initialValue: awaySettings)
         let trackers = Self.trackers(sampleData: sampleData, container: container)
         _trackers = State(initialValue: trackers)
-        let mainWindow = MainWindowController(container: container, fixedTime: Self.fixedTime, trackers: trackers) {
-            countdown.reschedule()
-        }
+        let calendars = CalendarConnection.followed(sampleData: sampleData, local: localContainer)
+        let mainWindow = MainWindowController(
+            container: container, fixedTime: Self.fixedTime, trackers: trackers, calendars: calendars,
+        ) { countdown.reschedule() }
         let (sessions, outsideCommands) = Self.startSessions(sample: sampleSessions, now: now, countdown: countdown)
         _outsideCommands = State(initialValue: outsideCommands)
         let hookSetup = HookSetup.current(standIn: Self.launchArgument("DontBurnStandInHome"))
@@ -84,13 +83,12 @@ struct DontBurnApp: App {
         _sessionSwitcher = State(initialValue: Self.switcher(sessionColumn, after: commandBar, sampleData: sampleData))
         _statusItem = State(initialValue: StatusItemController(
             countdown: countdown, sessions: sessionColumn, mainWindow: mainWindow, settings: settings,
-            commandBar: commandBar,
+            commandBar: commandBar, calendars: calendars,
         ))
         _sessions = State(initialValue: sessions)
         _hookSetup = State(initialValue: hookSetup)
         _terminalFocus = State(initialValue: terminalFocus)
         _settings = State(initialValue: settings)
-        _calendars = State(initialValue: CalendarConnection.current(sampleData: sampleData, local: localContainer))
         Self.applyAppearance()
     }
 
@@ -321,7 +319,8 @@ struct DontBurnApp: App {
     var body: some Scene {
         Settings {
             SettingsView(
-                container: container, localContainer: localContainer, calendars: calendars, hookSetup: hookSetup,
+                container: container, localContainer: localContainer, calendars: statusItem.calendars,
+                hookSetup: hookSetup,
                 terminalFocus: terminalFocus, awaySettings: awaySettings,
                 commandBarShortcut: statusItem.commandBar?.shortcut, switcherShortcut: sessionSwitcher.shortcut,
                 alerts: statusItem.alerts, trackers: trackers, outsideCommands: outsideCommands, navigation: settings,

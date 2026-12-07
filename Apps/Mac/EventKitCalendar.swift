@@ -5,8 +5,11 @@ import os
 import SwiftData
 
 extension CalendarConnection {
-    /// The Mac's calendars of this launch, with the choices kept in `local`,
-    /// or `nil` without a local store.
+    /// The Mac's calendars of this launch, with the choices kept in `local`
+    /// and the meetings of the day that holds now, or the frozen
+    /// ``DontBurnApp/fixedTime``, in the Mac's time zone of the moment,
+    /// followed while the app runs, or `nil` without a local store. Reading
+    /// asks nothing, so nothing here causes the permission's prompt.
     ///
     /// With the sample data the app never reaches EventKit, not even for the
     /// permission: the sample calendars of ``SampleData/calendarReader(in:)``,
@@ -15,16 +18,55 @@ extension CalendarConnection {
     /// owner once allowed never lists his calendars in a check. Without the
     /// sample data the argument is ignored, and a Release build reads no
     /// launch argument at all.
-    static func current(sampleData: Bool, local: ModelContainer?) -> CalendarConnection? {
+    static func followed(sampleData: Bool, local: ModelContainer?) -> CalendarConnection? {
         guard let local else { return nil }
+        let now = { DontBurnApp.fixedTime ?? .now }
+        let calendars: CalendarConnection
         if sampleData {
             let access = CalendarAccess(launchArgument: DontBurnApp.launchArgument("DontBurnCalendarAccess"))
-            return SampleData.calendarConnection(
-                access: access ?? .allowed, context: local.mainContext, calendar: .current,
+            calendars = SampleData.calendarConnection(
+                access: access ?? .allowed, context: local.mainContext, calendar: .autoupdatingCurrent, now: now,
+            )
+        } else {
+            let eventKit = EventKitCalendar()
+            calendars = CalendarConnection(
+                permission: eventKit, reader: eventKit, context: local.mainContext,
+                today: (.autoupdatingCurrent, now),
             )
         }
-        let eventKit = EventKitCalendar()
-        return CalendarConnection(permission: eventKit, reader: eventKit, context: local.mainContext)
+        calendars.followWhileRunning()
+        return calendars
+    }
+
+    /// Follows the calendars for the app's whole run: every change of the
+    /// calendar store, each new day, and each new time zone.
+    private func followWhileRunning() {
+        let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+        // The error's description alone, never a meeting's title.
+        let failed = { (error: any Error) in
+            log.error("The calendars could not be read: \(error.localizedDescription)")
+        }
+        // Bare tasks, because they last as long as the app, which no view does.
+        Task {
+            do {
+                try await follow(onFailure: failed)
+            } catch {
+                log.error("The calendars stopped being followed: \(error.localizedDescription)")
+            }
+        }
+        // Foundation posts the first at midnight, and on wake when the day
+        // changed during sleep. The second moves the day's bounds.
+        for name in [Notification.Name.NSCalendarDayChanged, .NSSystemTimeZoneDidChange] {
+            Task {
+                for await _ in NotificationCenter.default.notifications(named: name) {
+                    do {
+                        try await reload()
+                    } catch {
+                        failed(error)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -85,17 +127,21 @@ actor EventKitCalendar: CalendarReading, CalendarPermission {
         }
     }
 
-    /// Every event that lies at least partly inside `interval`, whole.
-    func events(touching interval: DateInterval) -> [CalendarEvent] {
+    /// Every event of the calendars of `calendarIDs` that lies at least
+    /// partly inside `interval`, whole.
+    func events(touching interval: DateInterval, in calendarIDs: Set<String>) -> [CalendarEvent] {
         guard access() == .allowed else { return [] }
-        let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: nil)
+        let calendars = calendarIDs.compactMap { store.calendar(withIdentifier: $0) }
+        // EventKit reads every calendar for none, so none found reads nothing.
+        guard !calendars.isEmpty else { return [] }
+        let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: calendars)
         return store.events(matching: predicate).compactMap(Self.event).filter {
             $0.start < interval.end && $0.end > interval.start
         }
     }
 
-    /// Yields at each `EKEventStoreChanged`, which also comes when the
-    /// permission changes. A burst of them waits as one, so it is one reload.
+    /// Yields at each `EKEventStoreChanged`. A burst of them waits as one, so
+    /// it is one reload.
     nonisolated func changes() -> AsyncStream<Void> {
         let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         // Any store's change: the app keeps one store.

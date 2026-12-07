@@ -49,10 +49,12 @@ struct CalendarsPane: View {
             }
         }
         .formStyle(.grouped)
-        // Ends when the tab goes away, and with it the stream of changes.
+        // The app follows the changes while it runs. Each time the tab
+        // appears, it reads afresh and asks the accounts for a fresh fetch.
         .task {
             do {
-                try await calendars.follow()
+                try await calendars.reload()
+                await calendars.refetch()
             } catch {
                 Self.log.error("The calendars could not be read: \(error.localizedDescription)")
             }
@@ -193,12 +195,21 @@ private struct CalendarRowView: View {
     }
 
     /// Runs `change`, and logs when it could not be kept. The row then shows
-    /// what is kept.
+    /// what is kept. Then reads today's meetings again, so Today and the
+    /// panel follow the choice.
     private func save(_ change: () throws -> Void) {
         do {
             try change()
         } catch {
             CalendarsPane.log.error("A calendar choice could not be saved: \(error.localizedDescription)")
+        }
+        // A task, since a binding's setter cannot wait for the reading.
+        Task {
+            do {
+                try await calendars.reload()
+            } catch {
+                CalendarsPane.log.error("The calendars could not be read: \(error.localizedDescription)")
+            }
         }
     }
 }

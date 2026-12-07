@@ -1,0 +1,305 @@
+import DontBurnCore
+import os
+import SwiftData
+import SwiftUI
+
+// The panels' meeting parts. Each reads today's meetings from the calendars
+// in the environment, and is left out while there are none to read: no
+// calendar counts, the permission is not allowed, or there is no local
+// store. Meeting titles are shown, never logged.
+
+/// Under "Nothing running": "Free until 11:30", or "Free for the rest of the
+/// day". Left out while a meeting is under way.
+struct FreeTimeLine: View {
+    /// The moment it is read at.
+    let now: Date
+
+    @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+
+    var body: some View {
+        // Nothing at all without free time, so the title above keeps its place.
+        if let free = calendars?.today?.freeTime(at: now) {
+            Group {
+                switch free {
+                case let .until(end): Text("Free until \(timeOfDay(end))")
+                case .restOfDay: Text("Free for the rest of the day")
+                }
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(Color.muted)
+            .lineLimit(1)
+        }
+    }
+}
+
+/// The compact panel's footer: today's tracked time, or while a block runs
+/// the next meeting in its place, as the prototype draws it: "Next: Sprint
+/// sync at 11:30". One line, cut in the middle, so the time stays and the
+/// panel never widens.
+struct PanelFooter: View {
+    let tracked: String
+    let countdown: Countdown
+
+    @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+
+    var body: some View {
+        Group {
+            if let next = calendars?.today?.footerMeeting(at: countdown.now, while: countdown.state) {
+                Text("Next: \(next.title.shownName) at \(timeOfDay(next.start))")
+                    .truncationMode(.middle)
+            } else {
+                Text("Today: \(tracked) tracked")
+            }
+        }
+        .lineLimit(1)
+        .foregroundStyle(Color.muted)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 16)
+        .overlay(alignment: .top) {
+            Color.line.frame(height: 1)
+        }
+    }
+}
+
+/// In the custom block form: "A meeting starts at 11:30" when a block of
+/// `minutes` from `now` runs into a meeting. It only tells.
+struct MeetingNote: View {
+    let now: Date
+    let minutes: Int
+
+    @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+
+    var body: some View {
+        if let meeting = calendars?.today?.meeting(startingInBlockFrom: now, minutes: minutes) {
+            Text("A meeting starts at \(timeOfDay(meeting.start))")
+                .font(.system(size: 12))
+                .foregroundStyle(Color.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// The expanded panel's "Today", under the four actions: the running block
+/// and the meetings still ahead, each with its start and its length.
+struct PanelTodayList: View {
+    let countdown: Countdown
+
+    @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+
+    // ponytail: a fixed cut, with no "more" row. The window shows the whole day.
+    /// The most rows shown, so the timer's column keeps its height.
+    private static let rowLimit = 5
+
+    var body: some View {
+        if let calendars, let today = calendars.today, let context = countdown.context {
+            // The prototype's group title and its `m-ev` rows, which bring their own room.
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Today")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.muted)
+                    .padding(.bottom, 4)
+                    .accessibilityAddTraits(.isHeader)
+                let items = ahead(today: today, choices: calendars.choices, in: context)
+                if items.isEmpty {
+                    Text("No more meetings today")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.muted)
+                        .padding(.vertical, 5)
+                }
+                ForEach(items.prefix(Self.rowLimit)) { item in
+                    PanelTodayRow(item: item)
+                }
+            }
+        }
+    }
+
+    /// What is still ahead at the countdown's moment, or nothing once the
+    /// reason it could not be read is logged.
+    private func ahead(today: MeetingDay, choices: CalendarChoices, in context: ModelContext) -> [DayTimeline.Item] {
+        do {
+            return try DayTimeline(
+                day: countdown.now, entries: [], meetings: today, choices: choices, in: context, now: countdown.now,
+                calendar: .current,
+            ).ahead(of: countdown.now)
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+                .error("Could not read today's timeline: \(error.localizedDescription)")
+            return []
+        }
+    }
+}
+
+/// One row of the panel's "Today", as the prototype's `m-ev`: the start, a
+/// bar in the workspace's color or grey for a meeting, the title over what it
+/// is, and the length. Times are muted at 12 pt, the title at 13 pt.
+private struct PanelTodayRow: View {
+    let item: DayTimeline.Item
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(timeOfDay(item.start))
+                .font(.system(size: 12))
+                .monospacedDigit()
+                .foregroundStyle(Color.muted)
+                .fixedSize()
+                // One column, so the bars line up.
+                .frame(minWidth: 40, alignment: .leading)
+            RoundedRectangle(cornerRadius: 2)
+                .fill(item.barColor)
+                .frame(width: 4, height: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: item.title)
+                    .fontWeight(.semibold)
+                item.panelDetail
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.muted)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            Text(MenuBarLabel.hoursAndMinutes(item.length))
+                .font(.system(size: 12))
+                .monospacedDigit()
+                .foregroundStyle(Color.muted)
+                .fixedSize()
+        }
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.spokenLabel)
+    }
+}
+
+extension DayTimeline.Item {
+    /// The meeting's title, or the workspace's name.
+    var title: String {
+        switch kind {
+        case let .meeting(meeting): meeting.title.shownName
+        case .entry, .runningBlock: workspace?.name.shownName ?? ""
+        }
+    }
+
+    /// Whether it comes from a calendar.
+    var isMeeting: Bool {
+        if case .meeting = kind {
+            return true
+        }
+        return false
+    }
+
+    /// The issue of the block or the entry, or `nil` for none and for a meeting.
+    private var issue: Issue? {
+        switch kind {
+        case .meeting: nil
+        case let .runningBlock(block, _): block.issueLink?.issue
+        case let .entry(entry): entry.entry.issueLink?.issue
+        }
+    }
+
+    /// Where a meeting comes from, as the prototype says it: "Globex
+    /// calendar" for a calendar of a workspace, otherwise "Meeting".
+    private var meetingSource: Text {
+        workspace.map { Text("\($0.name.shownName) calendar") } ?? Text("Meeting")
+    }
+
+    /// Under the title in the panel's "Today": where a meeting comes from,
+    /// or "ACM-412, running", or "paused" for a paused block with no issue.
+    var panelDetail: Text {
+        switch kind {
+        case .meeting: meetingSource
+        case let .runningBlock(_, status):
+            switch status.state {
+            case .paused: issue.map { Text("\($0.key), paused") } ?? Text("paused")
+            case .onBreak: issue.map { Text("\($0.key), on a break") } ?? Text("on a break")
+            default: issue.map { Text("\($0.key), running") } ?? Text("running")
+            }
+        case let .entry(entry): Text(entry.entry.kind.name)
+        }
+    }
+
+    /// The running block's state as the compact panel says it, with the time
+    /// its countdown shows: "running, 1:24 left", "paused, 1:24 left", or on
+    /// a break the break's time, "on a break, 0:04 left". `nil` for the rest.
+    var blockStatus: Text? {
+        guard case let .runningBlock(_, status) = kind else { return nil }
+        return Self.blockStatus(status)
+    }
+
+    private static func blockStatus(_ status: TimerStatus) -> Text {
+        let left = MenuBarLabel.hoursAndMinutes(status.countdownLeft ?? 0)
+        return switch status.state {
+        case .paused: Text("paused, \(left) left")
+        case .onBreak: Text("on a break, \(left) left")
+        default: Text("running, \(left) left")
+        }
+    }
+
+    /// Beside the title on the timeline: where a meeting comes from, or the
+    /// issue's key and title, or nothing for a block or an entry with no issue.
+    var timelineDetail: Text? {
+        if isMeeting {
+            return meetingSource
+        }
+        return issue.map { Text(verbatim: $0.title.isEmpty ? $0.key : "\($0.key) \($0.title)") }
+    }
+
+    /// Grey for a meeting, the workspace's color for the rest.
+    var barColor: Color {
+        if case .meeting = kind {
+            return Color.muted
+        }
+        return workspace?.color.color ?? Color.muted
+    }
+
+    /// What VoiceOver reads: what it is, its start and end, and its title.
+    var spokenLabel: Text {
+        switch kind {
+        case let .meeting(meeting):
+            let from = timeOfDay(meeting.start), until = timeOfDay(meeting.end)
+            if let workspace {
+                return Text("Meeting from \(from) to \(until), \(title), \(workspace.name.shownName)")
+            }
+            return Text("Meeting from \(from) to \(until), \(title)")
+        case let .runningBlock(block, status):
+            let from = timeOfDay(block.plannedStart), until = timeOfDay(status.plannedEnd ?? end)
+            return Text("\(title) from \(from) to \(until), \(Self.blockStatus(status))")
+        case let .entry(entry):
+            let until = entry.isRunning ? String(localized: "now") : timeOfDay(end)
+            return Text("\(title), \(Text(entry.entry.kind.name)) from \(timeOfDay(start)) to \(until)")
+        }
+    }
+}
+
+extension CalendarConnection {
+    /// The sample calendars, both counted, read at the previews' time, for
+    /// previews, or `nil` without a local store.
+    static func preview(for container: ModelContainer?) -> CalendarConnection? {
+        ModelContainer.sampleFolders(for: container).map {
+            SampleData.calendarConnection(access: .allowed, context: $0.mainContext, calendar: .current) {
+                Date(timeIntervalSince1970: 1_768_466_490)
+            }
+        }
+    }
+}
+
+@MainActor
+private func meetingsPreview(_ scenario: TimerScenario) -> some View {
+    let countdown = Countdown.preview(scenario)
+    let calendars = CalendarConnection.preview(for: .sample)
+    return VStack(alignment: .leading, spacing: 20) {
+        FreeTimeLine(now: countdown.now.addingTimeInterval(-15 * 60))
+        MeetingNote(now: countdown.now, minutes: 120)
+        PanelTodayList(countdown: countdown)
+        PanelFooter(tracked: "1:42", countdown: countdown)
+    }
+    .padding(22)
+    .frame(width: 320, alignment: .leading)
+    .panelSurface()
+    .environment(calendars)
+    .task {
+        // A preview that cannot read them shows no meetings, so failing is fine here.
+        try? await calendars?.reload()
+    }
+}
+
+#Preview("Meetings") {
+    meetingsPreview(.running)
+}

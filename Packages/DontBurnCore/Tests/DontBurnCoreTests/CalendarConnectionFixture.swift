@@ -12,6 +12,8 @@ enum CalendarStep: Equatable {
     case permissionRead
     /// A stream of changes yielded.
     case change
+    /// A reading failed and was handed on.
+    case failed
     /// The work ended.
     case ended
 }
@@ -65,9 +67,10 @@ final class FakeCalendarPermission: CalendarPermission {
 }
 
 /// The sample calendars, whose stream of changes yields `changes` times at
-/// once and ends, so following it returns. Counts each listing and fetch.
+/// once and ends, so following it returns. Counts each listing and fetch,
+/// and keeps the calendars each reading of events asked for. Lists no event.
 final class CountingCalendarReader: CalendarReading {
-    private let counts = Mutex((listings: 0, refetches: 0))
+    private let counts = Mutex((listings: 0, refetches: 0, eventReadings: [Set<String>]()))
     private let changeCount: Int
 
     init(changes: Int = 0) {
@@ -82,13 +85,19 @@ final class CountingCalendarReader: CalendarReading {
         counts.withLock { $0.refetches }
     }
 
+    /// The calendars each reading of events asked for, in order.
+    var eventReadings: [Set<String>] {
+        counts.withLock { $0.eventReadings }
+    }
+
     func calendars() async throws -> [EventCalendar] {
         counts.withLock { $0.listings += 1 }
         return SampleData.calendars
     }
 
-    func events(touching _: DateInterval) async throws -> [CalendarEvent] {
-        []
+    func events(touching _: DateInterval, in calendarIDs: Set<String>) async throws -> [CalendarEvent] {
+        counts.withLock { $0.eventReadings.append(calendarIDs) }
+        return []
     }
 
     func changes() -> AsyncStream<Void> {

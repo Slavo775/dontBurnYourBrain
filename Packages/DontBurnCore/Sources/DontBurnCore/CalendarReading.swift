@@ -122,10 +122,14 @@ public protocol CalendarReading: Sendable {
     /// Every calendar the adapter can read.
     func calendars() async throws -> [EventCalendar]
 
-    /// Every event, in any calendar, that lies at least partly inside
-    /// `interval`, such as one day from ``MeetingDay/bounds(ofDayContaining:in:)``.
-    /// An event that crosses its start or end is listed whole.
-    func events(touching interval: DateInterval) async throws -> [CalendarEvent]
+    /// Every event of the calendars whose ``EventCalendar/id`` is in
+    /// `calendarIDs` that lies at least partly inside `interval`, such as one
+    /// day from ``MeetingDay/bounds(ofDayContaining:in:)``. An event that
+    /// crosses its start or end is listed whole.
+    ///
+    /// With no identifier, or none the adapter finds, it lists no event and
+    /// reads none, so a calendar that does not count is never read.
+    func events(touching interval: DateInterval, in calendarIDs: Set<String>) async throws -> [CalendarEvent]
 
     /// A new stream that yields each time a calendar or an event changed, so
     /// the reader lists them again. It ends when the task that reads it is

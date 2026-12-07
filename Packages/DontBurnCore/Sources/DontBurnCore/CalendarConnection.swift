@@ -141,8 +141,8 @@ public struct CalendarGroup: Hashable, Sendable, Identifiable {
 }
 
 /// The Mac's calendars as the app reads them: the permission, the
-/// calendars grouped by account, and the user's choice for each, kept in
-/// the local store.
+/// calendars grouped by account, the user's choice for each, kept in the
+/// local store, and today's meetings.
 ///
 /// It reads calendars only while the permission is allowed, and asks for it
 /// only through ``connect()``. Refused, it lists none.
@@ -153,49 +153,101 @@ public final class CalendarConnection {
     public private(set) var access: CalendarAccess
     /// The calendars, grouped by account, while the permission is allowed.
     public private(set) var groups: [CalendarGroup] = []
+    /// The user's choices, as last read. None while the permission is not allowed.
+    public private(set) var choices = CalendarChoices([])
+    /// The meetings of the day that held the clock's moment at the last
+    /// reading, or `nil` when the connection has no clock, the permission is
+    /// not allowed, or no listed calendar counts. Everything about meetings
+    /// is left out of the interface while it is `nil`.
+    public private(set) var today: MeetingDay?
 
     @ObservationIgnored private let permission: any CalendarPermission
     @ObservationIgnored private let reader: any CalendarReading
     @ObservationIgnored private let context: ModelContext
+    @ObservationIgnored private let clock: (calendar: Calendar, now: () -> Date)?
 
     /// The calendars of `reader`, read while `permission` allows, with the
-    /// choices kept in `context`, a context of the local store.
+    /// choices kept in `context`, a context of the local store. With
+    /// `today`, each reading also reads the meetings of the day that holds
+    /// `today.now()` in `today.calendar`, see ``today``.
     ///
     /// Reads the permission at once, which asks nothing.
-    public init(permission: any CalendarPermission, reader: any CalendarReading, context: ModelContext) {
+    public init(
+        permission: any CalendarPermission, reader: any CalendarReading, context: ModelContext,
+        today: (calendar: Calendar, now: () -> Date)? = nil,
+    ) {
         self.permission = permission
         self.reader = reader
         self.context = context
+        clock = today
         access = permission.access()
     }
 
-    /// Reads the permission and, while it is allowed, the calendars and the
-    /// choices again. Asks nothing.
+    /// Reads the permission and, while it is allowed, the calendars, the
+    /// choices and today's meetings again. Asks nothing.
     public func reload() async throws {
         access = permission.access()
         guard access == .allowed else {
             groups = []
+            choices = CalendarChoices([])
+            today = nil
             return
         }
         let calendars = try await reader.calendars()
         // Read after the wait, so a choice saved meanwhile is in.
-        let choices = try context.fetch(FetchDescriptor<CalendarChoice>())
-        groups = CalendarGroup.grouping(calendars, choices: choices)
+        let kept = try context.fetch(FetchDescriptor<CalendarChoice>())
+        groups = CalendarGroup.grouping(calendars, choices: kept)
+        choices = CalendarChoices(kept)
+        today = try await meetingsToday()
     }
 
     /// Reads as ``reload()`` does, asks the accounts once to fetch afresh
     /// while the permission is allowed, then reads again at every change of
     /// the calendars, until the task that calls it is cancelled.
-    public func follow() async throws {
+    ///
+    /// A reading that fails, the first one too, goes to `onFailure` for the
+    /// caller to log, and following goes on, so the next change reads again.
+    /// It throws nothing today. The signature stays throwing so its callers
+    /// keep handling an error, should a later reading need to end it.
+    public func follow(onFailure: (any Error) -> Void = { _ in }) async throws {
         // Made first, so a change during the first reading is not missed.
         let changes = reader.changes()
-        try await reload()
+        await read(onFailure: onFailure)
+        await refetch()
+        for await _ in changes {
+            await read(onFailure: onFailure)
+        }
+    }
+
+    /// Reads as ``reload()`` does, and hands an error to `onFailure`.
+    private func read(onFailure: (any Error) -> Void) async {
+        do {
+            try await reload()
+        } catch {
+            onFailure(error)
+        }
+    }
+
+    /// Asks the accounts once to fetch afresh, while the permission is
+    /// allowed. What they fetch arrives as a change, which ``follow()`` reads.
+    public func refetch() async {
         if access == .allowed {
             await reader.refetch()
         }
-        for await _ in changes {
-            try await reload()
-        }
+    }
+
+    /// The meetings of the day that holds the clock's moment, read from the
+    /// listed calendars that count only, or `nil` without a clock or with no
+    /// such calendar.
+    private func meetingsToday() async throws -> MeetingDay? {
+        guard let clock else { return nil }
+        let counted = Set(groups.flatMap(\.rows).filter(\.isCounted).map(\.id))
+        guard !counted.isEmpty else { return nil }
+        let now = clock.now()
+        let events = try await reader.events(
+            touching: MeetingDay.bounds(ofDayContaining: now, in: clock.calendar), in: counted,
+        )
+        return MeetingDay(now, in: clock.calendar, events: events, choices: choices)
     }
 
     /// Asks for the permission when nobody asked yet, then reads as

@@ -1,5 +1,6 @@
 @testable import DontBurnCore
 import Foundation
+import Synchronization
 import Testing
 
 // Card #126: the calendar reader kept in memory, for tests and the sample
@@ -21,7 +22,7 @@ private func clock(_ hour: Int, _ minute: Int, on date: Date) throws -> Date {
     let reader = SampleCalendar()
 
     #expect(try await reader.calendars() == [])
-    #expect(try await reader.events(touching: dayOf(monday(12))) == [])
+    #expect(try await reader.events(touching: dayOf(monday(12)), in: bothCalendars) == [])
 }
 
 @Test func `events are listed whole when they touch the interval asked, never when they meet its edge`() async throws {
@@ -31,9 +32,12 @@ private func clock(_ hour: Int, _ minute: Int, on date: Date) throws -> Date {
     let release = calendarEvent("Globex release", monday(23), local(12, 8, 1), in: globexProjects)
     let reader = SampleCalendar(calendars: SampleData.calendars, events: [before, inside, after, release])
 
-    #expect(try await reader.events(touching: stretch(monday(9), monday(10))) == [inside])
-    #expect(try await reader.events(touching: stretch(local(12, 8, 0, 30), local(12, 8, 0, 45))) == [release])
-    #expect(try await reader.events(touching: dayOf(local(12, 9, 12))) == [])
+    #expect(try await reader.events(touching: stretch(monday(9), monday(10)), in: bothCalendars) == [inside])
+    #expect(
+        try await reader.events(touching: stretch(local(12, 8, 0, 30), local(12, 8, 0, 45)), in: bothCalendars)
+            == [release],
+    )
+    #expect(try await reader.events(touching: dayOf(local(12, 9, 12)), in: bothCalendars) == [])
 }
 
 @Test(.timeLimit(.minutes(1)))
@@ -51,7 +55,7 @@ func `a save tells every stream of changes made before it, and the saved event i
 
     #expect(firstChange != nil)
     #expect(secondChange != nil)
-    #expect(try await reader.events(touching: dayOf(monday(12))) == [weekly])
+    #expect(try await reader.events(touching: dayOf(monday(12)), in: bothCalendars) == [weekly])
 }
 
 @Test func `saving an event again keeps only the last one with its id`() async throws {
@@ -61,23 +65,70 @@ func `a save tells every stream of changes made before it, and the saved event i
     reader.save(calendarEvent("Acme weekly", monday(9, 30), monday(10)))
     reader.save(moved)
 
-    #expect(try await reader.events(touching: dayOf(monday(12))) == [moved])
+    #expect(try await reader.events(touching: dayOf(monday(12)), in: bothCalendars) == [moved])
 }
 
 @Test func `a saved event takes the place of the generated one with its id`() async throws {
     let reader = SampleData.calendarReader(in: prague)
-    let weekly = try #require(try await reader.events(touching: dayOf(monday(12))).first { $0.title == "Acme weekly" })
+    let weekly = try #require(
+        try await reader.events(touching: dayOf(monday(12)), in: bothCalendars).first { $0.title == "Acme weekly" },
+    )
     let moved = CalendarEvent(
         id: weekly.id, calendarID: weekly.calendarID, title: weekly.title, start: monday(14), end: monday(14, 30),
     )
 
     reader.save(moved)
 
-    let events = try await reader.events(touching: dayOf(monday(12)))
+    let events = try await reader.events(touching: dayOf(monday(12)), in: bothCalendars)
     #expect(events.count == 6)
     #expect(events.filter { $0.id == weekly.id } == [moved])
-    #expect(try await reader.events(touching: stretch(monday(9, 30), monday(10))).map(\.title) == ["Acme offsite"])
-    #expect(try await reader.events(touching: dayOf(local(12, 8, 12))).count == 6)
+    #expect(
+        try await reader.events(touching: stretch(monday(9, 30), monday(10)), in: bothCalendars).map(\.title)
+            == ["Acme offsite"],
+    )
+    #expect(try await reader.events(touching: dayOf(local(12, 8, 12)), in: bothCalendars).count == 6)
+}
+
+/// How often a reader's `generated` closure ran.
+private final class Generations: Sendable {
+    private let count = Mutex(0)
+
+    var value: Int {
+        count.withLock { $0 }
+    }
+
+    func add() {
+        count.withLock { $0 += 1 }
+    }
+}
+
+@Test func `asked about no calendar, a sample calendar lists no event and generates none`() async throws {
+    let generations = Generations()
+    let reader = SampleCalendar(
+        calendars: SampleData.calendars, events: [calendarEvent("Acme weekly", monday(9, 30), monday(10))],
+    ) { interval in
+        generations.add()
+        return SampleData.meetings(on: interval.start, in: prague)
+    }
+
+    #expect(try await reader.events(touching: dayOf(monday(12)), in: []) == [])
+    #expect(generations.value == 0)
+    #expect(try await reader.events(touching: dayOf(monday(12)), in: [acmeTeam]).count == 5)
+    #expect(generations.value == 1)
+}
+
+@Test func `a sample calendar lists only the events of the calendars asked about`() async throws {
+    let weekly = calendarEvent("Acme weekly", monday(9, 30), monday(10))
+    let planning = calendarEvent("Globex planning", monday(10), monday(11), in: globexProjects)
+    let reader = SampleCalendar(calendars: SampleData.calendars, events: [weekly, planning])
+    let day = dayOf(monday(12))
+
+    #expect(try await reader.events(touching: day, in: [acmeTeam]) == [weekly])
+    #expect(try await reader.events(touching: day, in: [globexProjects]) == [planning])
+    #expect(try await reader.events(touching: day, in: bothCalendars) == [weekly, planning])
+    #expect(try await reader.events(touching: day, in: ["sample-gone"]) == [])
+    let globex = try await SampleData.calendarReader(in: prague).events(touching: day, in: [globexProjects])
+    #expect(globex.map(\.title) == ["Globex planning", "Globex all hands"])
 }
 
 // MARK: - The sample day
@@ -95,7 +146,7 @@ func `a save tells every stream of changes made before it, and the saved event i
 func `the sample reader serves six invented meetings on any day, the days the clocks change included`(
     date: Date,
 ) async throws {
-    let events = try await SampleData.calendarReader(in: prague).events(touching: dayOf(date))
+    let events = try await SampleData.calendarReader(in: prague).events(touching: dayOf(date), in: bothCalendars)
 
     #expect(events.count == 6)
     #expect(Set(events.map(\.id)).count == 6)
@@ -110,8 +161,8 @@ func `the sample reader serves six invented meetings on any day, the days the cl
 
 @Test func `the sample meetings' ids differ from day to day`() async throws {
     let reader = SampleData.calendarReader(in: prague)
-    let firstDay = try await Set(reader.events(touching: dayOf(local(12, 7, 12))).map(\.id))
-    let secondDay = try await Set(reader.events(touching: dayOf(local(12, 8, 12))).map(\.id))
+    let firstDay = try await Set(reader.events(touching: dayOf(local(12, 7, 12)), in: bothCalendars).map(\.id))
+    let secondDay = try await Set(reader.events(touching: dayOf(local(12, 8, 12)), in: bothCalendars).map(\.id))
 
     #expect(firstDay.count == 6)
     #expect(secondDay.count == 6)
@@ -120,8 +171,10 @@ func `the sample reader serves six invented meetings on any day, the days the cl
 
 @Test func `the sample reader serves each day an interval touches, and only what touches it`() async throws {
     let reader = SampleData.calendarReader(in: prague)
-    let twoDays = try await reader.events(touching: stretch(local(12, 7), local(12, 9)))
-    let aroundMidnight = try await reader.events(touching: stretch(local(12, 7, 23), local(12, 8, 1)))
+    let twoDays = try await reader.events(touching: stretch(local(12, 7), local(12, 9)), in: bothCalendars)
+    let aroundMidnight = try await reader.events(
+        touching: stretch(local(12, 7, 23), local(12, 8, 1)), in: bothCalendars,
+    )
 
     #expect(twoDays.count == 12)
     #expect(aroundMidnight.map(\.title) == ["Acme offsite", "Acme offsite"])
@@ -132,7 +185,7 @@ func `the sample reader serves six invented meetings on any day, the days the cl
 func `on a sample day with both calendars counted, the morning is busy from 9:30 to 11:30 and the rest is free`(
     date: Date,
 ) async throws {
-    let events = try await SampleData.calendarReader(in: prague).events(touching: dayOf(date))
+    let events = try await SampleData.calendarReader(in: prague).events(touching: dayOf(date), in: bothCalendars)
     let day = MeetingDay(date, in: prague, events: events, choices: bothCounted)
     let workStart = try clock(9, 0, on: date)
     let workEnd = try clock(17, 0, on: date)
@@ -147,7 +200,7 @@ func `on a sample day with both calendars counted, the morning is busy from 9:30
 }
 
 @Test func `with only the Acme calendar counted, only Acme's meetings make the sample day busy`() async throws {
-    let events = try await SampleData.calendarReader(in: prague).events(touching: dayOf(monday(12)))
+    let events = try await SampleData.calendarReader(in: prague).events(touching: dayOf(monday(12)), in: bothCalendars)
     let day = meetingDay(events, choices: counting((acmeTeam, acmeWorkspace)))
 
     #expect(day.meetings.map(\.title) == ["Acme weekly", "Acme design review"])

@@ -115,7 +115,7 @@ From top to bottom:
 4. **Four actions in fixed places:** Pause, Break, +15 min, Switch.
 5. **End block,** one quieter row under the four.
 6. **Needs-you strip,** amber, only when an agent is waiting: "acme-web needs you", "Claude (work) in iTerm2", and a Focus button. Working and idle sessions stay one step away.
-7. **Footer.** The next meeting ("Next: Sprint sync at 11:30") and a link to the sessions ("3 sessions").
+7. **Footer.** The next meeting ("Next: Sprint sync at 11:30") and a link to the sessions ("3 sessions"). Since card 128 the meeting shows, in place of "Today: h:mm tracked", see [Meetings in the panel](#meetings-in-the-panel).
 
 What the actions do:
 
@@ -133,7 +133,7 @@ End block is not among the four. It is a quieter row under them, and it also liv
 How the panel behaves today, in phase 1:
 
 - It is a borderless panel under the menu bar item. It takes the keys as soon as it opens, without bringing the app to the front.
-- It shows the workspace dot and name, the countdown, one line ("left of 2:00", "Paused", or "On a break, then back to Acme"), the strip, the four actions, the End block row, and the footer "Today: 1:42 tracked". The line stays one line, so a long workspace name is cut off with "…". A block with a rhythm says more, see [The rhythm in the panel](#the-rhythm-in-the-panel). Since card 50 the header has the expand button, described under [Expanded panel on the Mac](#expanded-panel-on-the-mac), and since card 53 the needs-you strip shows, below. Since card 109 the header has a second line for the block's issue, described under [Issues on blocks and entries](#issues-on-blocks-and-entries). The next meeting and the sessions link come in later phases.
+- It shows the workspace dot and name, the countdown, one line ("left of 2:00", "Paused", or "On a break, then back to Acme"), the strip, the four actions, the End block row, and the footer "Today: 1:42 tracked". The line stays one line, so a long workspace name is cut off with "…". A block with a rhythm says more, see [The rhythm in the panel](#the-rhythm-in-the-panel). Since card 50 the header has the expand button, described under [Expanded panel on the Mac](#expanded-panel-on-the-mac), and since card 53 the needs-you strip shows, below. Since card 109 the header has a second line for the block's issue, described under [Issues on blocks and entries](#issues-on-blocks-and-entries). Since card 128 the footer shows the next meeting while a block runs, described under [Meetings in the panel](#meetings-in-the-panel). The sessions link comes in a later phase.
 - The countdown shows `h:mm` large and `:ss` small from one hour left on, and `m` with `:ss` below that. During a break the strip is filled in the muted color.
 - The End block row is drawn like the outlined "Custom block" row, 8 pt under the four actions: a small muted stop icon, "End block", and the key hint E on the right. It shows only while a block runs, is paused or is on a break, so not on a break with nothing running. VoiceOver reads it as one element, "End block".
 - "Break for" opens from Break or B while working with no planned break due, and from "Take a break" with nothing running. Like Switch, it has a title, a Back button and rows: 5, 15, 30 and 60 min on the keys 1 to 4. There is no typed length. The last length used is preselected: its row has a 2 pt ink outline and the Return key ↵ beside its number, and Return or keypad Enter starts it. VoiceOver reads the rows as "5 minutes" to "60 minutes", the preselected one as selected. The length is remembered across launches. It is 5 min at first, and a stored value outside the list becomes 5.
@@ -181,9 +181,18 @@ A workspace [without a name](#settings) reads "5 min break, then back to work", 
 
 Which break comes when is in [features.md](features.md#rules-worth-fixing-early). The lines and the gaps live in `CompactPanel` and `FocusRhythm` in `DontBurnCore`.
 
+### Meetings in the panel
+
+What card 128 builds. All of it needs access to the calendars and at least one calendar that counts. Without them, every line below is left out, and the panel is as before. The permission is still asked only by "Connect calendars" in [Settings, Calendars](#calendars). The panel only tells. It never starts or changes anything. These are the owner's decisions on card 128, 7 Dec.
+
+- **Nothing running.** Under the title, beside the expand button, "Free until 9:30" or "Free for the rest of the day". It looks ahead to midnight, because working hours come with card #133. It is left out during a meeting and after the day's last meeting has started. Meetings that touch are one, so with two back to back it names the first one's start and is not shown until both are over.
+- **Custom block form.** A note "A meeting starts at 9:30" when the chosen length, counted from now, runs into a meeting that starts after now and before the block's planned end. A meeting already under way does not count, and it looks no further than midnight.
+- **Footer while a block runs** (working, paused or on a break). "Next: Acme weekly at 9:30", with a long title cut in the middle by "…" so the time stays. With no meeting ahead, or nothing running, it shows "Today: h:mm tracked". The rule is `MeetingDay.footerMeeting(at:while:)` in `DontBurnCore`.
+- **Expanded panel, "Today" list.** Below the four actions, on the main page only. It shows what is not over: the running block and the meetings ahead, at most 5 rows. A row has the start time, a bar in the workspace's color (grey for a meeting), a title over a muted line ("Acme calendar", "ACM-412, running", "paused", "on a break") and the length. With nothing left it says "No more meetings today". `DayTimeline.ahead(of:)` feeds it. The panel fits its height to the content after widening or collapsing.
+
 ### Nothing is running
 
-- Title "Nothing running", and below it "Free until 11:30" when the calendar knows.
+- Title "Nothing running", and below it "Free until 11:30" when the calendar knows. Since card 128 it shows, see [Meetings in the panel](#meetings-in-the-panel).
 - One row per workspace, in the order from Settings: the dot, the name, the default block length, the last issue, and a number key. A click or the number starts the block.
 - "Custom block", ⌘N, opens a short form: workspace, length, rhythm, issue.
 - The needs-you strip when an agent is waiting, as while a block runs. Sessions need no block.
@@ -193,7 +202,7 @@ When the block ends, a sound plays, a notification appears and the panel returns
 
 What phase 1 builds:
 
-- Title "Nothing running", without "Free until".
+- Title "Nothing running". "Free until" came with card 128, and the Custom block form's note about a meeting too, see [Meetings in the panel](#meetings-in-the-panel).
 - One row per active workspace in the order from Settings: the dot, the name and the default length, without the last issue. The first nine get the keys 1 to 9. The list scrolls only with more than nine.
 - A click or a number key starts a block at the workspace's default length and, since phase 2, with its default rhythm. Switch and the right-click menu start it the same way.
 - "Custom block", ⌘N, opens a form with a Workspace picker, a Length picker and Start. The lengths are the fixed list Settings offers, preselected to the workspace's default, and again when the workspace changes. There is no typed length. The Issue row came with card 109 ([below](#issues-on-blocks-and-entries)). ⌘N works only with nothing running and at least one workspace.
@@ -266,7 +275,7 @@ Decided: the Mac gets one wide panel, the iPhone gets pages.
 
 ⌘E widens the panel to about 780 pt, and it stays wide until it is collapsed. The expand button in the compact panel's header does the same. Two columns:
 
-- **Left, 320 pt.** The compact panel's header, countdown, strip and four actions. Below them "Today": the day as a short list of blocks and meetings with their start times and lengths. This list comes with the day plan in phase 5.
+- **Left, 320 pt.** The compact panel's header, countdown, strip and four actions. Below them "Today": the day as a short list of blocks and meetings with their start times and lengths. Since card 128 it lists what is not over, see [Meetings in the panel](#meetings-in-the-panel).
 - **Right.** "Sessions": every agent session on this Mac, the same whether a block runs, is paused or nothing runs. A session belongs to the project whose folder it runs in, and through it to a workspace. Filter chips (All 5, Acme 3, Globex 1, Personal 1), plus "Other" when a session is in no project's folder. Then the sessions in three groups:
   - **Needs you:** the project, or the folder's name when it has no project, the session title, "Claude (acme) in iTerm2", a Focus button and ⌘1.
   - **Working:** the same row with ⌘2, ⌘3.
@@ -288,7 +297,7 @@ A session of a project whose time is not tracked is listed like any other, and n
 
 The rules live in `SessionStore` and `HookEvent` in `DontBurnCore`.
 
-What card 50 builds: the wide panel with its session column. The session title, "Log time" and the "Today" list are not built yet. Focus came with cards 51 and 52, and ⌘1 to ⌘9 with card 54, below. The needs-you strip came with card 53, in the [compact panel](#a-block-is-running) only, because the column lists the waiting sessions.
+What card 50 builds: the wide panel with its session column. The session title and "Log time" are not built yet. The "Today" list came with card 128. Focus came with cards 51 and 52, and ⌘1 to ⌘9 with card 54, below. The needs-you strip came with card 53, in the [compact panel](#a-block-is-running) only, because the column lists the waiting sessions.
 
 - **Widening.** ⌘E, with ⌘ alone, widens the open panel and collapses it again, on every page, Switch, "Break for" and the custom block form included. The header's button does the same where the header has one: on the running block, on a break and in "Nothing running". VoiceOver reads it as "Expand the panel" or "Collapse the panel". The same panel widens, and no window is added. It stays wide across closing and reopening, in memory only, so the app starts with it compact after a restart.
 - **Size.** 780 pt wide: the timer's column 320 pt, the sessions' 460 pt. The timer sets the height, at least 500 pt, so the panel does not jump as sessions come and go, and a longer list scrolls.
@@ -471,11 +480,23 @@ Opened with ⌘O. It is used a few times a week, so it can afford detail. A side
 
 ### Today: plan the whole day
 
-- A timeline with one row per hour. Meetings come in from the calendars and are drawn in grey. They are fixed.
+- A timeline with one row per hour. Meetings come in from the calendars and are drawn in grey. They are fixed. Since card 128 the timeline exists, see [The timeline in Today](#the-timeline-in-today). Planning on it is card #133.
 - Blocks go around them. Click a gap to add one ("30 min free, click to add a block"), drag to move, drag an edge to resize. The running block says "running, 1:24 left", the others "planned".
 - "Plan tomorrow" switches to the next working day, so the plan can be made the evening before.
 - On the right, a summary: "Planned 6:00 of 8:00", then done and planned hours per workspace and for meetings, and a line such as "2 hours of the day have no plan yet."
 - The plan never starts a timer by itself. When a planned block is due, the app asks, and one click or key starts it.
+
+### The timeline in Today
+
+What card 128 builds, in `Apps/Mac/TodayTimeline.swift`, fed by `DayTimeline` in `DontBurnCore`. These are the owner's decisions on card 128, 7 Dec.
+
+- **The switch.** Today has a Timeline/List switch in its toolbar. It shows only while access is allowed and at least one calendar counts, and then Today opens on the timeline. Otherwise Today is the list, as before. Add, Edit, Split and Delete stay in the list. History is unchanged.
+- **The day.** 0:00 to 24:00, one row per hour (23 or 25 on a day the clocks change). It opens about an hour before now.
+- **Meetings** are grey and fixed, with their title and "Acme calendar", or "Meeting" for a calendar with no workspace. The day's entries and the running block show in their workspace colors.
+- **The running block** is shown whole, from its start to its planned end, in place of its own entries. It reads "running, 1:24 left", "paused, 1:24 left" or "on a break, 0:04 left", and keeps its real end and time left past midnight.
+- **Overlap.** Overlapping items share the width in lanes. An item under about 19 minutes shows only its bar. A line marks now, and the running item's text never sits under it.
+- **VoiceOver** reads the items in time order, such as "Meeting from 9:30 to 10:00, Acme weekly, Acme".
+- **Not built yet** (card #133): clicking a gap to add a block, dragging, resizing, the summary on the right and "Plan tomorrow". The rest of this section is the plan for them.
 
 What the shared package decides since card #132 (`DayPlan`, `DayPlanner` and `WorkingHours` in `DontBurnCore`; no interface yet, that is cards #133 and #134):
 
@@ -540,7 +561,7 @@ What card #111 builds. Sending is one confirmed click, and the worklogs can be c
 A list of the day's entries instead of the timeline, and corrections by hand. The rules live in `DayLog` and `EntryEditor` in `DontBurnCore`.
 
 - **Opening.** ⌘O in the compact panel closes the panel and opens the window, once per press. The right-click menu has "Open the window" on ⌘O. The app stays an accessory app with no Dock icon. The window follows `-DontBurnAppearance`.
-- **The sidebar** is 210 pt and holds Today and History, and since card 110 Time review. Card 60 added last week's totals at its bottom ([below](#what-phase-2-builds)). The timeline comes in phase 5, and Sessions with its phase.
+- **The sidebar** is 210 pt and holds Today and History, and since card 110 Time review. Card 60 added last week's totals at its bottom ([below](#what-phase-2-builds)). The timeline came with card 128, see [The timeline in Today](#the-timeline-in-today), and Sessions comes with its phase.
 - **A day** opens with the same table as Week and Month, since card 83: a row per workspace with its dot, its projects indented under it, the columns Work, Breaks and Total, then a Total row. It counts the one day by the rules of [the Week and Month table](#what-phase-2-builds), with active workspaces in the order from Settings, then archived ones, each only when it has time that day. The table is the list's first row, so a day with many projects scrolls as one. Below it a column header: Time, Workspace with its dot, Kind, Length and Note. The subtitle names the day alone.
 - **Lengths** are whole minutes, rounded down per entry, and every total is the sum of the rows.
 - **The running entry** reads "21:31–now" and counts up.
@@ -761,8 +782,8 @@ What card 127 builds: the tab between Trackers and Shortcuts, with the `calendar
 - **Allowed.** One section per account, with accounts and calendars sorted as Finder sorts names. Each row has the calendar's color dot, its name, a switch spoken as "<calendar> counts", and a workspace pop-up spoken as "Workspace of <calendar>". The pop-up offers None and the active workspaces, plus the chosen one marked "(archived)" if it was archived. A calendar is off by default: one with no choice does not count. Choices save at once, one per calendar, in the local store, and are never synced.
 - **The footer** reads "Only calendars switched on count." and "macOS fetches each account on its own schedule, which Calendar's settings set, so a change made on another device can take a few minutes to show here." Each time the tab appears with access allowed, the app asks macOS for a fresh fetch, which macOS may skip.
 - **Allowed, with no calendars.** "No calendars on this Mac." and "Add an account in System Settings → Internet Accounts, with Calendars on."
-- **The list follows** changes of the calendar store while the tab shows, with a burst of changes as one reload, and reads the permission again when the app becomes active.
-- **Known limits.** A calendar whose identifier a full sync changed shows up switched off, and one switch fixes it. The pane follows changes only while it shows. Card 128 makes the app follow them while it runs.
+- **The list follows** changes of the calendar store, with a burst of changes as one reload, and reads the permission again when the app becomes active. Since card 128 the app follows them for its whole run, not only while the tab shows. It also reloads at midnight and when the time zone changes, and it uses the Mac's current calendar settings. A reading that fails is logged with the error's description only, and following goes on. The tab reloads when it appears and after each choice, so Today and the panels follow a switch at once.
+- **Known limits.** A calendar whose identifier a full sync changed shows up switched off, and one switch fixes it.
 - **Without a calendar** or without the permission, nothing else changes: the timer and everything else work as before, and nothing nags.
 - **The sample data** shows "Acme team" in account Acme and "Globex projects" in account Globex, both counted, in Acme and Globex. See `-DontBurnCalendarAccess` in [dev-setup.md](dev-setup.md).
 
@@ -893,7 +914,7 @@ Two alerts about agent sessions, with the same kind of switches as the timer's. 
 | Settings: the projects of a workspace, with their folders and the "Track time" switch | 3 |
 | Needs-you strip, expanded panel, session switcher and its section in Settings: Shortcuts, Settings: Sessions, the amber badge, "Focus the waiting session" in the right-click menu, the session alerts in Settings: General | 3 |
 | Issue on a block, a project's tracker, time review, Settings: Trackers | 4 |
-| Day plan, next meeting, "free until", Out of office, the Off state, Settings: Calendars | 5 |
+| Day plan, the timeline, next meeting, "free until", Out of office, the Off state, Settings: Calendars | 5 |
 | iPhone pages and the Live Activity | 6 |
 
 A part that belongs to a later phase is left out until then. It is not shown disabled.

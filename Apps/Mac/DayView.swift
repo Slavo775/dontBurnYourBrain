@@ -5,6 +5,8 @@ import SwiftUI
 
 /// One day's entries and totals, with Add, Edit, Split and Delete. Today, or
 /// in History an earlier day chosen with a picker and previous and next.
+/// While a calendar counts, Today opens on its timeline instead, and a
+/// switch in its header goes to the list and back.
 struct DayView: View {
     let context: ModelContext
     let fixedTime: Date?
@@ -17,6 +19,10 @@ struct DayView: View {
     @State private var splitting: TimeEntry?
     @State private var deleting: TimeEntry?
     @State private var deleteError: EntryChangeError?
+    /// Whether Today shows the list though a calendar counts. With none it always does.
+    @State private var prefersList = false
+
+    @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
 
     /// Today with no `historyDay`, otherwise History on that day.
     init(context: ModelContext, fixedTime: Date?, historyDay: Binding<Date>?, onChange: @escaping () -> Void) {
@@ -61,6 +67,17 @@ struct DayView: View {
                         }
                     }
                     .disabled(DayLog.earlierDay(after: historyDay, now: now, calendar: .current) == nil)
+                }
+            }
+            // Only while a calendar counts, so with none Today looks as it always did.
+            if !isHistory, calendars?.today != nil {
+                ToolbarItem {
+                    Picker("Show", selection: $prefersList) {
+                        Text("Timeline").tag(false)
+                        Text("List").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
                 }
             }
             ToolbarItem {
@@ -112,8 +129,10 @@ struct DayView: View {
         if let log = log(of: day, at: now) {
             let tally = RangeTotals.tally([log])
             Group {
-                // As in Week and Month, an empty day shows the note alone.
-                if log.items.isEmpty {
+                if let timeline = shownTimeline(of: log, at: now) {
+                    TodayTimeline(timeline: timeline, now: now)
+                } else if log.items.isEmpty {
+                    // As in Week and Month, an empty day shows the note alone.
                     ContentUnavailableView(
                         "Nothing tracked",
                         systemImage: "clock",
@@ -158,6 +177,23 @@ struct DayView: View {
             .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
         } else {
             ContentUnavailableView("The entries could not be read", systemImage: "exclamationmark.triangle")
+        }
+    }
+
+    /// Today's timeline of `log` at `now`, while a calendar counts and the
+    /// list is not chosen, or `nil`. Also `nil` once the reason it could not
+    /// be read is logged.
+    private func shownTimeline(of log: DayLog, at now: Date) -> DayTimeline? {
+        guard !isHistory, !prefersList, let calendars, let today = calendars.today else { return nil }
+        do {
+            return try DayTimeline(
+                day: log.day, entries: log.items, meetings: today, choices: calendars.choices, in: context, now: now,
+                calendar: .current,
+            )
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                .error("Could not read today's timeline: \(error.localizedDescription)")
+            return nil
         }
     }
 

@@ -327,7 +327,7 @@ public struct TimerEngine {
         return entry.start.addingTimeInterval(TimeInterval(minutes) * 60)
     }
 
-    private func status(of block: TimeBlock, at now: Date) -> TimerStatus {
+    func status(of block: TimeBlock, at now: Date) -> TimerStatus {
         let end = plannedEnd(of: block, at: now)
         let open = openEntry(of: block)
         let state: TimerState = switch open?.kind {
