@@ -171,6 +171,7 @@ actor EventKitCalendar: CalendarReading, CalendarPermission {
         let attendees = event.attendees ?? []
         return CalendarEvent(
             id: event.eventIdentifier as String? ?? "",
+            key: key(of: event),
             calendarID: (event.calendar as EKCalendar?)?.calendarIdentifier ?? "",
             title: event.title as String? ?? "",
             start: start,
@@ -180,6 +181,20 @@ actor EventKitCalendar: CalendarReading, CalendarPermission {
             availability: event.availability == .free ? .free : .busy,
             hasOtherAttendees: attendees.contains { !$0.isCurrentUser },
         )
+    }
+
+    /// The identity of `event` that stays when it moves, for
+    /// ``CalendarEvent/key``: the server's identifier, which other Macs share
+    /// and which a move to another calendar or a sync keeps, unlike
+    /// `eventIdentifier`. Every occurrence of a repeating event shares it, so
+    /// one occurrence adds its original start, which stays when it alone is
+    /// moved. Empty without an identifier, and such a meeting is never offered.
+    private static func key(of event: EKEvent) -> String {
+        let id = event.calendarItemExternalIdentifier as String? ?? event.eventIdentifier as String? ?? ""
+        guard !id.isEmpty, event.hasRecurrenceRules || event.isDetached,
+              let original = event.occurrenceDate as Date?
+        else { return id }
+        return "\(id) \(Int(original.timeIntervalSince1970))"
     }
 
     /// The user's answer, from his own status among the attendees.

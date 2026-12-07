@@ -29,8 +29,8 @@ struct CompactPanelView: View {
 /// The running block or break, its four quick actions and End block, the list
 /// of workspaces to switch to, the break's lengths, the issue picker, or,
 /// when nothing runs, the quick start list and the custom block form. A
-/// question about time away waits above the main page. The compact panel's
-/// content, and the expanded panel's left column.
+/// question about time away, or else one about a meeting, waits above the
+/// main page. The compact panel's content, and the expanded panel's left column.
 struct TimerPart: View {
     let countdown: Countdown
     let navigation: PanelNavigation
@@ -41,6 +41,9 @@ struct TimerPart: View {
         if navigation.page == .main, let away = countdown.away?.timeAway {
             // At the top, where he looks first when he opens the panel.
             AwayQuestionView(away: away, countdown: countdown)
+        } else if navigation.page == .main {
+            // One question at a time, so the panel never grows by two.
+            MeetingQuestionView(countdown: countdown)
         }
         if navigation.page == .issue, let picker = navigation.issuePicker {
             IssuePickerView(

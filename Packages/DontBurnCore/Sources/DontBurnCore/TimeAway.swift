@@ -7,7 +7,7 @@ import SwiftData
 /// The app asks what it was and keeps the question in memory only, so a quit
 /// drops it and the time counts as worked. See
 /// ``TimerEngine/timeAway(since:returnedAt:threshold:)`` and
-/// ``TimerEngine/settle(_:as:at:)``.
+/// ``TimerEngine/settle(_:as:meeting:at:)``.
 public struct TimeAway: Equatable, Sendable {
     /// How long without input before the app asks, in minutes, before the user changes it.
     public static let defaultThresholdMinutes = 10
@@ -103,7 +103,10 @@ public extension TimerEngine {
     /// one, so no two overlap. Work changes nothing, and so does a time away
     /// that no work entry counts any longer, such as after an edit. A `now`
     /// before the return, as after the clock moved back, is raised to it.
-    func settle(_ away: TimeAway, as answer: AwayAnswer, at now: Date) throws {
+    ///
+    /// The meeting entry of a Meeting answer carries `meeting`, the one the
+    /// question named, with its title as the note, so that meeting is taken.
+    func settle(_ away: TimeAway, as answer: AwayAnswer, meeting: CalendarEvent? = nil, at now: Date) throws {
         try settle(at: max(now, away.end))
         guard answer != .work, let entry = try workEntry(from: away.start, to: away.end),
               let block = entry.block
@@ -133,9 +136,16 @@ public extension TimerEngine {
         entry.kind = first.kind
         entry.start = first.start
         entry.end = first.end
+        var made = [entry]
         for part in parts.dropFirst() {
             // Each part keeps the issue of the entry it replaces.
-            begin(part.kind, in: block, at: part.start, like: entry).end = part.end
+            let next = begin(part.kind, in: block, at: part.start, like: entry)
+            next.end = part.end
+            made.append(next)
+        }
+        if let meeting, let part = made.first(where: { $0.kind == .meeting }) {
+            part.note = meeting.title
+            part.calendarEventKey = meeting.key
         }
         try context.save()
     }

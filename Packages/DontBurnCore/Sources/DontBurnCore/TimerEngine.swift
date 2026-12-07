@@ -291,15 +291,14 @@ public struct TimerEngine {
         block.entries?.compactMap(\.end).max()
     }
 
-    /// The latest end among finished timer entries, in any block or none.
+    /// The latest end among finished entries of the timer or of a block.
     ///
-    /// Only the timer's own entries count: a manual or calendar entry may lie
-    /// in the future, such as a meeting later today, and must not push the
-    /// timer's start past it.
+    /// A manual or calendar entry with no block may lie in the future, such
+    /// as a meeting later today, and must not push the timer's start past it.
     private func latestTimerEnd() throws -> Date? {
         let timer = TimeEntrySource.timer.rawValue
         var descriptor = FetchDescriptor<TimeEntry>(
-            predicate: #Predicate { $0.sourceRaw == timer && $0.end != nil },
+            predicate: #Predicate { ($0.sourceRaw == timer || $0.block != nil) && $0.end != nil },
             sortBy: [SortDescriptor(\.end, order: .reverse)],
         )
         descriptor.fetchLimit = 1

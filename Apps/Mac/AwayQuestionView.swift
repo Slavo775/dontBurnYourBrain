@@ -1,4 +1,6 @@
 import DontBurnCore
+import os
+import SwiftData
 import SwiftUI
 
 /// The question about time away at the top of the panel: how long, and four
@@ -9,28 +11,41 @@ import SwiftUI
 /// the block's actions, and say what each answer does where a page shows a
 /// key: the question has no keys of its own, so P, B, +, S and E keep acting
 /// on the block. A line parts it from the block, as the footer's line does.
+///
+/// When the time away overlaps a meeting that counts and is not taken, the
+/// question names it and lists Meeting first, and Meeting takes it. With no
+/// calendar it asks as before.
 struct AwayQuestionView: View {
     let away: TimeAway
     let countdown: Countdown
 
+    @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+
     var body: some View {
+        let meeting = meeting
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Away for \(blockLength(away.minutes))")
                     .font(.system(size: 15, weight: .semibold))
-                Text("Was it work?")
+                line(meeting)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.muted)
+                    .lineLimit(1)
             }
             .padding(.bottom, 4)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Away for \(spokenLength). Was it work?")
+            .accessibilityLabel("Away for \(spokenLength). \(line(meeting))")
             .accessibilityAddTraits(.isHeader)
 
-            row("Work", effect: "nothing changes", answer: .work)
-            row("Meeting", effect: "becomes a meeting", answer: .meeting)
-            row("Break", effect: "becomes a break", answer: .break)
-            row("Discard", effect: "cut out like a pause", answer: .discard)
+            if meeting != nil {
+                row("Meeting", effect: "becomes a meeting", answer: .meeting, meeting: meeting)
+            }
+            row("Work", effect: "nothing changes", answer: .work, meeting: meeting)
+            if meeting == nil {
+                row("Meeting", effect: "becomes a meeting", answer: .meeting, meeting: nil)
+            }
+            row("Break", effect: "becomes a break", answer: .break, meeting: meeting)
+            row("Discard", effect: "cut out like a pause", answer: .discard, meeting: meeting)
         }
         .padding(.bottom, 16)
         .overlay(alignment: .bottom) {
@@ -38,11 +53,47 @@ struct AwayQuestionView: View {
         }
     }
 
-    /// One answer: its word, and what it does to the entries, muted, at the row's end.
-    private func row(_ title: LocalizedStringKey, effect: LocalizedStringKey, answer: AwayAnswer) -> some View {
-        Button {
-            countdown.answer(answer)
-        } label: {
+    /// The meeting the time away overlaps, or `nil` with none, or once the
+    /// reason it could not be read is logged.
+    private var meeting: CalendarEvent? {
+        guard let context = countdown.context, let today = calendars?.today else { return nil }
+        do {
+            return try TimerEngine(context: context).meeting(during: away, in: today)
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "away")
+                .error("Could not read the meeting during the time away: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// The muted line: the meeting it overlaps, or the question alone.
+    private func line(_ meeting: CalendarEvent?) -> Text {
+        meeting.map { Text("\($0.title.shownName) was in your calendar") } ?? Text("Was it work?")
+    }
+
+    private func row(
+        _ title: LocalizedStringKey, effect: LocalizedStringKey, answer: AwayAnswer, meeting: CalendarEvent?,
+    ) -> some View {
+        QuestionRow(title: title, effect: effect) {
+            countdown.answer(answer, meeting: meeting)
+        }
+    }
+
+    /// The length for VoiceOver in words, such as "1 hour, 30 minutes", since "min" reads poorly.
+    private var spokenLength: String {
+        Duration.seconds(away.minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+    }
+}
+
+/// One answer to a question in the panel: its word, and what it does to the
+/// entries, muted, at the row's end. Outlined, with no key.
+struct QuestionRow: View {
+    let title: LocalizedStringKey
+    let effect: LocalizedStringKey
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
             StartRow(key: nil, isGhost: true) {
                 Text(title)
                     .fontWeight(.semibold)
@@ -54,10 +105,5 @@ struct AwayQuestionView: View {
             }
         }
         .buttonStyle(.plain)
-    }
-
-    /// The length for VoiceOver in words, such as "1 hour, 30 minutes", since "min" reads poorly.
-    private var spokenLength: String {
-        Duration.seconds(away.minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
     }
 }

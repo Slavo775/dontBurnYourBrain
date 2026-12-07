@@ -1,0 +1,196 @@
+import Foundation
+import SwiftData
+
+// Meetings that become meeting entries, only when he says so: in the panel's
+// question, with "Add as meeting" in Today, or in the question about time
+// away. A meeting's title becomes the entry's note: shown, never logged.
+
+/// Why a meeting did not become meeting entries. Nothing changed but settling.
+public enum MeetingEntryError: Error, Equatable, Sendable {
+    /// The meeting is not over yet.
+    case notOver
+    /// An entry carries the meeting already.
+    case taken
+    /// Some of its time holds no entry, and there is no workspace for it.
+    case noWorkspace
+}
+
+public extension TimerEngine {
+    /// Whether `meeting` can become meeting entries at `now`: it is over, no
+    /// entry carries it, and some of its time is a block's work or holds no
+    /// entry at all. Today marks such a meeting as not tracked. Call it
+    /// after ``settle(at:)``.
+    ///
+    /// Pass only a meeting that counts, such as one of ``MeetingDay/meetings``.
+    /// One whose whole time is meeting entries, breaks or entries typed by
+    /// hand is not offered.
+    func offers(_ meeting: CalendarEvent, at now: Date) throws -> Bool {
+        guard meeting.end <= now, try !isTaken(meeting) else { return false }
+        let time = try time(of: meeting, at: now)
+        return !time.work.isEmpty || !time.empty.isEmpty
+    }
+
+    /// Whether an entry carries `meeting`'s ``CalendarEvent/key``, so it was
+    /// taken, wherever the meeting has moved since. One with no key counts
+    /// as taken, since nothing could tell.
+    func isTaken(_ meeting: CalendarEvent) throws -> Bool {
+        guard !meeting.key.isEmpty else { return true }
+        let key: String? = meeting.key
+        return try context.fetchCount(FetchDescriptor<TimeEntry>(
+            predicate: #Predicate { $0.calendarEventKey == key },
+        )) > 0
+    }
+
+    /// The meeting the question about `away` names, among those of `day`:
+    /// the first that overlaps it and that no entry carries yet. `nil` with
+    /// none, and the question asks as before.
+    func meeting(during away: TimeAway, in day: MeetingDay?) throws -> CalendarEvent? {
+        try day?.meetings.first { meeting in
+            guard meeting.start < away.end, meeting.end > away.start else { return false }
+            return try !isTaken(meeting)
+        }
+    }
+
+    /// Settles at `now`, then makes the whole of `meeting` meeting entries,
+    /// in the workspace `workspaceID` names, or none.
+    ///
+    /// A block's work inside its hours becomes a meeting entry inside that
+    /// block, and the work before and after it stays, so the block's end does
+    /// not move and a running entry runs on after it. In a block of that
+    /// workspace, or with none, the entry keeps the block's project and the
+    /// work's issue. In another, it has neither. Time that holds no entry
+    /// becomes a meeting entry with no block, in that workspace, or with none
+    /// in the workspace of the first block that worked during the meeting.
+    /// Breaks, entries typed by hand and other meeting entries stay as they
+    /// are. Each entry made has the source calendar, the title as its note,
+    /// and the meeting's key, so it is never offered again.
+    ///
+    /// Throws ``MeetingEntryError`` and changes nothing but settling when the
+    /// meeting is not over at `now`, was taken, or has time with no entry and
+    /// no workspace for it.
+    func take(_ meeting: CalendarEvent, in workspaceID: UUID?, at now: Date) throws {
+        try settle(at: now)
+        guard meeting.end <= now else { throw MeetingEntryError.notOver }
+        guard try !isTaken(meeting) else { throw MeetingEntryError.taken }
+        let workspace = try workspaceID.flatMap { id in
+            try context.fetch(FetchDescriptor<Workspace>(predicate: #Predicate { $0.id == id })).first
+        }
+        let time = try time(of: meeting, at: now)
+        let emptyWorkspace = workspace ?? time.work.first?.block?.workspace
+        guard time.empty.isEmpty || emptyWorkspace != nil else { throw MeetingEntryError.noWorkspace }
+        for entry in time.work {
+            try split(entry, for: meeting, in: workspace)
+        }
+        for stretch in time.empty {
+            let entry = TimeEntry(
+                workspace: emptyWorkspace, start: stretch.start, end: stretch.end, kind: .meeting, source: .calendar,
+                note: meeting.title,
+            )
+            entry.calendarEventKey = meeting.key
+            context.insert(entry)
+        }
+        try context.save()
+    }
+
+    /// Whether the panel may ask about `meeting` at `now`: it is over, no
+    /// entry carries it, and a block's work ran during it. Call it after
+    /// ``settle(at:)``.
+    internal func isWorked(_ meeting: CalendarEvent, at now: Date) throws -> Bool {
+        guard meeting.end <= now, try !isTaken(meeting) else { return false }
+        return try !time(of: meeting, at: now).work.isEmpty
+    }
+
+    /// The timer's work entries in blocks that ran during `meeting`, by
+    /// start, and the stretches of its hours that hold no entry at all, each
+    /// running entry counted up to `now`.
+    private func time(of meeting: CalendarEvent, at now: Date) throws -> (work: [TimeEntry], empty: [DateInterval]) {
+        let start = meeting.start
+        let end = meeting.end
+        let entries = try context.fetch(FetchDescriptor<TimeEntry>(
+            predicate: #Predicate { entry in
+                if let entryEnd = entry.end {
+                    entry.start < end && entryEnd > start
+                } else {
+                    entry.start < end
+                }
+            },
+            sortBy: [SortDescriptor(\.start)],
+        ))
+        var empty: [DateInterval] = []
+        var cursor = start
+        for entry in entries {
+            if entry.start > cursor {
+                empty.append(DateInterval(start: cursor, end: entry.start))
+            }
+            cursor = max(cursor, entry.end ?? max(now, entry.start))
+        }
+        if cursor < end {
+            empty.append(DateInterval(start: cursor, end: end))
+        }
+        let work = entries.filter { entry in
+            entry.kind == .work && entry.source == .timer && entry.block != nil
+                && min(entry.end ?? now, end) > max(entry.start, start)
+        }
+        return (work, empty)
+    }
+
+    /// Makes the part of the block's work `entry` inside `meeting`'s hours a
+    /// meeting entry in its block, as ``take(_:in:at:)`` says.
+    private func split(_ entry: TimeEntry, for meeting: CalendarEvent, in workspace: Workspace?) throws {
+        guard let block = entry.block else { return }
+        let start = max(entry.start, meeting.start)
+        let end = min(entry.end ?? meeting.end, meeting.end)
+        let rest = entry.end
+        guard end > start else { return }
+        // The work after the meeting first, so it keeps the issue the entry has now.
+        if rest.map({ $0 > end }) ?? true {
+            begin(.work, in: block, at: end, like: entry).end = rest
+        }
+        let part = start > entry.start ? begin(.meeting, in: block, at: start, like: entry) : entry
+        if part !== entry {
+            entry.end = start
+        }
+        part.kind = .meeting
+        part.source = .calendar
+        part.end = end
+        part.note = meeting.title
+        part.calendarEventKey = meeting.key
+        if let workspace, workspace !== block.workspace {
+            part.workspace = workspace
+            part.project = nil
+            try part.link(nil)
+        }
+    }
+}
+
+/// The question the panel asks about a meeting once it is over, when a
+/// block's work ran during it: was it a meeting?
+///
+/// It lives in memory only, and asks only about a meeting that ended after
+/// ``askedAfter``: the launch at first, so a meeting that ended before a
+/// restart is left to Today. One question waits at a time, about the latest
+/// such meeting, so a newer one replaces it. An answer moves ``askedAfter``
+/// to that meeting's end, so neither it nor one it replaced is asked again.
+public struct MeetingQuestion: Equatable, Sendable {
+    /// Only a meeting that ends after this is asked about.
+    public private(set) var askedAfter: Date
+
+    /// A question about the meetings that end after `askedAfter`, such as the launch.
+    public init(askedAfter: Date) {
+        self.askedAfter = askedAfter
+    }
+
+    /// The meeting asked about at `now`, among those of `day`, or `nil`: the
+    /// one that ended last, after ``askedAfter`` and by `now`, that no entry
+    /// carries and during which a block's work ran, as `engine` reads it.
+    /// Call it after ``TimerEngine/settle(at:)``.
+    public func meeting(in day: MeetingDay?, with engine: TimerEngine, at now: Date) throws -> CalendarEvent? {
+        let ended = (day?.meetings ?? []).filter { $0.end > askedAfter && $0.end <= now }
+        return try ended.sorted { $0.end > $1.end }.first { try engine.isWorked($0, at: now) }
+    }
+
+    /// Answered about `meeting`: no meeting that ended by its end is asked about again.
+    public mutating func answer(_ meeting: CalendarEvent) {
+        askedAfter = max(askedAfter, meeting.end)
+    }
+}

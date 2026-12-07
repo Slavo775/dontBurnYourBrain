@@ -5,13 +5,18 @@ import SwiftUI
 /// Today as a timeline, one row per hour from midnight to midnight, after the
 /// prototype's day plan (`m-cal`): the meetings in grey, the day's entries
 /// and the running block in their workspace colors, and a line at now. It
-/// opens scrolled to an hour before now. It only shows: Add, Edit, Split and
-/// Delete stay in the list.
+/// opens scrolled to an hour before now. Edit, Split and Delete stay in the
+/// list. A meeting that is over and not tracked says so, with "Add as
+/// meeting", which asks for a workspace when its calendar has none.
 ///
 /// VoiceOver reads the items alone, in time order.
 struct TodayTimeline: View {
     let timeline: DayTimeline
     let now: Date
+    /// The workspaces "Add as meeting" offers for a calendar with none.
+    let workspaces: [Workspace]
+    /// Takes a meeting as meeting entries in the workspace with that identifier.
+    let addMeeting: (CalendarEvent, UUID) -> Void
 
     private static let hourHeight: CGFloat = 44
     /// The hours' column, left of the first line: a 38 pt label and its gap.
@@ -68,7 +73,8 @@ struct TodayTimeline: View {
                 let elapsed = elapsed(of: item)
                 let place = places[index]
                 let laneWidth = laneSpace / CGFloat(place.lanes)
-                TimelineItemView(item: item, status: status(of: item), elapsed: elapsed, height: height)
+                let add = adding(item)
+                TimelineItemView(item: item, status: status(of: item), elapsed: elapsed, height: height, adding: add)
                     .frame(width: max(laneWidth - (place.lanes > 1 ? 4 : 0), 0), height: height)
                     .offset(x: Self.gutter + Self.itemInset + CGFloat(place.lane) * laneWidth, y: top + 1)
                     // A running item whose text has no room on either side of now covers the line,
@@ -99,16 +105,23 @@ struct TodayTimeline: View {
     }
 
     /// What stands at the item's end: the running block's state and time
-    /// left, or an entry's kind. A meeting says it in its second part instead.
+    /// left, an entry's kind, or "not tracked" for a meeting that can be
+    /// added. Another meeting says what it is in its second part instead.
     private func status(of item: DayTimeline.Item) -> Text? {
         switch item.kind {
         case .meeting:
-            nil
+            item.isNotTracked ? Text("not tracked") : nil
         case let .entry(entry):
             Text(entry.entry.kind.name)
         case .runningBlock:
             item.blockStatus
         }
+    }
+
+    /// "Add as meeting" for a meeting that is not tracked, or `nil`.
+    private func adding(_ item: DayTimeline.Item) -> AddMeeting? {
+        guard item.isNotTracked, case let .meeting(meeting) = item.kind else { return nil }
+        return AddMeeting(workspace: item.workspace, workspaces: workspaces) { addMeeting(meeting, $0) }
     }
 
     /// How far the running block reaches above now, which the prototype
@@ -196,6 +209,8 @@ private struct TimelineItemView: View {
     /// The running block's part above now, drawn stronger.
     let elapsed: CGFloat
     let height: CGFloat
+    /// "Add as meeting" at its end, or `nil`.
+    let adding: AddMeeting?
 
     /// The height of the line of text, at 12.5 pt.
     private static let lineHeight: CGFloat = 15
@@ -250,6 +265,10 @@ private struct TimelineItemView: View {
                     status?
                         .foregroundStyle(Color.muted)
                         .layoutPriority(1)
+                    if let adding {
+                        adding
+                            .layoutPriority(1)
+                    }
                 }
                 .font(.system(size: 12.5))
                 .lineLimit(1)
@@ -264,6 +283,48 @@ private struct TimelineItemView: View {
         .clipShape(.rect(cornerRadius: corner))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.spokenLabel)
+        .accessibilityActions {
+            if let adding {
+                adding.actions
+            }
+        }
+    }
+}
+
+/// "Add as meeting" on a meeting that was not tracked: one click in its
+/// calendar's workspace, or a menu of workspaces for a calendar with none.
+private struct AddMeeting: View {
+    let workspace: Workspace?
+    let workspaces: [Workspace]
+    let add: (UUID) -> Void
+
+    var body: some View {
+        Group {
+            if let workspace {
+                Button("Add as meeting") { add(workspace.id) }
+            } else {
+                Menu("Add as meeting") {
+                    ForEach(workspaces) { workspace in
+                        Button(workspace.name.shownName) { add(workspace.id) }
+                    }
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+        }
+        .buttonStyle(.link)
+    }
+
+    /// The same, as VoiceOver's actions on the item, which reads as one.
+    @ViewBuilder var actions: some View {
+        if let workspace {
+            Button("Add as meeting") { add(workspace.id) }
+        } else {
+            ForEach(workspaces) { workspace in
+                Button("Add as meeting in \(workspace.name.shownName)") { add(workspace.id) }
+            }
+        }
     }
 }
 
@@ -282,7 +343,9 @@ private func timelinePreview() -> some View {
             meetings: meetings, choices: counted, in: container.mainContext, now: now, calendar: .current,
         )
     }
-    return timeline.map { TodayTimeline(timeline: $0, now: now).frame(width: 650, height: 500) }
+    return timeline.map {
+        TodayTimeline(timeline: $0, now: now, workspaces: [], addMeeting: { _, _ in }).frame(width: 650, height: 500)
+    }
 }
 
 #Preview {
