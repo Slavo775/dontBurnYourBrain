@@ -189,7 +189,7 @@ extension DayTimeline.Item {
     private var issue: Issue? {
         switch kind {
         case .meeting: nil
-        case let .runningBlock(block): block.issueLink?.issue
+        case let .runningBlock(block, _): block.issueLink?.issue
         case let .entry(entry): entry.entry.issueLink?.issue
         }
     }
@@ -201,12 +201,34 @@ extension DayTimeline.Item {
     }
 
     /// Under the title in the panel's "Today": where a meeting comes from,
-    /// or "ACM-412, running", or "running" for a block with no issue.
+    /// or "ACM-412, running", or "paused" for a paused block with no issue.
     var panelDetail: Text {
         switch kind {
         case .meeting: meetingSource
-        case .runningBlock: issue.map { Text("\($0.key), running") } ?? Text("running")
+        case let .runningBlock(_, status):
+            switch status.state {
+            case .paused: issue.map { Text("\($0.key), paused") } ?? Text("paused")
+            case .onBreak: issue.map { Text("\($0.key), on a break") } ?? Text("on a break")
+            default: issue.map { Text("\($0.key), running") } ?? Text("running")
+            }
         case let .entry(entry): Text(entry.entry.kind.name)
+        }
+    }
+
+    /// The running block's state as the compact panel says it, with the time
+    /// its countdown shows: "running, 1:24 left", "paused, 1:24 left", or on
+    /// a break the break's time, "on a break, 0:04 left". `nil` for the rest.
+    var blockStatus: Text? {
+        guard case let .runningBlock(_, status) = kind else { return nil }
+        return Self.blockStatus(status)
+    }
+
+    private static func blockStatus(_ status: TimerStatus) -> Text {
+        let left = MenuBarLabel.hoursAndMinutes(status.countdownLeft ?? 0)
+        return switch status.state {
+        case .paused: Text("paused, \(left) left")
+        case .onBreak: Text("on a break, \(left) left")
+        default: Text("running, \(left) left")
         }
     }
 
@@ -227,12 +249,13 @@ extension DayTimeline.Item {
         return workspace?.color.color ?? Color.muted
     }
 
-    /// The meeting's whole length, or the length on the day.
+    /// The meeting's or the running block's whole length, or an entry's length on the day.
     var length: TimeInterval {
-        if case let .meeting(meeting) = kind {
-            return meeting.end.timeIntervalSince(meeting.start)
+        switch kind {
+        case let .meeting(meeting): meeting.end.timeIntervalSince(meeting.start)
+        case let .runningBlock(block, status): (status.plannedEnd ?? end).timeIntervalSince(block.plannedStart)
+        case .entry: end.timeIntervalSince(start)
         }
-        return end.timeIntervalSince(start)
     }
 
     /// What VoiceOver reads: what it is, its start and end, and its title.
@@ -244,8 +267,9 @@ extension DayTimeline.Item {
                 return Text("Meeting from \(from) to \(until), \(title), \(workspace.name.shownName)")
             }
             return Text("Meeting from \(from) to \(until), \(title)")
-        case .runningBlock:
-            return Text("\(title), running from \(timeOfDay(start)) to \(timeOfDay(end))")
+        case let .runningBlock(block, status):
+            let from = timeOfDay(block.plannedStart), until = timeOfDay(status.plannedEnd ?? end)
+            return Text("\(title) from \(from) to \(until), \(Self.blockStatus(status))")
         case let .entry(entry):
             let until = entry.isRunning ? String(localized: "now") : timeOfDay(end)
             return Text("\(title), \(Text(entry.entry.kind.name)) from \(timeOfDay(start)) to \(until)")

@@ -79,8 +79,7 @@ public struct CompactPanel: Equatable, Sendable {
         name = typed.isBlank ? "" : typed
         color = workspace?.color ?? .teal
         state = status.state
-        let shown = status.state == .onBreak ? status.breakTimeLeft ?? blockLeft : blockLeft
-        (clock, seconds) = Self.split(shown)
+        (clock, seconds) = Self.split(status.countdownLeft ?? blockLeft)
         let planned = TimeInterval(max(0, block.plannedMinutes)) * 60
         dueBreakMinutes = status.state == .working && rhythm?.isBreakDue == true ? rhythm?.nextBreakMinutes : nil
         line = Self.line(status: status, rhythm: rhythm, planned: planned, name: name)
@@ -265,5 +264,13 @@ public enum QuickAction: CaseIterable, Sendable {
         case (.breakOrEndBreak, _): try engine.startBreak(at: now)
         case (.extend, _): try engine.extend(at: now)
         }
+    }
+}
+
+public extension TimerStatus {
+    /// The time the countdown shows: the break's on a break with a planned
+    /// length, otherwise the block's. `nil` when no block runs.
+    var countdownLeft: TimeInterval? {
+        state == .onBreak ? breakTimeLeft ?? blockTimeLeft : blockTimeLeft
     }
 }

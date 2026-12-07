@@ -28,6 +28,16 @@
     "%@ finished" : {
 
     },
+    "%@ from %@ to %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@ to %3$@, %4$@"
+          }
+        }
+      }
+    },
     "%@ in breaks" : {
 
     },
@@ -106,21 +116,14 @@
     "%@, Dev build" : {
 
     },
+    "%@, on a break" : {
+
+    },
     "%@, paused" : {
 
     },
     "%@, running" : {
 
-    },
-    "%@, running from %@ to %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@, running from %2$@ to %3$@"
-          }
-        }
-      }
     },
     "%@. %@ In all, %@." : {
       "localizations" : {
@@ -2142,7 +2145,16 @@
     "now" : {
 
     },
+    "on a break" : {
+
+    },
+    "on a break, %@ left" : {
+
+    },
     "paused" : {
+
+    },
+    "paused, %@ left" : {
 
     },
     "rounds" : {

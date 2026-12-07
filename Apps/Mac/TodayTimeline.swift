@@ -93,18 +93,16 @@ struct TodayTimeline: View {
         }
     }
 
-    /// What stands at the item's end: the running block's time left, or an
-    /// entry's kind. A meeting says it in its second part instead.
+    /// What stands at the item's end: the running block's state and time
+    /// left, or an entry's kind. A meeting says it in its second part instead.
     private func status(of item: DayTimeline.Item) -> Text? {
         switch item.kind {
         case .meeting:
-            return nil
+            nil
         case let .entry(entry):
-            return Text(entry.entry.kind.name)
+            Text(entry.entry.kind.name)
         case .runningBlock:
-            // Cut at midnight, the block's own end is past the day, so it gives no time left.
-            guard item.end < timeline.bounds.end else { return Text("running") }
-            return Text("running, \(MenuBarLabel.hoursAndMinutes(max(item.end.timeIntervalSince(now), 0))) left")
+            item.blockStatus
         }
     }
 

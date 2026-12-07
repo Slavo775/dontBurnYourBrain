@@ -7,9 +7,10 @@ import SwiftData
 ///
 /// A snapshot, like ``DayLog``: read it again after a change. The running
 /// block shows whole, from its start to its planned end, in place of its own
-/// entries. Each item's times are clipped to the day, and a meeting keeps its
-/// whole times in its ``Kind``. With no meetings, such as when no calendar
-/// counts, it holds the entries and the running block alone.
+/// entries. Each item's times are clipped to the day, and a meeting and the
+/// running block keep their whole times in their ``Kind``. With no meetings,
+/// such as when no calendar counts, it holds the entries and the running
+/// block alone.
 public struct DayTimeline {
     /// What an item is.
     public enum Kind {
@@ -17,8 +18,10 @@ public struct DayTimeline {
         case meeting(CalendarEvent)
         /// An entry's part of the day, not one of the running block's.
         case entry(DayLog.Item)
-        /// The running block.
-        case runningBlock(TimeBlock)
+        /// The running block, with the timer's report at the timeline's
+        /// moment: whether it works, is paused or on a break, its whole
+        /// planned end, past midnight too, and the time its countdown shows.
+        case runningBlock(TimeBlock, TimerStatus)
     }
 
     /// One item on the timeline.
@@ -28,7 +31,8 @@ public struct DayTimeline {
         /// Where it starts on the day.
         public let start: Date
         /// Where it ends on the day: an entry's end, `now` for a running
-        /// entry, the running block's planned end, or a meeting's end.
+        /// entry, the running block's planned end, or a meeting's end, but
+        /// never past the day's end.
         public let end: Date
         /// The entry's or the block's workspace, or the one the meeting's
         /// calendar belongs to, or `nil` for none.
@@ -82,11 +86,12 @@ public struct DayTimeline {
             ))
         }
         if let running {
+            let status = engine.status(of: running, at: now)
             let start = max(running.plannedStart, bounds.start)
-            let end = min(max(running.plannedStart, engine.plannedEnd(of: running, at: now)), bounds.end)
+            let end = min(max(running.plannedStart, status.plannedEnd ?? now), bounds.end)
             if start < end {
                 items.append(Item(
-                    kind: .runningBlock(running), start: start, end: end, workspace: running.workspace,
+                    kind: .runningBlock(running, status), start: start, end: end, workspace: running.workspace,
                     id: "block \(running.id)",
                 ))
             }
