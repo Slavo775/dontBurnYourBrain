@@ -1,0 +1,131 @@
+import Foundation
+
+public extension CalendarEvent {
+    /// Whether the event counts as a meeting.
+    ///
+    /// Every event counts but three: one he declined, an all-day event, and
+    /// one whose time shows as free with nobody else invited. A tentative
+    /// answer, or none yet, still counts.
+    var countsAsMeeting: Bool {
+        answer != .declined && !isAllDay && !(availability == .free && !hasOtherAttendees)
+    }
+}
+
+/// Which calendars count, and the workspace each belongs to, as the user's
+/// stored choices say.
+///
+/// A calendar with no choice, or one that is not counted, does not count.
+/// When several choices name one calendar, the first one read wins.
+public struct CalendarChoices: Hashable, Sendable {
+    private let counted: Set<String>
+    private let workspaces: [String: UUID]
+
+    /// The choices in `choices`, as read from the local store.
+    public init(_ choices: [CalendarChoice]) {
+        let byCalendar = Dictionary(choices.map { ($0.calendarID, $0) }) { first, _ in first }
+        let chosen = byCalendar.values.filter(\.isCounted)
+        counted = Set(chosen.map(\.calendarID))
+        workspaces = Dictionary(uniqueKeysWithValues: chosen.compactMap { choice in
+            choice.workspaceID.map { (choice.calendarID, $0) }
+        })
+    }
+
+    /// Whether the meetings of the calendar `calendarID` count.
+    public func counts(_ calendarID: String) -> Bool {
+        counted.contains(calendarID)
+    }
+
+    /// The identifier of the workspace the counted calendar `calendarID`
+    /// belongs to, or `nil` when it belongs to none or does not count.
+    public func workspaceID(ofCalendar calendarID: String) -> UUID? {
+        workspaces[calendarID]
+    }
+
+    /// The identifier of the workspace `event` belongs to, through its
+    /// calendar, or `nil` when it belongs to none.
+    public func workspaceID(of event: CalendarEvent) -> UUID? {
+        workspaceID(ofCalendar: event.calendarID)
+    }
+}
+
+/// One day's meetings, and where the day is busy and free.
+///
+/// The day runs from midnight to midnight in the calendar given, so a day
+/// when the clocks change lasts 23 or 25 hours. Only meetings of calendars
+/// that count make it busy. A meeting that crosses midnight belongs to both
+/// days, clipped to each. With no calendar, or none that counts, the whole
+/// day is free.
+public struct MeetingDay: Hashable, Sendable {
+    /// The day, from its midnight to the next.
+    public let bounds: DateInterval
+    /// The meetings that count and lie at least partly inside the day, whole,
+    /// by start.
+    public let meetings: [CalendarEvent]
+    /// The times the meetings fill, clipped to the day, in order. Meetings
+    /// that overlap or touch make one stretch, counted once.
+    public let busy: [DateInterval]
+
+    /// The day that holds `date` in `calendar`, its meetings among `events`
+    /// by `choices`.
+    public init(_ date: Date, in calendar: Calendar, events: [CalendarEvent], choices: CalendarChoices) {
+        let bounds = Self.bounds(ofDayContaining: date, in: calendar)
+        self.bounds = bounds
+        meetings = events
+            .filter { $0.countsAsMeeting && choices.counts($0.calendarID) }
+            .filter { $0.start < bounds.end && $0.end > bounds.start && $0.start < $0.end }
+            .sorted { $0.start < $1.start }
+        var busy: [DateInterval] = []
+        for meeting in meetings {
+            let start = max(meeting.start, bounds.start)
+            let end = min(meeting.end, bounds.end)
+            if let last = busy.last, start <= last.end {
+                busy[busy.count - 1].end = max(last.end, end)
+            } else {
+                busy.append(DateInterval(start: start, end: end))
+            }
+        }
+        self.busy = busy
+    }
+
+    /// The day that holds `date` in `calendar`, from its midnight to the next.
+    /// Derived from `calendar`, so it lasts 23 or 25 hours when the clocks change.
+    public static func bounds(ofDayContaining date: Date, in calendar: Calendar) -> DateInterval {
+        if let day = calendar.dateInterval(of: .day, for: date) {
+            return day
+        }
+        let start = calendar.startOfDay(for: date)
+        return DateInterval(start: start, end: calendar.date(byAdding: .day, value: 1, to: start) ?? start)
+    }
+
+    /// The free stretches of the working day from `start` to `end`, in order:
+    /// the times no meeting fills. With no meeting, the whole working day.
+    ///
+    /// The working day is clipped to ``bounds``. One that ends before it
+    /// starts has no free time.
+    public func freeGaps(from start: Date, to end: Date) -> [DateInterval] {
+        let end = min(end, bounds.end)
+        var cursor = max(start, bounds.start)
+        var gaps: [DateInterval] = []
+        for stretch in busy where stretch.end > cursor {
+            guard stretch.start < end else { break }
+            if stretch.start > cursor {
+                gaps.append(DateInterval(start: cursor, end: stretch.start))
+            }
+            cursor = stretch.end
+        }
+        if cursor < end {
+            gaps.append(DateInterval(start: cursor, end: end))
+        }
+        return gaps
+    }
+
+    /// Until when the user is free at `moment`, in the working day from
+    /// `start` to `end`: the next meeting's start, or the working day's end
+    /// when no meeting comes first.
+    ///
+    /// `nil` when `moment` lies inside a meeting, or outside the working day.
+    /// A meeting's start is busy and its end is free.
+    public func freeUntil(_ moment: Date, from start: Date, to end: Date) -> Date? {
+        freeGaps(from: start, to: end).first { $0.start <= moment && moment < $0.end }?.end
+    }
+}
