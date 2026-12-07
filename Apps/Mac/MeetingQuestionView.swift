@@ -72,6 +72,17 @@ extension Countdown {
         guard isMeeting else { return }
         act("take a meeting", keepsTimeAway: true) { try $0.take(meeting, in: workspaceID, at: $1) }
     }
+
+    /// Changes the entries as `answer` says about the time away that waits,
+    /// which names `meeting`, whose calendar belongs to the workspace
+    /// `workspaceID`, or none. Meeting takes it, see
+    /// ``TimerEngine/settle(_:as:meeting:in:at:)``.
+    func answer(_ answer: AwayAnswer, naming meeting: CalendarEvent, in workspaceID: UUID?) {
+        guard let timeAway = away?.timeAway else { return }
+        act("answer the question about time away") {
+            try $0.settle(timeAway, as: answer, meeting: meeting, in: workspaceID, at: $1)
+        }
+    }
 }
 
 #Preview("Meeting question") {

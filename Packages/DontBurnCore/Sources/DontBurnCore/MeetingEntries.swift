@@ -72,9 +72,7 @@ public extension TimerEngine {
         try settle(at: now)
         guard meeting.end <= now else { throw MeetingEntryError.notOver }
         guard try !isTaken(meeting) else { throw MeetingEntryError.taken }
-        let workspace = try workspaceID.flatMap { id in
-            try context.fetch(FetchDescriptor<Workspace>(predicate: #Predicate { $0.id == id })).first
-        }
+        let workspace = try workspace(withID: workspaceID)
         let time = try time(of: meeting, at: now)
         let emptyWorkspace = workspace ?? time.work.first?.block?.workspace
         guard time.empty.isEmpty || emptyWorkspace != nil else { throw MeetingEntryError.noWorkspace }
@@ -150,16 +148,34 @@ public extension TimerEngine {
         if part !== entry {
             entry.end = start
         }
-        part.kind = .meeting
-        part.source = .calendar
         part.end = end
-        part.note = meeting.title
-        part.calendarEventKey = meeting.key
+        try mark(part, from: meeting, in: workspace, block: block)
+    }
+
+    /// Makes `entry`, a part of `block`, a meeting entry made from `meeting`:
+    /// the kind meeting, the source calendar, the title as its note, and the
+    /// meeting's key. In `workspace`, when it is another than the block's, it
+    /// has neither project nor issue. Otherwise, as with none, it keeps the
+    /// block's workspace and project and its own issue. The one rule for
+    /// ``take(_:in:at:)`` and for the answer Meeting about time away.
+    internal func mark(
+        _ entry: TimeEntry, from meeting: CalendarEvent, in workspace: Workspace?, block: TimeBlock,
+    ) throws {
+        entry.kind = .meeting
+        entry.source = .calendar
+        entry.note = meeting.title
+        entry.calendarEventKey = meeting.key
         if let workspace, workspace !== block.workspace {
-            part.workspace = workspace
-            part.project = nil
-            try part.link(nil)
+            entry.workspace = workspace
+            entry.project = nil
+            try entry.link(nil)
         }
+    }
+
+    /// The workspace `id` names, or `nil` without one or when it is gone.
+    internal func workspace(withID id: UUID?) throws -> Workspace? {
+        guard let id else { return nil }
+        return try context.fetch(FetchDescriptor<Workspace>(predicate: #Predicate { $0.id == id })).first
     }
 }
 

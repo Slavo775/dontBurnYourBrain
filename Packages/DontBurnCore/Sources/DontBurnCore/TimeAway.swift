@@ -7,7 +7,7 @@ import SwiftData
 /// The app asks what it was and keeps the question in memory only, so a quit
 /// drops it and the time counts as worked. See
 /// ``TimerEngine/timeAway(since:returnedAt:threshold:)`` and
-/// ``TimerEngine/settle(_:as:meeting:at:)``.
+/// ``TimerEngine/settle(_:as:meeting:in:at:)``.
 public struct TimeAway: Equatable, Sendable {
     /// How long without input before the app asks, in minutes, before the user changes it.
     public static let defaultThresholdMinutes = 10
@@ -104,13 +104,23 @@ public extension TimerEngine {
     /// that no work entry counts any longer, such as after an edit. A `now`
     /// before the return, as after the clock moved back, is raised to it.
     ///
-    /// The meeting entry of a Meeting answer carries `meeting`, the one the
-    /// question named, with its title as the note, so that meeting is taken.
-    func settle(_ away: TimeAway, as answer: AwayAnswer, meeting: CalendarEvent? = nil, at now: Date) throws {
+    /// When the question named `meeting`, whose calendar belongs to the
+    /// workspace `workspaceID`, or none, a Meeting answer makes its meeting
+    /// entry one made from it, as ``take(_:in:at:)`` makes them: the source
+    /// calendar, the title as its note, the meeting's key, so it is taken,
+    /// and the same rule for its workspace, project and issue. With no
+    /// meeting named it stays the timer's, with the block's workspace and
+    /// project and the work's issue.
+    func settle(
+        _ away: TimeAway, as answer: AwayAnswer, meeting: CalendarEvent? = nil, in workspaceID: UUID? = nil,
+        at now: Date,
+    ) throws {
         try settle(at: max(now, away.end))
         guard answer != .work, let entry = try workEntry(from: away.start, to: away.end),
               let block = entry.block
         else { return }
+        // Read before anything changes, so a failed read leaves the entries as they were.
+        let workspace = try workspace(withID: workspaceID)
         let start = max(away.start, entry.start)
         let returned = max(away.end, start)
         let end = entry.end
@@ -144,8 +154,7 @@ public extension TimerEngine {
             made.append(next)
         }
         if let meeting, let part = made.first(where: { $0.kind == .meeting }) {
-            part.note = meeting.title
-            part.calendarEventKey = meeting.key
+            try mark(part, from: meeting, in: workspace, block: block)
         }
         try context.save()
     }

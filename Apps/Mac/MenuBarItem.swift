@@ -244,10 +244,10 @@ final class Countdown {
         act("end the block") { try $0.end(at: $1) }
     }
 
-    /// Changes the entries as `answer` says about the time away that waits, which names `meeting`, or none.
-    func answer(_ answer: AwayAnswer, meeting: CalendarEvent? = nil) {
+    /// Changes the entries as `answer` says about the time away that waits.
+    func answer(_ answer: AwayAnswer) {
         guard let timeAway = away?.timeAway else { return }
-        act("answer the question about time away") { try $0.settle(timeAway, as: answer, meeting: meeting, at: $1) }
+        act("answer the question about time away") { try $0.settle(timeAway, as: answer, at: $1) }
     }
 
     /// Settles now, updates what the item and the panel show, and sets the next tick.

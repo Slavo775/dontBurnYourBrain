@@ -75,7 +75,11 @@ struct AwayQuestionView: View {
         _ title: LocalizedStringKey, effect: LocalizedStringKey, answer: AwayAnswer, meeting: CalendarEvent?,
     ) -> some View {
         QuestionRow(title: title, effect: effect) {
-            countdown.answer(answer, meeting: meeting)
+            if let meeting {
+                countdown.answer(answer, naming: meeting, in: calendars?.choices.workspaceID(of: meeting))
+            } else {
+                countdown.answer(answer)
+            }
         }
     }
 
