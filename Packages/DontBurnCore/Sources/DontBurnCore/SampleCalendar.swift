@@ -1,0 +1,146 @@
+import Foundation
+import Synchronization
+
+/// A calendar reader that serves calendars and events kept in memory, with
+/// no EventKit and no I/O, for tests and the sample data.
+///
+/// Its events are those it was given or ``save(_:)`` kept, and those
+/// `generated` makes for the interval asked. ``SampleData/calendarReader(in:)``
+/// serves a day of sample meetings on any day. With nothing given, it lists
+/// no calendar and no event.
+public final class SampleCalendar: CalendarReading {
+    private struct State {
+        var calendars: [EventCalendar]
+        var events: [CalendarEvent]
+        var watchers: [Int: AsyncStream<Void>.Continuation] = [:]
+        var nextWatcher = 0
+    }
+
+    private let state: Mutex<State>
+    private let generated: @Sendable (DateInterval) -> [CalendarEvent]
+
+    /// A reader of `calendars` that serves `events`, and the events
+    /// `generated` makes for each interval asked.
+    public init(
+        calendars: [EventCalendar] = [],
+        events: [CalendarEvent] = [],
+        generated: @escaping @Sendable (DateInterval) -> [CalendarEvent] = { _ in [] },
+    ) {
+        state = Mutex(State(calendars: calendars, events: events))
+        self.generated = generated
+    }
+
+    /// The calendars it was given.
+    public func calendars() async throws -> [EventCalendar] {
+        state.withLock { $0.calendars }
+    }
+
+    /// Its kept and generated events that lie at least partly inside
+    /// `interval`. A kept event takes the place of a generated one with its
+    /// ``CalendarEvent/id``.
+    public func events(touching interval: DateInterval) async throws -> [CalendarEvent] {
+        let kept = state.withLock { $0.events }
+        let made = generated(interval).filter { event in !kept.contains { $0.id == event.id } }
+        return (kept + made).filter { $0.start < interval.end && $0.end > interval.start }
+    }
+
+    /// A new stream that yields once for each ``save(_:)``, from the moment it
+    /// is made, so a test can wait for the change itself.
+    public func changes() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        let watcher = state.withLock { state in
+            let watcher = state.nextWatcher
+            state.nextWatcher += 1
+            state.watchers[watcher] = continuation
+            return watcher
+        }
+        continuation.onTermination = { [weak self] _ in
+            _ = self?.state.withLock { $0.watchers.removeValue(forKey: watcher) }
+        }
+        return stream
+    }
+
+    /// Keeps `event`, in place of any event with its ``CalendarEvent/id``,
+    /// and tells every stream from ``changes()``.
+    public func save(_ event: CalendarEvent) {
+        let watchers = state.withLock { state in
+            state.events.removeAll { $0.id == event.id }
+            state.events.append(event)
+            return Array(state.watchers.values)
+        }
+        for watcher in watchers {
+            watcher.yield()
+        }
+    }
+}
+
+public extension SampleData {
+    /// The sample calendars: one for Acme and one for Globex, in invented accounts.
+    static let calendars = [
+        EventCalendar(id: "sample-acme-team", title: "Acme team", account: "Acme"),
+        EventCalendar(id: "sample-globex-projects", title: "Globex projects", account: "Globex"),
+    ]
+
+    /// A reader of the sample ``calendars`` that serves ``meetings(on:in:)``
+    /// on every day it is asked about, with hours read in `calendar`, for the
+    /// sample data. Each call gives a new reader, whose saved events are its
+    /// own. Nothing counts until a ``CalendarChoice`` says so.
+    static func calendarReader(in calendar: Calendar) -> SampleCalendar {
+        SampleCalendar(calendars: calendars) { interval in
+            var meetings: [CalendarEvent] = []
+            var day = calendar.startOfDay(for: interval.start)
+            while day < interval.end {
+                meetings += self.meetings(on: day, in: calendar)
+                guard let next = calendar.date(byAdding: .day, value: 1, to: day), next > day else { break }
+                day = next
+            }
+            return meetings
+        }
+    }
+
+    /// A day of invented meetings on the day that holds `day`, with hours
+    /// read in `calendar`, one of each kind the rules tell apart.
+    ///
+    /// Acme weekly from 9:30 to 10:00, accepted. Globex planning from 10:00
+    /// to 11:00, answered maybe, which touches it, and Acme design review
+    /// from 10:30 to 11:30, not answered, which overlaps it, so when both
+    /// calendars count the morning is busy from 9:30 to 11:30. Globex all
+    /// hands from 13:00 to 14:00, which he declined, the all-day Acme offsite,
+    /// and Acme focus time from 15:00 to 16:00, free with nobody else
+    /// invited, are no meetings. Each event's id holds its day, so it differs
+    /// from day to day.
+    static func meetings(on day: Date, in calendar: Calendar) -> [CalendarEvent] {
+        let bounds = MeetingDay.bounds(ofDayContaining: day, in: calendar)
+        let acme = calendars[0].id
+        let globex = calendars[1].id
+        let stamp = Int(bounds.start.timeIntervalSince1970)
+
+        // An event from `time`, an hour and a minute, lasting `minutes`.
+        func event(
+            _ name: String, _ calendarID: String, _ time: (Int, Int), _ minutes: Int,
+            answer: InvitationAnswer = .accepted, alone: Bool = false,
+        ) -> CalendarEvent? {
+            guard let start = calendar.date(bySettingHour: time.0, minute: time.1, second: 0, of: bounds.start),
+                  let end = calendar.date(byAdding: .minute, value: minutes, to: start)
+            else { return nil }
+            return CalendarEvent(
+                id: "sample-\(name.lowercased().replacing(" ", with: "-"))-\(stamp)", calendarID: calendarID,
+                title: name, start: start, end: end, answer: answer,
+                availability: alone ? .free : .busy, hasOtherAttendees: !alone,
+            )
+        }
+
+        let timed = [
+            event("Acme weekly", acme, (9, 30), 30),
+            event("Globex planning", globex, (10, 0), 60, answer: .tentative),
+            event("Acme design review", acme, (10, 30), 60, answer: .unanswered),
+            event("Globex all hands", globex, (13, 0), 60, answer: .declined),
+            event("Acme focus time", acme, (15, 0), 60, answer: .notAnInvitation, alone: true),
+        ].compactMap(\.self)
+        let offsite = CalendarEvent(
+            id: "sample-acme-offsite-\(stamp)", calendarID: acme, title: "Acme offsite",
+            start: bounds.start, end: bounds.end, isAllDay: true, answer: .notAnInvitation,
+        )
+        return timed + [offsite]
+    }
+}

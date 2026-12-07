@@ -6,7 +6,8 @@ import Foundation
 /// without asking each time. The app writes neither anywhere.
 ///
 /// The text stays English and outside the string catalog, because agents read
-/// it, and card #107's trial measured this wording.
+/// it, and the trials of cards #107 and #141 measured this wording. The key is
+/// quoted, because a shell reads an unquoted Trello key such as `#44` as a comment.
 public struct IssueInstruction: Equatable, Sendable {
     /// The instruction, for the user's own instructions, such as `CLAUDE.md`
     /// in the profile folder. It holds this Mac's path, so it stays out of shared files.
@@ -27,9 +28,10 @@ public struct IssueInstruction: Equatable, Sendable {
         let issue = command.quotedPath + (target == .dev ? " issue --target dev" : " issue")
         text = """
         \(appName) shows which issue this session works on. Tell it with these commands:
-        \(issue) --key <KEY> [--title "<title>"] [--url <https address>]
+        \(issue) --key "<KEY>" [--title "<title>"] [--url <https address>]
         \(issue) --clear
-        Report right away when the user names an issue key, such as ACM-412, or the task makes one clear. \
+        Report right away when the user names an issue key, such as ACM-412 or #44 for Trello card 44, \
+        or the task makes one clear. \
         Add --title and --url only when the user gave them; never invent them. \
         Report again when the work moves to another issue. \
         Clear only when the user says the issue is done or dropped, never just because you finished a task. \
