@@ -8,17 +8,22 @@ struct PanelView: View {
     let needsYou: NeedsYou
     let navigation: PanelNavigation
     let settings: SettingsNavigation
+    /// Today's meetings, or `nil` for none.
+    var calendars: CalendarConnection?
     let openWindow: () -> Void
 
     var body: some View {
-        if navigation.isExpanded {
-            ExpandedPanelView(
-                countdown: countdown, sessions: sessions, navigation: navigation, settings: settings,
-                openWindow: openWindow,
-            )
-        } else {
-            CompactPanelView(countdown: countdown, navigation: navigation, needsYou: needsYou)
+        Group {
+            if navigation.isExpanded {
+                ExpandedPanelView(
+                    countdown: countdown, sessions: sessions, navigation: navigation, settings: settings,
+                    openWindow: openWindow,
+                )
+            } else {
+                CompactPanelView(countdown: countdown, navigation: navigation, needsYou: needsYou)
+            }
         }
+        .environment(calendars)
     }
 }
 
@@ -38,6 +43,10 @@ struct ExpandedPanelView: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 20) {
                 TimerPart(countdown: countdown, navigation: navigation, sessions: sessions)
+                // On the main page only, so the other pages keep their height.
+                if navigation.page == .main {
+                    PanelTodayList(countdown: countdown)
+                }
             }
             // Each column is read as a whole, not line by line across both.
             .accessibilityElement(children: .contain)

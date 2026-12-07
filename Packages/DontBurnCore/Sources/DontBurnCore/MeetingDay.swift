@@ -129,3 +129,45 @@ public struct MeetingDay: Hashable, Sendable {
         freeGaps(from: start, to: end).first { $0.start <= moment && moment < $0.end }?.end
     }
 }
+
+public extension MeetingDay {
+    /// How long the user is free at a moment, as "Nothing running" says it.
+    enum FreeTime: Hashable, Sendable {
+        /// Free until a meeting starts at this moment: "Free until 11:30".
+        case until(Date)
+        /// No meeting comes before midnight: "Free for the rest of the day".
+        case restOfDay
+    }
+
+    /// How long the user is free at `moment`: until the next meeting's
+    /// start, or for the rest of the day, to midnight.
+    ///
+    /// `nil` while a meeting is under way, or when `moment` lies outside the
+    /// day. Meetings that overlap or touch make one stretch, so after two
+    /// back to back he is free again only once both are over.
+    func freeTime(at moment: Date) -> FreeTime? {
+        guard let end = freeUntil(moment, from: bounds.start, to: bounds.end) else { return nil }
+        return end < bounds.end ? .until(end) : .restOfDay
+    }
+
+    /// The first meeting that starts after `moment`, as the panel's footer
+    /// names it, or `nil`. One under way at `moment`, or starting at it, is
+    /// not next.
+    func nextMeeting(after moment: Date) -> CalendarEvent? {
+        meetings.first { $0.start > moment }
+    }
+
+    /// The first meeting that starts inside a block from `start` lasting
+    /// `minutes`, after its start and before its planned end, as the custom
+    /// block form notes it, or `nil`.
+    ///
+    /// One under way at `start` is not one: he starts during it knowingly.
+    /// Only this day's meetings count, so a block that runs past midnight is
+    /// not checked beyond it.
+    func meeting(startingInBlockFrom start: Date, minutes: Int) -> CalendarEvent? {
+        guard let next = nextMeeting(after: start),
+              next.start < start.addingTimeInterval(TimeInterval(max(0, minutes)) * 60)
+        else { return nil }
+        return next
+    }
+}

@@ -36,13 +36,17 @@ public final class SampleCalendar: CalendarReading {
         state.withLock { $0.calendars }
     }
 
-    /// Its kept and generated events that lie at least partly inside
-    /// `interval`. A kept event takes the place of a generated one with its
-    /// ``CalendarEvent/id``.
-    public func events(touching interval: DateInterval) async throws -> [CalendarEvent] {
+    /// Its kept and generated events in the calendars of `calendarIDs` that
+    /// lie at least partly inside `interval`. A kept event takes the place of
+    /// a generated one with its ``CalendarEvent/id``. With no identifier it
+    /// lists none, and generates none.
+    public func events(touching interval: DateInterval, in calendarIDs: Set<String>) async throws -> [CalendarEvent] {
+        guard !calendarIDs.isEmpty else { return [] }
         let kept = state.withLock { $0.events }
         let made = generated(interval).filter { event in !kept.contains { $0.id == event.id } }
-        return (kept + made).filter { $0.start < interval.end && $0.end > interval.start }
+        return (kept + made).filter {
+            calendarIDs.contains($0.calendarID) && $0.start < interval.end && $0.end > interval.start
+        }
     }
 
     /// A new stream that yields once for each ``save(_:)``, from the moment it
@@ -108,13 +112,15 @@ public extension SampleData {
     /// The sample calendars as the app reads them, from
     /// ``calendarReader(in:)`` with hours read in `calendar`, the choices
     /// kept in `context`, and a stand-in permission that starts as `access`
-    /// and never reaches macOS.
+    /// and never reaches macOS. With `now`, it also reads the meetings of the
+    /// day that holds it, see ``CalendarConnection/today``.
     @MainActor
     static func calendarConnection(
-        access: CalendarAccess, context: ModelContext, calendar: Calendar,
+        access: CalendarAccess, context: ModelContext, calendar: Calendar, now: (() -> Date)? = nil,
     ) -> CalendarConnection {
         CalendarConnection(
             permission: StandInCalendarPermission(access), reader: calendarReader(in: calendar), context: context,
+            today: now.map { (calendar, $0) },
         )
     }
 

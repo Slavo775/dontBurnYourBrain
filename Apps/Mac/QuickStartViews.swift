@@ -13,11 +13,16 @@ struct WorkspaceList: View {
 
     var body: some View {
         let isSwitching = countdown.panel != nil
-        PanelTitle(title) {
-            if isSwitching {
-                PanelBackButton { navigation.page = .main }
-            } else {
-                ExpandButton(navigation: navigation)
+        VStack(alignment: .leading, spacing: 0) {
+            PanelTitle(title) {
+                if isSwitching {
+                    PanelBackButton { navigation.page = .main }
+                } else {
+                    ExpandButton(navigation: navigation)
+                }
+            }
+            if !isSwitching {
+                FreeTimeLine(now: countdown.now)
             }
         }
 
@@ -278,6 +283,7 @@ struct CustomBlockForm: View {
                     .buttonSizing(.fitted)
                 }
             }
+            MeetingNote(now: countdown.now, minutes: navigation.customMinutes)
         }
 
         Button("Start") {

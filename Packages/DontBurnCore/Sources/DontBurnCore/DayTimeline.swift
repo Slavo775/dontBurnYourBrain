@@ -1,0 +1,109 @@
+import Foundation
+import SwiftData
+
+/// One day as a timeline: its meetings, its entries and the running block,
+/// in time order, as the window's Today and the expanded panel's Today list
+/// show them.
+///
+/// A snapshot, like ``DayLog``: read it again after a change. The running
+/// block shows whole, from its start to its planned end, in place of its own
+/// entries. Each item's times are clipped to the day, and a meeting keeps its
+/// whole times in its ``Kind``. With no meetings, such as when no calendar
+/// counts, it holds the entries and the running block alone.
+public struct DayTimeline {
+    /// What an item is.
+    public enum Kind {
+        /// A meeting that counts, with its whole times.
+        case meeting(CalendarEvent)
+        /// An entry's part of the day, not one of the running block's.
+        case entry(DayLog.Item)
+        /// The running block.
+        case runningBlock(TimeBlock)
+    }
+
+    /// One item on the timeline.
+    public struct Item: Identifiable {
+        /// What it is.
+        public let kind: Kind
+        /// Where it starts on the day.
+        public let start: Date
+        /// Where it ends on the day: an entry's end, `now` for a running
+        /// entry, the running block's planned end, or a meeting's end.
+        public let end: Date
+        /// The entry's or the block's workspace, or the one the meeting's
+        /// calendar belongs to, or `nil` for none.
+        public let workspace: Workspace?
+        /// Unique on the day: a meeting's occurrence, an entry or the block.
+        public let id: String
+    }
+
+    /// The day, from its midnight to the next.
+    public let bounds: DateInterval
+    /// The items, by start, then by end.
+    public let items: [Item]
+
+    /// The timeline of the day that holds `day` in `calendar`, with `entries`
+    /// of that day, the meetings of `meetings` when it is that day, each in
+    /// the workspace `choices` give its calendar, and the running block read
+    /// from `context` at `now`.
+    ///
+    /// Pass no entries for meetings and the running block alone.
+    public init(
+        day: Date,
+        entries: [DayLog.Item],
+        meetings: MeetingDay?,
+        choices: CalendarChoices,
+        in context: ModelContext,
+        now: Date,
+        calendar: Calendar,
+    ) throws {
+        let bounds = MeetingDay.bounds(ofDayContaining: day, in: calendar)
+        let engine = TimerEngine(context: context)
+        let running = try engine.runningBlock()
+        let workspaces = try Dictionary(
+            context.fetch(FetchDescriptor<Workspace>()).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first },
+        )
+        var items: [Item] = []
+        // A day's meetings read before midnight are not the next day's.
+        for meeting in meetings?.bounds == bounds ? meetings?.meetings ?? [] : [] {
+            items.append(Item(
+                kind: .meeting(meeting),
+                start: max(meeting.start, bounds.start),
+                end: min(meeting.end, bounds.end),
+                workspace: choices.workspaceID(of: meeting).flatMap { workspaces[$0] },
+                id: "meeting \(meeting.id) \(meeting.start.timeIntervalSinceReferenceDate)",
+            ))
+        }
+        let runningID = running?.persistentModelID
+        for entry in entries where runningID == nil || entry.entry.block?.persistentModelID != runningID {
+            items.append(Item(
+                kind: .entry(entry), start: entry.start, end: entry.end, workspace: entry.entry.workspace,
+                id: "entry \(entry.entry.id)",
+            ))
+        }
+        if let running {
+            let start = max(running.plannedStart, bounds.start)
+            let end = min(max(running.plannedStart, engine.plannedEnd(of: running, at: now)), bounds.end)
+            if start < end {
+                items.append(Item(
+                    kind: .runningBlock(running), start: start, end: end, workspace: running.workspace,
+                    id: "block \(running.id)",
+                ))
+            }
+        }
+        self.bounds = bounds
+        self.items = items.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+    }
+
+    /// The meetings and the running block that are not over at `moment`, in
+    /// time order: the expanded panel's short list of what is still ahead.
+    /// Entries are left out, since they are past.
+    public func ahead(of moment: Date) -> [Item] {
+        items.filter { item in
+            if case .entry = item.kind {
+                return false
+            }
+            return item.end > moment
+        }
+    }
+}

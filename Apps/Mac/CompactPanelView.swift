@@ -17,7 +17,7 @@ struct CompactPanelView: View {
                 NeedsYouStrip(needsYou: needsYou, navigation: navigation)
             }
             if let tracked = countdown.panel?.trackedToday ?? countdown.trackedToday {
-                Footer(tracked: tracked)
+                PanelFooter(tracked: tracked, countdown: countdown)
             }
         }
         .padding(20)
@@ -278,20 +278,6 @@ private struct QuickButtonStyle: ButtonStyle {
             .background(configuration.isPressed ? Color.line : Color.sunken, in: .rect(cornerRadius: 12))
             .contentShape(.rect(cornerRadius: 12))
             .opacity(isEnabled ? 1 : 0.45)
-    }
-}
-
-private struct Footer: View {
-    let tracked: String
-
-    var body: some View {
-        Text("Today: \(tracked) tracked")
-            .foregroundStyle(Color.muted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 16)
-            .overlay(alignment: .top) {
-                Color.line.frame(height: 1)
-            }
     }
 }
 

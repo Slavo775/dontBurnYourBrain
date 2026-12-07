@@ -182,3 +182,19 @@ private struct StripSurface: ViewModifier {
             .background(Color.warnSoft, in: .rect(cornerRadius: 12))
     }
 }
+
+/// A borderless panel that can become key and hands key presses to `onKey` first.
+final class KeyPanel: NSPanel {
+    var onKey: ((NSEvent) -> Bool)?
+
+    override var canBecomeKey: Bool {
+        true
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, onKey?(event) == true {
+            return
+        }
+        super.sendEvent(event)
+    }
+}

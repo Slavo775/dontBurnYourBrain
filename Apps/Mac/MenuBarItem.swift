@@ -50,6 +50,11 @@ final class Countdown {
     /// Today's tracked time per workspace, while the panel is open.
     private(set) var totals: [DayLog.Total] = []
 
+    /// The moment of the latest refresh, at least once a minute, and every
+    /// second while a block or a break counts down in the open panel: the
+    /// time the panel's meeting lines are read at.
+    private(set) var now: Date
+
     /// Whether the timer refused the latest step taken on it, such as Pause after the block ran out.
     @ObservationIgnored private(set) var lastStepFailed = false
 
@@ -136,6 +141,7 @@ final class Countdown {
             self.idleBreak = idleBreak
         }
         appStart = fixedTime ?? .now
+        now = appStart
         let next = refresh(at: appStart)
         guard fixedTime == nil, context != nil else { return }
 
@@ -282,6 +288,7 @@ final class Countdown {
     /// Settles the timer at `now`, updates ``label`` and ``panel``, and returns when to refresh next.
     @discardableResult
     private func refresh(at now: Date) -> Date {
+        self.now = now
         guard let context else {
             label = .idle(untracked: nil)
             panel = nil
@@ -384,17 +391,5 @@ extension Countdown {
                 defaults.set(date, forKey: key)
             }
         }
-    }
-}
-
-/// A preset as a pop-up lists it.
-struct PresetName: Identifiable, Equatable {
-    let id: FocusPreset.ID
-    /// The name shown, see ``Swift/String/shownName``.
-    let name: String
-
-    init(_ preset: FocusPreset) {
-        id = preset.id
-        name = preset.name.shownName
     }
 }

@@ -15,6 +15,7 @@ final class MainWindowController {
     private let container: ModelContainer?
     private let fixedTime: Date?
     private let trackers: TrackerConnections?
+    private let calendars: CalendarConnection?
     private let onChange: () -> Void
 
     private lazy var window: NSWindow = {
@@ -31,6 +32,7 @@ final class MainWindowController {
         window.contentViewController = NSHostingController(
             rootView: MainWindowView(
                 container: container, fixedTime: fixedTime, onChange: onChange, trackers: trackers,
+                calendars: calendars,
             ),
         )
         window.setContentSize(NSSize(width: 860, height: 560))
@@ -43,11 +45,16 @@ final class MainWindowController {
     /// A window over the store in `container`, or saying the data could not be
     /// opened when it is `nil`. `onChange` runs after every saved change, so
     /// the menu bar item and the panel follow at once. An entry's issue picker
-    /// reaches its project's tracker through `trackers`.
-    init(container: ModelContainer?, fixedTime: Date?, trackers: TrackerConnections?, onChange: @escaping () -> Void) {
+    /// reaches its project's tracker through `trackers`. Today shows the
+    /// meetings of `calendars`.
+    init(
+        container: ModelContainer?, fixedTime: Date?, trackers: TrackerConnections?, calendars: CalendarConnection?,
+        onChange: @escaping () -> Void,
+    ) {
         self.container = container
         self.fixedTime = fixedTime
         self.trackers = trackers
+        self.calendars = calendars
         self.onChange = onChange
     }
 
@@ -76,6 +83,8 @@ struct MainWindowView: View {
     let onChange: () -> Void
     /// The trackers an entry's issue picker reaches, or `nil` for none.
     var trackers: TrackerConnections?
+    /// Today's meetings, or `nil` for none.
+    var calendars: CalendarConnection?
 
     @State private var page: WindowPage? = .today
     /// The latest save of the store, so a tracker added or removed in
@@ -139,6 +148,7 @@ struct MainWindowView: View {
             .background(Color.surface)
         }
         .environment(\.trackers, trackers)
+        .environment(calendars)
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
             savedAt = .now
         }

@@ -70,6 +70,16 @@
         }
       }
     },
+    "%@, %@ from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@ from %3$@ to %4$@"
+          }
+        }
+      }
+    },
     "%@, %@ tracked" : {
       "localizations" : {
         "en" : {
@@ -95,6 +105,16 @@
     },
     "%@, paused" : {
 
+    },
+    "%@, running from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, running from %2$@ to %3$@"
+          }
+        }
+      }
     },
     "%@. %@ In all, %@." : {
       "localizations" : {
@@ -289,6 +309,9 @@
 
     },
     "A file could not be written. settings.json is unchanged." : {
+
+    },
+    "A meeting starts at %@" : {
 
     },
     "A preset splits a block into focus intervals and breaks." : {
@@ -743,6 +766,12 @@
     "Found in %@" : {
 
     },
+    "Free for the rest of the day" : {
+
+    },
+    "Free until %@" : {
+
+    },
     "General" : {
 
     },
@@ -864,6 +893,9 @@
     "Lets an assistant start a block or a break with a terminal command. Each command shows a notification of what it did." : {
 
     },
+    "List" : {
+
+    },
     "Loading" : {
 
     },
@@ -878,6 +910,26 @@
     },
     "Meeting" : {
 
+    },
+    "Meeting from %@ to %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Meeting from %1$@ to %2$@, %3$@"
+          }
+        }
+      }
+    },
+    "Meeting from %@ to %@, %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Meeting from %1$@ to %2$@, %3$@, %4$@"
+          }
+        }
+      }
     },
     "Minutes without input before it asks" : {
 
@@ -925,6 +977,16 @@
     "Next week" : {
 
     },
+    "Next: %@ at %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Next: %1$@ at %2$@"
+          }
+        }
+      }
+    },
     "No Claude Code profile found." : {
 
     },
@@ -953,6 +1015,9 @@
 
     },
     "No match" : {
+
+    },
+    "No more meetings today" : {
 
     },
     "No number key" : {
@@ -1731,6 +1796,9 @@
     "Time to stop or start the next one." : {
 
     },
+    "Timeline" : {
+
+    },
     "To %@" : {
 
     },
@@ -2063,6 +2131,9 @@
 
     },
     "nothing to send" : {
+
+    },
+    "now" : {
 
     },
     "paused" : {
