@@ -14,7 +14,7 @@ Acme, Globex, Personal and the issue keys are sample data. Users create their ow
 - One strong color per screen: the color of the workspace. Everything else stays neutral.
 - Time left is the largest thing on screen. Seconds are small on purpose.
 - Light and dark from the first screen.
-- The app only asks. It never starts a timer, sends a worklog or changes another tool's settings by itself. For a project whose time is not tracked, it does not even ask.
+- The app only asks. It never starts a timer, sends a worklog or changes another tool's settings by itself. For a project whose time is not tracked, it does not even ask. A command the user sends on purpose, through a door from outside that they switched on in Settings, counts as their own click.
 
 ## The four surfaces
 
@@ -254,6 +254,11 @@ Built on card 59. When a block counted time away from the Mac as work, the app a
 - **In memory only.** The question is never stored, so the data model did not change.
 - **Known limits.** Answering Break after a planned break ran out while he was away leaves two break entries side by side, which the rhythm counts as two rounds. By the owner's decision, a sleep that begins with 3 minutes of the block left asks about the whole time, such as "Away for 1 h 03", while the same time without a sleep asks nothing, because watching stops at the block's end.
 - The rules live in `TimeAway` and `TimerEngine` in `DontBurnCore`. The watcher and the settings are in `Apps/Mac/AwayWatcher.swift`, the question and its view in `Apps/Mac/AwayQuestion.swift`.
+- **Settings → General** has a section "Commands from outside", after "When you're away from the Mac", built on card #139: a switch "Commands from outside", off by default, with a note under it: "Lets an assistant start a block or a break with a terminal command. Each command shows a notification of what it did." The switch is kept in the app's own defaults as `outsideCommands.on`. With the sample data it lives in memory and is off at every launch.
+  - **While it is on,** the section shows a text for the owner's assistants, with Copy ("Copy the text for your assistant"). It says which commands to run and holds this Mac's path to the hook tool, so the section warns to keep it out of shared files. The Dev build adds `--target dev` to it. When the tool's path cannot be named, as for a translocated copy, the text is left out.
+  - **The permission.** Turning the switch on asks macOS for notifications, only when it was never answered. Without the permission a command still acts, and the terminal prints the result.
+  - **While it is off,** `run` and `status` are refused with "Commands from outside are off. Switch them on in the app's Settings, General."
+  - **Each command** the app takes shows a notification, such as "Started Acme for 2 h", with "A command from outside the app did this." There is no Undo, by the owner's decision on card #139: a mistake is fixed in the panel or in Today. See [Command bar](#command-bar) for what a command may say.
 
 ## Expanded panel on the Mac
 
@@ -403,6 +408,14 @@ How the command bar behaves today, since card 61:
 - **The footer.** "You can also type" with chips: the first workspace's first word with `1h`, such as `acme 1h`, then `break 10`, `+15`, `pause` and `end`. Under it "Or press one key while the field is empty", the key 1–3 and "start a workspace". Without workspaces, the example chip and the second line are left out.
 - **Without a store** there is no bar, no menu item and no shortcut.
 - **Not yet:** `focus`, `log` and a day off come with their phases. A project's name is left out too: a block gets a project from a typed issue key, or by hand in [the custom block form](#nothing-is-running).
+- **From outside the app,** since card #139. The hook tool's `run "<command>"` sends the text to the running app, and `status` asks what is running. Both are refused until the switch "Commands from outside" in Settings → General is on. It is off by default.
+  - **The same parser.** The text goes through the bar's own `BarCommand.commands(for:in:)` and must give exactly one command: a block with an optional issue key, such as `acme 2h ACM-412`, `break` with or without a length, `+15`, `pause`, `resume` or `end`. During a break, `break` ends it. `focus`, `log` and the shortcuts' keys are not taken.
+  - **Several commands or none are refused,** as `p` gives Pause and Personal, and the answer lists what it could mean. A refusal of the timer, such as "Nothing is running.", is the bar's own wording.
+  - **The text** is at most 200 Unicode scalars, one line, with no control or invisible characters, the two joiners excepted. It is never used as a path, opened or run, and never goes to the log. A longer answer is cut at 512 scalars.
+  - **Exit codes of the tool:** 0 taken, with the answer on stdout. 1 refused, with `dontburn-hook run: <text>` on stderr, also while the switch is off. 64 for usage, or text the tool refuses before sending. 69 when the app is not running or does not answer within 2 s. After a timeout, `run` adds that the app may still have taken the command, so check with `status` first.
+  - **Which build** follows the hook tool's target rule: Release by default, Dev with exactly `--target dev`, or `DONTBURN_TARGET=dev` without the option. Any other word starting with `-`, such as `--target=dev` or `-t dev`, is a usage error and sends nothing. See [releases.md](../process/releases.md#everything-with-a-name-outside-the-app-follows-the-bundle-identifier).
+  - **Without the app, a store or the switch** the command is refused or unanswered, and nothing else changes. The panel, the bar and the sessions do not depend on it.
+  - **Not built:** a link or URL scheme. The owner dropped it on card #139, and it may become a later card.
 - The rules live in `BarCommand` in `DontBurnCore`. The parser's doc comments and `CommandBarResultTests` hold the result in each timer state.
 
 ### Right-click menu on the menu bar item
