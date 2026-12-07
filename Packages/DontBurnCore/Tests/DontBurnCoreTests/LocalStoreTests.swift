@@ -175,16 +175,22 @@ private func rows(of query: String, in database: OpaquePointer?) throws -> [[Str
     var statement: OpaquePointer?
     defer { sqlite3_finalize(statement) }
     guard sqlite3_prepare_v2(database, query, -1, &statement, nil) == SQLITE_OK else {
-        throw StoreReadError(message: "Could not read \(query)")
+        throw StoreReadError(message: "Could not read \(query): \(String(cString: sqlite3_errmsg(database)))")
     }
     var found: [[String]] = []
-    while sqlite3_step(statement) == SQLITE_ROW {
+    var step = sqlite3_step(statement)
+    while step == SQLITE_ROW {
         let columns = 0 ..< sqlite3_column_count(statement)
         found.append(columns.compactMap { column in
             guard sqlite3_column_type(statement, column) == SQLITE_TEXT,
                   let text = sqlite3_column_text(statement, column) else { return nil }
             return String(cString: text)
         })
+        step = sqlite3_step(statement)
+    }
+    // A read that stops early, such as on a locked file, must not pass as a shorter table.
+    guard step == SQLITE_DONE else {
+        throw StoreReadError(message: "Could not read all of \(query): \(String(cString: sqlite3_errmsg(database)))")
     }
     return found
 }
@@ -201,23 +207,28 @@ private func storeBytes(_ name: String, in directory: String) throws -> [Data] {
         let directory = temporary.path("Store")
         let directoryURL = URL(filePath: directory, directoryHint: .isDirectory)
         let root = temporary.url.appending(path: "sample", directoryHint: .isDirectory)
-        do {
-            let synced = try ModelContext(ModelStore.onDisk(in: directoryURL))
-            let local = try ModelContext(ModelStore.localOnDisk(in: directoryURL))
-            try SampleData.seed(into: synced, now: sampleNow)
-            try SampleData.seedFolders(into: local, projects: synced, root: root)
-            #expect(try local.fetchCount(FetchDescriptor<ProjectFolder>()) == 5)
-        }
+        let synced = try ModelContext(ModelStore.onDisk(in: directoryURL))
+        let local = try ModelContext(ModelStore.localOnDisk(in: directoryURL))
+        try SampleData.seed(into: synced, now: sampleNow)
+        try SampleData.seedFolders(into: local, projects: synced, root: root)
+        #expect(try local.fetchCount(FetchDescriptor<ProjectFolder>()) == 5)
         let marker = Data((temporary.path as NSString).lastPathComponent.utf8)
+        let syncedPath = (directory as NSString).appendingPathComponent(ModelStore.fileName)
+        let localPath = (directory as NSString).appendingPathComponent(ModelStore.localFileName)
 
-        let syncedTexts = try storedTexts(at: (directory as NSString).appendingPathComponent(ModelStore.fileName))
-        #expect(syncedTexts.contains("Web shop"))
-        #expect(syncedTexts.filter { $0.hasPrefix("/") || $0.hasPrefix("~") } == [])
-        #expect(try storeBytes(ModelStore.fileName, in: directory).allSatisfy { $0.range(of: marker) == nil })
+        // Both stores stay open, every change saved, until their files are read.
+        // A store whose container is let go can be closed later, on another
+        // thread, and a read during that close finds the database locked.
+        try withExtendedLifetime((synced, local)) {
+            let syncedTexts = try storedTexts(at: syncedPath)
+            #expect(syncedTexts.contains("Web shop"))
+            #expect(syncedTexts.filter { $0.hasPrefix("/") || $0.hasPrefix("~") } == [])
+            #expect(try storeBytes(ModelStore.fileName, in: directory).allSatisfy { $0.range(of: marker) == nil })
 
-        // The same reading finds the paths where they belong, in the local store.
-        let localTexts = try storedTexts(at: (directory as NSString).appendingPathComponent(ModelStore.localFileName))
-        #expect(localTexts.count { $0.hasPrefix("/private/var/") } == 5)
-        #expect(try storeBytes(ModelStore.localFileName, in: directory).contains { $0.range(of: marker) != nil })
+            // The same reading finds the paths where they belong, in the local store.
+            let localTexts = try storedTexts(at: localPath)
+            #expect(localTexts.count { $0.hasPrefix("/private/var/") } == 5)
+            #expect(try storeBytes(ModelStore.localFileName, in: directory).contains { $0.range(of: marker) != nil })
+        }
     }
 }
