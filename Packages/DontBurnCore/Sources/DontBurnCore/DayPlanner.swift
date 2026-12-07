@@ -5,8 +5,10 @@ import SwiftData
 public enum DayPlanError: Error, Equatable, Sendable {
     /// A length of zero minutes or less.
     case invalidMinutes
-    /// The block would start before the moment of the change.
+    /// The block would start before the moment it is added or moved.
     case startInPast
+    /// A change of length would end the block at or before the moment of the change.
+    case endInPast
     /// The block would not lie inside the day it is planned on, from its
     /// midnight to the next.
     case outsideDay
@@ -21,8 +23,9 @@ public enum DayPlanError: Error, Equatable, Sendable {
 /// A planned block is a ``SchemaV3/TimeBlock`` whose state is planned, in a
 /// workspace, and may name a project, an issue and a rhythm. It never
 /// overlaps a meeting that counts, another planned block or the running
-/// block, it never starts before the moment of the change, and it lies inside
-/// the day it is planned on, which the ``MeetingDay`` given names. Touching
+/// block, it is never added or moved to start before the moment of the
+/// change, a change of length never ends it at or before that moment, and it
+/// lies inside the day it is planned on, which the ``MeetingDay`` given names. Touching
 /// is not overlapping. Every change reads the store again at the moment it is
 /// given, refuses before changing anything, and saves the context. Nothing
 /// here starts a block: ``TimerEngine/start(planned:at:)`` does, when the user
@@ -82,11 +85,13 @@ public struct DayPlanner {
     /// Changes the planned `block`'s length to `minutes`, keeping its start,
     /// on `day`, the day it is planned on.
     ///
-    /// A block whose start has passed, as one that is due, cannot change its
-    /// length. Throws a ``DayPlanError`` before changing anything.
+    /// A block whose start has passed, as one that is due, may change its
+    /// length too, as long as its new end lies after `now`. Throws a
+    /// ``DayPlanError`` before changing anything, ``DayPlanError/endInPast``
+    /// for an end at or before `now`.
     public func changeLength(of block: TimeBlock, to minutes: Int, on day: MeetingDay, now: Date) throws {
         let block = try Self.planned(block, in: context)
-        try check(block.plannedStart, minutes: minutes, on: day, now: now, ignoring: block)
+        try check(block.plannedStart, minutes: minutes, on: day, now: now, ignoring: block, keepsStart: true)
         block.plannedMinutes = minutes
         try context.save()
     }
@@ -101,10 +106,23 @@ public struct DayPlanner {
 
     /// Throws when a planned block from `start` for `minutes` breaks a rule
     /// of the plan on `day` at `now`, leaving `block` out of the planned blocks.
-    private func check(_ start: Date, minutes: Int, on day: MeetingDay, now: Date, ignoring block: TimeBlock?) throws {
+    /// When it `keepsStart`, as a change of length does, only its end must lie
+    /// after `now`, otherwise its start must not lie before it.
+    private func check(
+        _ start: Date,
+        minutes: Int,
+        on day: MeetingDay,
+        now: Date,
+        ignoring block: TimeBlock?,
+        keepsStart: Bool = false,
+    ) throws {
         guard minutes > 0 else { throw DayPlanError.invalidMinutes }
-        guard start >= now else { throw DayPlanError.startInPast }
         let interval = DateInterval(start: start, duration: TimeInterval(minutes) * 60)
+        if keepsStart {
+            guard interval.end > now else { throw DayPlanError.endInPast }
+        } else {
+            guard start >= now else { throw DayPlanError.startInPast }
+        }
         guard interval.start >= day.bounds.start, interval.end <= day.bounds.end else {
             throw DayPlanError.outsideDay
         }
@@ -115,7 +133,9 @@ public struct DayPlanner {
 
     /// `block` as `context` holds it, read again from the store, when it is
     /// still planned there. Throws ``DayPlanError/notPlanned`` when it was
-    /// started or removed meanwhile, on this Mac or, once sync comes, on another.
+    /// started or removed meanwhile, here or in another context on this store.
+    /// It sees only what has reached this store: two devices that both start
+    /// the block before they sync are left to the sync work of phase 6.
     static func planned(_ block: TimeBlock, in context: ModelContext) throws -> TimeBlock {
         let id = block.id
         let planned = TimeBlockState.planned.rawValue
@@ -137,10 +157,11 @@ public extension TimerEngine {
     /// issue. A block with a preset copies the preset as it is now, and one
     /// whose preset was deleted keeps the copy it has. The block's state is
     /// read again from the store right before the change, so one that was
-    /// started or removed meanwhile, here or on another device, is refused
-    /// with ``DayPlanError/notPlanned`` before anything changes, and never
-    /// runs twice. Throws ``TimerEngineError/invalidMinutes`` for a block of
-    /// zero minutes or less, before anything changes too.
+    /// started or removed meanwhile, here or in another context on this
+    /// store, is refused with ``DayPlanError/notPlanned`` before anything
+    /// changes. Two devices that both start it before they sync are left to
+    /// the sync work of phase 6. Throws ``TimerEngineError/invalidMinutes``
+    /// for a block of zero minutes or less, before anything changes too.
     func start(planned block: TimeBlock, at now: Date) throws {
         let block = try DayPlanner.planned(block, in: context)
         guard block.plannedMinutes > 0 else { throw TimerEngineError.invalidMinutes }
