@@ -28,15 +28,18 @@ public enum DontBurnMigrationPlan: SchemaMigrationPlan {
 
 /// How the local store, the one this Mac keeps for itself, moves from one
 /// schema version to the next.
+///
+/// Version 1 is what the local stores of v0.2.0 to v0.4.0 hold, so it never changes.
 public enum LocalMigrationPlan: SchemaMigrationPlan {
     /// Every local schema version, oldest first.
     public static var schemas: [any VersionedSchema.Type] {
-        [LocalSchemaV1.self]
+        [LocalSchemaV1.self, LocalSchemaV2.self]
     }
 
     /// The steps between versions.
     public static var stages: [MigrationStage] {
-        []
+        // Version 2 only adds a model, so SwiftData moves the folders by itself.
+        [.lightweight(fromVersion: LocalSchemaV1.self, toVersion: LocalSchemaV2.self)]
     }
 }
 
@@ -60,7 +63,7 @@ public enum ModelStore {
 
     /// The current local schema.
     public static var localSchema: Schema {
-        Schema(versionedSchema: LocalSchemaV1.self)
+        Schema(versionedSchema: LocalSchemaV2.self)
     }
 
     /// A container kept only in memory, for tests, previews and the sample data.
