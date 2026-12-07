@@ -36,10 +36,7 @@ struct TodayTimeline: View {
             .accessibilityHidden(true)
             .overlay(alignment: .topLeading) {
                 GeometryReader { area in
-                    let width = area.size.width - Self.gutter
-                    items(width: width - 2 * Self.itemInset)
-                        .offset(x: Self.gutter + Self.itemInset)
-                    nowLine(width: width)
+                    items(width: area.size.width - Self.gutter)
                 }
             }
             .padding(.vertical, Self.edgeRoom)
@@ -57,23 +54,31 @@ struct TodayTimeline: View {
         }
     }
 
-    /// Each item in its lane. Items that overlap share the width, and the
-    /// others take all of it.
+    /// Each item in its lane, right of the hours' gutter, and the line at now
+    /// over them. Items that overlap share the width, and the others take all
+    /// of it. `width` runs from the first line to the right edge.
     private func items(width: CGFloat) -> some View {
         let places = Self.places(of: timeline.items)
+        let laneSpace = width - 2 * Self.itemInset
         return ZStack(alignment: .topLeading) {
             ForEach(Array(timeline.items.enumerated()), id: \.element.id) { index, item in
                 let top = y(item.start)
                 // 1 pt off each end, so items that touch stay apart.
                 let height = max(y(item.end) - top - 2, 3)
+                let elapsed = elapsed(of: item)
                 let place = places[index]
-                let laneWidth = width / CGFloat(place.lanes)
-                TimelineItemView(item: item, status: status(of: item), elapsed: elapsed(of: item), height: height)
+                let laneWidth = laneSpace / CGFloat(place.lanes)
+                TimelineItemView(item: item, status: status(of: item), elapsed: elapsed, height: height)
                     .frame(width: max(laneWidth - (place.lanes > 1 ? 4 : 0), 0), height: height)
-                    .offset(x: CGFloat(place.lane) * laneWidth, y: top + 1)
+                    .offset(x: Self.gutter + Self.itemInset + CGFloat(place.lane) * laneWidth, y: top + 1)
+                    // A running item whose text has no room on either side of now covers the line,
+                    // so the line never crosses its text. The edge of its part that is over shows now.
+                    .zIndex(TimelineItemView.coversNow(height: height, elapsed: elapsed) ? 2 : 0)
                     // In time order, whatever their places.
                     .accessibilitySortPriority(Double(timeline.items.count - index))
             }
+            nowLine(width: width)
+                .zIndex(1)
         }
         .accessibilityElement(children: .contain)
     }
@@ -192,9 +197,39 @@ private struct TimelineItemView: View {
     let elapsed: CGFloat
     let height: CGFloat
 
+    /// The height of the line of text, at 12.5 pt.
+    private static let lineHeight: CGFloat = 15
+    /// The least room between the text and the line at now, or the item's edge.
+    private static let margin: CGFloat = 3
+
+    /// Where the running item's text starts, so the line at now never
+    /// crosses it: below the part that is over, as the prototype puts it, or
+    /// above that part when there is no room below, centred in it. `nil` when
+    /// neither part has room, and for an item with no part over.
+    static func runningTextTop(height: CGFloat, elapsed: CGFloat) -> CGFloat? {
+        guard elapsed > 0 else { return nil }
+        let below = height - elapsed - 1
+        let above = elapsed - 1
+        if below >= lineHeight + 2 * margin {
+            return elapsed + 1 + min(9, (below - lineHeight) / 2)
+        }
+        if above >= lineHeight + 2 * margin {
+            return min(8, (above - lineHeight) / 2)
+        }
+        return nil
+    }
+
+    /// Whether a running item shows its text but has no room for it on
+    /// either side of now, so it is drawn over the line at now.
+    static func coversNow(height: CGFloat, elapsed: CGFloat) -> Bool {
+        elapsed > 0 && height >= 14 && runningTextTop(height: height, elapsed: elapsed) == nil
+    }
+
     var body: some View {
-        // Meetings centre their line in the prototype, whatever their length.
-        let isCentred = height < 32 || item.isMeeting
+        let runningTop = Self.runningTextTop(height: height, elapsed: elapsed)
+        // Meetings centre their line in the prototype, whatever their length. A running item
+        // centres it only when it has no room on either side of now, and then covers the line.
+        let isCentred = elapsed > 0 ? runningTop == nil : height < 32 || item.isMeeting
         let corner = min(8, height / 2)
         ZStack(alignment: isCentred ? .leading : .topLeading) {
             // The tint is the item's own view, so one too short for its line still shows.
@@ -220,8 +255,7 @@ private struct TimelineItemView: View {
                 .lineLimit(1)
                 .padding(.leading, 14)
                 .padding(.trailing, 10)
-                // Below the part that is over, as the prototype puts it, while there is room.
-                .padding(.top, isCentred ? 0 : max(8, min(elapsed + 10, height - 24)))
+                .padding(.top, runningTop ?? (isCentred ? 0 : max(8, min(10, height - 24))))
             }
         }
         .overlay(alignment: .leading) {
