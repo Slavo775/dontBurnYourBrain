@@ -1,0 +1,189 @@
+import Foundation
+import SwiftData
+
+/// Why the day plan refused a change, or a start. Nothing was changed.
+public enum DayPlanError: Error, Equatable, Sendable {
+    /// A length of zero minutes or less.
+    case invalidMinutes
+    /// The block would start before the moment it is added or moved.
+    case startInPast
+    /// A change of length would end the block at or before the moment of the change.
+    case endInPast
+    /// The block would not lie inside the day it is planned on, from its
+    /// midnight to the next.
+    case outsideDay
+    /// Something takes part of the block's time.
+    case inTheWay(DayPlan.Obstacle)
+    /// The block is not planned any longer: it was started, or removed.
+    case notPlanned
+}
+
+/// Adds, moves, changes the length of and removes planned blocks.
+///
+/// A planned block is a ``SchemaV3/TimeBlock`` whose state is planned, in a
+/// workspace, and may name a project, an issue and a rhythm. It never
+/// overlaps a meeting that counts, another planned block or the running
+/// block, it is never added or moved to start before the moment of the
+/// change, a change of length never ends it at or before that moment, and it
+/// lies inside the day it is planned on, which the ``MeetingDay`` given names. Touching
+/// is not overlapping. Every change reads the store again at the moment it is
+/// given, refuses before changing anything, and saves the context. Nothing
+/// here starts a block: ``TimerEngine/start(planned:at:)`` does, when the user
+/// asks.
+public struct DayPlanner {
+    let context: ModelContext
+
+    /// A planner working on the blocks in `context`.
+    public init(context: ModelContext) {
+        self.context = context
+    }
+
+    /// Plans a block for `workspace` from `start`, on `day`, and returns it.
+    ///
+    /// The length is `minutes`, or the workspace's default length when `nil`.
+    /// The block names `project` and `issue` as ``TimerEngine/start(_:minutes:project:issue:rhythm:at:)``
+    /// names them. `rhythm` is settled now: the workspace's default is its
+    /// preset at this moment, or none, so a later change of the workspace's
+    /// default leaves the block alone. Throws a ``DayPlanError``, a
+    /// ``ProjectAssignmentError`` or an ``IssueLinkError`` before changing anything.
+    @discardableResult
+    public func add(
+        _ workspace: Workspace,
+        at start: Date,
+        minutes: Int? = nil,
+        project: Project? = nil,
+        issue: Issue? = nil,
+        rhythm: BlockRhythm = .workspaceDefault,
+        on day: MeetingDay,
+        now: Date,
+    ) throws -> TimeBlock {
+        let minutes = minutes ?? workspace.defaultBlockMinutes
+        try project?.checkAssignable(to: workspace)
+        try issue?.checkLinkable(for: project)
+        try check(start, minutes: minutes, on: day, now: now, ignoring: nil)
+        let block = TimeBlock(workspace: workspace, plannedStart: start, plannedMinutes: minutes)
+        context.insert(block)
+        try block.assign(project)
+        try block.link(fitting: issue)
+        if let preset = rhythm.preset(for: workspace) {
+            block.follow(preset)
+        }
+        try context.save()
+        return block
+    }
+
+    /// Moves the planned `block` to start at `start`, on `day`, keeping its length.
+    ///
+    /// Throws a ``DayPlanError`` before changing anything.
+    public func move(_ block: TimeBlock, to start: Date, on day: MeetingDay, now: Date) throws {
+        let block = try Self.planned(block, in: context)
+        try check(start, minutes: block.plannedMinutes, on: day, now: now, ignoring: block)
+        block.plannedStart = start
+        try context.save()
+    }
+
+    /// Changes the planned `block`'s length to `minutes`, keeping its start,
+    /// on `day`, the day it is planned on.
+    ///
+    /// A block whose start has passed, as one that is due, may change its
+    /// length too, as long as its new end lies after `now`. Throws a
+    /// ``DayPlanError`` before changing anything, ``DayPlanError/endInPast``
+    /// for an end at or before `now`.
+    public func changeLength(of block: TimeBlock, to minutes: Int, on day: MeetingDay, now: Date) throws {
+        let block = try Self.planned(block, in: context)
+        try check(block.plannedStart, minutes: minutes, on: day, now: now, ignoring: block, keepsStart: true)
+        block.plannedMinutes = minutes
+        try context.save()
+    }
+
+    /// Removes the planned `block` from the store, whenever it lies, missed
+    /// ones included. Throws ``DayPlanError/notPlanned`` for a block that is
+    /// not planned any longer.
+    public func remove(_ block: TimeBlock) throws {
+        try context.delete(Self.planned(block, in: context))
+        try context.save()
+    }
+
+    /// Throws when a planned block from `start` for `minutes` breaks a rule
+    /// of the plan on `day` at `now`, leaving `block` out of the planned blocks.
+    /// When it `keepsStart`, as a change of length does, only its end must lie
+    /// after `now`, otherwise its start must not lie before it.
+    private func check(
+        _ start: Date,
+        minutes: Int,
+        on day: MeetingDay,
+        now: Date,
+        ignoring block: TimeBlock?,
+        keepsStart: Bool = false,
+    ) throws {
+        guard minutes > 0 else { throw DayPlanError.invalidMinutes }
+        let interval = DateInterval(start: start, duration: TimeInterval(minutes) * 60)
+        if keepsStart {
+            guard interval.end > now else { throw DayPlanError.endInPast }
+        } else {
+            guard start >= now else { throw DayPlanError.startInPast }
+        }
+        guard interval.start >= day.bounds.start, interval.end <= day.bounds.end else {
+            throw DayPlanError.outsideDay
+        }
+        if let obstacle = try DayPlan(day, in: context, now: now).obstacle(to: interval, ignoring: block) {
+            throw DayPlanError.inTheWay(obstacle)
+        }
+    }
+
+    /// `block` as `context` holds it, read again from the store, when it is
+    /// still planned there. Throws ``DayPlanError/notPlanned`` when it was
+    /// started or removed meanwhile, here or in another context on this store.
+    /// It sees only what has reached this store: two devices that both start
+    /// the block before they sync are left to the sync work of phase 6.
+    static func planned(_ block: TimeBlock, in context: ModelContext) throws -> TimeBlock {
+        let id = block.id
+        let planned = TimeBlockState.planned.rawValue
+        let found = try context.fetch(FetchDescriptor<TimeBlock>(
+            predicate: #Predicate { $0.id == id && $0.stateRaw == planned },
+        ))
+        guard let fresh = found.first(where: \.isPlanned) else { throw DayPlanError.notPlanned }
+        return fresh
+    }
+}
+
+public extension TimerEngine {
+    /// Starts the planned `block`: whatever runs ends first, at the same
+    /// instant, and the planned block itself becomes the running block.
+    ///
+    /// Its start moves to the real start, `now` or after the latest timer
+    /// entry when the clock moved back, and it keeps its planned minutes, so
+    /// its length counts from there. A work entry starts with its project and
+    /// issue. A block with a preset copies the preset as it is now, and one
+    /// whose preset was deleted keeps the copy it has. The block's state is
+    /// read again from the store right before the change, so one that was
+    /// started or removed meanwhile, here or in another context on this
+    /// store, is refused with ``DayPlanError/notPlanned`` before anything
+    /// changes. Two devices that both start it before they sync are left to
+    /// the sync work of phase 6. Throws ``TimerEngineError/invalidMinutes``
+    /// for a block of zero minutes or less, before anything changes too.
+    func start(planned block: TimeBlock, at now: Date) throws {
+        let block = try DayPlanner.planned(block, in: context)
+        guard block.plannedMinutes > 0 else { throw TimerEngineError.invalidMinutes }
+        try settle(at: now)
+        let start = try endRunning(at: now)
+        block.state = .running
+        block.plannedStart = start
+        if let preset = block.focusPreset {
+            block.follow(preset)
+        }
+        begin(.work, in: block, at: start)
+        try context.save()
+    }
+}
+
+extension BlockRhythm {
+    /// The preset a new block in `workspace` follows, or `nil` for none.
+    func preset(for workspace: Workspace) -> FocusPreset? {
+        switch self {
+        case .workspaceDefault: workspace.focusPreset
+        case .none: nil
+        case let .preset(preset): preset
+        }
+    }
+}

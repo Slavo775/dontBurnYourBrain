@@ -158,26 +158,12 @@ public struct TimerEngine {
         try project?.checkAssignable(to: workspace)
         try issue?.checkLinkable(for: project)
         try settle(at: now)
-
-        var start = now
-        for entry in try openEntries() {
-            start = max(start, close(entry, at: now))
-        }
-        for block in try runningBlocks() {
-            start = max(start, latestEnd(of: block) ?? start)
-            block.state = .done
-        }
-        start = try max(start, latestTimerEnd() ?? start)
+        let start = try endRunning(at: now)
         let block = TimeBlock(workspace: workspace, plannedStart: start, plannedMinutes: minutes, state: .running)
         context.insert(block)
         block.project = project
         try block.link(fitting: issue)
-        let preset: FocusPreset? = switch rhythm {
-        case .workspaceDefault: workspace.focusPreset
-        case .none: nil
-        case let .preset(preset): preset
-        }
-        if let preset {
+        if let preset = rhythm.preset(for: workspace) {
             block.follow(preset)
         }
         begin(.work, in: block, at: start)
@@ -324,7 +310,7 @@ public struct TimerEngine {
 
     /// The block's planned start and length plus every gap between its
     /// entries, and while paused the open gap up to `now`.
-    private func plannedEnd(of block: TimeBlock, at now: Date) -> Date {
+    func plannedEnd(of block: TimeBlock, at now: Date) -> Date {
         let planned = block.plannedStart.addingTimeInterval(TimeInterval(block.plannedMinutes) * 60)
         var paused: TimeInterval = 0
         var lastEnd = block.plannedStart
@@ -359,6 +345,21 @@ public struct TimerEngine {
     }
 
     // MARK: - Changing the store
+
+    /// Ends whatever runs at `now`, its entries and blocks, and returns where
+    /// the next block starts: `now`, or after the latest timer entry when the
+    /// clock moved back. Call it after ``settle(at:)``.
+    func endRunning(at now: Date) throws -> Date {
+        var start = now
+        for entry in try openEntries() {
+            start = max(start, close(entry, at: now))
+        }
+        for block in try runningBlocks() {
+            start = max(start, latestEnd(of: block) ?? start)
+            block.state = .done
+        }
+        return try max(start, latestTimerEnd() ?? start)
+    }
 
     private func settle(_ block: TimeBlock, at now: Date) {
         while let open = openEntry(of: block) {
