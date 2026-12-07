@@ -34,6 +34,11 @@ enum HookSocketError: Error {
 /// than ``HookEvent/maximumSize`` arrives cut to one byte more, which
 /// ``HookEvent/decode(_:)`` then refuses.
 ///
+/// Only the tool's `run` and `status` commands send from an address of their
+/// own, in a folder only this user can open, and wait there for one datagram
+/// back. Their requests go to ``onRequest`` instead of the receiver, and its
+/// answer goes back to that address, at most ``OutsideAnswer/maximumSize``.
+///
 /// Sending to a socket needs write permission on its file, so mode 0600 keeps
 /// other users of the Mac out. For the moment between `bind` and `chmod`,
 /// `~/Library` itself is open to its owner only.
@@ -43,8 +48,14 @@ final class HookSocket: HookMessageReceiving {
     /// typical ones, or 16 of the largest.
     private static let receiveBufferSize = Int32(16 * HookEvent.maximumSize)
 
+    /// Answers a request of the hook tool's `run` or `status` command, with
+    /// the answer to send back. Without it a request gets no answer.
+    var onRequest: ((Data) -> Data)?
+
     private let path: String
     private var source: (any DispatchSourceRead)?
+    /// The open socket, which the source closes once it is cancelled.
+    private var socket: Int32 = -1
 
     /// The socket at `url`, which ``start(receiving:)`` opens.
     init(url: URL) {
@@ -74,15 +85,31 @@ final class HookSocket: HookMessageReceiving {
             var bufferSize = Self.receiveBufferSize
             let size = socklen_t(MemoryLayout<Int32>.size)
             try check("setsockopt", setsockopt(socket, SOL_SOCKET, SO_RCVBUF, &bufferSize, size))
+            // A datagram may not be larger than the send buffer, 2048 bytes by default.
+            var answerSize = Int32(OutsideAnswer.maximumSize)
+            try check("setsockopt", setsockopt(socket, SOL_SOCKET, SO_SNDBUF, &answerSize, size))
             try check("fcntl", fcntl(socket, F_SETFL, O_NONBLOCK))
         } catch {
             close(socket)
             unlink(path)
             throw error
         }
-        let source = Self.readSource(of: socket, receive: receive)
+        let source = Self.readSource(of: socket, receive: receive) { [weak self] message, sender in
+            self?.answer(message, to: sender)
+        }
         source.resume()
         self.source = source
+        self.socket = socket
+    }
+
+    /// Sends ``onRequest``'s answer to `message` back to `sender`, without
+    /// waiting. It is lost when the sender is gone.
+    private func answer(_ message: Data, to sender: UnixSocketAddress) {
+        // Once the source is cancelled the socket may be closed, and its number another file's.
+        guard source != nil, let answer = onRequest?(message) else { return }
+        _ = answer.withUnsafeBytes { bytes in
+            sender.withSocketAddress { sendto(socket, bytes.baseAddress, bytes.count, MSG_DONTWAIT, $0, $1) }
+        }
     }
 
     func stop() {
@@ -119,23 +146,42 @@ final class HookSocket: HookMessageReceiving {
         return result
     }
 
-    /// A source that reads `socket` on a queue of its own, off the main thread.
+    /// A source that reads `socket` on a queue of its own, off the main
+    /// thread, and hands each message from an address to `request`, and every
+    /// other to `receive`.
     ///
     /// `nonisolated`, so its handlers are not taken as the main actor's and
     /// run on that queue.
     private nonisolated static func readSource(
         of socket: Int32,
         receive: @escaping @MainActor (Data, Date) -> Void,
+        request: @escaping @MainActor (Data, UnixSocketAddress) -> Void,
     ) -> any DispatchSourceRead {
         let source = DispatchSource.makeReadSource(fileDescriptor: socket, queue: DispatchQueue(label: "hook-socket"))
         source.setEventHandler {
             var buffer = [UInt8](repeating: 0, count: HookEvent.maximumSize + 1)
-            // Until the socket is empty, which a non-blocking recv reports as EAGAIN.
-            while case let count = recv(socket, &buffer, buffer.count, 0), count >= 0 {
+            var sender = sockaddr_un()
+            var length = socklen_t(MemoryLayout<sockaddr_un>.size)
+            // Until the socket is empty, which a non-blocking recvfrom reports as EAGAIN.
+            while case let count = withUnsafeMutablePointer(to: &sender, { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    recvfrom(socket, &buffer, buffer.count, 0, $0, &length)
+                }
+            }), count >= 0 {
                 let message = Data(buffer[..<count])
                 let arrival = Date.now
+                let address = UnixSocketAddress(sender: sender, length: length)
+                // A sender that bound no path leaves both as they were.
+                sender = sockaddr_un()
+                length = socklen_t(MemoryLayout<sockaddr_un>.size)
                 // The main queue keeps the order the messages came in.
-                DispatchQueue.main.async { receive(message, arrival) }
+                DispatchQueue.main.async {
+                    if let address {
+                        request(message, address)
+                    } else {
+                        receive(message, arrival)
+                    }
+                }
             }
         }
         source.setCancelHandler { close(socket) }

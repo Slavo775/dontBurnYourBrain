@@ -279,6 +279,9 @@
     "A break is already running." : {
 
     },
+    "A command from outside the app did this." : {
+
+    },
     "A file could not be written. settings.json is unchanged." : {
 
     },
@@ -346,6 +349,9 @@
 
     },
     "Add these entries to the file by hand:" : {
+
+    },
+    "Added 15 minutes" : {
 
     },
     "Added outside this app, so it is removed by hand." : {
@@ -566,6 +572,9 @@
     "Command bar shortcut" : {
 
     },
+    "Commands from outside" : {
+
+    },
     "Comment" : {
 
     },
@@ -585,6 +594,9 @@
 
     },
     "Copy the permission entry" : {
+
+    },
+    "Copy the text for your assistant" : {
 
     },
     "Create a preset" : {
@@ -651,6 +663,12 @@
 
     },
     "End break" : {
+
+    },
+    "Ended the block" : {
+
+    },
+    "Ended the break" : {
 
     },
     "Enter the API key, with letters and digits only." : {
@@ -820,6 +838,9 @@
 
     },
     "Length" : {
+
+    },
+    "Lets an assistant start a block or a break with a terminal command. Each command shows a notification of what it did." : {
 
     },
     "Loading" : {
@@ -1046,6 +1067,9 @@
     "Paste the token" : {
 
     },
+    "Paste this into your assistant's instructions, so it knows which command to use for which request. It holds this Mac's path, so keep it out of shared files." : {
+
+    },
     "Paste this into your own instructions, such as CLAUDE.md in your profile folder, so agents report their issue. It holds this Mac's path, so keep it out of shared files." : {
 
     },
@@ -1056,6 +1080,9 @@
 
     },
     "Paused" : {
+
+    },
+    "Paused the block" : {
 
     },
     "Presets can't be shown or changed right now." : {
@@ -1147,6 +1174,9 @@
 
     },
     "Resume by itself" : {
+
+    },
+    "Resumed the block" : {
 
     },
     "Rhythm" : {
@@ -1374,6 +1404,29 @@
 
     },
     "Start at login" : {
+
+    },
+    "Started %@ for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Started %1$@ for %2$@"
+          }
+        }
+      }
+    },
+    "Started %@ for %@ on %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Started %1$@ for %2$@ on %3$@"
+          }
+        }
+      }
+    },
+    "Started a %@ break" : {
 
     },
     "Starting at login is off for %@. Allow it in System Settings → Login Items." : {
