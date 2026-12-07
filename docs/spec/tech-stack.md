@@ -65,7 +65,7 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 
 | Entity | Key fields | Synced |
 | --- | --- | --- |
-| **Workspace** | name, color, sort order, archived flag, default block minutes, default focus preset (empty means none), rounding step, whether breaks count, calendar | Yes |
+| **Workspace** | name, color, sort order, archived flag, default block minutes, default focus preset (empty means none), rounding step, whether breaks count | Yes |
 | **Project** | name, workspace, sort order, archived flag, whether its time is tracked, optional tracker link: the tracker account and the scope there, such as a Jira project key or a Trello board id, which is never checked | Yes |
 | **ProjectFolder** | its own id, the project's identifier, folder path with symlinks resolved | No, this Mac only, in the local store |
 | **CalendarChoice** | the calendar's identifier, whether it counts, the workspace it belongs to (empty means none) | No, this Mac only, in the local store |

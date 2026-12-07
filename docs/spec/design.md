@@ -578,7 +578,7 @@ An Out of office entry in a calendar is not a meeting. It says the user is not w
 
 ## Settings
 
-Six tabs: General, Workspaces, Rhythm, Sessions, Trackers, Shortcuts. Calendars arrives in phase 5, after Trackers.
+Seven tabs: General, Workspaces, Rhythm, Sessions, Trackers, Calendars, Shortcuts.
 
 **Names.** The name of a workspace, a project or a preset is stored as typed. One that is empty or holds only whitespace, such as spaces, tabs or line breaks, counts as no name, and only what is shown changes. It reads "Unnamed" in the lists and pop-ups here, the confirmations, the panel, the right-click menu, the command bar and the window. A few places have their own wording instead: the menu bar item shows only the time, the panel's header only the dot, a session row its folder's name, and the notifications and the panel's break line leave the name out or say "work", such as "Block finished" and "5 min break, then back to work". A name with spaces around its words is shown as typed, except in the menu bar item, which trims them. Export, sorting, the names of new items and the command bar's search use the name as typed. Since card 79, the rule is `String.isBlank` in `DontBurnCore`.
 
@@ -590,7 +590,6 @@ A list on the left with + and −, the chosen workspace on the right:
 - default block length, and rhythm: the preset's name, and its minutes below ("25 min focus, 5 min break")
 - its projects, described below
 - the rounding step, and a switch: "Breaks count as working time"
-- the calendar
 - its quick start key ("Shown on key 1")
 
 The order of the list is the order of the quick start presets and their number keys. Removing a workspace archives it: it leaves the menus and its history stays.
@@ -740,6 +739,22 @@ What Trello adds:
 - Trello's cards are read only: the cards the member is on in open lists, a search on a board, and a lookup by `#44` or `44` (needs the project's board), an 8-character short link or a `trello.com/c/…` address. A card's key is `#<number>`. Trello keeps no time, so it never appears in time review.
 - When a project's kept board has no known name, "Issues from" shows "The chosen part of the tracker" and never the board's id, which means nothing to the user. This happens in a read-only form such as an archived project's, which loads nothing, while the list loads, after a failed load, and when the loaded list lacks the board. Jira shows its project key in those cases, because a key is readable. Once the list holds the board, its name shows. While it loads, the spinner beside the pop-up can cut the text short.
 - A saved Trello account whose stored address can't be used reads "This account's Trello address can't be used. Remove the account and add it again." The add form can't reach it.
+
+### Calendars
+
+The Mac's calendars, and which of them count. A calendar chooses its workspace here, so a workspace has no calendar row.
+
+What card 127 builds: the tab between Trackers and Shortcuts, with the `calendar` icon, laid out like Sessions: one grouped form.
+
+- **Not asked.** The reason: "Shows the meetings of the calendars you choose here, and how long you are free between them. Nothing is ever written to a calendar.", a muted note, "macOS asks once. Nothing counts until you switch a calendar on.", and "Connect calendars". The permission is asked only by that button, never at launch.
+- **Refused.** "<app name> can't read your calendars." and, muted, "Allow Full Access in System Settings → Privacy & Security → Calendars.", then "Open System Settings". Denied, restricted and "add events only" all read as refused. There is no warning icon, because a refusal is the user's choice.
+- **Allowed.** One section per account, with accounts and calendars sorted as Finder sorts names. Each row has the calendar's color dot, its name, a switch spoken as "<calendar> counts", and a workspace pop-up spoken as "Workspace of <calendar>". The pop-up offers None and the active workspaces, plus the chosen one marked "(archived)" if it was archived. A calendar is off by default: one with no choice does not count. Choices save at once, one per calendar, in the local store, and are never synced.
+- **The footer** reads "Only calendars switched on count." and "macOS fetches each account on its own schedule, which Calendar's settings set, so a change made on another device can take a few minutes to show here." Each time the tab appears with access allowed, the app asks macOS for a fresh fetch, which macOS may skip.
+- **Allowed, with no calendars.** "No calendars on this Mac." and "Add an account in System Settings → Internet Accounts, with Calendars on."
+- **The list follows** changes of the calendar store while the tab shows, with a burst of changes as one reload, and reads the permission again when the app becomes active.
+- **Known limits.** A calendar whose identifier a full sync changed shows up switched off, and one switch fixes it. The pane follows changes only while it shows. Card 128 makes the app follow them while it runs.
+- **Without a calendar** or without the permission, nothing else changes: the timer and everything else work as before, and nothing nags.
+- **The sample data** shows "Acme team" in account Acme and "Globex projects" in account Globex, both counted, in Acme and Globex. See `-DontBurnCalendarAccess` in [dev-setup.md](dev-setup.md).
 
 ### Shortcuts
 
