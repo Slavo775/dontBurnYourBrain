@@ -21,7 +21,7 @@ Only the Tester writes and changes tests. The Developer and the Designer run the
 ## The clock and the data
 
 - Time is passed in. A test hands over fixed dates. It never sleeps and never reads the system clock.
-- A test that waits for work on another task waits for the event itself, such as a continuation the work resumes, never for a count of `Task.yield()` calls or a sleep. The wait ends on cancellation, and the test carries a time limit (`.timeLimit`), so a broken test fails instead of hanging. A new test of that kind runs alone at least 10 times in a row before it is pushed, with `swift test --filter` for `DontBurnCore` or `-only-testing` for `Apps/MacTests`, and passes every time. The full suite can hide a test that fails when run alone.
+- A test that waits for work on another task waits for the event itself, such as a continuation the work resumes, never for a count of `Task.yield()` calls or a sleep. The wait ends on cancellation, and the test carries a time limit (`.timeLimit`), so a broken test fails instead of hanging. A new test of that kind runs alone at least 10 times in a row before it is pushed, with `swift test --filter` for `DontBurnCore` or `-only-testing` for `Apps/MacTests`, and every run shows the test ran and passed. The full suite can hide a test that fails when run alone.
 - Tests use a store in memory, or a temporary folder that is removed afterwards, and only the sample data: Acme, Globex and Personal.
 - **Anything that deletes or rewrites data runs against a throwaway store.** Never against the Dev store other work relies on, and never against real data.
 
