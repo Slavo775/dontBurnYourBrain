@@ -44,7 +44,7 @@ struct PanelFooter: View {
 
     var body: some View {
         Group {
-            if countdown.state.hasBlock, let next = calendars?.today?.nextMeeting(after: countdown.now) {
+            if let next = calendars?.today?.footerMeeting(at: countdown.now, while: countdown.state) {
                 Text("Next: \(next.title.shownName) at \(timeOfDay(next.start))")
                     .truncationMode(.middle)
             } else {
@@ -247,15 +247,6 @@ extension DayTimeline.Item {
             return Color.muted
         }
         return workspace?.color.color ?? Color.muted
-    }
-
-    /// The meeting's or the running block's whole length, or an entry's length on the day.
-    var length: TimeInterval {
-        switch kind {
-        case let .meeting(meeting): meeting.end.timeIntervalSince(meeting.start)
-        case let .runningBlock(block, status): (status.plannedEnd ?? end).timeIntervalSince(block.plannedStart)
-        case .entry: end.timeIntervalSince(start)
-        }
     }
 
     /// What VoiceOver reads: what it is, its start and end, and its title.

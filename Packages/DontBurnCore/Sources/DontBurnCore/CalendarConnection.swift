@@ -204,13 +204,21 @@ public final class CalendarConnection {
     /// Reads as ``reload()`` does, asks the accounts once to fetch afresh
     /// while the permission is allowed, then reads again at every change of
     /// the calendars, until the task that calls it is cancelled.
-    public func follow() async throws {
+    ///
+    /// Throws when the first reading fails. A reading at a change that fails
+    /// goes to `onFailure`, for the caller to log, and following goes on, so
+    /// the next change reads again.
+    public func follow(onFailure: (any Error) -> Void = { _ in }) async throws {
         // Made first, so a change during the first reading is not missed.
         let changes = reader.changes()
         try await reload()
         await refetch()
         for await _ in changes {
-            try await reload()
+            do {
+                try await reload()
+            } catch {
+                onFailure(error)
+            }
         }
     }
 

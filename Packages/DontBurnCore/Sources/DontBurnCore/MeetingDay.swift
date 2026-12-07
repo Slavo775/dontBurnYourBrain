@@ -157,6 +157,14 @@ public extension MeetingDay {
         meetings.first { $0.start > moment }
     }
 
+    /// The meeting the compact panel's footer names in place of today's
+    /// tracked time: the next one after `moment` while a block runs in
+    /// `state`, working, paused or on a break. `nil` while none runs, or
+    /// with no meeting ahead, and the footer shows the tracked time.
+    func footerMeeting(at moment: Date, while state: TimerState) -> CalendarEvent? {
+        state.hasBlock ? nextMeeting(after: moment) : nil
+    }
+
     /// The first meeting that starts inside a block from `start` lasting
     /// `minutes`, after its start and before its planned end, as the custom
     /// block form notes it, or `nil`.

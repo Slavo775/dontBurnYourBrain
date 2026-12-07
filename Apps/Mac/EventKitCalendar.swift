@@ -7,9 +7,9 @@ import SwiftData
 extension CalendarConnection {
     /// The Mac's calendars of this launch, with the choices kept in `local`
     /// and the meetings of the day that holds now, or the frozen
-    /// ``DontBurnApp/fixedTime``, followed while the app runs, or `nil`
-    /// without a local store. Reading asks nothing, so nothing here causes
-    /// the permission's prompt.
+    /// ``DontBurnApp/fixedTime``, in the Mac's time zone of the moment,
+    /// followed while the app runs, or `nil` without a local store. Reading
+    /// asks nothing, so nothing here causes the permission's prompt.
     ///
     /// With the sample data the app never reaches EventKit, not even for the
     /// permission: the sample calendars of ``SampleData/calendarReader(in:)``,
@@ -25,12 +25,13 @@ extension CalendarConnection {
         if sampleData {
             let access = CalendarAccess(launchArgument: DontBurnApp.launchArgument("DontBurnCalendarAccess"))
             calendars = SampleData.calendarConnection(
-                access: access ?? .allowed, context: local.mainContext, calendar: .current, now: now,
+                access: access ?? .allowed, context: local.mainContext, calendar: .autoupdatingCurrent, now: now,
             )
         } else {
             let eventKit = EventKitCalendar()
             calendars = CalendarConnection(
-                permission: eventKit, reader: eventKit, context: local.mainContext, today: (.current, now),
+                permission: eventKit, reader: eventKit, context: local.mainContext,
+                today: (.autoupdatingCurrent, now),
             )
         }
         calendars.followWhileRunning()
@@ -38,24 +39,31 @@ extension CalendarConnection {
     }
 
     /// Follows the calendars for the app's whole run: every change of the
-    /// calendar store, and each new day.
+    /// calendar store, each new day, and each new time zone.
     private func followWhileRunning() {
         let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+        // The error's description alone, never a meeting's title.
+        let failed = { (error: any Error) in
+            log.error("The calendars could not be read: \(error.localizedDescription)")
+        }
         // Bare tasks, because they last as long as the app, which no view does.
         Task {
             do {
-                try await follow()
+                try await follow(onFailure: failed)
             } catch {
                 log.error("The calendars stopped being followed: \(error.localizedDescription)")
             }
         }
-        // Foundation posts it at midnight, and on wake when the day changed during sleep.
-        Task {
-            for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) {
-                do {
-                    try await reload()
-                } catch {
-                    log.error("The calendars could not be read: \(error.localizedDescription)")
+        // Foundation posts the first at midnight, and on wake when the day
+        // changed during sleep. The second moves the day's bounds.
+        for name in [Notification.Name.NSCalendarDayChanged, .NSSystemTimeZoneDidChange] {
+            Task {
+                for await _ in NotificationCenter.default.notifications(named: name) {
+                    do {
+                        try await reload()
+                    } catch {
+                        failed(error)
+                    }
                 }
             }
         }

@@ -39,6 +39,16 @@ public struct DayTimeline {
         public let workspace: Workspace?
         /// Unique on the day: a meeting's occurrence, an entry or the block.
         public let id: String
+
+        /// The meeting's or the running block's whole length, past the day's
+        /// ends too, or an entry's length on the day.
+        public var length: TimeInterval {
+            switch kind {
+            case let .meeting(meeting): meeting.end.timeIntervalSince(meeting.start)
+            case let .runningBlock(block, status): (status.plannedEnd ?? end).timeIntervalSince(block.plannedStart)
+            case .entry: end.timeIntervalSince(start)
+            }
+        }
     }
 
     /// The day, from its midnight to the next.
