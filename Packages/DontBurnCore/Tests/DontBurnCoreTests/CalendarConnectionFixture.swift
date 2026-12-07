@@ -87,7 +87,7 @@ final class CountingCalendarReader: CalendarReading {
         return SampleData.calendars
     }
 
-    func events(touching _: DateInterval) async throws -> [CalendarEvent] {
+    func events(touching _: DateInterval, in _: Set<String>) async throws -> [CalendarEvent] {
         []
     }
 

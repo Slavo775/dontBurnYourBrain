@@ -10,6 +10,9 @@ let acmeTeam = "sample-acme-team"
 /// The sample Globex calendar's identifier.
 let globexProjects = "sample-globex-projects"
 
+/// Both sample calendars' identifiers, for a reader asked about them both.
+let bothCalendars: Set = [acmeTeam, globexProjects]
+
 /// The workspace the Acme calendar belongs to in these tests.
 let acmeWorkspace = UUID()
 

@@ -108,7 +108,9 @@ func `with no calendar, or none that counts, the whole day is free, and so is th
 
     #expect(try await nobody.calendars() == [])
     let days = try await [
-        MeetingDay(date, in: prague, events: nobody.events(touching: bounds), choices: CalendarChoices([])),
+        MeetingDay(
+            date, in: prague, events: nobody.events(touching: bounds, in: bothCalendars), choices: CalendarChoices([]),
+        ),
         MeetingDay(date, in: prague, events: sampleEvents, choices: CalendarChoices([])),
         MeetingDay(date, in: prague, events: [], choices: bothCounted),
     ]
