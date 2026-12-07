@@ -477,6 +477,16 @@ Opened with ⌘O. It is used a few times a week, so it can afford detail. A side
 - On the right, a summary: "Planned 6:00 of 8:00", then done and planned hours per workspace and for meetings, and a line such as "2 hours of the day have no plan yet."
 - The plan never starts a timer by itself. When a planned block is due, the app asks, and one click or key starts it.
 
+What the shared package decides since card #132 (`DayPlan`, `DayPlanner` and `WorkingHours` in `DontBurnCore`; no interface yet, that is cards #133 and #134):
+
+- A planned block is a `TimeBlock` in state planned. No schema changed. It names a workspace, and may name a project, an issue and a rhythm. The workspace's default rhythm is resolved when the block is planned, so a later change of the default does not reach it.
+- **Meetings:** a planned block never overlaps a meeting. Adding, moving or lengthening onto one is refused, and the refusal names the meeting by its times only, never its title. Then the running block and other planned blocks are checked. Touching is not overlapping. A block cannot start in the past, and must lie inside its day. A due block may change its length while its new end lies after now.
+- **Working day:** one set of hours for every day, such as 9:00 to 17:00, passed in. The target is its real length, so 9 to 17 is 8:00 on a clock-change day too. Card #133 adds the setting.
+- **Due and missed:** a planned block is due from its planned start to its planned end, and missed after that. Both are derived, never stored. A missed block stays on the plan.
+- **Starting:** `TimerEngine.start(planned:at:)` turns the block into the running block, with its length counted from the real start, and ends whatever ran. A block that is no longer planned is refused. A block planned for tomorrow can be started today. `TimerEngine.start` by hand never starts a planned block: it stays planned and becomes missed. Two devices that both start before they sync are left to sync, phase 6.
+- **The summary** per day: meeting time, planned and done time per workspace, the target, and what is left without a plan. Each number is clipped to the working day, and each moment counts once. Done counts work entries up to now, so unlike Today's total it leaves out meetings. The free time ("2 hours have no plan yet") is the time from now not covered by a meeting, a planned block or the running block.
+- **Not built yet:** "Planned 6:00 of 8:00" has no number of its own (card #133). A workspace that is off gets no suggestion and no hours in the target once card #130 exists. Card #134 must not ask about a block whose project is no longer time-tracked. Starting replaces the planned start with the real start, so card #135 needs a field of its own to compare plan and reality. Project, issue and rhythm cannot be changed on a planned block yet.
+
 ### History
 
 - Day, week and month. A bar chart of hours per day, in workspace colors.
