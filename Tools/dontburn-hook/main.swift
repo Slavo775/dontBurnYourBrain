@@ -126,7 +126,11 @@ func ask(_ request: OutsideRequest, of target: HookTarget) -> Result<OutsideAnsw
     }
     var buffer = [UInt8](repeating: 0, count: OutsideAnswer.maximumSize + 1)
     let count = recv(socket, &buffer, buffer.count, 0)
-    guard count >= 0 else { return .failure(Unanswered(reason: "\(app) did not answer within 2 seconds")) }
+    guard count >= 0 else {
+        // The request went out, so a busy app may still take it after the tool gave up.
+        let unsure = request == .status ? "" : "; it may still have taken the command, so check with status first"
+        return .failure(Unanswered(reason: "\(app) did not answer within 2 seconds\(unsure)"))
+    }
     guard let answer = OutsideAnswer(message: Data(buffer[..<count])) else {
         return .failure(Unanswered(reason: "\(app)'s answer could not be read"))
     }

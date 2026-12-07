@@ -140,9 +140,12 @@ public enum OutsideCommandLineError: Error, Equatable, Sendable {
 /// Their forms are `run <command> [--target dev|release]` and `status
 /// [--target dev|release]`, the option at most once, anywhere after the
 /// command's name. The words of `run` that are not the option are joined by
-/// single spaces, so `run acme 2h` reads as `run "acme 2h"`. The target is
-/// chosen as for events: `--target`, otherwise `DONTBURN_TARGET`, otherwise
-/// ``HookTarget/release``.
+/// single spaces, so `run acme 2h` reads as `run "acme 2h"`. Any other word
+/// that starts with `-`, such as `--target=dev` or `-t`, is refused, as
+/// ``HookTarget`` refuses it, so a mistyped target never sends the request
+/// to the other build. No command starts with `-`, and `+15` is a word. The
+/// target is chosen as for events: `--target`, otherwise `DONTBURN_TARGET`,
+/// otherwise ``HookTarget/release``.
 public struct OutsideCommandLine: Sendable {
     /// The build the request goes to.
     public let target: HookTarget
@@ -161,6 +164,7 @@ public struct OutsideCommandLine: Sendable {
         var rest = arguments.dropFirst()
         while let argument = rest.popFirst() {
             guard argument == "--target" else {
+                guard !argument.hasPrefix("-") else { throw .usage }
                 words.append(argument)
                 continue
             }

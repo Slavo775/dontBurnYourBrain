@@ -28,7 +28,7 @@ public struct OutsideCommandInstruction: Equatable, Sendable {
         <command> is the app's short form:
         - a block: a workspace's name, then a length, such as "acme 2h", "globex 45m" or "acme 1h30"; \
         an issue key may follow the length, such as "acme 2h ACM-412"
-        - a break: "break 15" for 15 minutes, or "break" for the one that is due
+        - a break: "break 15" for 15 minutes, or "break" for the one that is due; during a break, "break" ends it
         - "+15" adds 15 minutes, and "pause", "resume" and "end" act on the running block
         To see what is running: \(command.quotedPath) status\(option)
         Run a command only when the user asks for it, one at a time. \

@@ -203,7 +203,8 @@ struct DontBurnApp: App {
     /// home folder for the Claude Code profiles, a short or simulated time away,
     /// a stand-in login item, a session switcher shown at launch, a terminal
     /// or editor that reads as not installed, a stand-in for Trello's or
-    /// Jira's API, or sample trackers that fail or never answer.
+    /// Jira's API, sample trackers that fail or never answer, or a hook
+    /// channel opened on the sample data.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
             UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String
@@ -328,9 +329,11 @@ extension DontBurnApp {
     /// the hook channel in the folder named after the bundle identifier,
     /// whose socket hands the commands the requests of the hook tool's `run`
     /// and `status`. With the sample data the sessions are those of `sample`
-    /// at `now`, in memory, and the channel takes only those requests, so no
-    /// real session shows and commands from outside can be tried on the
-    /// sample data, whose switch stays in memory, off at every launch.
+    /// at `now`, in memory, and the commands' switch stays in memory, off at
+    /// every launch. The channel then opens only with
+    /// `-DontBurnOutsideCommands YES`, as ``OutsideCommandsStandIn`` says, and
+    /// takes only those requests, so no real session shows and commands from
+    /// outside can be tried on the sample data.
     private static func startSessions(
         sample: SessionScenario?, now: Date, countdown: Countdown,
     ) -> (SessionMonitor?, OutsideCommands) {
@@ -349,8 +352,11 @@ extension DontBurnApp {
             let log = Logger(subsystem: bundleIdentifier, category: "sessions")
             do {
                 let store = try sample.store(root: sampleRoot, now: now)
-                log.info("Made the sample sessions, \(store.sessions.count) of them, which take no event")
-                monitor = SessionMonitor(sample: store, receiver: socket)
+                let opens = OutsideCommandsStandIn.opensChannel(
+                    sampleData: true, outsideCommands: launchArgument("DontBurnOutsideCommands"),
+                )
+                log.info("Made the sample sessions, \(store.sessions.count) of them, channel open: \(opens)")
+                monitor = SessionMonitor(sample: store, receiver: opens ? socket : nil)
             } catch {
                 log.error("The sample sessions could not be made: \(String(describing: error), privacy: .public)")
                 return (nil, commands)
