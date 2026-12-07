@@ -89,6 +89,30 @@ func `anything but the two commands' forms is a usage error`(arguments: [String]
     #expect(throws: OutsideCommandLineError.usage) { try line(arguments) }
 }
 
+@Test(arguments: [
+    ["run", "acme 2h", "--target=dev"],
+    ["run", "-t", "dev", "acme"],
+    ["run", "acme", "--target=dev"],
+    ["run", "acme 2h", "-target", "dev"],
+    ["run", "--Target", "dev", "acme 2h"],
+    ["run", "acme 2h", "--", "--target", "dev"],
+    ["run", "-", "acme 2h"],
+    ["status", "-t", "dev"],
+    ["status", "--target=release"],
+])
+func `a mistyped option is a usage error, so the request goes to no build`(arguments: [String]) {
+    #expect(throws: OutsideCommandLineError.usage) { try line(arguments) }
+    // Even where DONTBURN_TARGET names dev, so nothing is sent to either build.
+    #expect(throws: OutsideCommandLineError.usage) { try line(arguments, ["DONTBURN_TARGET": "dev"]) }
+}
+
+@Test func `a word with a dash inside it, or one that starts with a plus, is still text`() throws {
+    #expect(try line(["run", "+15"]).request == .run("+15"))
+    #expect(try line(["run", "+15", "--target", "dev"]).request == .run("+15"))
+    #expect(try line(["run", "acme 2h -t dev", "--target", "dev"]).request == .run("acme 2h -t dev"))
+    #expect(try line(["run", "acme-web", "2h", "--target", "dev"]).request == .run("acme-web 2h"))
+}
+
 @Test func `a usage error is said before a bad target, and a bad target before a bad text`() {
     #expect(throws: OutsideCommandLineError.usage) { try line(["status", "extra", "--target", "devv"]) }
     #expect(throws: OutsideCommandLineError.target) {
@@ -132,7 +156,7 @@ private let toolPath = "/Applications/DontBurn.app/Contents/Helpers/dontburn-hoo
     <command> is the app's short form:
     - a block: a workspace's name, then a length, such as "acme 2h", "globex 45m" or "acme 1h30"; \
     an issue key may follow the length, such as "acme 2h ACM-412"
-    - a break: "break 15" for 15 minutes, or "break" for the one that is due
+    - a break: "break 15" for 15 minutes, or "break" for the one that is due; during a break, "break" ends it
     - "+15" adds 15 minutes, and "pause", "resume" and "end" act on the running block
     To see what is running: '\(toolPath)' status --target dev
     Run a command only when the user asks for it, one at a time. Each prints what the app did, \
@@ -192,4 +216,23 @@ func `a tool path that cannot go into a command gives no text`(path: String) {
     #expect(try socket(["status"], ["DONTBURN_TARGET": "dev"]) == dev)
     #expect(try socket(["run", "acme 2h", "--target", "release"], ["DONTBURN_TARGET": "dev"]) == release)
     #expect(try socket(["status"]) == release)
+}
+
+// MARK: - The channel with the sample data
+
+@Test(arguments: [nil, "", "YES", "NO", "0", "anything"] as [String?])
+func `without the sample data the channel always opens`(raw: String?) {
+    #expect(OutsideCommandsStandIn.opensChannel(sampleData: false, outsideCommands: raw))
+}
+
+@Test(arguments: ["YES", "yes", "Yes", "yEs", "true", "TRUE", "True", "1"])
+func `with the sample data the channel opens when the launch argument says YES, true or 1 in any case`(raw: String) {
+    #expect(OutsideCommandsStandIn.opensChannel(sampleData: true, outsideCommands: raw))
+}
+
+@Test(arguments: [nil, "", "NO", "no", "0", "false", "2", "on", " YES", "YES ", "YESS", "truely", "１"] as [String?])
+func `with the sample data the channel stays closed without the launch argument or with any other value`(
+    raw: String?,
+) {
+    #expect(!OutsideCommandsStandIn.opensChannel(sampleData: true, outsideCommands: raw))
 }
