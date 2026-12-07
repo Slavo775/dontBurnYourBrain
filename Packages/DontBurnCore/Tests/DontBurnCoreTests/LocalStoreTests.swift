@@ -23,14 +23,14 @@ private func neverSynced(_ configuration: ModelConfiguration) -> Bool {
     #expect(neverSynced(local))
 }
 
-@Test func `the local store in memory keeps only folders and is never synced`() throws {
+@Test func `the local store in memory keeps only folders and calendar choices, and is never synced`() throws {
     let container = try ModelStore.localInMemory()
     let configuration = try #require(container.configurations.first)
 
     #expect(container.configurations.count == 1)
     #expect(configuration.isStoredInMemoryOnly)
     #expect(neverSynced(configuration))
-    #expect(Set(container.schema.entities.map(\.name)) == ["ProjectFolder"])
+    #expect(Set(container.schema.entities.map(\.name)) == ["ProjectFolder", "CalendarChoice"])
 }
 
 @Test func `the local store on disk is Local.store beside the synced store, and is never synced`() throws {
@@ -58,17 +58,29 @@ private func neverSynced(_ configuration: ModelConfiguration) -> Bool {
     #expect(try ModelContext(ModelStore.localInMemory()).fetchCount(FetchDescriptor<ProjectFolder>()) == 0)
 }
 
-@Test func `the local schema is its own first version and follows the sync-ready model rules`() {
+@Test func `the local schema moves lightly from version 1 to 2 and follows the sync-ready model rules`() throws {
     let schema = ModelStore.localSchema
     let folder = schema.entities.first { $0.name == "ProjectFolder" }
 
     #expect(LocalSchemaV1.versionIdentifier == Schema.Version(1, 0, 0))
-    #expect(LocalMigrationPlan.schemas.count == 1)
-    #expect(LocalMigrationPlan.stages.isEmpty)
+    #expect(LocalSchemaV2.versionIdentifier == Schema.Version(2, 0, 0))
+    let expected: [any VersionedSchema.Type] = [LocalSchemaV1.self, LocalSchemaV2.self]
+    #expect(LocalMigrationPlan.schemas.map { ObjectIdentifier($0) } == expected.map { ObjectIdentifier($0) })
+    #expect(LocalMigrationPlan.stages.count == 1)
+    let stage = try #require(LocalMigrationPlan.stages.first)
+    if case let .lightweight(fromVersion: source, toVersion: destination) = stage {
+        #expect(ObjectIdentifier(source) == ObjectIdentifier(LocalSchemaV1.self))
+        #expect(ObjectIdentifier(destination) == ObjectIdentifier(LocalSchemaV2.self))
+    } else {
+        Issue.record("The stage from version 1 to version 2 is not lightweight")
+    }
     #expect(Set(folder?.attributes.map(\.name) ?? []) == ["id", "projectID", "path"])
     #expect(folder?.relationships.isEmpty == true)
-    #expect(folder?.attributes.allSatisfy { $0.defaultValue != nil || $0.isOptional } == true)
-    #expect(folder?.uniquenessConstraints.isEmpty == true)
+    #expect(schema.entities.allSatisfy { entity in
+        entity.attributes.allSatisfy { ($0.defaultValue != nil || $0.isOptional) && !$0.isUnique }
+            && entity.relationships.allSatisfy { $0.isOptional && ($0.inverseName != nil || $0.inverseKeyPath != nil) }
+            && entity.uniquenessConstraints.isEmpty
+    })
 }
 
 // MARK: - After a restart
