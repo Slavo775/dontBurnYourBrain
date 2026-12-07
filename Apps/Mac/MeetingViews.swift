@@ -17,16 +17,18 @@ struct FreeTimeLine: View {
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
 
     var body: some View {
-        Group {
-            switch calendars?.today?.freeTime(at: now) {
-            case let .until(end)?: Text("Free until \(timeOfDay(end))")
-            case .restOfDay?: Text("Free for the rest of the day")
-            case nil: EmptyView()
+        // Nothing at all without free time, so the title above keeps its place.
+        if let free = calendars?.today?.freeTime(at: now) {
+            Group {
+                switch free {
+                case let .until(end): Text("Free until \(timeOfDay(end))")
+                case .restOfDay: Text("Free for the rest of the day")
+                }
             }
+            .font(.system(size: 12))
+            .foregroundStyle(Color.muted)
+            .lineLimit(1)
         }
-        .font(.system(size: 12))
-        .foregroundStyle(Color.muted)
-        .lineLimit(1)
     }
 }
 
@@ -90,15 +92,19 @@ struct PanelTodayList: View {
 
     var body: some View {
         if let calendars, let today = calendars.today, let context = countdown.context {
-            VStack(alignment: .leading, spacing: 8) {
+            // The prototype's group title and its `m-ev` rows, which bring their own room.
+            VStack(alignment: .leading, spacing: 0) {
                 Text("Today")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.muted)
+                    .padding(.bottom, 4)
                     .accessibilityAddTraits(.isHeader)
                 let items = ahead(today: today, choices: calendars.choices, in: context)
                 if items.isEmpty {
                     Text("No more meetings today")
+                        .font(.system(size: 12))
                         .foregroundStyle(Color.muted)
+                        .padding(.vertical, 5)
                 }
                 ForEach(items.prefix(Self.rowLimit)) { item in
                     PanelTodayRow(item: item)
@@ -123,33 +129,40 @@ struct PanelTodayList: View {
     }
 }
 
-/// One row of the panel's "Today": the start, a bar in the workspace's color
-/// or grey for a meeting, the title and what it is, and the length.
+/// One row of the panel's "Today", as the prototype's `m-ev`: the start, a
+/// bar in the workspace's color or grey for a meeting, the title over what it
+/// is, and the length. Times are muted at 12 pt, the title at 13 pt.
 private struct PanelTodayRow: View {
     let item: DayTimeline.Item
 
     var body: some View {
         HStack(spacing: 10) {
             Text(timeOfDay(item.start))
+                .font(.system(size: 12))
                 .monospacedDigit()
                 .foregroundStyle(Color.muted)
+                .fixedSize()
+                // One column, so the bars line up.
+                .frame(minWidth: 40, alignment: .leading)
             RoundedRectangle(cornerRadius: 2)
                 .fill(item.barColor)
-                .frame(width: 4, height: 28)
-            VStack(alignment: .leading, spacing: 1) {
+                .frame(width: 4, height: 36)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: item.title)
                     .fontWeight(.semibold)
-                    .lineLimit(1)
-                item.detail
+                item.panelDetail
                     .font(.system(size: 12))
                     .foregroundStyle(Color.muted)
-                    .lineLimit(1)
             }
+            .lineLimit(1)
             Spacer(minLength: 0)
             Text(MenuBarLabel.hoursAndMinutes(item.length))
+                .font(.system(size: 12))
                 .monospacedDigit()
+                .foregroundStyle(Color.muted)
                 .fixedSize()
         }
+        .padding(.vertical, 5)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.spokenLabel)
     }
@@ -164,14 +177,46 @@ extension DayTimeline.Item {
         }
     }
 
-    /// What it is, under the title: the meeting's workspace, "running", or
-    /// the entry's kind.
-    var detail: Text {
+    /// Whether it comes from a calendar.
+    var isMeeting: Bool {
+        if case .meeting = kind {
+            return true
+        }
+        return false
+    }
+
+    /// The issue of the block or the entry, or `nil` for none and for a meeting.
+    private var issue: Issue? {
         switch kind {
-        case .meeting: workspace.map { Text(verbatim: $0.name.shownName) } ?? Text("Meeting")
-        case .runningBlock: Text("Running")
+        case .meeting: nil
+        case let .runningBlock(block): block.issueLink?.issue
+        case let .entry(entry): entry.entry.issueLink?.issue
+        }
+    }
+
+    /// Where a meeting comes from, as the prototype says it: "Globex
+    /// calendar" for a calendar of a workspace, otherwise "Meeting".
+    private var meetingSource: Text {
+        workspace.map { Text("\($0.name.shownName) calendar") } ?? Text("Meeting")
+    }
+
+    /// Under the title in the panel's "Today": where a meeting comes from,
+    /// or "ACM-412, running", or "running" for a block with no issue.
+    var panelDetail: Text {
+        switch kind {
+        case .meeting: meetingSource
+        case .runningBlock: issue.map { Text("\($0.key), running") } ?? Text("running")
         case let .entry(entry): Text(entry.entry.kind.name)
         }
+    }
+
+    /// Beside the title on the timeline: where a meeting comes from, or the
+    /// issue's key and title, or nothing for a block or an entry with no issue.
+    var timelineDetail: Text? {
+        if isMeeting {
+            return meetingSource
+        }
+        return issue.map { Text(verbatim: $0.title.isEmpty ? $0.key : "\($0.key) \($0.title)") }
     }
 
     /// Grey for a meeting, the workspace's color for the rest.

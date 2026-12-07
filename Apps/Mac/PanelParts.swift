@@ -15,24 +15,37 @@ extension View {
     }
 }
 
-/// A panel title on the left, and an optional control on the right.
-struct PanelTitle<Trailing: View>: View {
+/// A panel title on the left, an optional line under it, and an optional
+/// control on the right, centred beside both, as the prototype's `m-head`.
+struct PanelTitle<Subtitle: View, Trailing: View>: View {
     let title: LocalizedStringKey
+    @ViewBuilder let subtitle: Subtitle
     @ViewBuilder let trailing: Trailing
 
-    init(_ title: LocalizedStringKey, @ViewBuilder trailing: () -> Trailing) {
+    init(_ title: LocalizedStringKey, @ViewBuilder subtitle: () -> Subtitle, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
+        self.subtitle = subtitle()
         self.trailing = trailing()
     }
 
     var body: some View {
         HStack {
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                subtitle
+            }
             Spacer()
             trailing
         }
         .frame(minHeight: 36)
+    }
+}
+
+extension PanelTitle where Subtitle == EmptyView {
+    /// A title with no line under it.
+    init(_ title: LocalizedStringKey, @ViewBuilder trailing: () -> Trailing) {
+        self.init(title, subtitle: { EmptyView() }, trailing: trailing)
     }
 }
 

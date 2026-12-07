@@ -10,6 +10,9 @@
     "%@ block finished" : {
 
     },
+    "%@ calendar" : {
+
+    },
     "%@ can't read your calendars." : {
 
     },
@@ -104,6 +107,9 @@
 
     },
     "%@, paused" : {
+
+    },
+    "%@, running" : {
 
     },
     "%@, running from %@ to %@" : {
@@ -2143,6 +2149,9 @@
 
     },
     "running" : {
+
+    },
+    "running, %@ left" : {
 
     },
     "scratch project only" : {
