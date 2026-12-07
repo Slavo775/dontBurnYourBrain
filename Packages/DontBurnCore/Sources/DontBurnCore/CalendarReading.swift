@@ -27,6 +27,23 @@ public enum EventAvailability: Hashable, Sendable {
     case free
 }
 
+/// A calendar's color, as red, green and blue from 0 to 1 in sRGB.
+public struct CalendarColor: Hashable, Sendable {
+    /// The red part, from 0 to 1.
+    public let red: Double
+    /// The green part, from 0 to 1.
+    public let green: Double
+    /// The blue part, from 0 to 1.
+    public let blue: Double
+
+    /// The color of `red`, `green` and `blue`, each from 0 to 1.
+    public init(red: Double, green: Double, blue: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+}
+
 /// One calendar on the Mac, as a plain value.
 public struct EventCalendar: Hashable, Sendable {
     /// The calendar's identifier on this Mac. It differs on another Mac, so
@@ -37,12 +54,15 @@ public struct EventCalendar: Hashable, Sendable {
     /// The name of the account the calendar belongs to, such as a Google
     /// account or "On My Mac", so the calendars can be grouped by it.
     public let account: String
+    /// The calendar's color, for the dot Settings shows, or `nil` for none.
+    public let color: CalendarColor?
 
-    /// The calendar `id`, named `title`, in `account`.
-    public init(id: String, title: String, account: String) {
+    /// The calendar `id`, named `title`, in `account`, drawn in `color`.
+    public init(id: String, title: String, account: String, color: CalendarColor? = nil) {
         self.id = id
         self.title = title
         self.account = account
+        self.color = color
     }
 }
 
@@ -108,6 +128,17 @@ public protocol CalendarReading: Sendable {
     func events(touching interval: DateInterval) async throws -> [CalendarEvent]
 
     /// A new stream that yields each time a calendar or an event changed, so
-    /// the reader lists them again. It ends when its reader stops.
+    /// the reader lists them again. It ends when the task that reads it is
+    /// cancelled.
     func changes() -> AsyncStream<Void>
+
+    /// Asks the calendars' accounts to fetch from their servers, when the
+    /// adapter can and the system finds it needed. What it fetches arrives
+    /// through ``changes()``. It never says whether a fetch happened.
+    func refetch() async
+}
+
+public extension CalendarReading {
+    /// Fetches nothing: a reader kept in memory has no server to ask.
+    func refetch() async {}
 }

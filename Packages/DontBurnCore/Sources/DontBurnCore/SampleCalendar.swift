@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Synchronization
 
 /// A calendar reader that serves calendars and events kept in memory, with
@@ -77,9 +78,45 @@ public final class SampleCalendar: CalendarReading {
 public extension SampleData {
     /// The sample calendars: one for Acme and one for Globex, in invented accounts.
     static let calendars = [
-        EventCalendar(id: "sample-acme-team", title: "Acme team", account: "Acme"),
-        EventCalendar(id: "sample-globex-projects", title: "Globex projects", account: "Globex"),
+        EventCalendar(
+            id: "sample-acme-team", title: "Acme team", account: "Acme",
+            color: CalendarColor(red: 0.0, green: 0.48, blue: 1.0),
+        ),
+        EventCalendar(
+            id: "sample-globex-projects", title: "Globex projects", account: "Globex",
+            color: CalendarColor(red: 1.0, green: 0.58, blue: 0.0),
+        ),
     ]
+
+    /// Counts both sample ``calendars``, Acme team for the workspace Acme
+    /// and Globex projects for Globex, found by name in `workspaces`, and
+    /// records the choices in `context`, a context of the local store.
+    ///
+    /// Pass a local store in memory, so nothing reaches the store on disk. A
+    /// workspace that is not found leaves its calendar in none.
+    static func seedCalendarChoices(into context: ModelContext, workspaces: ModelContext) throws {
+        let ids = try Dictionary(
+            workspaces.fetch(FetchDescriptor<Workspace>()).map { ($0.name, $0.id) },
+            uniquingKeysWith: { first, _ in first },
+        )
+        for (calendar, workspace) in zip(calendars, ["Acme", "Globex"]) {
+            context.insert(CalendarChoice(calendarID: calendar.id, isCounted: true, workspaceID: ids[workspace]))
+        }
+        try context.save()
+    }
+
+    /// The sample calendars as the app reads them, from
+    /// ``calendarReader(in:)`` with hours read in `calendar`, the choices
+    /// kept in `context`, and a stand-in permission that starts as `access`
+    /// and never reaches macOS.
+    @MainActor
+    static func calendarConnection(
+        access: CalendarAccess, context: ModelContext, calendar: Calendar,
+    ) -> CalendarConnection {
+        CalendarConnection(
+            permission: StandInCalendarPermission(access), reader: calendarReader(in: calendar), context: context,
+        )
+    }
 
     /// A reader of the sample ``calendars`` that serves ``meetings(on:in:)``
     /// on every day it is asked about, with hours read in `calendar`, for the

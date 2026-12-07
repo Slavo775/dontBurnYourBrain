@@ -186,6 +186,17 @@ public enum SampleTrackerState: String, Sendable {
     case loading
 }
 
+public extension CalendarAccess {
+    /// The permission `-DontBurnCalendarAccess notAsked`, `allowed` or
+    /// `refused` stands in for, in the Dev build with the sample data, so a
+    /// check never meets the real prompt. `nil` for any other value, or one
+    /// longer than 16 characters, which is not read at all.
+    init?(launchArgument raw: String?) {
+        guard let raw, raw.utf8.count <= 16 else { return nil }
+        self.init(rawValue: raw)
+    }
+}
+
 /// The Dev build's stand-in for Trello's API, served on this Mac, so a check
 /// needs no real Trello account.
 ///

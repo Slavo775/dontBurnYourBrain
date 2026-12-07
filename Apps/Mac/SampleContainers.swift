@@ -21,7 +21,8 @@ extension ModelContainer {
     }
 
     /// A local store in memory with the sample folders of the projects in
-    /// `projects`, for previews, or `nil` when it could not be made.
+    /// `projects`, and the sample calendar choices for its workspaces, for
+    /// previews, or `nil` when it could not be made.
     ///
     /// The folders are made in a temporary folder named after the bundle
     /// identifier, as the app's own sample folders are. Without a bundle
@@ -31,6 +32,7 @@ extension ModelContainer {
         do {
             let container = try ModelStore.localInMemory()
             try SampleData.seedFolders(into: container.mainContext, projects: projects.mainContext, root: root)
+            try SampleData.seedCalendarChoices(into: container.mainContext, workspaces: projects.mainContext)
             return container
         } catch {
             return nil

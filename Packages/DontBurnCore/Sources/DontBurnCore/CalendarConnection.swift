@@ -1,0 +1,245 @@
+import Foundation
+import Observation
+import SwiftData
+import Synchronization
+
+// The permission to read the Mac's calendars, and Settings, Calendars: the
+// calendars grouped by account, each with the user's choice. Calendar and
+// account names belong to the user: they are shown, never logged.
+
+/// Whether the app may read the Mac's calendars.
+///
+/// The raw values are the values `-DontBurnCalendarAccess` takes, see
+/// ``init(launchArgument:)``.
+public enum CalendarAccess: String, Sendable {
+    /// Nobody asked yet, so "Connect calendars" asks.
+    case notAsked
+    /// The user allowed full access to events.
+    case allowed
+    /// The user refused, allowed adding events only, or a restriction such
+    /// as a profile forbids it. Only System Settings can change it.
+    case refused
+}
+
+/// The permission to read the Mac's calendars, through an adapter such as
+/// EventKit's, or a stand-in.
+public protocol CalendarPermission: Sendable {
+    /// The permission as it stands, read without asking anything.
+    func access() -> CalendarAccess
+
+    /// Asks the user for the permission when nobody asked yet, and returns
+    /// the answer. Asks nothing once he answered.
+    func requestAccess() async -> CalendarAccess
+}
+
+/// A stand-in for the permission, for the sample data and tests. It never
+/// reaches macOS: asking turns "not asked" into "allowed", as if the user
+/// allowed it, and a refusal stays.
+public final class StandInCalendarPermission: CalendarPermission {
+    private let state: Mutex<CalendarAccess>
+
+    /// A permission that starts as `access`.
+    public init(_ access: CalendarAccess) {
+        state = Mutex(access)
+    }
+
+    /// The permission as it stands.
+    public func access() -> CalendarAccess {
+        state.withLock { $0 }
+    }
+
+    /// Allows when nobody asked yet, and returns the permission.
+    public func requestAccess() async -> CalendarAccess {
+        state.withLock { access in
+            if access == .notAsked {
+                access = .allowed
+            }
+            return access
+        }
+    }
+}
+
+/// One calendar as Settings lists it, with the user's choice for it.
+public struct CalendarRow: Hashable, Sendable, Identifiable {
+    /// The calendar.
+    public let calendar: EventCalendar
+    /// Whether its meetings count. Off for a calendar with no choice.
+    public var isCounted: Bool
+    /// The workspace its meetings belong to, or `nil` for none.
+    public var workspaceID: UUID?
+
+    /// The calendar's identifier.
+    public var id: String {
+        calendar.id
+    }
+
+    /// The row of `calendar`, counted or not, in the workspace `workspaceID`.
+    public init(calendar: EventCalendar, isCounted: Bool, workspaceID: UUID?) {
+        self.calendar = calendar
+        self.isCounted = isCounted
+        self.workspaceID = workspaceID
+    }
+}
+
+/// The calendars of one account, as Settings lists them.
+public struct CalendarGroup: Hashable, Sendable, Identifiable {
+    /// The account's name, such as "On My Mac".
+    public let account: String
+    /// Its calendars, by title.
+    public var rows: [CalendarRow]
+
+    /// The account `account` with the calendars of `rows`.
+    public init(account: String, rows: [CalendarRow]) {
+        self.account = account
+        self.rows = rows
+    }
+
+    /// The account's name.
+    public var id: String {
+        account
+    }
+
+    /// `calendars` grouped by account, the accounts and their calendars by
+    /// name, each with its choice among `choices`.
+    ///
+    /// A calendar with no choice is off and in no workspace. When several
+    /// choices name one calendar, the first one wins, as in ``CalendarChoices``.
+    public static func grouping(_ calendars: [EventCalendar], choices: [CalendarChoice]) -> [CalendarGroup] {
+        let byCalendar = Dictionary(choices.map { ($0.calendarID, $0) }) { first, _ in first }
+        var groups: [CalendarGroup] = []
+        for calendar in calendars.sorted(by: inOrder) {
+            let choice = byCalendar[calendar.id]
+            let row = CalendarRow(
+                calendar: calendar, isCounted: choice?.isCounted ?? false, workspaceID: choice?.workspaceID,
+            )
+            if groups.last?.account == calendar.account {
+                groups[groups.count - 1].rows.append(row)
+            } else {
+                groups.append(CalendarGroup(account: calendar.account, rows: [row]))
+            }
+        }
+        return groups
+    }
+
+    /// Whether `first` comes before `second`: by account, then by title, each
+    /// as Finder sorts names, then by identifier. Accounts that differ only
+    /// as Finder sorts, such as by case, still never mix.
+    private static func inOrder(_ first: EventCalendar, _ second: EventCalendar) -> Bool {
+        let byAccount = first.account.localizedStandardCompare(second.account)
+        if byAccount != .orderedSame {
+            return byAccount == .orderedAscending
+        }
+        if first.account != second.account {
+            return first.account < second.account
+        }
+        let byTitle = first.title.localizedStandardCompare(second.title)
+        if byTitle != .orderedSame {
+            return byTitle == .orderedAscending
+        }
+        return first.id < second.id
+    }
+}
+
+/// The Mac's calendars as the app reads them: the permission, the
+/// calendars grouped by account, and the user's choice for each, kept in
+/// the local store.
+///
+/// It reads calendars only while the permission is allowed, and asks for it
+/// only through ``connect()``. Refused, it lists none.
+@MainActor
+@Observable
+public final class CalendarConnection {
+    /// The permission, as last read.
+    public private(set) var access: CalendarAccess
+    /// The calendars, grouped by account, while the permission is allowed.
+    public private(set) var groups: [CalendarGroup] = []
+
+    @ObservationIgnored private let permission: any CalendarPermission
+    @ObservationIgnored private let reader: any CalendarReading
+    @ObservationIgnored private let context: ModelContext
+
+    /// The calendars of `reader`, read while `permission` allows, with the
+    /// choices kept in `context`, a context of the local store.
+    ///
+    /// Reads the permission at once, which asks nothing.
+    public init(permission: any CalendarPermission, reader: any CalendarReading, context: ModelContext) {
+        self.permission = permission
+        self.reader = reader
+        self.context = context
+        access = permission.access()
+    }
+
+    /// Reads the permission and, while it is allowed, the calendars and the
+    /// choices again. Asks nothing.
+    public func reload() async throws {
+        access = permission.access()
+        guard access == .allowed else {
+            groups = []
+            return
+        }
+        let calendars = try await reader.calendars()
+        // Read after the wait, so a choice saved meanwhile is in.
+        let choices = try context.fetch(FetchDescriptor<CalendarChoice>())
+        groups = CalendarGroup.grouping(calendars, choices: choices)
+    }
+
+    /// Reads as ``reload()`` does, asks the accounts once to fetch afresh
+    /// while the permission is allowed, then reads again at every change of
+    /// the calendars, until the task that calls it is cancelled.
+    public func follow() async throws {
+        // Made first, so a change during the first reading is not missed.
+        let changes = reader.changes()
+        try await reload()
+        if access == .allowed {
+            await reader.refetch()
+        }
+        for await _ in changes {
+            try await reload()
+        }
+    }
+
+    /// Asks for the permission when nobody asked yet, then reads as
+    /// ``reload()`` does. The one place the app asks: "Connect calendars".
+    public func connect() async throws {
+        guard permission.access() == .notAsked else { return try await reload() }
+        access = await permission.requestAccess()
+        try await reload()
+    }
+
+    /// Keeps whether the calendar `calendarID` counts.
+    public func setCounted(_ isCounted: Bool, calendarID: String) throws {
+        try change(calendarID) { $0.isCounted = isCounted }
+    }
+
+    /// Keeps the workspace `workspaceID` for the calendar `calendarID`, or none.
+    public func setWorkspace(_ workspaceID: UUID?, calendarID: String) throws {
+        try change(calendarID) { $0.workspaceID = workspaceID }
+    }
+
+    /// Changes every choice for `calendarID` by `edit`, or a new one when it
+    /// has none, so it keeps one choice, and saves. The listed row follows.
+    /// When the save fails, nothing changes.
+    private func change(_ calendarID: String, by edit: (CalendarChoice) -> Void) throws {
+        var choices = try context.fetch(FetchDescriptor<CalendarChoice>(
+            predicate: #Predicate { $0.calendarID == calendarID },
+        ))
+        if choices.isEmpty {
+            let choice = CalendarChoice(calendarID: calendarID, isCounted: false, workspaceID: nil)
+            context.insert(choice)
+            choices = [choice]
+        }
+        choices.forEach(edit)
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+        for group in groups.indices {
+            for row in groups[group].rows.indices where groups[group].rows[row].id == calendarID {
+                groups[group].rows[row].isCounted = choices[0].isCounted
+                groups[group].rows[row].workspaceID = choices[0].workspaceID
+            }
+        }
+    }
+}

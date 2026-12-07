@@ -1,0 +1,149 @@
+import AppKit
+import DontBurnCore
+import EventKit
+import os
+import SwiftData
+
+extension CalendarConnection {
+    /// The Mac's calendars of this launch, with the choices kept in `local`,
+    /// or `nil` without a local store.
+    ///
+    /// With the sample data the app never reaches EventKit, not even for the
+    /// permission: the sample calendars of ``SampleData/calendarReader(in:)``,
+    /// with a stand-in permission that `-DontBurnCalendarAccess notAsked`,
+    /// `allowed` or `refused` sets, allowed by default. So a Dev build the
+    /// owner once allowed never lists his calendars in a check. Without the
+    /// sample data the argument is ignored, and a Release build reads no
+    /// launch argument at all.
+    static func current(sampleData: Bool, local: ModelContainer?) -> CalendarConnection? {
+        guard let local else { return nil }
+        if sampleData {
+            let access = CalendarAccess(launchArgument: DontBurnApp.launchArgument("DontBurnCalendarAccess"))
+            return SampleData.calendarConnection(
+                access: access ?? .allowed, context: local.mainContext, calendar: .current,
+            )
+        }
+        let eventKit = EventKitCalendar()
+        return CalendarConnection(permission: eventKit, reader: eventKit, context: local.mainContext)
+    }
+}
+
+/// The Mac's calendars, read through EventKit from the calendar store the Mac
+/// already keeps, with every account added in System Settings.
+///
+/// It only reads, and never writes to a calendar. Until the user allows full
+/// access to events it lists no calendar and no event. It asks for the
+/// permission only in ``requestAccess()``, and makes its event store only
+/// there or once access is allowed. Calendar, account and event names are
+/// never logged.
+actor EventKitCalendar: CalendarReading, CalendarPermission {
+    /// One store for the launch, as Apple advises, made the first time the
+    /// permission is asked or a calendar is read.
+    private lazy var store = EKEventStore()
+
+    /// The permission for events, read without asking. Allowed only with
+    /// full access: "add events only" reads nothing, so it counts as refused.
+    nonisolated func access() -> CalendarAccess {
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .notDetermined: .notAsked
+        case .fullAccess: .allowed
+        case .denied, .restricted, .writeOnly: .refused
+        @unknown default: .refused
+        }
+    }
+
+    /// Asks macOS for full access to events, which shows its prompt with the
+    /// reason from the Info.plist, the first time only.
+    func requestAccess() async -> CalendarAccess {
+        guard access() == .notAsked else { return access() }
+        // The callback form, so the store never leaves this actor. Sendable,
+        // so the callback is not taken as the actor's: EventKit calls it on
+        // a queue of its own.
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            store.requestFullAccessToEvents { @Sendable _, error in
+                if let error {
+                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+                        .error("Asking for calendar access failed: \(error.localizedDescription)")
+                }
+                done.resume()
+            }
+        }
+        return access()
+    }
+
+    /// Every calendar of events, with its account and color.
+    func calendars() -> [EventCalendar] {
+        guard access() == .allowed else { return [] }
+        return store.calendars(for: .event).map { calendar in
+            let color = (calendar.color as NSColor?)?.usingColorSpace(.sRGB).map {
+                CalendarColor(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent)
+            }
+            return EventCalendar(
+                id: calendar.calendarIdentifier, title: calendar.title,
+                account: (calendar.source as EKSource?)?.title ?? "", color: color,
+            )
+        }
+    }
+
+    /// Every event that lies at least partly inside `interval`, whole.
+    func events(touching interval: DateInterval) -> [CalendarEvent] {
+        guard access() == .allowed else { return [] }
+        let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: nil)
+        return store.events(matching: predicate).compactMap(Self.event).filter {
+            $0.start < interval.end && $0.end > interval.start
+        }
+    }
+
+    /// Yields at each `EKEventStoreChanged`, which also comes when the
+    /// permission changes. A burst of them waits as one, so it is one reload.
+    nonisolated func changes() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        // Any store's change: the app keeps one store.
+        // Unsafe: only `removeObserver` reads it, which may run on any thread.
+        nonisolated(unsafe) let observer = NotificationCenter.default.addObserver(
+            forName: .EKEventStoreChanged, object: nil, queue: nil,
+        ) { _ in
+            continuation.yield()
+        }
+        continuation.onTermination = { _ in
+            NotificationCenter.default.removeObserver(observer)
+        }
+        return stream
+    }
+
+    /// Asks EventKit to fetch the accounts from their servers, which it does
+    /// only when it finds it needed. What it fetches arrives through ``changes()``.
+    func refetch() {
+        guard access() == .allowed else { return }
+        store.refreshSourcesIfNecessary()
+    }
+
+    /// `event` as a plain value, with only the fields the rules need, or
+    /// `nil` without its times.
+    private static func event(_ event: EKEvent) -> CalendarEvent? {
+        guard let start = event.startDate as Date?, let end = event.endDate as Date? else { return nil }
+        let attendees = event.attendees ?? []
+        return CalendarEvent(
+            id: event.eventIdentifier as String? ?? "",
+            calendarID: (event.calendar as EKCalendar?)?.calendarIdentifier ?? "",
+            title: event.title as String? ?? "",
+            start: start,
+            end: end,
+            isAllDay: event.isAllDay,
+            answer: attendees.first(where: \.isCurrentUser).map { answer($0.participantStatus) } ?? .notAnInvitation,
+            availability: event.availability == .free ? .free : .busy,
+            hasOtherAttendees: attendees.contains { !$0.isCurrentUser },
+        )
+    }
+
+    /// The user's answer, from his own status among the attendees.
+    private static func answer(_ status: EKParticipantStatus) -> InvitationAnswer {
+        switch status {
+        case .accepted, .completed, .inProcess: .accepted
+        case .tentative: .tentative
+        case .declined, .delegated: .declined
+        case .pending, .unknown: .unanswered
+        @unknown default: .unanswered
+        }
+    }
+}
