@@ -119,6 +119,9 @@
     "%@, Dev build" : {
 
     },
+    "%@, not tracked" : {
+
+    },
     "%@, on a break" : {
 
     },
@@ -134,6 +137,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@. %2$@ In all, %3$@."
+          }
+        }
+      }
+    },
+    "%@. In your calendar from %@ to %@. Was it a meeting?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@. In your calendar from %2$@ to %3$@. Was it a meeting?"
           }
         }
       }

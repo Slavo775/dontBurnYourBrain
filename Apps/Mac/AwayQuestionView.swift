@@ -31,6 +31,8 @@ struct AwayQuestionView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Color.muted)
                     .lineLimit(1)
+                    // A long title is cut in its middle, so "was in your calendar" stays.
+                    .truncationMode(.middle)
             }
             .padding(.bottom, 4)
             .accessibilityElement(children: .ignore)

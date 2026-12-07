@@ -23,13 +23,17 @@ struct MeetingQuestionView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: meeting.title.shownName)
                         .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                    // Two lines at most, so times such as 10:30 AM never cut the question.
                     Text("In your calendar \(timeRange(meeting.start, meeting.end)). Was it a meeting?")
                         .font(.system(size: 12))
                         .foregroundStyle(Color.muted)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .lineLimit(1)
                 .padding(.bottom, 4)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spokenTitle(meeting))
                 .accessibilityAddTraits(.isHeader)
 
                 QuestionRow(title: "Meeting", effect: "becomes a meeting") {
@@ -44,6 +48,13 @@ struct MeetingQuestionView: View {
                 Color.line.frame(height: 1)
             }
         }
+    }
+
+    /// The title and the question for VoiceOver, with the times in words
+    /// rather than a dash.
+    private func spokenTitle(_ meeting: CalendarEvent) -> Text {
+        let from = timeOfDay(meeting.start), until = timeOfDay(meeting.end)
+        return Text("\(meeting.title.shownName). In your calendar from \(from) to \(until). Was it a meeting?")
     }
 
     /// The meeting that waits, or `nil` with none, or once the reason it
