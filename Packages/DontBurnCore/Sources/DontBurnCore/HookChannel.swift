@@ -116,7 +116,8 @@ public struct IssueCommand: Sendable {
     }
 }
 
-/// Where the hook tool sends events to the app: a Unix datagram socket in the
+/// Where the hook tool sends events, issue reports and the requests of its
+/// `run` and `status` commands to the app: a Unix datagram socket in the
 /// folder named after the app's bundle identifier, so each build has its own.
 public enum HookChannel {
     /// The socket's file name, next to the stores.
@@ -158,6 +159,18 @@ public struct UnixSocketAddress: Sendable {
         }
         address.sun_family = sa_family_t(AF_UNIX)
         address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
+    }
+
+    /// The address a datagram came from, as `recvfrom` gave it in `sender`
+    /// and `length`, or `nil` when the sender bound no path, so no answer can
+    /// go back. The hook tool's events and issue reports bind none. Its `run`
+    /// and `status` commands bind one, to wait for the app's answer there.
+    public init?(sender: sockaddr_un, length: socklen_t) {
+        let pathStart = MemoryLayout<sockaddr_un>.offset(of: \.sun_path) ?? 2
+        guard Int(length) > pathStart, sender.sun_family == sa_family_t(AF_UNIX), sender.sun_path.0 != 0 else {
+            return nil
+        }
+        address = sender
     }
 
     /// Calls `body` with the address as the socket calls take it, and its length.

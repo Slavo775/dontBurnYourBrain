@@ -113,6 +113,22 @@ public enum AwayStandIn {
     }
 }
 
+/// Whether the Dev build opens the hook channel, which a launch with the
+/// sample data opens only to try commands from outside on it.
+///
+/// A sample-data launch that held the Dev build's socket would take the
+/// events of session and focus trials, which need a Dev build with its own
+/// data, so it opens the channel only when `-DontBurnOutsideCommands YES`
+/// comes with `-DontBurnSampleData YES`. The value is input from outside the
+/// app, read as ``SampleData/isRequested(by:)`` reads it.
+public enum OutsideCommandsStandIn {
+    /// Whether the channel opens: always without the sample data, and with
+    /// it only when `raw`, the value of `-DontBurnOutsideCommands`, turns it on.
+    public static func opensChannel(sampleData: Bool, outsideCommands raw: String?) -> Bool {
+        !sampleData || SampleData.isRequested(by: raw)
+    }
+}
+
 /// The Dev build's stand-in for terminals and editors that are not installed,
 /// so a check needs no app removed from the Mac.
 ///

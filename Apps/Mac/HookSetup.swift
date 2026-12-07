@@ -130,6 +130,17 @@ final class HookSetup {
         )
     }
 
+    /// What tells the owner's assistants to start blocks and breaks with
+    /// this copy's hook tool, in the Dev build with `--target dev`, or `nil`
+    /// without an installer, as for a translocated copy or a missing tool.
+    var commandInstruction: OutsideCommandInstruction? {
+        installer.flatMap {
+            OutsideCommandInstruction(
+                toolPath: $0.command.toolPath, target: isDev ? .dev : .release, appName: Bundle.main.displayName,
+            )
+        }
+    }
+
     /// The folder the profile folder picker opens in: `nil`, the system's
     /// default, in the Release build. The Dev build opens it in its stand-in
     /// folder, or in the temporary folder without one, so it never shows the

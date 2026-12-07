@@ -212,31 +212,11 @@ final class CommandBarController: NSObject, NSWindowDelegate {
         guard model.results.indices.contains(index) else { return }
         let result = model.results[index]
         guard result.refusal == nil else { return }
-        if perform(result.action) {
+        if countdown.take(result.action) {
             close()
         } else {
             model.failedSelection = index
         }
-    }
-
-    /// Takes `action` on the countdown, as the panel's buttons do, and returns whether it was taken.
-    private func perform(_ action: BarAction) -> Bool {
-        switch action {
-        case let .start(workspace, minutes, .key(key, project)?):
-            // Typed by hand, so it is saved as the project's tracker's issue without asking the tracker.
-            let issue = Issue(trackerKind: nil, key: key, title: "")
-            let presetID = workspace.focusPreset?.id
-            countdown.start(workspace, minutes: minutes, presetID: presetID, project: project, issue: issue)
-        case let .start(workspace, minutes, _), let .startWithoutIssue(workspace, minutes):
-            countdown.start(workspace, minutes: minutes, presetID: workspace.focusPreset?.id)
-        case .pause, .resume: countdown.perform(.pauseOrResume)
-        case let .startBreak(minutes): countdown.startBreak(minutes: minutes)
-        case let .plannedBreak(minutes): countdown.startPlannedBreak(minutes: minutes)
-        case .endBreak: countdown.perform(.breakOrEndBreak)
-        case .extend: countdown.perform(.extend)
-        case .endBlock: countdown.endBlock()
-        }
-        return !countdown.lastStepFailed
     }
 
     // MARK: - NSWindowDelegate
@@ -251,6 +231,29 @@ final class CommandBarController: NSObject, NSWindowDelegate {
         guard panel.isVisible else { return }
         panel.setFrameTopLeftPoint(NSPoint(x: panel.frame.minX, y: top))
         panel.invalidateShadow()
+    }
+}
+
+extension Countdown {
+    /// Takes `action` now, as the panel's buttons do, and returns whether it
+    /// was taken. The command bar and commands from outside take their rows this way.
+    func take(_ action: BarAction) -> Bool {
+        switch action {
+        case let .start(workspace, minutes, .key(key, project)?):
+            // Typed by hand, so it is saved as the project's tracker's issue without asking the tracker.
+            let issue = Issue(trackerKind: nil, key: key, title: "")
+            let presetID = workspace.focusPreset?.id
+            start(workspace, minutes: minutes, presetID: presetID, project: project, issue: issue)
+        case let .start(workspace, minutes, _), let .startWithoutIssue(workspace, minutes):
+            start(workspace, minutes: minutes, presetID: workspace.focusPreset?.id)
+        case .pause, .resume: perform(.pauseOrResume)
+        case let .startBreak(minutes): startBreak(minutes: minutes)
+        case let .plannedBreak(minutes): startPlannedBreak(minutes: minutes)
+        case .endBreak: perform(.breakOrEndBreak)
+        case .extend: perform(.extend)
+        case .endBlock: endBlock()
+        }
+        return !lastStepFailed
     }
 }
 

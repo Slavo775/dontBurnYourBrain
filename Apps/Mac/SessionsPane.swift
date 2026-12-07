@@ -233,7 +233,7 @@ private struct IssueInstructionSection: View {
 }
 
 /// Lines in a selectable box, with a button that puts them on the general pasteboard.
-private struct CopyableLines: View {
+struct CopyableLines: View {
     let text: String
     /// What the Copy button is called for VoiceOver, as two of them share a section.
     let copyLabel: LocalizedStringKey

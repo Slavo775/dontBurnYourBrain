@@ -116,7 +116,7 @@ public struct IssueReport: Codable, Equatable, Sendable {
     /// can make a title look empty, hide text or read in another order. The
     /// two joiners stay, because emoji and some scripts need them. The whole
     /// tag block is refused, its unassigned scalars too.
-    private static func isControl(_ scalar: Unicode.Scalar) -> Bool {
+    static func isControl(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.properties.generalCategory {
         case .control, .lineSeparator, .paragraphSeparator: true
         case .format: scalar != "\u{200C}" && scalar != "\u{200D}"

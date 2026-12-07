@@ -306,7 +306,7 @@ extension SessionColumn {
             try? SampleData.seedFolders(
                 scenario.folders, into: localContainer.mainContext, projects: container.mainContext, root: root,
             )
-            monitor = (try? scenario.store(root: root, now: now)).map(SessionMonitor.init(sample:))
+            monitor = (try? scenario.store(root: root, now: now)).map { SessionMonitor(sample: $0) }
         }
         let column = SessionColumn(
             monitor: monitor, focus: TerminalFocus(isSample: true), container: container,

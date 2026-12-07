@@ -60,11 +60,12 @@ So that Dev and Release never answer each other's messages:
 - Keychain service names, defaults suites and the logging subsystem
 - notification names and anything registered with launchd, such as the login item, which `SMAppService.mainApp` registers for the app itself, by its bundle identifier
 
-The hook tool sends to Release by default. Only three forms name a target:
+The hook tool sends to Release by default. Only four forms name a target:
 
 - **No arguments.** `DONTBURN_TARGET` decides, `dev` or `release`. Unset or empty means Release.
 - **Exactly `--target dev` or `--target release`.** It wins over `DONTBURN_TARGET`.
 - **The `issue` command** (`dontburn-hook issue --key ACM-412 …`). It takes `--target dev` or `--target release` among its options, otherwise `DONTBURN_TARGET`, which counts even when other options are given, otherwise Release. An unknown target is refused with exit 64 and nothing sent.
+- **The `run` and `status` commands** (`dontburn-hook run "acme 2h" --target dev`, card #139). They take `--target dev` or `--target release` among their options, otherwise `DONTBURN_TARGET`, otherwise Release, as `issue` does. Any other word starting with `-` is a usage error with exit 64, and nothing is sent. They also wait for an answer from the app, as [design.md](../spec/design.md#command-bar) says.
 
 Anything else sends nothing, so an event never reaches the other build by mistake: another spelling such as `--target=dev` or `-t dev`, `--target` without a name, an unknown name, or an extra or repeated argument. Hooks installed in the maintainer's real Claude Code profiles therefore always reach his daily copy. Dev is tested from a scratch project, and its Sessions tab against a stand-in home of made-up profiles, as "Running the Dev build" in [../../rules/testing.md](../../rules/testing.md) says.
 
