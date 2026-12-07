@@ -10,7 +10,7 @@
     "%@ block finished" : {
 
     },
-    "%@ can't read your calendars. Allow Full Access in System Settings → Privacy & Security → Calendars." : {
+    "%@ can't read your calendars." : {
 
     },
     "%@ could not be brought forward." : {
@@ -336,6 +336,9 @@
     "Add an account" : {
 
     },
+    "Add an account in System Settings → Internet Accounts, with Calendars on." : {
+
+    },
     "Add an entry by hand with the + button." : {
 
     },
@@ -379,6 +382,9 @@
 
     },
     "Allow" : {
+
+    },
+    "Allow Full Access in System Settings → Privacy & Security → Calendars." : {
 
     },
     "Allow notifications for blocks, breaks and agents" : {
@@ -600,9 +606,6 @@
 
     },
     "Copy the permission entry" : {
-
-    },
-    "Counts" : {
 
     },
     "Create a preset" : {
@@ -913,7 +916,7 @@
     "No block running" : {
 
     },
-    "No calendars on this Mac. Add an account in System Settings → Internet Accounts, with Calendars on." : {
+    "No calendars on this Mac." : {
 
     },
     "No install of the hook into this file is on record." : {
@@ -1020,6 +1023,9 @@
 
     },
     "On a break, then back to work" : {
+
+    },
+    "Only calendars switched on count." : {
 
     },
     "Open" : {

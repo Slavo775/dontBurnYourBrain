@@ -97,6 +97,7 @@ struct SettingsView: View {
                     )
                 }
             }
+            // Not the prototype's day icon, whose lines read as Trackers' list.
             Tab("Calendars", systemImage: "calendar", value: .calendars) {
                 if let container, let calendars {
                     CalendarsPane(calendars: calendars)

@@ -22,10 +22,14 @@ struct CalendarsPane: View {
             case .allowed:
                 if calendars.groups.isEmpty {
                     Section {
-                        Text("""
-                        No calendars on this Mac. \
-                        Add an account in System Settings → Internet Accounts, with Calendars on.
-                        """)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("No calendars on this Mac.")
+                            Text("Add an account in System Settings → Internet Accounts, with Calendars on.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                    } footer: {
+                        CalendarsFooter(hasCalendars: false)
                     }
                 }
                 ForEach(calendars.groups) { group in
@@ -35,14 +39,12 @@ struct CalendarsPane: View {
                         }
                     } header: {
                         Text(verbatim: group.account.shownName)
+                    } footer: {
+                        // Below the last account only, as Sessions ends its profiles.
+                        if group.id == calendars.groups.last?.id {
+                            CalendarsFooter(hasCalendars: true)
+                        }
                     }
-                }
-                Section {
-                    Text("""
-                    macOS fetches each account on its own schedule, which Calendar's settings set, \
-                    so a change made on another device can take a few minutes to show here.
-                    """)
-                    .foregroundStyle(.secondary)
                 }
             }
         }
@@ -77,12 +79,15 @@ private struct ConnectSection: View {
 
     var body: some View {
         Section {
-            Text("""
-            Shows the meetings of the calendars you choose here, and how long you are free between them. \
-            Nothing is ever written to a calendar.
-            """)
-            Text("macOS asks once. Nothing counts until you switch a calendar on.")
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("""
+                Shows the meetings of the calendars you choose here, and how long you are free between them. \
+                Nothing is ever written to a calendar.
+                """)
+                Text("macOS asks once. Nothing counts until you switch a calendar on.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
             Button("Connect calendars") {
                 // A task, since a button's action cannot wait for the answer.
                 Task {
@@ -107,14 +112,13 @@ private struct RefusedSection: View {
 
     var body: some View {
         Section {
-            let app = Bundle.main.displayName
-            Label(
-                """
-                \(app) can't read your calendars. \
-                Allow Full Access in System Settings → Privacy & Security → Calendars.
-                """,
-                systemImage: "exclamationmark.triangle",
-            )
+            // No warning sign: refusing is the user's choice, and nothing nags.
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(Bundle.main.displayName) can't read your calendars.")
+                Text("Allow Full Access in System Settings → Privacy & Security → Calendars.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
             Button("Open System Settings") {
                 // Only the pane. The app never changes the setting itself.
                 NSWorkspace.shared.open(Self.calendarSettings)
@@ -139,19 +143,25 @@ private struct CalendarRowView: View {
                 .accessibilityHidden(true)
             Text(verbatim: title)
             Spacer()
-            Toggle("Counts", isOn: counts)
+            // The owner's sketch shows the bare switch, and the footer says what it
+            // means. An empty title, not `labelsHidden()`, which leaves VoiceOver
+            // a switch it cannot press.
+            Toggle(String(), isOn: counts)
                 .accessibilityLabel(Text("\(title) counts"))
-            Picker("Workspace", selection: workspace) {
+            Picker(selection: workspace) {
                 Text("None").tag(UUID?.none)
                 ForEach(choices) { workspace in
                     let name = workspace.name.shownName
                     (workspace.isArchived ? Text("\(name) (archived)") : Text(verbatim: name))
                         .tag(Optional(workspace.id))
                 }
+            } label: {
+                Text("Workspace of \(title)")
             }
             .labelsHidden()
             .fixedSize()
-            .accessibilityLabel(Text("Workspace of \(title)"))
+            // One column for the switches, whichever workspace each row names.
+            .frame(minWidth: 120, alignment: .trailing)
         }
     }
 
@@ -193,24 +203,50 @@ private struct CalendarRowView: View {
     }
 }
 
-/// The Calendars tab with the sample calendars, the permission standing at `access`.
+/// Under the calendars: what the switch means, while there are calendars,
+/// and how old the list may be.
+private struct CalendarsFooter: View {
+    let hasCalendars: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if hasCalendars {
+                Text("Only calendars switched on count.")
+            }
+            Text("""
+            macOS fetches each account on its own schedule, which Calendar's settings set, \
+            so a change made on another device can take a few minutes to show here.
+            """)
+        }
+        .foregroundStyle(.secondary)
+    }
+}
+
+/// The Calendars tab with the sample calendars, or with none when `isEmpty`,
+/// the permission standing at `access`.
 @MainActor
-private func calendarsPreview(_ access: CalendarAccess) -> some View {
+private func calendarsPreview(_ access: CalendarAccess, isEmpty: Bool = false) -> some View {
     let container = ModelContainer.sample
     let local = ModelContainer.sampleFolders(for: container)
     return Group {
         if let container, let local {
-            CalendarsPane(calendars: SampleData.calendarConnection(
-                access: access, context: local.mainContext, calendar: .current,
-            ))
-            .modelContainer(container)
-            .frame(width: 760, height: 470)
+            CalendarsPane(calendars: isEmpty
+                ? CalendarConnection(
+                    permission: StandInCalendarPermission(access), reader: SampleCalendar(), context: local.mainContext,
+                )
+                : SampleData.calendarConnection(access: access, context: local.mainContext, calendar: .current))
+                .modelContainer(container)
+                .frame(width: 760, height: 470)
         }
     }
 }
 
 #Preview("Allowed") {
     calendarsPreview(.allowed)
+}
+
+#Preview("Allowed, no calendars") {
+    calendarsPreview(.allowed, isEmpty: true)
 }
 
 #Preview("Not asked") {
