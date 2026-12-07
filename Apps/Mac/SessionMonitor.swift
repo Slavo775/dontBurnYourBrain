@@ -2,9 +2,7 @@ import AppKit
 import DontBurnCore
 import os
 
-/// The agent sessions on this Mac, kept up to date from the hook tool's
-/// events, and the end of the hook channel that hands the tool's `run` and
-/// `status` requests on to ``onRequest``.
+/// The agent sessions on this Mac, kept up to date from the hook tool's events.
 ///
 /// Without the hook installed no event comes, so the store stays empty and
 /// nothing else changes. A channel that cannot be opened is logged, and the
@@ -17,9 +15,6 @@ final class SessionMonitor {
 
     /// Called after each event that was received, with the event.
     var onEvent: ((HookEvent) -> Void)?
-    /// Answers a request of the hook tool's `run` or `status` command, with
-    /// the answer to send back. Without it a request gets no answer.
-    var onRequest: ((Data) -> Data)?
 
     /// Whether these are the sample sessions, which no event joins.
     let isSample: Bool
@@ -45,8 +40,9 @@ final class SessionMonitor {
     }
 
     /// The sample sessions in `sample`, in memory, which no real session ever
-    /// joins. `receiver`, when given, takes only the requests of the hook
-    /// tool's `run` and `status` commands, so they can be tried on the sample data.
+    /// joins. `receiver`, when given, is opened and closed with the app, and
+    /// every event it brings is dropped, so the hook channel's requests from
+    /// the hook tool's `run` and `status` can be tried on the sample data.
     init(sample: SessionStore, receiver: (any HookMessageReceiving)? = nil) {
         directory = nil
         self.receiver = receiver
@@ -58,9 +54,7 @@ final class SessionMonitor {
     func start() {
         guard let receiver else { return }
         do {
-            try receiver.start { [weak self] message, arrival, sender in
-                self?.receive(message, at: arrival, from: sender)
-            }
+            try receiver.start { [weak self] message, arrival in self?.receive(message, at: arrival) }
         } catch {
             log.error("The hook channel could not be opened: \(String(describing: error), privacy: .public)")
             // Without events the saved sessions would keep their last state for ever. The file stays.
@@ -112,14 +106,7 @@ final class SessionMonitor {
         }
     }
 
-    private func receive(_ message: Data, at arrival: Date, from sender: UnixSocketAddress?) {
-        // Only the tool's `run` and `status` commands send from an address of their own, and wait there.
-        if let sender {
-            if let answer = onRequest?(message) {
-                receiver?.reply(answer, to: sender)
-            }
-            return
-        }
+    private func receive(_ message: Data, at arrival: Date) {
         guard !isSample else { return }
         let before = store
         let event: HookEvent

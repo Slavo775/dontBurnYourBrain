@@ -6,15 +6,10 @@ import Foundation
 @MainActor
 protocol HookMessageReceiving: AnyObject {
     /// Starts receiving, and hands each message to `receive` on the main
-    /// actor, in the order they came, with the time each came and the address
-    /// it came from, or `nil` when the sender bound none.
+    /// actor, in the order they came, with the time each came.
     ///
     /// Throws when the channel cannot be opened.
-    func start(receiving receive: @escaping @MainActor (Data, Date, UnixSocketAddress?) -> Void) throws
-
-    /// Sends `answer` to `address`, a sender's, without waiting. It is lost
-    /// when the sender is gone, or the channel is not open.
-    func reply(_ answer: Data, to address: UnixSocketAddress)
+    func start(receiving receive: @escaping @MainActor (Data, Date) -> Void) throws
 
     /// Stops receiving and removes the channel.
     func stop()
@@ -37,9 +32,12 @@ enum HookSocketError: Error {
 /// One datagram is one message, so nothing is framed and no sender is waited
 /// for: the hook tool sends without blocking and is gone. A message larger
 /// than ``HookEvent/maximumSize`` arrives cut to one byte more, which
-/// ``HookEvent/decode(_:)`` then refuses. Only the tool's `run` and `status`
-/// commands send from an address of their own, in a folder only this user can
-/// open, and wait there for one datagram back, see ``reply(_:to:)``.
+/// ``HookEvent/decode(_:)`` then refuses.
+///
+/// Only the tool's `run` and `status` commands send from an address of their
+/// own, in a folder only this user can open, and wait there for one datagram
+/// back. Their requests go to ``onRequest`` instead of the receiver, and its
+/// answer goes back to that address, at most ``OutsideAnswer/maximumSize``.
 ///
 /// Sending to a socket needs write permission on its file, so mode 0600 keeps
 /// other users of the Mac out. For the moment between `bind` and `chmod`,
@@ -49,6 +47,10 @@ final class HookSocket: HookMessageReceiving {
     /// Room for a burst of events while the main actor is busy: hundreds of
     /// typical ones, or 16 of the largest.
     private static let receiveBufferSize = Int32(16 * HookEvent.maximumSize)
+
+    /// Answers a request of the hook tool's `run` or `status` command, with
+    /// the answer to send back. Without it a request gets no answer.
+    var onRequest: ((Data) -> Data)?
 
     private let path: String
     private var source: (any DispatchSourceRead)?
@@ -60,7 +62,7 @@ final class HookSocket: HookMessageReceiving {
         path = url.path(percentEncoded: false)
     }
 
-    func start(receiving receive: @escaping @MainActor (Data, Date, UnixSocketAddress?) -> Void) throws {
+    func start(receiving receive: @escaping @MainActor (Data, Date) -> Void) throws {
         guard source == nil else { return }
         let address = try UnixSocketAddress(path: path)
         do {
@@ -92,17 +94,21 @@ final class HookSocket: HookMessageReceiving {
             unlink(path)
             throw error
         }
-        let source = Self.readSource(of: socket, receive: receive)
+        let source = Self.readSource(of: socket, receive: receive) { [weak self] message, sender in
+            self?.answer(message, to: sender)
+        }
         source.resume()
         self.source = source
         self.socket = socket
     }
 
-    func reply(_ answer: Data, to address: UnixSocketAddress) {
+    /// Sends ``onRequest``'s answer to `message` back to `sender`, without
+    /// waiting. It is lost when the sender is gone.
+    private func answer(_ message: Data, to sender: UnixSocketAddress) {
         // Once the source is cancelled the socket may be closed, and its number another file's.
-        guard source != nil else { return }
+        guard source != nil, let answer = onRequest?(message) else { return }
         _ = answer.withUnsafeBytes { bytes in
-            address.withSocketAddress { sendto(socket, bytes.baseAddress, bytes.count, MSG_DONTWAIT, $0, $1) }
+            sender.withSocketAddress { sendto(socket, bytes.baseAddress, bytes.count, MSG_DONTWAIT, $0, $1) }
         }
     }
 
@@ -140,13 +146,16 @@ final class HookSocket: HookMessageReceiving {
         return result
     }
 
-    /// A source that reads `socket` on a queue of its own, off the main thread.
+    /// A source that reads `socket` on a queue of its own, off the main
+    /// thread, and hands each message from an address to `request`, and every
+    /// other to `receive`.
     ///
     /// `nonisolated`, so its handlers are not taken as the main actor's and
     /// run on that queue.
     private nonisolated static func readSource(
         of socket: Int32,
-        receive: @escaping @MainActor (Data, Date, UnixSocketAddress?) -> Void,
+        receive: @escaping @MainActor (Data, Date) -> Void,
+        request: @escaping @MainActor (Data, UnixSocketAddress) -> Void,
     ) -> any DispatchSourceRead {
         let source = DispatchSource.makeReadSource(fileDescriptor: socket, queue: DispatchQueue(label: "hook-socket"))
         source.setEventHandler {
@@ -166,7 +175,13 @@ final class HookSocket: HookMessageReceiving {
                 sender = sockaddr_un()
                 length = socklen_t(MemoryLayout<sockaddr_un>.size)
                 // The main queue keeps the order the messages came in.
-                DispatchQueue.main.async { receive(message, arrival, address) }
+                DispatchQueue.main.async {
+                    if let address {
+                        request(message, address)
+                    } else {
+                        receive(message, arrival)
+                    }
+                }
             }
         }
         source.setCancelHandler { close(socket) }

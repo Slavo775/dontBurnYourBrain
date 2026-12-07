@@ -326,9 +326,9 @@ struct DontBurnApp: App {
 extension DontBurnApp {
     /// Commands from outside over `countdown`, and the sessions, listening on
     /// the hook channel in the folder named after the bundle identifier,
-    /// which hand the commands the requests of the hook tool's `run` and
-    /// `status`. With the sample data the sessions are those of `sample` at
-    /// `now`, in memory, and the channel takes only those requests, so no
+    /// whose socket hands the commands the requests of the hook tool's `run`
+    /// and `status`. With the sample data the sessions are those of `sample`
+    /// at `now`, in memory, and the channel takes only those requests, so no
     /// real session shows and commands from outside can be tried on the
     /// sample data, whose switch stays in memory, off at every launch.
     private static func startSessions(
@@ -363,7 +363,7 @@ extension DontBurnApp {
                 receiver: socket,
             )
         }
-        monitor.onRequest = commands.answer
+        socket.onRequest = commands.answer
         monitor.start()
         return (monitor, commands)
     }
