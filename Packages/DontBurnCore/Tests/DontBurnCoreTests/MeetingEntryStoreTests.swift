@@ -25,7 +25,7 @@ private enum V5MigrationPlan: SchemaMigrationPlan {
 }
 
 /// What a store holds, one line per model, sorted, to compare before and after.
-private func contents(_ context: ModelContext) throws -> [String] {
+func storeContents(_ context: ModelContext) throws -> [String] {
     let workspaces = try context.fetch(FetchDescriptor<Workspace>()).map {
         "workspace \($0.id) \($0.name) \($0.colorKey) \($0.sortOrder) \($0.isArchived)"
     }
@@ -93,7 +93,7 @@ private func writeV5Store(in folder: URL, now: Date) throws -> [String] {
         context.insert(copy)
     }
     try context.save()
-    return try contents(sample)
+    return try storeContents(sample)
 }
 
 @Test func `a store of version 5 opens in version 6 with its data intact and no entry made from a meeting`() throws {
@@ -107,7 +107,7 @@ private func writeV5Store(in folder: URL, now: Date) throws -> [String] {
         for _ in 1 ... 2 {
             // Opened twice: the second time, the store is already at version 6.
             let context = try ModelContext(ModelStore.onDisk(in: folder.url))
-            #expect(try contents(context) == written)
+            #expect(try storeContents(context) == written)
             #expect(try entries(context).allSatisfy { $0.calendarEventKey == nil })
         }
     }

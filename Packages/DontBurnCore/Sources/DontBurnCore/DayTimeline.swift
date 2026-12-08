@@ -39,9 +39,10 @@ public struct DayTimeline {
         public let workspace: Workspace?
         /// Unique on the day: a meeting's occurrence, an entry or the block.
         public let id: String
-        /// Whether it is a meeting that is over and can become meeting
-        /// entries, see ``TimerEngine/offers(_:at:)``: Today marks it "not
-        /// tracked". Always `false` for an entry and the running block.
+        /// Whether it is a meeting that counts, see ``TimeOffDay/counts(_:)``,
+        /// is over and can become meeting entries, see
+        /// ``TimerEngine/offers(_:at:)``: Today marks it "not tracked".
+        /// Always `false` for an entry and the running block.
         public let isNotTracked: Bool
 
         /// The meeting's or the running block's whole length, past the day's
@@ -83,14 +84,16 @@ public struct DayTimeline {
         )
         var items: [Item] = []
         // A day's meetings read before midnight are not the next day's.
-        for meeting in meetings?.bounds == bounds ? meetings?.meetings ?? [] : [] {
+        let thisDay = meetings?.bounds == bounds ? meetings : nil
+        let timeOff = try thisDay.map { try TimeOffDay($0, in: context) }
+        for meeting in thisDay?.meetings ?? [] {
             try items.append(Item(
                 kind: .meeting(meeting),
                 start: max(meeting.start, bounds.start),
                 end: min(meeting.end, bounds.end),
                 workspace: choices.workspaceID(of: meeting).flatMap { workspaces[$0] },
                 id: "meeting \(meeting.id) \(meeting.start.timeIntervalSinceReferenceDate)",
-                isNotTracked: engine.offers(meeting, at: now),
+                isNotTracked: (timeOff?.counts(meeting) ?? true) && engine.offers(meeting, at: now),
             ))
         }
         let runningID = running?.persistentModelID

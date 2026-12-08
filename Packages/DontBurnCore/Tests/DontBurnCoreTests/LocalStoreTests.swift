@@ -260,11 +260,15 @@ private func meetingAttributes(in schema: Schema) -> [String] {
 
 @Test func `no attribute of either store could hold a meeting's title or attendees`() {
     // The one title the synced store keeps is a linked issue's, from its tracker.
-    // The one event attribute links a meeting entry to the event it was made
-    // from, by EventKit's identifier and the occurrence's original start, so
-    // the meeting counts as taken. It holds no title or attendee: the only
-    // title a meeting entry keeps is its note, as the owner chose.
-    #expect(meetingAttributes(in: ModelStore.schema).sorted() == ["IssueLink.title", "TimeEntry.calendarEventKey"])
+    // The two event attributes hold only an event's key: EventKit's identifier
+    // and the occurrence's original start. One links a meeting entry to the
+    // event it was made from, so the meeting counts as taken. The other links
+    // a "worked anyway" mark to its Out of office entry. Neither holds a title
+    // or attendee: the only title a meeting entry keeps is its note, as the
+    // owner chose, and time off keeps none.
+    #expect(meetingAttributes(in: ModelStore.schema).sorted() == [
+        "IssueLink.title", "TimeEntry.calendarEventKey", "TimeOff.calendarEventKey",
+    ])
     #expect(meetingAttributes(in: ModelStore.localSchema) == [])
     #expect(!ModelStore.schema.entities.contains { entity in
         ["calendar", "meeting", "event", "attendee"].contains { entity.name.lowercased().contains($0) }

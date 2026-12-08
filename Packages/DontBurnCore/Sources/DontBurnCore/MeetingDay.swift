@@ -1,13 +1,44 @@
 import Foundation
 
 public extension CalendarEvent {
-    /// Whether the event counts as a meeting.
-    ///
-    /// Every event counts but three: one he declined, an all-day event, and
-    /// one whose time shows as free with nobody else invited. A tentative
-    /// answer, or none yet, still counts.
+    /// The names an Out of office entry is known by, by default, since a
+    /// Google calendar may send nothing else that marks one.
+    static let outOfOfficeNames = ["Out of office", "OOO"]
+
+    /// Whether the event counts as a meeting, with ``outOfOfficeNames``.
+    /// See ``countsAsMeeting(outOfOfficeNames:)``.
     var countsAsMeeting: Bool {
+        countsAsMeeting(outOfOfficeNames: Self.outOfOfficeNames)
+    }
+
+    /// Whether the event counts as a meeting, an Out of office entry being
+    /// known by `outOfOfficeNames`.
+    ///
+    /// Every event counts but four: one he declined, an all-day event, one
+    /// whose time shows as free with nobody else invited, and an Out of
+    /// office entry. A tentative answer, or none yet, still counts.
+    func countsAsMeeting(outOfOfficeNames: [String]) -> Bool {
         answer != .declined && !isAllDay && !(availability == .free && !hasOtherAttendees)
+            && !isOutOfOffice(names: outOfOfficeNames)
+    }
+
+    /// Whether the event is an Out of office entry: one he did not decline,
+    /// whose time shows as unavailable, or whose title is one of `names` or
+    /// starts with one, ignoring case. A start must end where a word does,
+    /// so "OOO: away" is one and "OOOps" is not. An all-day one is one too.
+    /// An empty name matches nothing.
+    ///
+    /// One whose time shows as free never is, whatever its title, since a
+    /// real Out of office entry is busy. So a colleague's "OOO" note in a
+    /// shared calendar follows the meeting rules instead.
+    func isOutOfOffice(names: [String] = outOfOfficeNames) -> Bool {
+        guard answer != .declined, availability != .free else { return false }
+        guard availability != .unavailable else { return true }
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return names.contains { name in
+            guard let found = title.range(of: name, options: [.anchored, .caseInsensitive]) else { return false }
+            return title[found.upperBound...].first.map { !$0.isLetter && !$0.isNumber } ?? true
+        }
     }
 }
 
@@ -46,34 +77,58 @@ public struct CalendarChoices: Hashable, Sendable {
     public func workspaceID(of event: CalendarEvent) -> UUID? {
         workspaceID(ofCalendar: event.calendarID)
     }
+
+    /// The identifiers of the workspaces a counted calendar belongs to.
+    public var workspaceIDs: Set<UUID> {
+        Set(workspaces.values)
+    }
 }
 
-/// One day's meetings, and where the day is busy and free.
+/// One day's meetings, its Out of office entries, and where the day is busy
+/// and free.
 ///
 /// The day runs from midnight to midnight in the calendar given, so a day
 /// when the clocks change lasts 23 or 25 hours. Only meetings of calendars
-/// that count make it busy. A meeting that crosses midnight belongs to both
-/// days, clipped to each. With no calendar, or none that counts, the whole
-/// day is free.
+/// that count make it busy, and an Out of office entry never does. A meeting
+/// that crosses midnight belongs to both days, clipped to each. With no
+/// calendar, or none that counts, the whole day is free.
 public struct MeetingDay: Hashable, Sendable {
     /// The day, from its midnight to the next.
     public let bounds: DateInterval
     /// The meetings that count and lie at least partly inside the day, whole,
     /// by start.
     public let meetings: [CalendarEvent]
+    /// The Out of office entries of calendars that count that lie at least
+    /// partly inside the day, whole, by start. See ``TimeOffDay``.
+    public let outOfOffice: [CalendarEvent]
     /// The times the meetings fill, clipped to the day, in order. Meetings
     /// that overlap or touch make one stretch, counted once.
     public let busy: [DateInterval]
+    /// The choices the day was read with, which give each event's workspace.
+    public let choices: CalendarChoices
+    /// The calendar the day was read in.
+    public let calendar: Calendar
 
-    /// The day that holds `date` in `calendar`, its meetings among `events`
-    /// by `choices`.
-    public init(_ date: Date, in calendar: Calendar, events: [CalendarEvent], choices: CalendarChoices) {
+    /// The day that holds `date` in `calendar`, its meetings and Out of
+    /// office entries among `events` by `choices`, an Out of office entry
+    /// being known by `outOfOfficeNames`.
+    public init(
+        _ date: Date,
+        in calendar: Calendar,
+        events: [CalendarEvent],
+        choices: CalendarChoices,
+        outOfOfficeNames: [String] = CalendarEvent.outOfOfficeNames,
+    ) {
         let bounds = Self.bounds(ofDayContaining: date, in: calendar)
         self.bounds = bounds
-        meetings = events
-            .filter { $0.countsAsMeeting && choices.counts($0.calendarID) }
+        self.choices = choices
+        self.calendar = calendar
+        let inDay = events
+            .filter { choices.counts($0.calendarID) }
             .filter { $0.start < bounds.end && $0.end > bounds.start && $0.start < $0.end }
             .sorted { $0.start < $1.start }
+        meetings = inDay.filter { $0.countsAsMeeting(outOfOfficeNames: outOfOfficeNames) }
+        outOfOffice = inDay.filter { $0.isOutOfOffice(names: outOfOfficeNames) }
         var busy: [DateInterval] = []
         for meeting in meetings {
             let start = max(meeting.start, bounds.start)
