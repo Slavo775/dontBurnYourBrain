@@ -66,11 +66,11 @@ struct DontBurnApp: App {
         _awaySettings = State(initialValue: awaySettings)
         let trackers = Self.trackers(sampleData: sampleData, container: container)
         _trackers = State(initialValue: trackers)
-        let mainWindow = MainWindowController(
-            container: container, fixedTime: Self.fixedTime, trackers: trackers, countdown: countdown,
-        )
         let (sessions, outsideCommands) = Self.startSessions(sample: sampleSessions, now: now, countdown: countdown)
         _outsideCommands = State(initialValue: outsideCommands)
+        let mainWindow = MainWindowController(
+            container: container, fixedTime: Self.fixedTime, trackers: trackers, countdown: countdown, agents: sessions,
+        )
         let hookSetup = HookSetup.current(standIn: Self.launchArgument("DontBurnStandInHome"))
         let settings = SettingsNavigation()
         // The sample sessions' tabs are made up, so with them no Apple event is ever sent.
@@ -105,23 +105,6 @@ struct DontBurnApp: App {
             trackers?.useJiraStandIn(in: context)
         }
         return trackers
-    }
-
-    /// The session column over `monitor`, with the projects and folders of
-    /// `stores`, which looks the sessions' issues up through `trackers`, and
-    /// reads the profiles' hooks through `hooks.setup`. With the sample
-    /// sessions of `hooks.sample` it reads no hook.
-    private static func sessionColumn(
-        _ monitor: SessionMonitor?, focus: TerminalFocus, stores: (synced: ModelContainer?, local: ModelContainer?),
-        trackers: TrackerConnections?, hooks: (sample: SessionScenario?, setup: HookSetup),
-    ) -> SessionColumn {
-        SessionColumn(
-            monitor: monitor, focus: focus, container: stores.synced, localContainer: stores.local,
-            fixedTime: fixedTime, tracker: trackers.map { $0.pickerTracker(for:scope:in:) },
-        ) {
-            // With the sample data no profile is read, not even in a stand-in folder.
-            hooks.sample?.hooks ?? hooks.setup.currentStatuses()
-        }
     }
 
     /// The command bar over `countdown`, or `nil` without a store: with
@@ -323,60 +306,10 @@ struct DontBurnApp: App {
                 hookSetup: hookSetup,
                 terminalFocus: terminalFocus, awaySettings: awaySettings,
                 commandBarShortcut: statusItem.commandBar?.shortcut, switcherShortcut: sessionSwitcher.shortcut,
-                alerts: statusItem.alerts, trackers: trackers, outsideCommands: outsideCommands, navigation: settings,
+                alerts: statusItem.alerts, trackers: trackers, outsideCommands: outsideCommands,
+                proposals: sessions?.proposals, navigation: settings,
             )
         }
-    }
-}
-
-extension DontBurnApp {
-    /// Commands from outside over `countdown`, and the sessions, listening on
-    /// the hook channel in the folder named after the bundle identifier,
-    /// whose socket hands the commands the requests of the hook tool's `run`
-    /// and `status`. With the sample data the sessions are those of `sample`
-    /// at `now`, in memory, and the commands' switch stays in memory, off at
-    /// every launch. The channel then opens only with
-    /// `-DontBurnOutsideCommands YES`, as ``OutsideCommandsStandIn`` says, and
-    /// takes only those requests, so no real session shows and commands from
-    /// outside can be tried on the sample data.
-    private static func startSessions(
-        sample: SessionScenario?, now: Date, countdown: Countdown,
-    ) -> (SessionMonitor?, OutsideCommands) {
-        let commands = OutsideCommands(countdown: countdown, defaults: sample == nil ? .standard : nil)
-        guard let bundleIdentifier = Bundle.main.bundleIdentifier, let sampleRoot = Bundle.main.sampleRoot else {
-            Logger(subsystem: "", category: "sessions")
-                .error("No bundle identifier, so the hook channel has no folder of its own and is not opened")
-            return (nil, commands)
-        }
-        let applicationSupport = URL.applicationSupportDirectory
-        let socket = HookSocket(url: HookChannel.url(
-            bundleIdentifier: bundleIdentifier, applicationSupport: applicationSupport,
-        ))
-        let monitor: SessionMonitor
-        if let sample {
-            let log = Logger(subsystem: bundleIdentifier, category: "sessions")
-            do {
-                let store = try sample.store(root: sampleRoot, now: now)
-                let opens = OutsideCommandsStandIn.opensChannel(
-                    sampleData: true, outsideCommands: launchArgument("DontBurnOutsideCommands"),
-                )
-                log.info("Made the sample sessions, \(store.sessions.count) of them, channel open: \(opens)")
-                monitor = SessionMonitor(sample: store, receiver: opens ? socket : nil)
-            } catch {
-                log.error("The sample sessions could not be made: \(String(describing: error), privacy: .public)")
-                return (nil, commands)
-            }
-        } else {
-            monitor = SessionMonitor(
-                directory: StoreLocation.directory(
-                    bundleIdentifier: bundleIdentifier, applicationSupport: applicationSupport,
-                ),
-                receiver: socket,
-            )
-        }
-        socket.onRequest = commands.answer
-        monitor.start()
-        return (monitor, commands)
     }
 }
 

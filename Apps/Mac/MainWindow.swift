@@ -16,6 +16,7 @@ final class MainWindowController {
     private let fixedTime: Date?
     private let trackers: TrackerConnections?
     private let countdown: Countdown
+    private let sessions: SessionMonitor?
 
     private lazy var window: NSWindow = {
         let window = NSWindow(
@@ -32,6 +33,7 @@ final class MainWindowController {
             rootView: MainWindowView(
                 container: container, fixedTime: fixedTime, onChange: { [countdown] in countdown.reschedule() },
                 trackers: trackers, calendars: countdown.calendars, countdown: countdown,
+                sessions: sessions,
             ),
         )
         window.setContentSize(NSSize(width: 860, height: 560))
@@ -45,12 +47,17 @@ final class MainWindowController {
     /// opened when it is `nil`. Every saved change refreshes `countdown`, so
     /// the menu bar item and the panel follow at once. An entry's issue picker
     /// reaches its project's tracker through `trackers`. Today shows the
-    /// meetings of the countdown's calendars, and marks time off worked anyway through it.
-    init(container: ModelContainer?, fixedTime: Date?, trackers: TrackerConnections?, countdown: Countdown) {
+    /// meetings of the countdown's calendars, and marks time off worked anyway
+    /// through it. Proposed lists what the sessions of `agents` worked on.
+    init(
+        container: ModelContainer?, fixedTime: Date?, trackers: TrackerConnections?, countdown: Countdown,
+        agents: SessionMonitor?,
+    ) {
         self.container = container
         self.fixedTime = fixedTime
         self.trackers = trackers
         self.countdown = countdown
+        sessions = agents
     }
 
     /// Opens the window, or brings it forward, in front of the active app.
@@ -67,11 +74,14 @@ private enum WindowPage: Hashable {
     case today
     case history
     case review
+    case proposed
 }
 
-/// The sidebar with Today, History and Time review and last week's totals,
-/// and the chosen page. Time review shows only while a project's tracker
-/// keeps time, with the count of today's rows that wait for their tracker.
+/// The sidebar with Today, History, Time review and Proposed and last
+/// week's totals, and the chosen page. Time review shows only while a
+/// project's tracker keeps time, with the count of today's rows that wait
+/// for their tracker. Proposed shows only with it, while proposals are on
+/// and the hook brought agent time, with the count of open proposals.
 struct MainWindowView: View {
     let container: ModelContainer?
     let fixedTime: Date?
@@ -82,6 +92,8 @@ struct MainWindowView: View {
     var calendars: CalendarConnection?
     /// What Today's "Work anyway" marks time off through, or `nil` for none.
     var countdown: Countdown?
+    /// The agents' time Proposed lists, and whether it shows, or `nil` for no Proposed.
+    var sessions: SessionMonitor?
 
     @State private var page: WindowPage? = .today
     /// The latest save of the store, so a tracker added or removed in
@@ -90,6 +102,7 @@ struct MainWindowView: View {
 
     var body: some View {
         let isReviewOffered = isReviewOffered(at: savedAt)
+        let proposed = isReviewOffered ? proposedCount(at: savedAt) : nil
         NavigationSplitView {
             List(selection: $page) {
                 // The prototype's icons: a clock for Today, bars for History, a check for Time review.
@@ -102,13 +115,27 @@ struct MainWindowView: View {
                             Text("Time review")
                             Spacer(minLength: 0)
                             if waiting > 0 {
-                                WaitingBadge(count: waiting)
+                                WaitingBadge(count: waiting, spoken: Text("\(waiting) waiting"))
                             }
                         }
                     } icon: {
                         Image(systemName: "checkmark")
                     }
                     .tag(WindowPage.review)
+                }
+                if let proposed {
+                    Label {
+                        HStack(spacing: 8) {
+                            Text("Proposed")
+                            Spacer(minLength: 0)
+                            if proposed > 0 {
+                                WaitingBadge(count: proposed, spoken: Text("\(proposed) proposed"))
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: "sparkles")
+                    }
+                    .tag(WindowPage.proposed)
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -129,6 +156,10 @@ struct MainWindowView: View {
                         }
                     case .review where isReviewOffered:
                         TimeReviewView(context: context, fixedTime: fixedTime, onChange: onChange)
+                    case .proposed where proposed != nil:
+                        if let sessions {
+                            ProposedView(context: context, monitor: sessions, fixedTime: fixedTime, onChange: onChange)
+                        }
                     default:
                         DayView(context: context, fixedTime: fixedTime, historyDay: nil, onChange: onChange)
                     }
@@ -161,6 +192,23 @@ struct MainWindowView: View {
         )) ?? 0
     }
 
+    /// How many proposals are open, as the store stood at `savedAt` and the
+    /// agents' time stands now, or `nil` when Proposed does not show.
+    private func proposedCount(at _: Date) -> Int? {
+        guard let context = container?.mainContext, let trackers, let sessions else { return nil }
+        let proposals = sessions.proposals
+        let keepsTime = { trackers.keepsTime($0, in: context) }
+        // A failed read hides Proposed, and Time review says why.
+        guard (try? ProposedTime.isOffered(
+            isOn: proposals.isOn, log: sessions.agentTime, in: context, keepsTime: keepsTime,
+        )) == true else { return nil }
+        // A failed read shows no count, and Proposed says why.
+        return (try? ProposedTime(
+            log: sessions.agentTime, ownMinutes: proposals.ownMinutes, in: context, now: fixedTime ?? .now,
+            calendar: .current, keepsTime: keepsTime,
+        ))?.proposals.count ?? 0
+    }
+
     /// Whether a project's tracker keeps time, as the store stood at `savedAt`.
     private func isReviewOffered(at _: Date) -> Bool {
         guard let context = container?.mainContext, let trackers else { return false }
@@ -173,6 +221,8 @@ struct MainWindowView: View {
 /// amber, as everywhere, for time a tracker keeps but has not received yet.
 private struct WaitingBadge: View {
     let count: Int
+    /// What VoiceOver reads, such as "2 waiting".
+    let spoken: Text
 
     var body: some View {
         Text(count, format: .number)
@@ -182,7 +232,7 @@ private struct WaitingBadge: View {
             .padding(.horizontal, 6)
             .frame(minWidth: 20, minHeight: 20)
             .background(Color.warnSoft, in: .capsule)
-            .accessibilityLabel(Text("\(count) waiting"))
+            .accessibilityLabel(spoken)
     }
 }
 

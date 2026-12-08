@@ -88,6 +88,9 @@
     "%@ out of office" : {
 
     },
+    "%@ proposed" : {
+
+    },
     "%@ was in your calendar" : {
 
     },
@@ -143,6 +146,16 @@
     },
     "%@, Dev build" : {
 
+    },
+    "%@, agent %@, you %@, to log %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, agent %2$@, you %3$@, to log %4$@, %5$@"
+          }
+        }
+      }
     },
     "%@, not tracked" : {
 
@@ -325,6 +338,9 @@
         }
       }
     },
+    "%lld proposed" : {
+
+    },
     "%lld sessions need you" : {
       "localizations" : {
         "en" : {
@@ -402,6 +418,9 @@
     "**%@ out of office** all day, worked anyway" : {
 
     },
+    "+%@ proposed" : {
+
+    },
     "5 minutes before a block ends" : {
 
     },
@@ -442,6 +461,12 @@
 
     },
     "API token" : {
+
+    },
+    "Accept" : {
+
+    },
+    "Accept %@" : {
 
     },
     "Add" : {
@@ -531,6 +556,9 @@
     "After you move the app, copy this again." : {
 
     },
+    "Agent" : {
+
+    },
     "All %lld" : {
 
     },
@@ -602,6 +630,9 @@
 
     },
     "Back to work." : {
+
+    },
+    "Block" : {
 
     },
     "Block finished" : {
@@ -729,6 +760,9 @@
     "Claude in %@" : {
 
     },
+    "Clear proposed time" : {
+
+    },
     "Collapse the panel" : {
 
     },
@@ -825,6 +859,12 @@
     "Discard" : {
 
     },
+    "Dismiss" : {
+
+    },
+    "Dismiss %@" : {
+
+    },
     "Earlier in this session" : {
 
     },
@@ -904,6 +944,9 @@
 
     },
     "Folders" : {
+
+    },
+    "For projects whose tracker keeps time. The window lists what agents worked on, plus your time." : {
 
     },
     "Found in %@" : {
@@ -1171,6 +1214,9 @@
     "No calendars on this Mac." : {
 
     },
+    "No event came for a while, so the agent may have stopped earlier." : {
+
+    },
     "No install of the hook into this file is on record." : {
 
     },
@@ -1244,10 +1290,16 @@
     "Nothing has been sent yet." : {
 
     },
+    "Nothing is logged until you accept it and send it from Time review." : {
+
+    },
     "Nothing is paused." : {
 
     },
     "Nothing is running." : {
+
+    },
+    "Nothing proposed" : {
 
     },
     "Nothing running" : {
@@ -1398,6 +1450,15 @@
 
     },
     "Projects" : {
+
+    },
+    "Propose the time agents worked on" : {
+
+    },
+    "Proposed" : {
+
+    },
+    "Proposed time" : {
 
     },
     "Quick start" : {
@@ -1891,7 +1952,13 @@
     "The key comes from the Power-Up you registered in Trello's admin portal." : {
 
     },
+    "The last %lld days" : {
+
+    },
     "The profile has no settings.json." : {
+
+    },
+    "The proposals could not be read" : {
 
     },
     "The review could not be read" : {
@@ -2007,6 +2074,9 @@
     "Time" : {
 
     },
+    "Time an agent works on an issue of a project whose tracker keeps time shows here." : {
+
+    },
     "Time for a break" : {
 
     },
@@ -2023,6 +2093,9 @@
 
     },
     "To %@" : {
+
+    },
+    "To log" : {
 
     },
     "To try the hook in a scratch project, add these lines to its .claude/settings.json." : {
@@ -2249,10 +2322,22 @@
     "Workspaces can't be shown or changed right now." : {
 
     },
+    "You" : {
+
+    },
     "You can also type" : {
 
     },
     "You took the day off" : {
+
+    },
+    "Your own time per issue, in minutes" : {
+
+    },
+    "Your own time per issue: %lld min" : {
+
+    },
+    "a block tracked %@" : {
 
     },
     "account gone" : {
@@ -2277,6 +2362,9 @@
 
     },
     "changed, tracker has %@" : {
+
+    },
+    "cut" : {
 
     },
     "cut out like a pause" : {
@@ -2354,6 +2442,9 @@
     "min" : {
 
     },
+    "no block" : {
+
+    },
     "no breaks" : {
 
     },
@@ -2394,6 +2485,9 @@
 
     },
     "paused, %@ left" : {
+
+    },
+    "proposed" : {
 
     },
     "rounds" : {

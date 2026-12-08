@@ -87,6 +87,28 @@ public enum SessionScenario: String, CaseIterable, Sendable {
         return store
     }
 
+    /// What this scenario's agents worked on in the hours before `now`, in
+    /// `projects`, the sample projects, or nothing without sessions.
+    ///
+    /// Two Web shop sessions on `ACM-412` at once, 0:45 and 0:20, and one on
+    /// `ACM-436`, cut after 0:18; a day earlier 1:40 on `ACM-415`; and 0:30
+    /// of Mobile app on `ACM-413`, which keeps no time, so it is never
+    /// proposed. With Acme's step of 15 minutes and his own 0:15 each,
+    /// Proposed offers 1:15, 0:30 and 2:00. Every stretch has ended.
+    public func agentTime(projects: [Project], now: Date) -> AgentTimeLog {
+        var log = AgentTimeLog()
+        guard !samples.isEmpty else { return log }
+        for sample in SampleStretch.list {
+            guard let project = projects.first(where: { $0.name == sample.project }) else { continue }
+            log.stretches.append(WorkStretch(
+                sessionID: "sample-\(sample.session)", projectID: project.id, issueKey: sample.key,
+                issueTitle: sample.title, start: now.addingTimeInterval(-sample.minutesAgo.upperBound * 60),
+                end: now.addingTimeInterval(-sample.minutesAgo.lowerBound * 60), isCut: sample.isCut, isOpen: false,
+            ))
+        }
+        return log
+    }
+
     private var samples: [Sample] {
         switch self {
         case .list: Sample.list
@@ -155,6 +177,41 @@ public enum SessionScenario: String, CaseIterable, Sendable {
             profile: ".claude-a-profile-with-a-long-name-of-its-own", terminal: .visualStudioCode,
             events: [("SessionStart", 10), ("UserPromptSubmit", 3)],
         )
+    }
+
+    /// One stretch a sample session worked on an issue.
+    private struct SampleStretch {
+        /// The number in the session's id.
+        let session: Int
+        let project: String
+        let key: String
+        let title: String
+        /// From how many minutes ago to how many.
+        let minutesAgo: ClosedRange<Double>
+        var isCut = false
+
+        static let list = [
+            SampleStretch(
+                session: 1, project: "Web shop", key: "ACM-412", title: "Checkout redirect loops on the payment page",
+                minutesAgo: 125 ... 170,
+            ),
+            SampleStretch(
+                session: 6, project: "Web shop", key: "ACM-412", title: "Checkout redirect loops on the payment page",
+                minutesAgo: 140 ... 160,
+            ),
+            SampleStretch(
+                session: 1, project: "Web shop", key: "ACM-436", title: "Payment page times out on slow networks",
+                minutesAgo: 62 ... 80, isCut: true,
+            ),
+            SampleStretch(
+                session: 1, project: "Web shop", key: "ACM-415", title: "Order history shows the wrong currency",
+                minutesAgo: 1640 ... 1740,
+            ),
+            SampleStretch(
+                session: 2, project: "Mobile app", key: "ACM-413", title: "App icon looks blurry",
+                minutesAgo: 20 ... 50,
+            ),
+        ]
     }
 
     /// One issue of a sample session.

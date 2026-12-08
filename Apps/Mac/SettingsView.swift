@@ -52,6 +52,9 @@ struct SettingsView: View {
     let trackers: TrackerConnections?
     /// Commands from outside, whose switch General shows.
     let outsideCommands: OutsideCommands
+    /// Whether the window proposes the agents' time, whose switch Sessions
+    /// shows, or `nil` without sessions.
+    let proposals: ProposalSettings?
     @Bindable var navigation: SettingsNavigation
 
     var body: some View {
@@ -87,7 +90,7 @@ struct SettingsView: View {
                 }
             }
             Tab("Sessions", systemImage: "terminal", value: .sessions) {
-                SessionsPane(setup: hookSetup, terminalFocus: terminalFocus, alerts: alerts)
+                SessionsPane(setup: hookSetup, terminalFocus: terminalFocus, alerts: alerts, proposals: proposals)
             }
             // The prototype's check mark, as a list of issues.
             Tab("Trackers", systemImage: "checklist", value: .trackers) {
@@ -270,7 +273,8 @@ private struct AwaySection: View {
         hookSetup: .sample,
         terminalFocus: TerminalFocus(isSample: true), awaySettings: AwaySettings(defaults: nil),
         commandBarShortcut: .preview(.commandBar), switcherShortcut: .preview(.sessionSwitcher), alerts: nil,
-        trackers: .sample, outsideCommands: .preview, navigation: SettingsNavigation(),
+        trackers: .sample, outsideCommands: .preview, proposals: ProposalSettings(defaults: nil),
+        navigation: SettingsNavigation(),
     )
 }
 
@@ -280,6 +284,6 @@ private struct AwaySection: View {
         terminalFocus: TerminalFocus(isSample: true),
         awaySettings: AwaySettings(defaults: nil), commandBarShortcut: nil,
         switcherShortcut: .preview(.sessionSwitcher), alerts: nil, trackers: nil, outsideCommands: .preview,
-        navigation: SettingsNavigation(),
+        proposals: ProposalSettings(defaults: nil), navigation: SettingsNavigation(),
     )
 }

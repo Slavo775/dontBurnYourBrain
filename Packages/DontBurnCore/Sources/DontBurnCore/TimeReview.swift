@@ -11,7 +11,8 @@ import SwiftData
 /// midnight, `now` and the breaks count as the day view counts them. Stored
 /// entries are never rounded: rounding happens here only, and both numbers
 /// are kept. A row whose worklog is in a tracker shows even when its time is
-/// gone, so the worklog can still be removed.
+/// gone, so the worklog can still be removed, and so does a row with agent
+/// time he accepted from a proposal, which it sends with its tracked time.
 public struct TimeReview {
     /// The longest comment kept, in UTF-16 code units, as Jira counts them:
     /// Jira Cloud's limit for a text field, which it does not let a site change.
@@ -37,8 +38,10 @@ public struct TimeReview {
         /// The tracked time and its part in breaks, as the day view counts them.
         public let time: Tally
         /// ``time`` rounded to the nearest step of the workspace, see
-        /// ``TimeReview/rounded(_:toStep:)``.
+        /// ``TimeReview/rounded(_:toStep:)``, with ``proposed`` added.
         public let rounded: TimeInterval
+        /// The agent time he accepted from a proposal, or `nil` for none. See ``SchemaV8/AcceptedProposal``.
+        public let proposed: TimeInterval?
         /// His own number, or `nil` while he has not changed the rounded one.
         public let ownTime: TimeInterval?
         /// His comment for the tracker.
@@ -72,9 +75,9 @@ public struct TimeReview {
             ownTime ?? rounded
         }
 
-        /// ``toTracker`` less the tracked time.
+        /// ``toTracker`` less the tracked time and ``proposed``.
         public var difference: TimeInterval {
-            toTracker - time.tracked
+            toTracker - time.tracked - (proposed ?? 0)
         }
 
         /// Whether the row goes to the tracker: it has an issue and is not left out.
@@ -149,6 +152,7 @@ public struct TimeReview {
         self.day = day
         let changes = try context.fetch(FetchDescriptor<ReviewChange>(predicate: #Predicate { $0.day == day }))
         let pushes = try context.fetch(FetchDescriptor<WorklogPush>(predicate: #Predicate { $0.day == day }))
+        let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(predicate: #Predicate { $0.day == day }))
         let accounts = pushes.isEmpty ? [] : try context.fetch(FetchDescriptor<TrackerAccount>())
         var reviewed: [PersistentIdentifier: Bool] = [:]
         var byProject: [PersistentIdentifier: ProjectItems] = [:]
@@ -160,7 +164,7 @@ public struct TimeReview {
             guard isReviewed else { continue }
             byProject[id, default: (project, [:])].items[item.entry.issueLink?.key, default: []].append(item)
         }
-        try Self.addSentRows(pushes, to: &byProject, in: context, keepsTime: keepsTime)
+        try Self.addRows(for: pushes, accepted, to: &byProject, in: context, keepsTime: keepsTime)
         let projects = byProject.values.compactMap { project, items -> (workspace: Workspace, rows: ProjectRows)? in
             guard let workspace = project.workspace else { return nil }
             let keys = Set(items.keys)
@@ -174,6 +178,7 @@ public struct TimeReview {
                         project: project, day: day, items: items, workspace: workspace, projectKeys: keys,
                         change: changes.first { $0.projectID == project.id && $0.issueKey == key },
                         push: push, pushAccount: pushAccount,
+                        accepted: accepted.first { $0.projectID == project.id && $0.issueKey == key },
                     )
                 }
             return (workspace, ProjectRows(project: project, rows: rows))
@@ -251,14 +256,14 @@ public struct TimeReview {
 extension TimeReview.Row {
     /// The row of `items`, the day's parts of the project's entries on one
     /// issue or on none, with `change` applied and `workspace`'s step, and
-    /// `push`, which went to `pushAccount`.
+    /// `push`, which went to `pushAccount`, and the time he `accepted`.
     ///
-    /// With no items, the row of a worklog whose time is gone, it goes with
-    /// what was sent until he changes it, so nothing changes in the tracker
-    /// by itself.
+    /// With no items and nothing accepted, the row of a worklog whose time is
+    /// gone, it goes with what was sent until he changes it, so nothing
+    /// changes in the tracker by itself.
     init(
         project: Project, day: Date, items: [DayLog.Item], workspace: Workspace, projectKeys: Set<String?>,
-        change: ReviewChange?, push: WorklogPush?, pushAccount: TrackerAccount?,
+        change: ReviewChange?, push: WorklogPush?, pushAccount: TrackerAccount?, accepted: AcceptedProposal? = nil,
     ) {
         var time = Tally()
         for item in items {
@@ -267,14 +272,16 @@ extension TimeReview.Row {
         let links = items.compactMap(\.entry.issueLink)
         self.project = project
         // As History's issue totals: the latest title that is not empty.
-        issue = (links.last { !$0.title.isEmpty } ?? links.last)?.issue ?? push.map {
-            Issue(trackerKind: pushAccount?.kind ?? project.trackerAccount?.kind, key: $0.issueKey, title: "")
+        let key = push?.issueKey ?? accepted?.issueKey
+        issue = (links.last { !$0.title.isEmpty } ?? links.last)?.issue ?? key.map {
+            Issue(trackerKind: pushAccount?.kind ?? project.trackerAccount?.kind, key: $0, title: "")
         }
         self.time = time
         stepMinutes = max(1, workspace.roundingStepMinutes)
-        rounded = items.isEmpty
+        proposed = accepted.map { TimeInterval($0.minutes * 60) }
+        rounded = items.isEmpty && proposed == nil
             ? TimeInterval(push?.sentSeconds ?? 0)
-            : TimeReview.rounded(time.tracked, toStep: stepMinutes)
+            : min(TimeReview.rounded(time.tracked, toStep: stepMinutes) + (proposed ?? 0), TimeReview.maximumTime)
         ownTime = change?.minutes.map { TimeInterval($0 * 60) }
         comment = change?.comment ?? ""
         isLeftOut = change?.isLeftOut ?? false
@@ -283,7 +290,7 @@ extension TimeReview.Row {
         self.projectKeys = projectKeys
         self.push = push
         self.pushAccount = pushAccount
-        start = items.map(\.start).min() ?? push?.sentStart ?? day
+        start = items.map(\.start).min() ?? push?.sentStart ?? accepted?.start ?? day
     }
 }
 
@@ -324,7 +331,8 @@ public extension TimeReview.Row {
     /// merged row starts fresh, as the owner asked: both rows lose his number
     /// and his left-out choice, so it goes with the rounded time and is sent.
     /// Both comments stay, the other row's first, then "; " and the moved
-    /// row's, cut to ``TimeReview/commentLimit``.
+    /// row's, cut to ``TimeReview/commentLimit``. Accepted agent time moves
+    /// too, see ``moveAccepted(to:in:)``.
     func relink(to issue: Issue?, in context: ModelContext, at now: Date) throws {
         guard issue?.key != self.issue?.key else { return }
         if let push, push.worklogID != nil || push.isOutcomeUnknown {
@@ -359,6 +367,7 @@ public extension TimeReview.Row {
         } else {
             own?.issueKey = issue?.key
         }
+        try moveAccepted(to: issue?.key, in: context)
         if let push {
             context.delete(push)
         }

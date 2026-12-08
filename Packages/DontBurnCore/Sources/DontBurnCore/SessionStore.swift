@@ -92,7 +92,7 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
     /// `idle_prompt` reports the lack of it, so it does not count.
     public private(set) var lastActivity: Date
     /// The state the last event set, before ``finishDelay`` is applied.
-    fileprivate var state = AgentSessionState.registered
+    fileprivate(set) var state = AgentSessionState.registered
     /// Until when a turn that stopped still reads as working.
     fileprivate var workingUntil: Date?
     /// The subagent or teammate whose prompt the session waits for, or `nil`

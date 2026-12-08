@@ -309,8 +309,8 @@ enum ReviewColumns {
 }
 
 /// A project's rows start under its workspace's and its own name, in the
-/// prototype's style for a group in a list.
-private struct ProjectHeading: View {
+/// prototype's style for a group in a list. Proposed uses it too.
+struct ProjectHeading: View {
     let workspace: Workspace
     let project: Project
 
