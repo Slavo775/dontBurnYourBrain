@@ -104,6 +104,39 @@ private func sampleAgentLog(_ desk: ReviewDesk) -> AgentTimeLog {
     #expect(try desk.acceptedLines() == ["ACM-412 195"])
 }
 
+@Test func `accepting adds to the time a relink moved onto the issue, from the earlier start`() throws {
+    let desk = try ReviewDesk()
+    try desk.entry(0, 50, on: issue412)
+    let log = agentLog([
+        workStretch(desk.webShop.id, "ACM-412", at(100), at(165)),
+        workStretch(desk.webShop.id, "ACM-415", at(60), at(75)),
+    ])
+    try desk.accept("ACM-412", in: log)
+    try desk.row("ACM-412").relink(to: issue415, in: desk.context, at: at(600))
+    #expect(try desk.acceptedLines() == ["ACM-415 75"])
+
+    try desk.accept("ACM-415", in: log)
+
+    #expect(try desk.acceptedLines() == ["ACM-415 105"])
+    #expect(try desk.context.fetch(FetchDescriptor<AcceptedProposal>()).map(\.start) == [at(60)])
+    #expect(try reviewLines(desk.review()) == ["Web shop ACM-415 50/0 → 150"])
+}
+
+@Test func `accepted time adds up to at most a day`() throws {
+    let desk = try ReviewDesk()
+    let log = sampleAgentLog(desk)
+    let earlier = AcceptedProposal(day: prague.startOfDay(for: nine), projectID: desk.webShop.id, issueKey: "ACM-412")
+    earlier.minutes = 1400
+    earlier.start = at(-500)
+    desk.context.insert(earlier)
+    try desk.context.save()
+
+    try desk.accept("ACM-412", in: log)
+
+    #expect(try desk.acceptedLines() == ["ACM-412 1440"])
+    #expect(try desk.context.fetch(FetchDescriptor<AcceptedProposal>()).map(\.start) == [at(-500)])
+}
+
 @Test func `accepted time shows only while its project's rows show`() throws {
     let desk = try ReviewDesk()
     try desk.accept("ACM-412", in: sampleAgentLog(desk))
@@ -207,4 +240,47 @@ private func sampleAgentLog(_ desk: ReviewDesk) -> AgentTimeLog {
 
     #expect(try desk.row("ACM-412").toTracker == wholeMinutes(45))
     #expect(try desk.row("ACM-412").pendingAction == .update)
+}
+
+@MainActor
+@Test func `cleared on a sent row with only proposed time, the row keeps 0:00 and the sheet lists a removal`(
+) async throws {
+    let desk = try ReviewDesk()
+    try desk.accept("ACM-436", in: sampleAgentLog(desk))
+    let tracker = WorklogTracker()
+    try await desk.sendDay(through: tracker)
+    #expect(tracker.calls("add") == ["add ACM-436 1800"])
+
+    try desk.row("ACM-436").clearProposed(in: desk.context)
+
+    let row = try desk.row("ACM-436")
+    #expect(row.proposed == nil)
+    #expect(row.ownTime == 0)
+    #expect(row.toTracker == 0)
+    #expect(row.pendingAction == .remove)
+    let steps = try await desk.sender(tracker).prepare(desk.review())
+    #expect(steps.map { "\($0.action) \($0.issueKey) \($0.seconds / 60)" } == ["remove ACM-436 30"])
+    #expect(tracker.calls("remove").isEmpty)
+}
+
+@Test func `cleared on a row whose worklog may have gone out, with only proposed time, the row keeps 0:00`() throws {
+    let desk = try ReviewDesk()
+    try desk.accept("ACM-436", in: sampleAgentLog(desk))
+    try desk.sentPush("ACM-436", id: nil, minutes: 30, start: at(200), isUnknown: true)
+    #expect(try desk.row("ACM-436").pendingAction == .add)
+
+    try desk.row("ACM-436").clearProposed(in: desk.context)
+
+    #expect(try desk.row("ACM-436").ownTime == 0)
+    #expect(try desk.row("ACM-436").pendingAction == .remove)
+}
+
+@Test func `cleared on a row never sent, with only proposed time, the row goes and keeps no number`() throws {
+    let desk = try ReviewDesk()
+    try desk.accept("ACM-436", in: sampleAgentLog(desk))
+
+    try desk.row("ACM-436").clearProposed(in: desk.context)
+
+    #expect(try desk.review().rows.isEmpty)
+    #expect(try desk.changeCount() == 0)
 }

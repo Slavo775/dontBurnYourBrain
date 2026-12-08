@@ -125,3 +125,27 @@ func `a file that cannot be read gives an empty log`(contents: Data) throws {
         #expect(try proposalLines(desk.proposed(loaded)) == ["15 Web shop ACM-436 20+15=30"])
     }
 }
+
+@Test func `a log whose stretches are all fifteen days old is empty once loaded and pruned`() throws {
+    try withTemporaryFolder { folder in
+        try filledLog().save(in: folder.url)
+        var log = AgentTimeLog.load(in: folder.url)
+        let fifteenDays = TimeInterval((AgentTimeLog.keepingDays + 1) * 24 * 60 * 60)
+
+        let dropped = log.dropExpired(at: at(70).addingTimeInterval(fifteenDays))
+        let droppedAgain = log.dropExpired(at: at(70).addingTimeInterval(fifteenDays))
+
+        #expect(dropped)
+        #expect(log == AgentTimeLog())
+        #expect(!droppedAgain)
+    }
+}
+
+@Test func `pruning keeps the stretches and closed proposals still inside their days`() {
+    var log = filledLog()
+
+    let dropped = log.dropExpired(at: at(45).addingTimeInterval(TimeInterval(AgentTimeLog.keepingDays * 86400) - 1))
+
+    #expect(!dropped)
+    #expect(log == filledLog())
+}

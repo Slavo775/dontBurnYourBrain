@@ -242,6 +242,38 @@ func `his own time is the one value he set, for every issue`(own: Int, line: Str
     #expect(try !ProposedTime.isOffered(log: log, in: desk.context, now: at(600), calendar: prague) { _ in false })
 }
 
+@Test func `agent time that only grew old is not offered, time still inside the fourteen days is`() throws {
+    let desk = try ReviewDesk()
+    // At this time the oldest day proposed is 2 January.
+    let now = local(1, 15, 20)
+    let offered = { (start: Date, end: Date) in
+        try desk.isOffered(agentLog([workStretch(desk.webShop.id, "ACM-412", start, end)]), now: now)
+    }
+
+    #expect(try !offered(local(12, 31, 10, year: 2025), local(1, 1, 18)))
+    // Ending at the oldest day's midnight leaves no time inside.
+    #expect(try !offered(local(1, 1, 23), local(1, 2)))
+    #expect(try offered(local(1, 1, 23), local(1, 2, 0, 1)))
+    // A stretch with no length on the oldest day still offers his own time.
+    #expect(try offered(local(1, 2), local(1, 2)))
+}
+
+@Test func `agent time only in projects whose tracker keeps no time is not offered`() throws {
+    let desk = try ReviewDesk()
+    let log = agentLog([
+        workStretch(desk.issues.mobileApp.id, "ACM-413", at(0), at(30)),
+        workStretch(desk.sideProject.id, "#31", at(0), at(30)),
+        workStretch(desk.issues.reading.id, "READ-1", at(0), at(30)),
+        workStretch(desk.dataPlatform.id, "GLX-88", at(0), at(30)),
+        workStretch(UUID(), "ACM-415", at(0), at(30)),
+    ])
+
+    #expect(try desk.proposed(log).days.isEmpty)
+    #expect(try !desk.isOffered(log))
+    // Web shop's tracker keeps time, so the time review is offered all the same.
+    #expect(try TimeReview.isOffered(in: desk.context, keepsTime: sampleKeepsTime))
+}
+
 @Test(arguments: [(nil, 15), (0, 0), (5, 5), (120, 120), (121, 15), (-5, 15), (Int.max, 15)] as [(Int?, Int)])
 func `his own time read back is 15 minutes unless it lies within 0 to 120`(remembered: Int?, minutes: Int) {
     #expect(ProposedTime.ownMinutes(remembered: remembered) == minutes)
