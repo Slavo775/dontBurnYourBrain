@@ -89,7 +89,7 @@ Length: 1 to 2 weeks.
 Length: 2 weeks.
 
 - Read meetings through EventKit, choose which calendars count, leave out the invitations you declined
-- Out of office: find the entries, mark the workspace or the whole day as off, keep reminders quiet
+- Out of office: find the entries, mark the workspace or the whole day as off, keep the nags quiet (cards 130 and 131)
 - Timeline for today, "free until" hint, meeting entries
 - Day plan: lay out blocks around meetings, start a planned block with one click, plan against reality in history
 

@@ -18,6 +18,11 @@ public struct WorkingHours: Hashable, Sendable {
         self.end = end
     }
 
+    /// The working day every "off all day" and "whole day off" question
+    /// uses: 9:00 to 17:00. Fixed for now: a setting replaces it once the day
+    /// plan (card #133) needs one.
+    public static let standard = WorkingHours(start: 9 * 60, end: 17 * 60)
+
     /// The working day on `day`, as real instants: from its start to its end
     /// as the clock of `calendar` shows them that day, clipped to the day.
     ///

@@ -58,7 +58,9 @@ struct AwayQuestionView: View {
     /// The meeting the time away overlaps, or `nil` with none, or once the
     /// reason it could not be read is logged.
     private var meeting: CalendarEvent? {
-        guard let context = countdown.context, let today = calendars?.today else { return nil }
+        guard let context = countdown.context, let today = countdown.dayOff.counted(calendars?.today) else {
+            return nil
+        }
         do {
             return try TimerEngine(context: context).meeting(during: away, in: today)
         } catch {

@@ -43,13 +43,13 @@ public extension TimerEngine {
 
     /// The meeting the question about `away` names, among those of `day`:
     /// the first that overlaps it, counts, see ``TimeOffDay/counts(_:)``,
-    /// and that no entry carries yet. `nil` with none, and the question asks
+    /// where time off he worked anyway counts, and that no entry carries yet. `nil` with none, and the question asks
     /// as before.
     func meeting(during away: TimeAway, in day: MeetingDay?) throws -> CalendarEvent? {
         guard let day else { return nil }
         let overlapping = day.meetings.filter { $0.start < away.end && $0.end > away.start }
         guard !overlapping.isEmpty else { return nil }
-        let timeOff = try TimeOffDay(day, in: context)
+        let timeOff = try TimeOffDay(day, in: context).withoutWorkedAnyway
         return try overlapping.first { try timeOff.counts($0) && !isTaken($0) }
     }
 
@@ -200,14 +200,14 @@ public struct MeetingQuestion: Equatable, Sendable {
 
     /// The meeting asked about at `now`, among those of `day`, or `nil`: the
     /// one that ended last, after ``askedAfter`` and by `now`, that counts,
-    /// see ``TimeOffDay/counts(_:)``, that no entry carries and during which
-    /// a block's work ran, as `engine` reads it. Call it after
-    /// ``TimerEngine/settle(at:)``.
+    /// see ``TimeOffDay/counts(_:)``, where time off he worked anyway counts,
+    /// that no entry carries and during which a block's work ran, as `engine`
+    /// reads it. Call it after ``TimerEngine/settle(at:)``.
     public func meeting(in day: MeetingDay?, with engine: TimerEngine, at now: Date) throws -> CalendarEvent? {
         guard let day else { return nil }
         let ended = day.meetings.filter { $0.end > askedAfter && $0.end <= now }
         guard !ended.isEmpty else { return nil }
-        let timeOff = try TimeOffDay(day, in: engine.context)
+        let timeOff = try TimeOffDay(day, in: engine.context).withoutWorkedAnyway
         return try ended.sorted { $0.end > $1.end }.first { try timeOff.counts($0) && engine.isWorked($0, at: now) }
     }
 

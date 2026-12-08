@@ -201,6 +201,39 @@ public struct TimeOffDay: Hashable, Sendable {
             $0.interval.start < meeting.end && meeting.start < $0.interval.end
         }
     }
+
+    /// The day with only the meetings that count, see ``counts(_:)``, so its
+    /// busy stretches, "free until" and next meeting leave out the meetings
+    /// of a workspace that is off. The app reads it of
+    /// ``withoutWorkedAnyway``, so a meeting he worked anyway during counts.
+    public var countedDay: MeetingDay {
+        MeetingDay(
+            day.bounds.start, in: day.calendar, events: day.meetings.filter(counts) + day.outOfOffice,
+            choices: day.choices,
+        )
+    }
+
+    /// The same day without the marks he worked anyway, which no longer make
+    /// a workspace off, the day quiet or a meeting "not counted".
+    var withoutWorkedAnyway: TimeOffDay {
+        TimeOffDay(day: day, marks: marks.filter { !$0.isWorkedAnyway }, calendarWorkspaceIDs: calendarWorkspaceIDs)
+    }
+
+    /// The workspaces with time off, or `nil` for every workspace, in the
+    /// order of their first marks.
+    var markedWorkspaceIDs: [UUID?] {
+        var workspaceIDs: [UUID?] = []
+        for mark in marks where !workspaceIDs.contains(mark.workspaceID) {
+            workspaceIDs.append(mark.workspaceID)
+        }
+        return workspaceIDs
+    }
+
+    private init(day: MeetingDay, marks: [TimeOffMark], calendarWorkspaceIDs: Set<UUID>) {
+        self.day = day
+        self.marks = marks
+        self.calendarWorkspaceIDs = calendarWorkspaceIDs
+    }
 }
 
 /// Why a change of time off was refused. Nothing changed.

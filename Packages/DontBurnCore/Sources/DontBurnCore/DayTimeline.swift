@@ -44,6 +44,10 @@ public struct DayTimeline {
         /// ``TimerEngine/offers(_:at:)``: Today marks it "not tracked".
         /// Always `false` for an entry and the running block.
         public let isNotTracked: Bool
+        /// Whether it counts: `false` for a meeting of a workspace that is
+        /// off at the time, see ``TimeOffDay/counts(_:)``, which Today marks
+        /// "not counted". Always `true` for an entry and the running block.
+        public var isCounted = true
 
         /// The meeting's or the running block's whole length, past the day's
         /// ends too, or an entry's length on the day.
@@ -56,10 +60,31 @@ public struct DayTimeline {
         }
     }
 
+    /// A workspace's time off inside the day that does not take its whole
+    /// working day, as Today hatches it. Never a meeting, never time worked,
+    /// never added as a meeting, and in no total. Time off he worked anyway
+    /// is left out, as it is off no longer, and time off all day has its band alone.
+    public struct OffHours: Identifiable {
+        /// The workspace, or `nil` for every workspace.
+        public let workspace: Workspace?
+        /// Where it starts on the day.
+        public let start: Date
+        /// Where it ends on the day.
+        public let end: Date
+
+        /// Unique on the day.
+        public var id: String {
+            "off \(workspace?.id.uuidString ?? "every") \(start.timeIntervalSinceReferenceDate)"
+        }
+    }
+
     /// The day, from its midnight to the next.
     public let bounds: DateInterval
     /// The items, by start, then by end.
     public let items: [Item]
+    /// The day's time off of part of a day, by workspace in the order of its
+    /// first mark, then by start. Empty without the day's meetings.
+    public let offHours: [OffHours]
 
     /// The timeline of the day that holds `day` in `calendar`, with `entries`
     /// of that day, the meetings of `meetings` when it is that day, each in
@@ -85,7 +110,8 @@ public struct DayTimeline {
         var items: [Item] = []
         // A day's meetings read before midnight are not the next day's.
         let thisDay = meetings?.bounds == bounds ? meetings : nil
-        let timeOff = try thisDay.map { try TimeOffDay($0, in: context) }
+        // A meeting he worked anyway during counts.
+        let timeOff = try thisDay.map { try TimeOffDay($0, in: context).withoutWorkedAnyway }
         for meeting in thisDay?.meetings ?? [] {
             try items.append(Item(
                 kind: .meeting(meeting),
@@ -94,6 +120,7 @@ public struct DayTimeline {
                 workspace: choices.workspaceID(of: meeting).flatMap { workspaces[$0] },
                 id: "meeting \(meeting.id) \(meeting.start.timeIntervalSinceReferenceDate)",
                 isNotTracked: (timeOff?.counts(meeting) ?? true) && engine.offers(meeting, at: now),
+                isCounted: timeOff?.counts(meeting) ?? true,
             ))
         }
         let runningID = running?.persistentModelID
@@ -116,6 +143,13 @@ public struct DayTimeline {
         }
         self.bounds = bounds
         self.items = items.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+        offHours = timeOff.map { timeOff in
+            timeOff.markedWorkspaceIDs.filter { !timeOff.isOffAllDay($0, during: .standard) }.flatMap { id in
+                timeOff.offTimes(of: id).map {
+                    OffHours(workspace: id.flatMap { workspaces[$0] }, start: $0.start, end: $0.end)
+                }
+            }
+        } ?? []
     }
 
     /// The meetings and the running block that are not over at `moment`, in

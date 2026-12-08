@@ -47,10 +47,11 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         ) { [weak self] in self?.openWindow() })
         panel.delegate = self
         // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open. Then
-        // every key while the block's or the custom block's issue picker shows.
+        // every key while the block's or the custom block's issue picker shows, or the question before a start.
         panel.onKey = { [weak self] event in
-            self?.sessions.handleIssueKey(event) ?? self?.navigation.handleIssueKey(event) ?? self?.handleKey(event)
-                ?? false
+            guard let self else { return false }
+            return sessions.handleIssueKey(event) ?? navigation.handleIssueKey(event)
+                ?? navigation.handleConfirmKey(event, with: countdown) ?? handleKey(event)
         }
         return panel
     }()
@@ -251,7 +252,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             return false
         }
         if !event.isARepeat {
-            navigation.openCustomBlock(countdown.workspaces)
+            // On a day off it is "Start a block anyway".
+            navigation.openCustomBlock(countdown.workspaces, anyway: countdown.dayOff.isQuiet)
         }
         return true
     }
@@ -288,8 +290,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
               countdown.workspaces.indices.contains(position)
         else { return false }
         if !event.isARepeat {
-            navigation.page = .main
-            countdown.start(countdown.workspaces[position])
+            navigation.start(countdown.workspaces[position], with: countdown)
         }
         return true
     }

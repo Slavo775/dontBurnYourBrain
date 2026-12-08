@@ -50,6 +50,11 @@ final class Countdown {
     /// Today's tracked time per workspace, while the panel is open.
     private(set) var totals: [DayLog.Total] = []
 
+    /// Today's time off at the latest refresh: which workspaces are off, and
+    /// whether the day is quiet, when the menu bar says "Off". Nothing is off
+    /// without a store, and only days off by hand without ``calendars``.
+    private(set) var dayOff = DayOff()
+
     /// The moment of the latest refresh, at least once a minute, and every
     /// second while a block or a break counts down in the open panel: the
     /// time the panel's meeting lines are read at.
@@ -83,6 +88,9 @@ final class Countdown {
     var meetingQuestion: MeetingQuestion
 
     let context: ModelContext?
+    /// The Mac's calendars, whose Out of office entries make a workspace
+    /// off, or `nil` without them.
+    let calendars: CalendarConnection?
     private let appStart: Date
     private let fixedTime: Date?
     @ObservationIgnored private var timer: Timer?
@@ -94,10 +102,10 @@ final class Countdown {
     /// The latest break with nothing running, still running or finished, or
     /// `nil`. A finished one keeps the end it really had, where untracked time
     /// starts. The views read it through ``panel`` and ``label``.
-    @ObservationIgnored private var idleBreak: IdleBreak?
+    @ObservationIgnored private(set) var idleBreak: IdleBreak?
     /// Where the break with nothing running and the last break length are
     /// kept across launches, or `nil` to keep them in memory only.
-    private let defaults: UserDefaults?
+    let defaults: UserDefaults?
     /// Whether a refresh is under way. Saving to the defaults posts a change,
     /// which would otherwise refresh again inside it.
     @ObservationIgnored private var isRefreshing = false
@@ -113,10 +121,12 @@ final class Countdown {
     ///
     /// The question about time away follows `awaySettings`, and notices time
     /// away through `idleTime` unless the countdown is frozen. `timeAway` and
-    /// `meetingQuestion` wait from the start, as in a scenario.
+    /// `meetingQuestion` wait from the start, as in a scenario. Each new read
+    /// of today's meetings in `calendars` refreshes it, so the day off follows.
     init(
         container: ModelContainer?,
         fixedTime: Date?,
+        calendars: CalendarConnection? = nil,
         alerts: AlertCenter? = nil,
         defaults: UserDefaults? = nil,
         idleBreak: IdleBreak? = nil,
@@ -127,6 +137,7 @@ final class Countdown {
     ) {
         context = container?.mainContext
         self.fixedTime = fixedTime
+        self.calendars = calendars
         let alerts = fixedTime == nil ? alerts : nil
         self.alerts = alerts
         askPermission = { alerts?.askPermissionIfUndetermined() }
@@ -147,6 +158,7 @@ final class Countdown {
         now = appStart
         self.meetingQuestion = meetingQuestion ?? MeetingQuestion(askedAfter: appStart)
         let next = refresh(at: appStart)
+        followCalendars()
         guard fixedTime == nil, context != nil else { return }
 
         let timer = Timer(fire: next, interval: MenuBarLabel.untrackedThreshold, repeats: true) { [weak self] _ in
@@ -315,8 +327,12 @@ final class Countdown {
             let block = try engine.runningBlock()
             let rhythm = try engine.rhythm(at: now)
             announce(status, rhythm: rhythm, workspace: block?.workspace?.name ?? "", at: now)
-            away?.follow(status.state)
-            label = MenuBarLabel(status: status, workspace: block?.workspace, untrackedSince: since, at: now)
+            dayOff = try DayOff(calendars?.today, in: context, now: now, calendar: .current)
+            // A quiet day asks nothing about time away, as with nothing running.
+            away?.follow(dayOff.isQuiet ? .idle : status.state)
+            label = MenuBarLabel(
+                status: status, workspace: block?.workspace, untrackedSince: since, at: now, isDayOff: dayOff.isQuiet,
+            )
             // Read once, for the tracked time and the totals alike.
             let today = try DayLog(day: now, in: context, now: now, calendar: .current)
             panel = running.map { CompactPanel(idleBreak: $0, at: now, tracked: today.total) }
@@ -333,6 +349,7 @@ final class Countdown {
             log.error("The timer could not be read: \(error.localizedDescription)")
             settled = nil
             label = .idle(untracked: nil)
+            dayOff = DayOff()
             panel = nil
             workspaces = []
             presets = []
@@ -365,34 +382,17 @@ final class Countdown {
     }
 }
 
-/// Keeping the latest break with nothing running and the last break length across launches.
 extension Countdown {
-    private static let breakMinutesKey = "break.lastMinutes"
-    private static let idleBreakStartKey = "break.idle.start"
-    private static let idleBreakEndKey = "break.idle.end"
-
-    /// The latest break with nothing running kept in `defaults`, or `nil` when
-    /// none is kept or what is kept is damaged.
-    private static func storedIdleBreak(in defaults: UserDefaults) -> IdleBreak? {
-        guard let start = defaults.object(forKey: idleBreakStartKey) as? Date,
-              let end = defaults.object(forKey: idleBreakEndKey) as? Date
-        else { return nil }
-        return IdleBreak(start: start, end: end)
-    }
-
-    /// Keeps the latest break with nothing running and the last break length
-    /// in the defaults, writing only what changed.
-    private func saveBreaks() {
-        guard let defaults else { return }
-        if TimerEngine.breakLength(remembered: defaults.integer(forKey: Self.breakMinutesKey)) != breakMinutes {
-            defaults.set(breakMinutes, forKey: Self.breakMinutesKey)
-        }
-        // Against the raw values, so a damaged pair is removed and a kept one is not written again.
-        for (key, date) in [(Self.idleBreakStartKey, idleBreak?.start), (Self.idleBreakEndKey, idleBreak?.end)] {
-            let stored = defaults.object(forKey: key)
-            let isKept = date.map { stored as? Date == $0 } ?? (stored == nil)
-            if !isKept {
-                defaults.set(date, forKey: key)
+    /// Refreshes each time today's meetings are read again, as after a
+    /// change in the calendar or at midnight, also while frozen.
+    private func followCalendars() {
+        guard let calendars, context != nil else { return }
+        withObservationTracking { _ = calendars.today } onChange: { [weak self] in
+            // A bare task, since `onChange` runs once, before the new day is set and on no
+            // particular actor: the refresh must read it after, on the main actor, then track again.
+            Task { @MainActor in
+                self?.reschedule()
+                self?.followCalendars()
             }
         }
     }

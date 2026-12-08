@@ -13,9 +13,14 @@ final class CommandBarModel {
             if text != oldValue {
                 selection = 0
                 failedSelection = nil
+                confirming = nil
             }
         }
     }
+
+    /// The start that asked once, its workspace off, and that the next
+    /// Return on it takes, or `nil`.
+    var confirming: Int?
 
     /// The result Return takes, counted from 0.
     private(set) var selection = 0
@@ -29,15 +34,18 @@ final class CommandBarModel {
         self.countdown = countdown
     }
 
-    /// The rows for the typed text, with the timer as it is now.
+    /// The rows for the typed text, with the timer and today's time off as
+    /// they are now: a day off first, then the commands.
     var results: [BarResult] {
-        BarCommand.commands(for: text, in: countdown.workspaces).flatMap {
-            $0.results(
-                in: countdown.state,
-                dueBreakMinutes: countdown.panel?.dueBreakMinutes,
-                lastBreakMinutes: countdown.breakMinutes,
-            )
-        }
+        BarCommand.dayOffResults(for: text, in: countdown.workspaces, dayOff: countdown.dayOff)
+            + BarCommand.commands(for: text, in: countdown.workspaces).flatMap {
+                $0.results(
+                    in: countdown.state,
+                    dueBreakMinutes: countdown.panel?.dueBreakMinutes,
+                    lastBreakMinutes: countdown.breakMinutes,
+                    dayOff: countdown.dayOff,
+                )
+            }
     }
 
     /// The result ⌘ Return takes, as ``BarCommand/commandReturnRow(in:selected:)`` says.
@@ -55,6 +63,15 @@ final class CommandBarModel {
         text = ""
         selection = 0
         failedSelection = nil
+        confirming = nil
+    }
+
+    /// Puts the name of `workspace`, which is off, in the field, and selects
+    /// its start as asked once, so the next Return starts it anyway.
+    func confirm(_ workspace: Workspace) {
+        text = workspace.name
+        confirming = results.firstIndex { $0.timeOff != nil && $0.action.startedWorkspace?.id == workspace.id }
+        selection = confirming ?? 0
     }
 
     /// Moves the selection by `step` rows, within the results.
@@ -167,7 +184,8 @@ final class CommandBarController: NSObject, NSWindowDelegate {
     /// Escape closes, ↑ and ↓ move the selection, and Return or the keypad's
     /// Enter takes it. With ⌘, a start on a typed key starts without it, see
     /// ``CommandBarModel/commandReturnSelection``. With the field empty, 1 to 3
-    /// start the first three workspaces at once. Every other key types.
+    /// start the first three workspaces at once, or ask first for one that
+    /// is off, see ``CommandBarModel/confirm(_:)``. Every other key types.
     /// Returns whether the key was used.
     ///
     /// A held key acts once, as in the panel. While an input method is still
@@ -198,8 +216,14 @@ final class CommandBarController: NSObject, NSWindowDelegate {
         guard model.text.isEmpty, event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
               let key = event.characters.flatMap({ Int($0) }), model.quickStarts.indices.contains(key - 1)
         else { return false }
-        if !event.isARepeat {
-            countdown.start(model.quickStarts[key - 1])
+        let workspace = model.quickStarts[key - 1]
+        if event.isARepeat {
+            return true
+        }
+        if countdown.dayOff.off(workspace.id)?.asksBeforeStart == true {
+            model.confirm(workspace)
+        } else {
+            countdown.start(workspace)
             if !countdown.lastStepFailed {
                 close()
             }
@@ -207,11 +231,20 @@ final class CommandBarController: NSObject, NSWindowDelegate {
         return true
     }
 
-    /// Takes the result at `index`. One that is refused stays, with its reason.
+    /// Takes the result at `index`. One that is refused stays, with its
+    /// reason. A start for a workspace that is off asks once first: it is
+    /// taken on the second Return, and marks the time off worked anyway.
     private func take(_ index: Int) {
         guard model.results.indices.contains(index) else { return }
         let result = model.results[index]
         guard result.refusal == nil else { return }
+        if result.timeOff != nil, let workspace = result.action.startedWorkspace {
+            guard model.confirming == index else {
+                model.confirming = index
+                return
+            }
+            countdown.workAnyway(byStarting: workspace)
+        }
         if countdown.take(result.action) {
             close()
         } else {
@@ -252,8 +285,20 @@ extension Countdown {
         case .endBreak: perform(.breakOrEndBreak)
         case .extend: perform(.extend)
         case .endBlock: endBlock()
+        case let .takeDayOff(workspace): return takeDayOff(for: workspace)
+        case let .takeBackDayOff(workspace): return takeBackDayOff(for: workspace)
         }
         return !lastStepFailed
+    }
+}
+
+extension BarAction {
+    /// The workspace a start starts, or `nil` for any other action.
+    var startedWorkspace: Workspace? {
+        switch self {
+        case let .start(workspace, _, _), let .startWithoutIssue(workspace, _): workspace
+        default: nil
+        }
     }
 }
 

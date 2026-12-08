@@ -113,23 +113,26 @@ public extension SampleData {
     /// ``calendarReader(in:)`` with hours read in `calendar`, the choices
     /// kept in `context`, and a stand-in permission that starts as `access`
     /// and never reaches macOS. With `now`, it also reads the meetings of the
-    /// day that holds it, see ``CalendarConnection/today``.
+    /// day that holds it, see ``CalendarConnection/today``. It also serves
+    /// `events`, such as ``outOfOffice(_:on:in:)``.
     @MainActor
     static func calendarConnection(
         access: CalendarAccess, context: ModelContext, calendar: Calendar, now: (() -> Date)? = nil,
+        events: [CalendarEvent] = [],
     ) -> CalendarConnection {
         CalendarConnection(
-            permission: StandInCalendarPermission(access), reader: calendarReader(in: calendar), context: context,
-            today: now.map { (calendar, $0) },
+            permission: StandInCalendarPermission(access), reader: calendarReader(in: calendar, events: events),
+            context: context, today: now.map { (calendar, $0) },
         )
     }
 
     /// A reader of the sample ``calendars`` that serves ``meetings(on:in:)``
     /// on every day it is asked about, with hours read in `calendar`, for the
-    /// sample data. Each call gives a new reader, whose saved events are its
-    /// own. Nothing counts until a ``CalendarChoice`` says so.
-    static func calendarReader(in calendar: Calendar) -> SampleCalendar {
-        SampleCalendar(calendars: calendars) { interval in
+    /// sample data, and `events` beside them. Each call gives a new reader,
+    /// whose saved events are its own. Nothing counts until a
+    /// ``CalendarChoice`` says so.
+    static func calendarReader(in calendar: Calendar, events: [CalendarEvent] = []) -> SampleCalendar {
+        SampleCalendar(calendars: calendars, events: events) { interval in
             var meetings: [CalendarEvent] = []
             var day = calendar.startOfDay(for: interval.start)
             while day < interval.end {
@@ -185,5 +188,92 @@ public extension SampleData {
             start: bounds.start, end: bounds.end, isAllDay: true, answer: .notAnInvitation,
         )
         return timed + [offsite]
+    }
+}
+
+/// The Out of office the Dev build adds to the sample data with
+/// `-DontBurnSampleTimeOff`, on the sample's day and the day before, so each
+/// state of a day off can be looked at, in History too. The day before,
+/// Globex's was worked anyway. Without the argument the sample is as it was.
+///
+/// The raw values are the values the argument takes.
+public enum SampleTimeOff: String, Sendable {
+    /// Globex is out of office all day, and the other workspaces start as usual.
+    case globex
+    /// Acme and Globex are out of office all day in their calendars, and
+    /// Personal, which has none, has the day off by hand, so the whole day is off.
+    case every
+    /// Globex is out of office for the morning, from 9:00 to 13:00.
+    case halfDay = "half-day"
+
+    /// The case `raw` names, or `nil` for any other value, or one longer
+    /// than 16 characters, which is not read at all.
+    public init?(launchArgument raw: String?) {
+        guard let raw, raw.utf8.count <= 16 else { return nil }
+        self.init(rawValue: raw)
+    }
+}
+
+public extension SampleData {
+    /// The Out of office entries of `timeOff` in the sample ``calendars``, on
+    /// the day that holds `day` and on the day before, with hours read in
+    /// `calendar`. Each is titled "Out of office" and shows as unavailable.
+    static func outOfOffice(_ timeOff: SampleTimeOff, on day: Date, in calendar: Calendar) -> [CalendarEvent] {
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: day)
+        return outOfOfficeEntries(timeOff, on: day, in: calendar)
+            + (yesterday.map { outOfOfficeEntries(timeOff, on: $0, in: calendar) } ?? [])
+    }
+
+    /// The entries of ``outOfOffice(_:on:in:)`` on the day that holds `day` alone.
+    private static func outOfOfficeEntries(
+        _ timeOff: SampleTimeOff, on day: Date, in calendar: Calendar,
+    ) -> [CalendarEvent] {
+        let bounds = MeetingDay.bounds(ofDayContaining: day, in: calendar)
+        let stamp = Int(bounds.start.timeIntervalSince1970)
+        func entry(_ name: String, _ calendarID: String, _ start: Date, _ end: Date, allDay: Bool) -> CalendarEvent {
+            CalendarEvent(
+                id: "sample-out-of-office-\(name)-\(stamp)", calendarID: calendarID, title: "Out of office",
+                start: start, end: end, isAllDay: allDay, answer: .notAnInvitation, availability: .unavailable,
+            )
+        }
+        switch timeOff {
+        case .globex:
+            return [entry("globex", calendars[1].id, bounds.start, bounds.end, allDay: true)]
+        case .every:
+            return [
+                entry("acme", calendars[0].id, bounds.start, bounds.end, allDay: true),
+                entry("globex", calendars[1].id, bounds.start, bounds.end, allDay: true),
+            ]
+        case .halfDay:
+            guard let start = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: bounds.start),
+                  let end = calendar.date(bySettingHour: 13, minute: 0, second: 0, of: bounds.start)
+            else { return [] }
+            return [entry("globex-morning", calendars[1].id, start, end, allDay: false)]
+        }
+    }
+
+    /// Marks the sample workspace Globex's Out of office of `timeOff` on the
+    /// day before `now` worked anyway, and for ``SampleTimeOff/every`` takes
+    /// the day that holds `now` in `calendar` off by hand for Personal. Pass
+    /// the sample store in memory.
+    static func seedTimeOff(
+        _ timeOff: SampleTimeOff, into context: ModelContext, now: Date, calendar: Calendar,
+    ) throws {
+        let workspaces = try context.fetch(FetchDescriptor<Workspace>())
+        let planner = TimeOffPlanner(context: context)
+        let globex = workspaces.first { $0.name == "Globex" }
+        if let globex, let yesterday = calendar.date(byAdding: .day, value: -1, to: now) {
+            let choices = CalendarChoices([
+                CalendarChoice(calendarID: calendars[1].id, isCounted: true, workspaceID: globex.id),
+            ])
+            let entries = outOfOfficeEntries(timeOff, on: yesterday, in: calendar)
+            let day = MeetingDay(yesterday, in: calendar, events: entries, choices: choices)
+            for mark in try TimeOffDay(day, in: context).marks {
+                try planner.markWorkedAnyway(mark)
+            }
+        }
+        if timeOff == .every, let personal = workspaces.first(where: { $0.name == "Personal" }) {
+            try planner.takeDayOff(now, in: calendar, for: personal)
+        }
     }
 }

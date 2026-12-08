@@ -250,6 +250,18 @@ public final class CalendarConnection {
         return MeetingDay(now, in: clock.calendar, events: events, choices: choices)
     }
 
+    /// The days of `interval` in `calendar`, from midnight to midnight, each
+    /// with the events of the listed calendars that count, read once now, so
+    /// History marks a past day's Out of office without keeping it. While the
+    /// permission is not allowed, or no listed calendar counts, the days have
+    /// none, and only days off by hand show.
+    public func days(in interval: DateInterval, calendar: Calendar) async throws -> [MeetingDay] {
+        let counted = access == .allowed ? Set(groups.flatMap(\.rows).filter(\.isCounted).map(\.id)) : []
+        let events = counted.isEmpty ? [] : try await reader.events(touching: interval, in: counted)
+        // Read after the wait, so a choice saved meanwhile is in.
+        return MeetingDay.days(in: interval, calendar: calendar, events: events, choices: choices)
+    }
+
     /// Asks for the permission when nobody asked yet, then reads as
     /// ``reload()`` does. The one place the app asks: "Connect calendars".
     public func connect() async throws {

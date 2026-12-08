@@ -59,6 +59,7 @@ final class OutsideCommands {
             let action = try OutsideCommand.action(
                 for: text, in: countdown.state, workspaces: countdown.workspaces,
                 dueBreakMinutes: countdown.panel?.dueBreakMinutes, lastBreakMinutes: countdown.breakMinutes,
+                dayOff: countdown.dayOff,
             )
             // Without a store the countdown takes nothing, and says nothing failed.
             guard countdown.hasStore, countdown.take(action) else { throw .failed }
@@ -127,6 +128,8 @@ private extension BarAction {
         case .endBreak: String(localized: "Ended the break")
         case .extend: String(localized: "Added 15 minutes")
         case .endBlock: String(localized: "Ended the block")
+        // Never taken from outside, see OutsideCommand.isAllowed(_:).
+        case .takeDayOff, .takeBackDayOff: dayOffTitle(self) ?? ""
         }
     }
 }

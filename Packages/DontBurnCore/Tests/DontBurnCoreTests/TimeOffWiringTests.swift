@@ -88,15 +88,29 @@ private func today(_ desk: Desk, _ events: [CalendarEvent], at now: Double) thro
     #expect(try today(desk, [designReview, globexSync], at: 50) == ["Globex sync", "Design review"])
 }
 
-@Test func `worked anyway, the time stays off, so a meeting in it is still not offered`() throws {
+/// Card #131: a mark worked anyway no longer makes its workspace off, so a
+/// meeting in its hours counts and is offered again.
+@Test func `worked anyway, the time counts again, so a meeting in it is offered, and the mark stands`() throws {
     let desk = try acmeBlock()
     try desk.timeOff.markWorkedAnyway(#require(TimeOffDay(ninesDay(desk, [acmeAway]), in: desk.context).marks.first))
 
-    #expect(try asked(desk, [designReview, acmeAway], at: 50) == nil)
-    #expect(try today(desk, [designReview, acmeAway], at: 50) == ["Design review"])
-    // With the entry gone, the mark stands on its own times.
-    #expect(try today(desk, [designReview], at: 50) == ["Design review"])
+    #expect(try asked(desk, [designReview, acmeAway], at: 50) == designReview)
+    #expect(try today(desk, [designReview, acmeAway], at: 50) == ["Design review +"])
+    // With the entry gone, the mark stands on its own times, and still takes nothing off.
+    #expect(try markLines(TimeOffDay(ninesDay(desk, [designReview]), in: desk.context), desk) == [
+        "Acme calendar 15 10:00–15 11:00 *",
+    ])
+    #expect(try today(desk, [designReview], at: 50) == ["Design review +"])
     #expect(try asked(desk, [globexSync], at: 50) == globexSync)
+}
+
+@Test func `worked anyway, the question about time away names a meeting in that time again`() throws {
+    let desk = try acmeBlock()
+    let early = meetingEvent(15, 25)
+
+    #expect(try desk.engine.meeting(during: away(20, 40), in: ninesDay(desk, [early, acmeAway])) == nil)
+    try desk.timeOff.markWorkedAnyway(#require(TimeOffDay(ninesDay(desk, [acmeAway]), in: desk.context).marks.first))
+    #expect(try desk.engine.meeting(during: away(20, 40), in: ninesDay(desk, [early, acmeAway])) == early)
 }
 
 @Test func `an OOO entry shown as free with others invited is offered as a meeting, as any meeting is`() throws {

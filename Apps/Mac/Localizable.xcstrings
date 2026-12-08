@@ -1,16 +1,32 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
     "%@ %@ is removed for good." : {
 
     },
     "%@ (archived)" : {
 
     },
+    "%@ are out of office" : {
+
+    },
     "%@ block finished" : {
 
     },
     "%@ calendar" : {
+
+    },
+    "%@ calendar, not counted" : {
 
     },
     "%@ can't read your calendars." : {
@@ -44,6 +60,9 @@
     "%@ is not running." : {
 
     },
+    "%@ is out of office" : {
+
+    },
     "%@ less than tracked" : {
 
     },
@@ -62,6 +81,12 @@
           }
         }
       }
+    },
+    "%@ off" : {
+
+    },
+    "%@ out of office" : {
+
     },
     "%@ was in your calendar" : {
 
@@ -131,6 +156,9 @@
     "%@, running" : {
 
     },
+    "%@." : {
+
+    },
     "%@. %@ In all, %@." : {
       "localizations" : {
         "en" : {
@@ -154,12 +182,25 @@
     "%@. Nothing tracked." : {
 
     },
+    "%@. Press Return again to start anyway." : {
+
+    },
     "%@. Work, %@. Breaks, %@. Total, %@." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@. Work, %2$@. Breaks, %3$@. Total, %4$@."
+          }
+        }
+      }
+    },
+    "%@: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@."
           }
         }
       }
@@ -307,6 +348,58 @@
       }
     },
     "%lld waiting" : {
+
+    },
+    "**%@ is out of office** all day" : {
+
+    },
+    "**%@ is out of office** for the rest of the day" : {
+
+    },
+    "**%@ is out of office** from %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "**%1$@ is out of office** from %2$@"
+          }
+        }
+      }
+    },
+    "**%@ is out of office** until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "**%1$@ is out of office** until %2$@"
+          }
+        }
+      }
+    },
+    "**%@ out of office** %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "**%1$@ out of office** %2$@"
+          }
+        }
+      }
+    },
+    "**%@ out of office** %@, worked anyway" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "**%1$@ out of office** %2$@, worked anyway"
+          }
+        }
+      }
+    },
+    "**%@ out of office** all day" : {
+
+    },
+    "**%@ out of office** all day, worked anyway" : {
 
     },
     "5 minutes before a block ends" : {
@@ -705,6 +798,12 @@
     "Day" : {
 
     },
+    "Day off" : {
+
+    },
+    "Day off, no reminders today" : {
+
+    },
     "Default block" : {
 
     },
@@ -772,6 +871,12 @@
 
     },
     "Entry" : {
+
+    },
+    "Every workspace" : {
+
+    },
+    "Every workspace has today off. Type off alone to take it back." : {
 
     },
     "Everything is in the tracker" : {
@@ -972,6 +1077,29 @@
         }
       }
     },
+    "Meeting from %@ to %@, %@, %@, not counted" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Meeting from %1$@ to %2$@, %3$@, %4$@, not counted"
+          }
+        }
+      }
+    },
+    "Meeting from %@ to %@, %@, not counted" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Meeting from %1$@ to %2$@, %3$@, not counted"
+          }
+        }
+      }
+    },
+    "Meeting, not counted" : {
+
+    },
     "Minutes without input before it asks" : {
 
     },
@@ -1067,6 +1195,9 @@
     "No presets yet" : {
 
     },
+    "No reminders today" : {
+
+    },
     "No sessions on this Mac." : {
 
     },
@@ -1102,6 +1233,9 @@
 
     },
     "Note" : {
+
+    },
+    "Nothing else is planned, so untracked time is not counted." : {
 
     },
     "Nothing goes out until you press Send. Worklogs are seen by everyone who sees the issue." : {
@@ -1141,6 +1275,9 @@
 
     },
     "Ochre" : {
+
+    },
+    "Off" : {
 
     },
     "On a break" : {
@@ -1198,6 +1335,18 @@
 
     },
     "Other agents" : {
+
+    },
+    "Out of office all day" : {
+
+    },
+    "Out of office for the rest of the day" : {
+
+    },
+    "Out of office from %@" : {
+
+    },
+    "Out of office until %@" : {
 
     },
     "Page" : {
@@ -1529,6 +1678,9 @@
     "Start" : {
 
     },
+    "Start %@ anyway?" : {
+
+    },
     "Start %@ for %@" : {
 
     },
@@ -1542,7 +1694,13 @@
         }
       }
     },
+    "Start a block anyway" : {
+
+    },
     "Start a block when you're ready." : {
+
+    },
+    "Start anyway" : {
 
     },
     "Start at login" : {
@@ -1592,7 +1750,19 @@
     "Take a break" : {
 
     },
+    "Take back today off" : {
+
+    },
+    "Take back today off for %@" : {
+
+    },
     "Take each group with this command out of the file by hand:" : {
+
+    },
+    "Take today off" : {
+
+    },
+    "Take today off for %@" : {
 
     },
     "Task" : {
@@ -1659,6 +1829,9 @@
 
     },
     "The data could not be opened" : {
+
+    },
+    "The day off comes from an Out of office entry. Change it in the calendar." : {
 
     },
     "The end must be after the start." : {
@@ -1751,6 +1924,9 @@
     "The stand-in refuses every registration." : {
 
     },
+    "The time off stays in History, marked as worked anyway." : {
+
+    },
     "The tracker asked to wait. Try again in a few minutes." : {
 
     },
@@ -1832,6 +2008,9 @@
 
     },
     "Time for a break" : {
+
+    },
+    "Time off" : {
 
     },
     "Time review" : {
@@ -2052,6 +2231,9 @@
     "Work" : {
 
     },
+    "Work anyway" : {
+
+    },
     "Working" : {
 
     },
@@ -2068,6 +2250,9 @@
 
     },
     "You can also type" : {
+
+    },
+    "You took the day off" : {
 
     },
     "account gone" : {
@@ -2099,6 +2284,19 @@
     },
     "failed" : {
 
+    },
+    "from %@" : {
+
+    },
+    "from %@ until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "from %1$@ until %2$@"
+          }
+        }
+      }
     },
     "hook installed" : {
 
@@ -2157,6 +2355,9 @@
 
     },
     "no breaks" : {
+
+    },
+    "not counted" : {
 
     },
     "not found" : {
@@ -2250,6 +2451,9 @@
 
     },
     "to send" : {
+
+    },
+    "until %@" : {
 
     },
     "“%@” already belongs to %@." : {

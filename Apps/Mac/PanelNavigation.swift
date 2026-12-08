@@ -18,6 +18,17 @@ final class PanelNavigation {
         case breakLength
         /// The issue picker, for the custom block or the running block.
         case issue
+        /// The question before a start for a workspace that is off, see ``pendingStart``.
+        case confirmStart
+    }
+
+    /// A start for a workspace that is off, which waits for "Start anyway".
+    struct PendingStart {
+        let workspace: Workspace
+        /// How the workspace is off.
+        let off: WorkspaceOff
+        /// The start itself.
+        let start: @MainActor (Countdown) -> Void
     }
 
     var page = Page.main
@@ -55,6 +66,15 @@ final class PanelNavigation {
     /// The issue the custom block names, or `nil` for none.
     var customIssue: Issue?
 
+    /// Whether the custom block form was opened from "Start a block anyway"
+    /// on a day off. Its Start then asks nothing more, since that was the confirmation.
+    private(set) var isStartingAnyway = false
+
+    /// The start that ``Page/confirmStart`` asks about, or `nil`.
+    private(set) var pendingStart: PendingStart?
+    /// The page the question goes back to.
+    @ObservationIgnored private var pageBeforeConfirm = Page.main
+
     /// The open issue picker, which the ``Page/issue`` page shows, or `nil`.
     private(set) var issuePicker: IssuePicker?
     /// The page the picker goes back to.
@@ -64,8 +84,11 @@ final class PanelNavigation {
     /// Opens the current issue's address, an `https` one, in the browser.
     @ObservationIgnored private var openAddress: ((URL) -> Void)?
 
-    /// Opens the custom block form with the first of `workspaces` chosen.
-    func openCustomBlock(_ workspaces: [Workspace]) {
+    /// Opens the custom block form with the first of `workspaces` chosen,
+    /// from "Start a block anyway" when `anyway`.
+    func openCustomBlock(_ workspaces: [Workspace], anyway: Bool = false) {
+        isStartingAnyway = anyway
+        pendingStart = nil
         customWorkspace = workspaces.first
         customMinutes = workspaces.first?.defaultBlockMinutes ?? WorkspaceRoster.defaultBlockMinutes
         customPreset = workspaces.first?.focusPreset?.id
@@ -75,15 +98,79 @@ final class PanelNavigation {
         page = .customBlock
     }
 
-    /// Starts the custom block on `countdown` and returns to the main page.
+    /// Starts the custom block on `countdown` and returns to the main page,
+    /// or asks first while its workspace is off, see ``start(_:with:_:)``.
+    /// Opened from "Start a block anyway", it starts at once and marks the
+    /// time off worked anyway.
     func startCustomBlock(with countdown: Countdown) {
         guard let customWorkspace else { return }
-        page = .main
         // A project archived or untracked in Settings since it was chosen is off its pop-up: start with none.
         let project = customProject.flatMap { ProjectRoster.offered(in: customWorkspace).contains($0) ? $0 : nil }
         // The issue was chosen for that project, so it goes with it.
         let issue = customProject != nil && project == nil ? nil : customIssue
-        countdown.start(customWorkspace, minutes: customMinutes, presetID: customPreset, project: project, issue: issue)
+        let minutes = customMinutes, presetID = customPreset
+        let start = { @MainActor (countdown: Countdown) in
+            countdown.start(customWorkspace, minutes: minutes, presetID: presetID, project: project, issue: issue)
+        }
+        guard isStartingAnyway else { return self.start(customWorkspace, with: countdown, start) }
+        isStartingAnyway = false
+        page = .main
+        countdown.workAnyway(byStarting: customWorkspace)
+        start(countdown)
+    }
+
+    /// Starts `workspace` on `countdown` with `start`, at its defaults unless
+    /// given, and returns to the main page. While the workspace is off, it
+    /// asks once first on ``Page/confirmStart``, see ``WorkspaceOff/asksBeforeStart``.
+    func start(
+        _ workspace: Workspace, with countdown: Countdown, _ start: (@MainActor (Countdown) -> Void)? = nil,
+    ) {
+        let start = start ?? { $0.start(workspace) }
+        guard let off = countdown.dayOff.off(workspace.id), off.asksBeforeStart else {
+            page = .main
+            start(countdown)
+            return
+        }
+        if page != .confirmStart {
+            pageBeforeConfirm = page
+        }
+        pendingStart = PendingStart(workspace: workspace, off: off, start: start)
+        page = .confirmStart
+    }
+
+    /// "Start anyway": marks the time off worked anyway, then takes the
+    /// start that waits, and returns to the main page.
+    func confirmStart(with countdown: Countdown) {
+        guard let pending = pendingStart else { return }
+        pendingStart = nil
+        page = .main
+        countdown.workAnyway(byStarting: pending.workspace)
+        pending.start(countdown)
+    }
+
+    /// Back from the question to the page the start came from. Nothing starts.
+    func cancelStart() {
+        pendingStart = nil
+        page = pageBeforeConfirm
+    }
+
+    /// A key while the question before a start shows: Return or the
+    /// keypad's Enter starts anyway, Escape goes back, and every other key
+    /// without ⌘, ⌃ or ⌥ does nothing, so a number key starts nothing else.
+    /// `nil` when the question does not show, or for a key with ⌘, ⌃ or ⌥,
+    /// which keeps its meaning.
+    func handleConfirmKey(_ event: NSEvent, with countdown: Countdown) -> Bool? {
+        guard page == .confirmStart, event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else {
+            return nil
+        }
+        if !event.isARepeat {
+            switch event.keyCode {
+            case 36, 76: confirmStart(with: countdown)
+            case 53: cancelStart()
+            default: break
+            }
+        }
+        return true
     }
 
     /// Break, on its button or on B: starts the planned break that is due,
