@@ -92,11 +92,14 @@ public enum SampleData {
     ///
     /// Every block and entry is placed relative to `now`: finished entries in
     /// the hours before it, one manual entry a day before it, and planned
-    /// blocks after it. Nothing is running. The presets the app comes with are
+    /// blocks after it, where the plan allows them, see
+    /// ``plannedStarts(after:minutes:calendar:)``. Nothing is running. The presets the app comes with are
     /// there too, and no workspace names one. Web shop has a Jira account, and
     /// its done block and two work entries link ``issues``. Side project has a
     /// Trello account on its board, and links nothing.
-    public static func seed(into context: ModelContext, now: Date) throws {
+    /// With a `calendar`, the planned blocks keep clear of the sample meetings
+    /// of `now`'s day in it, as the app's sample calendar shows them.
+    public static func seed(into context: ModelContext, now: Date, calendar: Calendar? = nil) throws {
         try FocusPreset.seedDefaults(into: context)
         func minutes(_ value: Int) -> Date {
             now.addingTimeInterval(TimeInterval(value * 60))
@@ -117,9 +120,10 @@ public enum SampleData {
         let acmeBlock = TimeBlock(workspace: acme, plannedStart: minutes(-180), plannedMinutes: 90, state: .done)
         try acmeBlock.assign(webShop)
         try acmeBlock.link(issues[0], from: acmeTracker)
-        let globexBlock = TimeBlock(workspace: globex, plannedStart: minutes(30), plannedMinutes: 60)
+        let planned = plannedStarts(after: now, minutes: [60, 45], calendar: calendar)
+        let globexBlock = TimeBlock(workspace: globex, plannedStart: planned[0], plannedMinutes: 60)
         try globexBlock.assign(dataPlatform)
-        let personalBlock = TimeBlock(workspace: personal, plannedStart: minutes(120), plannedMinutes: 45)
+        let personalBlock = TimeBlock(workspace: personal, plannedStart: planned[1], plannedMinutes: 45)
         try personalBlock.assign(sideProject)
 
         let work = TimeEntry(workspace: acme, start: minutes(-180), end: minutes(-130), block: acmeBlock)
@@ -154,6 +158,30 @@ public enum SampleData {
             context.insert(model)
         }
         try context.save()
+    }
+
+    /// Where planned blocks of `minutes` each start, in turn: from two hours
+    /// after `now`, past the running block of every ``TimerScenario``, and
+    /// half an hour after the block before, each at the first quarter hour
+    /// clear of every timed sample meeting of `now`'s day in `calendar`,
+    /// counted or not, so the plan allows it and no meeting shares its lane.
+    /// Without a calendar there are no meetings to keep clear of.
+    static func plannedStarts(after now: Date, minutes: [Int], calendar: Calendar?) -> [Date] {
+        let meetings = calendar.map { meetings(on: now, in: $0).filter { !$0.isAllDay } } ?? []
+        // Every time zone in use lies a whole number of quarter hours off UTC.
+        func quarter(_ date: Date) -> Date {
+            Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 900).rounded(.up) * 900)
+        }
+        var from = now.addingTimeInterval(2 * 60 * 60)
+        return minutes.map { minutes in
+            let length = TimeInterval(minutes * 60)
+            var start = quarter(from)
+            while let meeting = meetings.first(where: { $0.start < start + length && $0.end > start }) {
+                start = quarter(meeting.end)
+            }
+            from = start + length + 30 * 60
+            return start
+        }
     }
 
     /// The sample accounts, given to their projects: Acme's Jira to `webShop`,

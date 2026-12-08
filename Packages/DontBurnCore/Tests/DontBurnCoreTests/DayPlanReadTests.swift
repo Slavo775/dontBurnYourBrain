@@ -196,7 +196,8 @@ import Testing
     #expect(plan.due == nil)
     #expect(plan.running == stretch(monday(9), monday(10, 5)))
     #expect(summary.workspaces.map(\.workspace.name) == ["Acme"])
-    #expect(summary.workspaces.map(\.planned) == [0])
+    // The running 9:00–10:05 counts whole in Acme's plan column.
+    #expect(summary.workspaces.map(\.planned) == [mins(65)])
     #expect(summary.workspaces.map(\.done) == [mins(45)])
     #expect(try desk.engine.settle(at: monday(10, 5)) == .idle)
     try expectHistoryKeepsRules(desk.context)

@@ -29,6 +29,8 @@ struct DontBurnApp: App {
     @State private var trackers: TrackerConnections?
     /// Commands from outside, whose switch Settings shows. Kept for the life of the app.
     @State private var outsideCommands: OutsideCommands
+    /// The working day's hours, the countdown's, which Today and Settings share.
+    @State private var workingHours: WorkingHoursSetting
 
     /// The open store, or `nil` when it could not be opened.
     private let container: ModelContainer?
@@ -46,24 +48,12 @@ struct DontBurnApp: App {
         let localContainer = Self.openLocalStore(sampleSessions: sampleSessions, sampleProjects: container)
         self.container = container
         self.localContainer = localContainer
-        // The sample data keeps its breaks and the question's settings in
-        // memory, so a run with it leaves nothing in the defaults.
-        let awaySettings = AwaySettings(
-            defaults: sampleData ? nil : .standard,
-            thresholdMinutes: Self.launchArgument("DontBurnAwayMinutes").flatMap(AwayStandIn.thresholdMinutes(from:)),
-        )
-        let idleCycle = Self.launchArgument("DontBurnSimulatedIdle").flatMap(AwayStandIn.idleCycle(from:))
         let calendars = CalendarConnection.followed(sampleData: sampleData, local: localContainer, synced: container)
-        let countdown = Countdown(
-            container: container, fixedTime: Self.fixedTime, calendars: calendars,
-            alerts: AlertCenter(),
-            defaults: sampleData ? nil : .standard,
-            idleBreak: scenario?.idleBreak(at: now),
-            awaySettings: awaySettings,
-            idleTime: idleCycle.map { SimulatedIdleTime(launch: .now, cycle: $0) } ?? SystemIdleTime(),
-            timeAway: scenario?.timeAway(at: now), meetingQuestion: scenario?.meetingQuestion(at: now),
+        let (countdown, awaySettings) = Self.countdown(
+            container: container, calendars: calendars, scenario: scenario, now: now, sampleData: sampleData,
         )
         _awaySettings = State(initialValue: awaySettings)
+        _workingHours = State(initialValue: countdown.workingHours)
         let trackers = Self.trackers(sampleData: sampleData, container: container)
         _trackers = State(initialValue: trackers)
         let (sessions, outsideCommands) = Self.startSessions(sample: sampleSessions, now: now, countdown: countdown)
@@ -90,6 +80,33 @@ struct DontBurnApp: App {
         _terminalFocus = State(initialValue: terminalFocus)
         _settings = State(initialValue: settings)
         Self.applyAppearance()
+    }
+
+    /// The countdown of this launch over `container` and `calendars`, at
+    /// `now`, with the sample timer's `scenario`, and the settings of its
+    /// question about time away. The sample data keeps its breaks, the
+    /// question's settings and the working hours in memory, so a run with it
+    /// leaves nothing in the defaults.
+    private static func countdown(
+        container: ModelContainer?, calendars: CalendarConnection?, scenario: TimerScenario?, now: Date,
+        sampleData: Bool,
+    ) -> (Countdown, AwaySettings) {
+        let defaults: UserDefaults? = sampleData ? nil : .standard
+        let awaySettings = AwaySettings(
+            defaults: defaults,
+            thresholdMinutes: launchArgument("DontBurnAwayMinutes").flatMap(AwayStandIn.thresholdMinutes(from:)),
+        )
+        let idleCycle = launchArgument("DontBurnSimulatedIdle").flatMap(AwayStandIn.idleCycle(from:))
+        let countdown = Countdown(
+            container: container, fixedTime: fixedTime, calendars: calendars,
+            alerts: AlertCenter(),
+            defaults: defaults,
+            idleBreak: scenario?.idleBreak(at: now),
+            awaySettings: awaySettings,
+            idleTime: idleCycle.map { SimulatedIdleTime(launch: .now, cycle: $0) } ?? SystemIdleTime(),
+            timeAway: scenario?.timeAway(at: now), meetingQuestion: scenario?.meetingQuestion(at: now),
+        )
+        return (countdown, awaySettings)
     }
 
     /// The trackers' connections of this launch, see
@@ -213,7 +230,7 @@ struct DontBurnApp: App {
         do {
             if sampleData {
                 let container = try ModelStore.inMemory()
-                try SampleData.seed(into: container.mainContext, now: now)
+                try SampleData.seed(into: container.mainContext, now: now, calendar: .current)
                 try SampleData.seedHistory(into: container.mainContext, now: now, calendar: .current)
                 try SampleData.seedReview(into: container.mainContext, now: now, calendar: .current)
                 try SampleData.seedWorklogs(into: container.mainContext, now: now, calendar: .current)
@@ -307,25 +324,8 @@ struct DontBurnApp: App {
                 terminalFocus: terminalFocus, awaySettings: awaySettings,
                 commandBarShortcut: statusItem.commandBar?.shortcut, switcherShortcut: sessionSwitcher.shortcut,
                 alerts: statusItem.alerts, trackers: trackers, outsideCommands: outsideCommands,
-                proposals: sessions?.proposals, navigation: settings,
+                proposals: sessions?.proposals, navigation: settings, workingHours: workingHours,
             )
-        }
-    }
-}
-
-extension Bundle {
-    /// The name the bundle gives the app, so the Dev build names itself as Dev.
-    var displayName: String {
-        object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-            ?? object(forInfoDictionaryKey: "CFBundleName") as? String
-            ?? ""
-    }
-
-    /// The temporary folder the sample folders and sessions lie in, named
-    /// after the bundle identifier, or `nil` without one.
-    var sampleRoot: URL? {
-        bundleIdentifier.map {
-            FileManager.default.temporaryDirectory.appending(path: "\($0).sample", directoryHint: .isDirectory)
         }
     }
 }

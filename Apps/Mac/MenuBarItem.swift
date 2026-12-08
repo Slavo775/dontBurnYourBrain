@@ -91,6 +91,9 @@ final class Countdown {
     /// The Mac's calendars, whose Out of office entries make a workspace
     /// off, or `nil` without them.
     let calendars: CalendarConnection?
+    /// The working day's hours, kept in ``defaults``, during which a
+    /// workspace is off all day. Today plans the day in them too.
+    let workingHours: WorkingHoursSetting
     private let appStart: Date
     private let fixedTime: Date?
     @ObservationIgnored private var timer: Timer?
@@ -115,14 +118,16 @@ final class Countdown {
     /// when there is no store. With `fixedTime` it is computed for that
     /// instant, acts at that instant, never ticks and gives no alerts.
     ///
-    /// `defaults` keeps the latest break with nothing running and the last
-    /// break length across launches. Without it, as for the sample data, both
-    /// stay in memory and start from `idleBreak` and the default length.
+    /// `defaults` keeps the latest break with nothing running, the last
+    /// break length and the working hours across launches. Without it, as
+    /// for the sample data, they stay in memory and start from `idleBreak`,
+    /// the default length and 9:00 to 17:00.
     ///
     /// The question about time away follows `awaySettings`, and notices time
     /// away through `idleTime` unless the countdown is frozen. `timeAway` and
     /// `meetingQuestion` wait from the start, as in a scenario. Each new read
-    /// of today's meetings in `calendars` refreshes it, so the day off follows.
+    /// of today's meetings in `calendars`, and each change of the working
+    /// hours, refreshes it, so the day off follows.
     init(
         container: ModelContainer?,
         fixedTime: Date?,
@@ -138,6 +143,7 @@ final class Countdown {
         context = container?.mainContext
         self.fixedTime = fixedTime
         self.calendars = calendars
+        workingHours = WorkingHoursSetting(defaults: defaults)
         let alerts = fixedTime == nil ? alerts : nil
         self.alerts = alerts
         askPermission = { alerts?.askPermissionIfUndetermined() }
@@ -158,7 +164,7 @@ final class Countdown {
         now = appStart
         self.meetingQuestion = meetingQuestion ?? MeetingQuestion(askedAfter: appStart)
         let next = refresh(at: appStart)
-        followCalendars()
+        followChanges()
         guard fixedTime == nil, context != nil else { return }
 
         let timer = Timer(fire: next, interval: MenuBarLabel.untrackedThreshold, repeats: true) { [weak self] _ in
@@ -327,7 +333,7 @@ final class Countdown {
             let block = try engine.runningBlock()
             let rhythm = try engine.rhythm(at: now)
             announce(status, rhythm: rhythm, workspace: block?.workspace?.name ?? "", at: now)
-            dayOff = try DayOff(calendars?.today, in: context, now: now, calendar: .current)
+            dayOff = try readDayOff(in: context, at: now)
             // A quiet day asks nothing about time away, as with nothing running.
             away?.follow(dayOff.isQuiet ? .idle : status.state)
             label = MenuBarLabel(
@@ -379,21 +385,5 @@ final class Countdown {
             for: status, rhythm: rhythm, workspace: workspace, settings: alerts.settings, at: now,
         )
         alerts.schedule(plan, at: now)
-    }
-}
-
-extension Countdown {
-    /// Refreshes each time today's meetings are read again, as after a
-    /// change in the calendar or at midnight, also while frozen.
-    private func followCalendars() {
-        guard let calendars, context != nil else { return }
-        withObservationTracking { _ = calendars.today } onChange: { [weak self] in
-            // A bare task, since `onChange` runs once, before the new day is set and on no
-            // particular actor: the refresh must read it after, on the main actor, then track again.
-            Task { @MainActor in
-                self?.reschedule()
-                self?.followCalendars()
-            }
-        }
     }
 }

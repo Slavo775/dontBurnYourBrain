@@ -37,7 +37,7 @@ public enum WorkspaceOff: Hashable, Sendable {
 /// or the day quiet, for the rest of that day. With no calendar and no day
 /// off by hand nothing is off, the day is not quiet, and nothing in the
 /// interface changes. Off all day and the whole day off are read during the
-/// working hours given, ``WorkingHours/standard`` by default.
+/// working hours given: the app passes the user's, from Settings, General.
 public struct DayOff: Sendable {
     /// The day's time off, every mark, or `nil` for none, as with no store.
     public let timeOff: TimeOffDay?

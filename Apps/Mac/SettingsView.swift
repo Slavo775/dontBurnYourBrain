@@ -56,13 +56,15 @@ struct SettingsView: View {
     /// shows, or `nil` without sessions.
     let proposals: ProposalSettings?
     @Bindable var navigation: SettingsNavigation
+    /// The working day's hours, which General sets.
+    var workingHours = WorkingHoursSetting(defaults: nil)
 
     var body: some View {
         TabView(selection: $navigation.tab) {
             Tab("General", systemImage: "gearshape", value: .general) {
                 GeneralPane(
                     awaySettings: awaySettings, outsideCommands: outsideCommands,
-                    instruction: hookSetup.commandInstruction, alerts: alerts,
+                    instruction: hookSetup.commandInstruction, alerts: alerts, workingHours: workingHours,
                 )
             }
             Tab("Workspaces", systemImage: "square.grid.2x2", value: .workspaces) {
@@ -130,17 +132,20 @@ struct SettingsView: View {
     }
 }
 
-/// The General tab: the alerts' switches, the question about time away, the
-/// Start at login switch, commands from outside, and the app's version at the bottom.
+/// The General tab: the working hours, the alerts' switches, the question
+/// about time away, the Start at login switch, commands from outside, and the
+/// app's version at the bottom.
 private struct GeneralPane: View {
     let awaySettings: AwaySettings
     let outsideCommands: OutsideCommands
     let instruction: OutsideCommandInstruction?
     let alerts: AlertCenter?
+    let workingHours: WorkingHoursSetting
     @State private var isNotificationRefused = false
 
     var body: some View {
         Form {
+            WorkingHoursSection(setting: workingHours)
             AlertSection("When a block ends", kind: .blockEnd)
             AlertSection("When a break ends", kind: .breakEnd)
             AlertSection("When a focus interval ends", kind: .focusEnd)
@@ -259,6 +264,55 @@ private struct AwaySection: View {
             .accessibilityValue(Text(settings.thresholdMinutes, format: .number))
             .disabled(!settings.asks)
         }
+    }
+}
+
+/// Settings, General: when the working day starts and ends, in steps of a
+/// quarter hour. The end never comes at or before the start.
+struct WorkingHoursSection: View {
+    let setting: WorkingHoursSetting
+
+    var body: some View {
+        let hours = setting.hours
+        let step = DayPlanner.step
+        // As the other sections of General: a titled group, the explanation in its last row.
+        Section("Working hours") {
+            row("Starts at", spoken: "Working day starts at", in: 0 ... hours.end - step, minutes: Binding(
+                get: { hours.start }, set: { setting.set(WorkingHours(start: $0, end: hours.end)) },
+            ))
+            row("Ends at", spoken: "Working day ends at", in: hours.start + step ... 24 * 60, minutes: Binding(
+                get: { hours.end }, set: { setting.set(WorkingHours(start: hours.start, end: $0)) },
+            ))
+            Text("The same on every day. The day plan's target is their length.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// One time: its name at the left, its value at the right by the stepper's
+    /// arrows, as the planned block's Start, in quarter hours.
+    private func row(
+        _ title: LocalizedStringKey, spoken: LocalizedStringKey, in range: ClosedRange<Int>, minutes: Binding<Int>,
+    ) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 6) {
+                Text(verbatim: Self.clock(minutes.wrappedValue))
+                    .monospacedDigit()
+                Stepper(title, value: minutes, in: range, step: DayPlanner.step)
+                    .labelsHidden()
+                    .accessibilityLabel(spoken)
+                    .accessibilityValue(Text(verbatim: Self.clock(minutes.wrappedValue)))
+            }
+        }
+    }
+
+    /// `minutes` after midnight as the clock shows them, such as 9:00, or
+    /// "midnight" for the next one.
+    private static func clock(_ minutes: Int) -> String {
+        guard minutes < 24 * 60 else { return String(localized: "midnight") }
+        let start = Calendar.current.startOfDay(for: .now)
+        let time = Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: start)
+        return timeOfDay(time ?? start)
     }
 }
 

@@ -186,6 +186,15 @@ public struct MeetingDay: Hashable, Sendable {
 }
 
 public extension MeetingDay {
+    /// The meetings and Out of office entries of the day that holds `day` in
+    /// `calendar`: `today` or `later`, as the calendars last gave them, when
+    /// it is theirs, otherwise none, as without a calendar.
+    static func shown(on day: Date, today: MeetingDay?, later: MeetingDay?, in calendar: Calendar) -> MeetingDay {
+        let bounds = bounds(ofDayContaining: day, in: calendar)
+        return [today, later].compactMap(\.self).first { $0.bounds == bounds }
+            ?? MeetingDay(day, in: calendar, events: [], choices: CalendarChoices([]))
+    }
+
     /// How long the user is free at a moment, as "Nothing running" says it.
     enum FreeTime: Hashable, Sendable {
         /// Free until a meeting starts at this moment: "Free until 11:30".

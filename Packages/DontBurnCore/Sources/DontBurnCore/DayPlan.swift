@@ -18,10 +18,16 @@ public struct WorkingHours: Hashable, Sendable {
         self.end = end
     }
 
-    /// The working day every "off all day" and "whole day off" question
-    /// uses: 9:00 to 17:00. Fixed for now: a setting replaces it once the day
-    /// plan (card #133) needs one.
+    /// The working day until the user sets his own in Settings, General:
+    /// 9:00 to 17:00.
     public static let standard = WorkingHours(start: 9 * 60, end: 17 * 60)
+
+    /// Whether the hours make a working day the setting takes: from midnight
+    /// on, at least one ``DayPlanner/step`` long, ending by the next midnight.
+    /// So the setting's steppers always have a quarter hour to move in.
+    public var isValid: Bool {
+        start >= 0 && end - start >= DayPlanner.step && end <= 24 * 60
+    }
 
     /// The working day on `day`, as real instants: from its start to its end
     /// as the clock of `calendar` shows them that day, clipped to the day.
@@ -76,6 +82,8 @@ public struct DayPlan {
     /// ``now`` as ``TimerEngine`` derives it, so a pause moves its end later,
     /// or `nil` when no block runs.
     public let running: DateInterval?
+    /// The running block's workspace, whose planned time counts ``running``.
+    let runningWorkspace: Workspace?
     let context: ModelContext
 
     /// The plan of `day`, read from `context` as it stands at `now`.
@@ -92,9 +100,11 @@ public struct DayPlan {
             sortBy: [SortDescriptor(\.plannedStart)],
         )).filter { $0.plannedStart >= dayStart || $0.plannedInterval.end > dayStart }
         let engine = TimerEngine(context: context)
-        running = try engine.runningBlock().map { block in
+        let runningBlock = try engine.runningBlock()
+        running = runningBlock.map { block in
             DateInterval(start: block.plannedStart, end: max(block.plannedStart, engine.plannedEnd(of: block, at: now)))
         }
+        runningWorkspace = runningBlock?.workspace
         self.day = day
         self.now = now
         self.context = context
@@ -184,15 +194,24 @@ public extension DayPlan {
     /// each moment once: times that overlap within one number are not added
     /// twice.
     struct Summary {
-        /// The day's target: the working day's length.
+        /// The day's target: the working day's length, without the hours
+        /// left out, those when every workspace is off.
         public let target: TimeInterval
+        /// The time of the working day something covers, each moment once:
+        /// a meeting that counts, a planned block, the running block from
+        /// its start to its planned end, or a work entry up to ``DayPlan/now``.
+        /// Without the hours left out of ``target``, so it never exceeds it.
+        /// "Planned 6:00 of 8:00" reads it against ``target``.
+        public let planned: TimeInterval
         /// The time the meetings that count take.
         public let meetings: TimeInterval
-        /// The planned and done time of each workspace that has either:
-        /// active ones in their order, then archived ones.
+        /// The planned and done time of each workspace that has either,
+        /// the running block's time too: active ones in their order, then
+        /// archived ones.
         public let workspaces: [WorkspaceTime]
         /// The time left without a plan: the length of ``DayPlan/gaps(in:)``,
-        /// from ``DayPlan/now`` on, so time that passed without a plan is not in it.
+        /// from ``DayPlan/now`` on, so time that passed without a plan is not in
+        /// it, without the hours left out of ``target``. A whole day off has none.
         public let unplanned: TimeInterval
     }
 
@@ -201,8 +220,10 @@ public extension DayPlan {
     struct WorkspaceTime: Identifiable {
         /// The workspace, archived or not.
         public let workspace: Workspace
-        /// The time its planned blocks take, missed ones included. A block
-        /// that was started is no longer planned: its tracked work counts as done.
+        /// The time its planned blocks take, missed ones included, and its
+        /// running block from its start to its planned end, as ``DayPlan/running``
+        /// gives it. The running block's tracked work also counts as done, and
+        /// a block that ended counts only as done.
         public let planned: TimeInterval
         /// The time its work entries cover up to ``DayPlan/now``, from the
         /// timer or typed by hand. Breaks and meeting entries are not counted.
@@ -214,9 +235,12 @@ public extension DayPlan {
         }
     }
 
-    /// The summary of the plan for `workingDay`, clipped to the day. Done
-    /// time is read from the store.
-    func summary(of workingDay: DateInterval) throws -> Summary {
+    /// The summary of the plan for `workingDay`, clipped to the day, its
+    /// target, planned and unplanned time without the time `offTimes` cover.
+    /// A workspace's planned time
+    /// counts its running block whole, so its row shows the day's plan as it
+    /// stands. Done time is read from the store.
+    func summary(of workingDay: DateInterval, leavingOut offTimes: [DateInterval] = []) throws -> Summary {
         let window = clipped(workingDay)
         let doneWindow = DateInterval(start: window.start, end: max(window.start, min(window.end, now)))
         var workspaces: [PersistentIdentifier: Workspace] = [:]
@@ -226,6 +250,10 @@ public extension DayPlan {
             guard let workspace = block.workspace else { continue }
             workspaces[workspace.persistentModelID] = workspace
             planned[workspace.persistentModelID, default: []].append(block.plannedInterval)
+        }
+        if let running, let workspace = runningWorkspace {
+            workspaces[workspace.persistentModelID] = workspace
+            planned[workspace.persistentModelID, default: []].append(running)
         }
         for entry in try workEntries(touching: doneWindow) {
             guard let workspace = entry.workspace else { continue }
@@ -243,11 +271,17 @@ public extension DayPlan {
             }
             .filter { $0.planned > 0 || $0.done > 0 }
             .sorted { $0.workspace.isListed(before: $1.workspace) }
+        let taken = day.busy + blocks.map(\.plannedInterval) + (running.map { [$0] } ?? [])
+            + done.values.flatMap(\.self)
+        // The working day without the hours left out, which nothing counts in.
+        let counted = Self.stretches(of: window, outside: offTimes)
         return Summary(
-            target: window.duration,
+            target: counted.reduce(0) { $0 + $1.duration },
+            planned: counted.reduce(0) { $0 + Self.covered(by: taken, within: $1) },
             meetings: Self.covered(by: day.busy, within: window),
             workspaces: times,
-            unplanned: gaps(in: window).reduce(0) { $0 + $1.duration },
+            unplanned: gaps(in: window).flatMap { Self.stretches(of: $0, outside: offTimes) }
+                .reduce(0) { $0 + $1.duration },
         )
     }
 

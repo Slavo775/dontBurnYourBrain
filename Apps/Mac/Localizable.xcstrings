@@ -44,12 +44,25 @@
     "%@ finished" : {
 
     },
+    "%@ free, click to add a block" : {
+
+    },
     "%@ from %@ to %@, %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ from %2$@ to %3$@, %4$@"
+          }
+        }
+      }
+    },
+    "%@ from %@ to %@, %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@ to %3$@, %4$@, %5$@"
           }
         }
       }
@@ -147,6 +160,16 @@
     "%@, Dev build" : {
 
     },
+    "%@, done %@, planned %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, done %2$@, planned %3$@"
+          }
+        }
+      }
+    },
     "%@, not tracked" : {
 
     },
@@ -155,6 +178,16 @@
     },
     "%@, paused" : {
 
+    },
+    "%@, planned %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, planned %2$@"
+          }
+        }
+      }
     },
     "%@, running" : {
 
@@ -436,6 +469,15 @@
     "A block can't be longer than a day." : {
 
     },
+    "A block can't end in the past." : {
+
+    },
+    "A block can't start in the past." : {
+
+    },
+    "A block has to stay inside its day." : {
+
+    },
     "A break can't be longer than a day." : {
 
     },
@@ -448,8 +490,28 @@
     "A file could not be written. settings.json is unchanged." : {
 
     },
+    "A meeting from %@ to %@ is in the way." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A meeting from %1$@ to %2$@ is in the way."
+          }
+        }
+      }
+    },
     "A meeting starts at %@" : {
 
+    },
+    "A planned block from %@ to %@ is in the way." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A planned block from %1$@ to %2$@ is in the way."
+          }
+        }
+      }
     },
     "A preset splits a block into focus intervals and breaks." : {
 
@@ -475,7 +537,23 @@
     "Add %@" : {
 
     },
+    "Add %@ block" : {
+
+    },
+    "Add %@ block, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Add %1$@ block, %2$@"
+          }
+        }
+      }
+    },
     "Add 15 minutes" : {
+
+    },
+    "Add a block" : {
 
     },
     "Add a comment" : {
@@ -868,6 +946,9 @@
     "Dismiss %@" : {
 
     },
+    "Drag to move, drag the bottom edge to change the length. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, Delete removes it." : {
+
+    },
     "Earlier in this session" : {
 
     },
@@ -895,6 +976,9 @@
     "Ended the break" : {
 
     },
+    "Ends at" : {
+
+    },
     "Enter the API key, with letters and digits only." : {
 
     },
@@ -920,6 +1004,9 @@
 
     },
     "Every workspace has today off. Type off alone to take it back." : {
+
+    },
+    "Every workspace is off then." : {
 
     },
     "Everything is in the tracker" : {
@@ -1100,6 +1187,9 @@
     "Long break minutes" : {
 
     },
+    "Longer" : {
+
+    },
     "Meeting" : {
 
     },
@@ -1146,6 +1236,9 @@
     "Meeting, not counted" : {
 
     },
+    "Meetings" : {
+
+    },
     "Minutes without input before it asks" : {
 
     },
@@ -1163,6 +1256,12 @@
       }
     },
     "More than one project of %@ uses Jira. Type the whole key." : {
+
+    },
+    "Move earlier" : {
+
+    },
+    "Move later" : {
 
     },
     "Name" : {
@@ -1241,6 +1340,9 @@
     "No number key" : {
 
     },
+    "No plan yet for %@ of the day." : {
+
+    },
     "No presets yet" : {
 
     },
@@ -1291,6 +1393,9 @@
 
     },
     "Nothing has been sent yet." : {
+
+    },
+    "Nothing is left without a plan." : {
 
     },
     "Nothing is logged until you accept it and send it from Time review." : {
@@ -1428,6 +1533,25 @@
     "Paused the block" : {
 
     },
+    "Plan %@" : {
+
+    },
+    "Plan tomorrow" : {
+
+    },
+    "Planned %@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Planned %1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "Planned block" : {
+
+    },
     "Presets can't be shown or changed right now." : {
 
     },
@@ -1509,6 +1633,9 @@
           }
         }
       }
+    },
+    "Remove block" : {
+
     },
     "Remove this account" : {
 
@@ -1694,6 +1821,9 @@
     "Shortcuts" : {
 
     },
+    "Shorter" : {
+
+    },
     "Show" : {
 
     },
@@ -1796,6 +1926,9 @@
     "Starting at login is off for %@. Allow it in System Settings → Login Items." : {
 
     },
+    "Starts at" : {
+
+    },
     "Stays out until you choose an issue." : {
 
     },
@@ -1842,6 +1975,9 @@
 
     },
     "Testing" : {
+
+    },
+    "That leaves the block no time." : {
 
     },
     "The %@ block ends soon." : {
@@ -1958,6 +2094,9 @@
     "The last %lld days" : {
 
     },
+    "The plan could not be changed." : {
+
+    },
     "The profile has no settings.json." : {
 
     },
@@ -1965,6 +2104,12 @@
 
     },
     "The review could not be read" : {
+
+    },
+    "The running block is in the way until %@." : {
+
+    },
+    "The same on every day. The day plan's target is their length." : {
 
     },
     "The session switcher uses this shortcut." : {
@@ -2050,6 +2195,12 @@
     "This account's Trello address can't be used. Remove the account and add it again." : {
 
     },
+    "This block has no workspace" : {
+
+    },
+    "This block is no longer planned." : {
+
+    },
     "This can't be done right now." : {
 
     },
@@ -2057,6 +2208,15 @@
 
     },
     "This entry's block is still running. Only its note can change until the block ends." : {
+
+    },
+    "This issue doesn't fit the block's project." : {
+
+    },
+    "This project belongs to another workspace." : {
+
+    },
+    "This project's time is not tracked, so a block can't name it." : {
 
     },
     "This session's tab is gone." : {
@@ -2111,6 +2271,9 @@
 
     },
     "Token" : {
+
+    },
+    "Tomorrow" : {
 
     },
     "Total" : {
@@ -2313,6 +2476,15 @@
     "Working" : {
 
     },
+    "Working day ends at" : {
+
+    },
+    "Working day starts at" : {
+
+    },
+    "Working hours" : {
+
+    },
     "Workspace" : {
 
     },
@@ -2377,6 +2549,9 @@
 
     },
     "cut out like a pause" : {
+
+    },
+    "done" : {
 
     },
     "failed" : {
@@ -2448,7 +2623,16 @@
     "macOS runs this copy from a temporary place, so a hook would stop working. Move the app to Applications, then open it again." : {
 
     },
+    "midnight" : {
+
+    },
     "min" : {
+
+    },
+    "missed" : {
+
+    },
+    "missed, %@" : {
 
     },
     "no block" : {
@@ -2494,6 +2678,15 @@
 
     },
     "paused, %@ left" : {
+
+    },
+    "plan" : {
+
+    },
+    "planned" : {
+
+    },
+    "planned, %@" : {
 
     },
     "proposed" : {

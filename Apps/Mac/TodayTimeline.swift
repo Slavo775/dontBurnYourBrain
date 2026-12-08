@@ -10,7 +10,8 @@ import SwiftUI
 /// list. A meeting that is over and not tracked says so, with "Add as
 /// meeting", which asks for a workspace when its calendar has none.
 ///
-/// VoiceOver reads the items alone, in time order.
+/// VoiceOver reads the items alone, in time order. With a plan, the day's
+/// planned blocks and its free gaps show too, see ``TimelinePlan``.
 struct TodayTimeline: View {
     let timeline: DayTimeline
     let now: Date
@@ -18,8 +19,10 @@ struct TodayTimeline: View {
     let workspaces: [Workspace]
     /// Takes a meeting as meeting entries in the workspace with that identifier.
     let addMeeting: (CalendarEvent, UUID) -> Void
+    /// The day's plan, or `nil` for none.
+    var plan: TimelinePlan?
 
-    private static let hourHeight: CGFloat = 44
+    static let hourHeight: CGFloat = 44
     /// The hours' column, left of the first line: a 38 pt label and its gap.
     private static let gutter: CGFloat = 46
     /// The room between an item and the lines' ends.
@@ -32,6 +35,8 @@ struct TodayTimeline: View {
     private static let offerSpan: TimeInterval = 30 * 60
 
     @State private var position = ScrollPosition()
+    /// What shows of the day, in its own coordinates, so a chosen item is scrolled into view.
+    @State private var visible = CGRect.zero
 
     var body: some View {
         let hours = hourMarks
@@ -54,14 +59,31 @@ struct TodayTimeline: View {
             .padding(.trailing, 28)
         }
         .scrollPosition($position)
+        .onScrollGeometryChange(for: CGRect.self, of: \.visibleRect) { visible = $1 }
+        .onChange(of: plan?.choice.item) { _, item in reveal(item) }
         // The window's title bar is see-through, so the hours that scroll up
         // would stand behind the title. They stop at its edge instead.
         .clipped()
-        .onAppear {
-            // The line an hour before now at the top, with its label whole above it, so what comes next is in view.
-            let hour = max(Int(now.timeIntervalSince(timeline.bounds.start) / 3600) - 1, 0)
-            position.scrollTo(y: Self.edgeRoom + CGFloat(hour) * Self.hourHeight - 12)
-        }
+        .onAppear(perform: scrollToStart)
+        // Each day opens scrolled to its own morning.
+        .onChange(of: timeline.bounds.start, scrollToStart)
+    }
+
+    /// Scrolls the line an hour before now to the top, with its label whole
+    /// above it, so what comes next is in view. On another day, an hour
+    /// before its working day.
+    private func scrollToStart() {
+        let from = timeline.bounds.contains(now) ? now : plan?.workingDay.start ?? timeline.bounds.start
+        let hour = max(Int(from.timeIntervalSince(timeline.bounds.start) / 3600) - 1, 0)
+        position.scrollTo(y: Self.edgeRoom + CGFloat(hour) * Self.hourHeight - 12)
+    }
+
+    /// Scrolls the plan's `item` into view, with room above it, unless it shows already.
+    private func reveal(_ item: PlanChoice.Item?) {
+        guard let item, let span = plan?.span(of: item, in: timeline.bounds) else { return }
+        let top = Self.edgeRoom + y(span.start)
+        guard top < visible.minY || Self.edgeRoom + y(span.end) > visible.maxY else { return }
+        position.scrollTo(y: max(top - Self.hourHeight / 2, 0))
     }
 
     /// Each item in its lane, right of the hours' gutter, and the line at now
@@ -72,7 +94,8 @@ struct TodayTimeline: View {
         let items = timeline.items
         let ends = items.map(drawnEnd)
         let places = Self.places(
-            ofUnsorted: zip(items, ends).map { ($0.start, $1) } + timeline.offHours.map { ($0.start, $0.end) },
+            ofUnsorted: zip(items, ends).map { ($0.start, $1) } + timeline.offHours.map { ($0.start, $0.end) }
+                + (plan?.spans(in: timeline.bounds) ?? []),
         )
         return ZStack(alignment: .topLeading) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -97,6 +120,9 @@ struct TodayTimeline: View {
                     .offset(x: slot.minX, y: slot.minY)
                     .accessibilitySortPriority(place.priority)
             }
+            if let plan {
+                planLayer(plan, places: places.dropFirst(items.count + timeline.offHours.count), width: width)
+            }
             nowLine(width: width)
                 .zIndex(1)
         }
@@ -105,7 +131,7 @@ struct TodayTimeline: View {
 
     /// Where a span from `start` to `end` is drawn in `place`, 1 pt off each
     /// end, so items that touch stay apart.
-    private func slot(from start: Date, to end: Date, in place: Place, width: CGFloat) -> CGRect {
+    func slot(from start: Date, to end: Date, in place: Place, width: CGFloat) -> CGRect {
         let laneWidth = (width - 2 * Self.itemInset) / CGFloat(place.lanes)
         let top = y(start)
         return CGRect(
@@ -173,58 +199,6 @@ struct TodayTimeline: View {
     private var hourMarks: [Date] {
         let count = Int((timeline.bounds.duration / 3600).rounded(.up))
         return (0 ..< count).map { timeline.bounds.start.addingTimeInterval(TimeInterval($0) * 3600) }
-    }
-
-    /// A span's lane, how many lanes its group has, and its priority for
-    /// VoiceOver, which reads the spans in time order.
-    private struct Place {
-        let lane: Int
-        let lanes: Int
-        let priority: Double
-    }
-
-    /// The ``Place`` of each of `spans`, in any order, after ``places(of:)``.
-    /// Spans that start together keep their order.
-    private static func places(ofUnsorted spans: [(start: Date, end: Date)]) -> [Place] {
-        let order = spans.indices.sorted { (spans[$0].start, $0) < (spans[$1].start, $1) }
-        var result = Array(repeating: Place(lane: 0, lanes: 1, priority: 0), count: spans.count)
-        for (rank, (index, place)) in zip(order, places(of: order.map { spans[$0] })).enumerated() {
-            result[index] = Place(lane: place.lane, lanes: place.lanes, priority: Double(spans.count - rank))
-        }
-        return result
-    }
-
-    /// The lane of each of `items`, the spans as drawn in the order of their
-    /// starts, and how many lanes its group has. A group is a run of items
-    /// that overlap one another, directly or through others. Each item takes
-    /// the first lane free at its start.
-    private static func places(of items: [(start: Date, end: Date)]) -> [(lane: Int, lanes: Int)] {
-        var places: [(lane: Int, lanes: Int)] = []
-        var ends: [Date] = []
-        var groupStart = 0
-        var groupEnd = Date.distantPast
-        func closeGroup(before index: Int) {
-            for member in groupStart ..< index {
-                places[member].lanes = ends.count
-            }
-            ends = []
-            groupStart = index
-        }
-        for (index, item) in items.enumerated() {
-            if item.start >= groupEnd {
-                closeGroup(before: index)
-            }
-            if let free = ends.firstIndex(where: { $0 <= item.start }) {
-                places.append((free, 1))
-                ends[free] = item.end
-            } else {
-                places.append((ends.count, 1))
-                ends.append(item.end)
-            }
-            groupEnd = max(groupEnd, item.end)
-        }
-        closeGroup(before: items.count)
-        return places
     }
 }
 
