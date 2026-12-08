@@ -34,7 +34,8 @@ final class AlertCenter {
     /// Only the changes in the queue read and write it.
     @ObservationIgnored private var pending: [PlannedAlert] = []
     /// The planned blocks' notifications last asked for, and last handed on, as ``wanted`` and ``pending``.
-    @ObservationIgnored var wantedDue: [DueBlockAlert] = []
+    /// `nil` until the first plan, so the first one always replaces, and sweeps what an earlier launch left.
+    @ObservationIgnored var wantedDue: [DueBlockAlert]?
     @ObservationIgnored var pendingDue: [DueBlockAlert] = []
     /// Each change waits for the one before, so a removal never overtakes an earlier add.
     @ObservationIgnored private var lastChange: Task<Void, Never>?
@@ -109,7 +110,7 @@ final class AlertCenter {
             isAskingPermission = false
             // Both plans, since each adds its requests only while notifications are allowed.
             await replacePending(with: wanted)
-            await replacePendingDue(with: wantedDue)
+            await replacePendingDue(with: wantedDue ?? [])
         }
     }
 

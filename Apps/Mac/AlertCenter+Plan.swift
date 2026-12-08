@@ -8,9 +8,10 @@ import UserNotifications
 /// ``DueBlockAlert``'s.
 extension AlertCenter {
     /// Replaces the pending notifications of planned blocks with `plan`, the
-    /// one for `now`, when it changed, as ``DueBlockAlert/isChange(from:to:at:)`` says.
+    /// one for `now`, when it changed, as ``DueBlockAlert/isChange(from:to:at:)``
+    /// says, and always the first time after a launch, even with an empty plan.
     func schedule(due plan: [DueBlockAlert], at now: Date) {
-        guard DueBlockAlert.isChange(from: wantedDue, to: plan, at: now) else { return }
+        guard wantedDue.map({ DueBlockAlert.isChange(from: $0, to: plan, at: now) }) ?? true else { return }
         wantedDue = plan
         enqueue { [self] in await replacePendingDue(with: plan) }
     }
