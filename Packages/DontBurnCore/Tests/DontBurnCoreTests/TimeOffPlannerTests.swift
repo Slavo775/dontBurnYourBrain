@@ -6,32 +6,6 @@ import Testing
 // Card #130: taking a day off by hand and back, marking time off worked
 // anyway, and what a stored record does when its entry moves or goes.
 
-/// Each stored record as `workspace source start–end key`, with `*` when he
-/// worked anyway, read as ``markLines(_:_:)`` names them, sorted, since
-/// records that start together come in no set order.
-private func recordLines(_ desk: Desk) throws -> [String] {
-    let names = [desk.acme.id: "Acme", desk.globex.id: "Globex", desk.personal.id: "Personal"]
-    return try desk.records().map { record in
-        let name = record.workspaceID.map { names[$0] ?? "?" } ?? "all"
-        let worked = record.isWorkedAnyway ? " *" : ""
-        let key = record.calendarEventKey ?? "-"
-        return "\(name) \(record.source) \(onClock(record.start))–\(onClock(record.end)) \(key)\(worked)"
-    }
-    .sorted()
-}
-
-/// The one mark of `day`.
-private func onlyMark(_ day: TimeOffDay) throws -> TimeOffMark {
-    try #require(day.marks.count == 1)
-    return try #require(day.marks.first)
-}
-
-/// The one mark of `day` that an Out of office entry makes.
-private func entryMark(_ day: TimeOffDay) throws -> TimeOffMark {
-    try #require(day.marks.count { $0.source == .calendar } == 1)
-    return try #require(day.marks.first { $0.source == .calendar })
-}
-
 // MARK: - A day off by hand
 
 @Test func `a day off by hand runs from midnight to midnight, for one workspace or for all`() throws {
