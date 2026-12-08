@@ -170,7 +170,7 @@ private func sampleDesk() throws -> Desk {
     #expect(summary.workspaces.map(\.done) == [mins(10), 0, mins(30)])
 }
 
-@Test func `the target and the unplanned time leave out the time off given, once, within the working day`() throws {
+@Test func `the target, planned and unplanned time leave out the time off, once, within the working day`() throws {
     let desk = try Desk()
     try desk.add(desk.acme, monday(11), 60)
     let plan = try desk.dayPlan(at: morning)
@@ -180,9 +180,11 @@ private func sampleDesk() throws -> Desk {
 
     // 9:00–10:30 and 16:00–17:00 off.
     #expect(summary.target == mins(480 - 90 - 60))
-    #expect(summary.planned == mins(60 + 60 + 30))
+    // 10:30–11:00 of the weekly, whose first half is off, Acme's 11:00–12:00 and the sync 14:00–14:30.
+    #expect(summary.planned == mins(30 + 60 + 30))
     // 12:00–14:00 and 14:30–16:00: the gaps 9:00–10:00 and 16:00–17:00 are off.
     #expect(summary.unplanned == mins(120 + 90))
     #expect(try plan.summary(of: mondayWorkingDay, leavingOut: []).target == mins(480))
+    #expect(try plan.summary(of: mondayWorkingDay, leavingOut: []).planned == mins(60 + 60 + 30))
     #expect(try plan.summary(of: mondayWorkingDay, leavingOut: []).unplanned == mins(60 + 120 + 150))
 }
