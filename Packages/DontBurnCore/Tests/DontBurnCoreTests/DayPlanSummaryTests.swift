@@ -45,8 +45,9 @@ private func sampleDesk() throws -> Desk {
     // 9:00–9:15 of the breakfast, 10:00–11:30 of the weekly and the planning together, and 14:00–14:30.
     #expect(summary.meetings == mins(15 + 90 + 30))
     #expect(summary.workspaces.map(\.workspace.name) == ["Acme", "Globex", "Personal"])
-    // Acme: the missed 9:15–10:00 and 12:30–13:30. Globex: 15:00–15:45. Personal: 16:30–17:00 of its hour.
-    #expect(summary.workspaces.map(\.planned) == [mins(45 + 60), mins(45), mins(30)])
+    // Acme: the missed 9:15–10:00 and 12:30–13:30. Globex: 15:00–15:45 and the running
+    // 11:40–12:25. Personal: 16:30–17:00 of its hour.
+    #expect(summary.workspaces.map(\.planned) == [mins(45 + 60), mins(45 + 45), mins(30)])
     // Acme: 9:00–10:00 once, from the typed and the tracked entry. Globex: 11:40–12:00, no meeting, no break.
     #expect(summary.workspaces.map(\.done) == [mins(60), mins(20), 0])
     // From noon: 12:25–12:30 after the running block, 13:30–14:00, 14:30–15:00 and 15:45–16:30.
@@ -81,7 +82,7 @@ private func sampleDesk() throws -> Desk {
     #expect(summary.unplanned == mins(60 + 180 + 30 + 60))
 }
 
-@Test func `a started block leaves planned time, its work counts as done, and its time left is not free`() throws {
+@Test func `a started block is planned as running, its work counts as done, and its time left is not free`() throws {
     let desk = try Desk()
     let block = try desk.add(desk.acme, monday(11), 60)
     try desk.add(desk.acme, monday(15), 30)
@@ -89,7 +90,8 @@ private func sampleDesk() throws -> Desk {
 
     let summary = try desk.dayPlan(at: monday(11, 40)).summary(of: mondayWorkingDay)
 
-    #expect(summary.workspaces.map(\.planned) == [mins(30)])
+    // The started 11:10–12:10, now running, and 15:00–15:30.
+    #expect(summary.workspaces.map(\.planned) == [mins(60 + 30)])
     #expect(summary.workspaces.map(\.done) == [mins(30)])
     // From 12:10, when the started block ends: 12:10–14:00, 14:30–15:00 and 15:30–17:00.
     #expect(summary.unplanned == mins(110 + 30 + 90))
