@@ -2,13 +2,16 @@ import DontBurnCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The Sessions tab: the Claude Code profiles with their hook, the other
-/// agents, and the terminals Focus brings forward.
+/// The Sessions tab: the Claude Code profiles with their hook, the switch
+/// for the agents' proposed time, the other agents, and the terminals Focus
+/// brings forward.
 struct SessionsPane: View {
     let setup: HookSetup
     let terminalFocus: TerminalFocus
     /// The notifications, which an install asks to allow, or `nil` for none.
     let alerts: AlertCenter?
+    /// Whether the window proposes the agents' time, or `nil` for no switch.
+    var proposals: ProposalSettings?
 
     @State private var isPicking = false
     @State private var sheet: SessionsSheet?
@@ -63,6 +66,9 @@ struct SessionsPane: View {
             }
             if let instruction = setup.issueInstruction {
                 IssueInstructionSection(instruction: instruction)
+            }
+            if let proposals {
+                ProposalSection(settings: proposals)
             }
             Section("Other agents") {
                 HStack {

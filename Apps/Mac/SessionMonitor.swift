@@ -1,5 +1,6 @@
 import AppKit
 import DontBurnCore
+import Observation
 import os
 
 /// The agent sessions on this Mac, kept up to date from the hook tool's events.
@@ -7,47 +8,91 @@ import os
 /// Without the hook installed no event comes, so the store stays empty and
 /// nothing else changes. A channel that cannot be opened is logged, and the
 /// app runs on without sessions and without commands from outside.
+///
+/// It also keeps what the agents worked on, ``agentTime``, from the same
+/// events, for the window's proposals, and whether he wants them, ``proposals``.
 @MainActor
+@Observable
 final class SessionMonitor {
     /// The events the hook is installed for and the issue command's report,
     /// the only names the log shows. A report's key, title and address never go to the log.
     private static let knownEventNames = Set(HookEvent.handledNames + [HookEvent.issueReportName])
 
     /// Called after each event that was received, with the event.
-    var onEvent: ((HookEvent) -> Void)?
+    @ObservationIgnored var onEvent: ((HookEvent) -> Void)?
 
     /// Whether these are the sample sessions, which no event joins.
     let isSample: Bool
 
+    /// What the agents worked on, and the proposals he closed, as last
+    /// shown: set when a stretch begins or ends, a proposal closes or old
+    /// time goes, and at most once a minute while a stretch only goes on, so
+    /// the window does not read the proposals again at every tool.
+    private(set) var agentTime: AgentTimeLog
+    /// Whether the window proposes ``agentTime``, and his own time on top.
+    let proposals: ProposalSettings
+    /// The identifier of the project whose folder holds a session's folder,
+    /// or `nil` for none, so no stretch is kept. Set once the stores are open.
+    @ObservationIgnored var project: (AgentSession) -> UUID? = { _ in nil }
+
     /// The sessions as their events left them.
-    private var store: SessionStore
+    @ObservationIgnored private var store: SessionStore
 
-    /// The folder of ``SessionStore/fileName``, or `nil` to keep the sessions
-    /// in memory only, as with the sample data.
-    private let directory: URL?
+    /// The folder of ``SessionStore/fileName`` and ``AgentTimeLog/fileName``,
+    /// or `nil` to keep both in memory only, as with the sample data.
+    @ObservationIgnored private let directory: URL?
     /// The channel, or `nil` for none.
-    private let receiver: (any HookMessageReceiving)?
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "sessions")
+    @ObservationIgnored private let receiver: (any HookMessageReceiving)?
+    /// What the agents worked on up to the latest event, which ``agentTime`` shows from time to time.
+    @ObservationIgnored private var recorded: AgentTimeLog
+    /// When ``agentTime`` was last shown and saved, or tried to be.
+    @ObservationIgnored private var agentTimeSavedAt = Date.distantPast
+    @ObservationIgnored private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "sessions")
 
-    /// Loads the sessions saved in `directory`, if any, and drops those whose
-    /// `claude` process is gone. Receives nothing until ``start()``.
-    init(directory: URL, receiver: any HookMessageReceiving) {
+    /// Loads the sessions and the agents' time saved in `directory`, if any,
+    /// and drops the sessions whose `claude` process is gone and the agents'
+    /// time that grew too old by `now`, as again at each change of day.
+    /// Receives nothing until ``start()``. The proposals' settings live in `defaults`.
+    init(directory: URL, receiver: any HookMessageReceiving, defaults: UserDefaults = .standard, now: Date = .now) {
         self.directory = directory
         self.receiver = receiver
+        proposals = ProposalSettings(defaults: defaults)
         isSample = false
         store = SessionStore.load(in: directory)
+        let saved = AgentTimeLog.load(in: directory)
+        agentTime = saved
+        recorded = saved
         prune()
+        // Only a hook event drops old time otherwise, and without the hook none comes.
+        dropExpiredAgentTime(at: now)
+        NotificationCenter.default.addObserver(
+            forName: .NSCalendarDayChanged, object: nil, queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.dropExpiredAgentTime(at: .now) }
+        }
     }
 
     /// The sample sessions in `sample`, in memory, which no real session ever
-    /// joins. `receiver`, when given, is opened and closed with the app, and
-    /// every event it brings is dropped, so the hook channel's requests from
-    /// the hook tool's `run` and `status` can be tried on the sample data.
+    /// joins, with no agent time until ``showSample(_:)``, and the proposals'
+    /// settings in memory. `receiver`, when given, is opened and closed with
+    /// the app, and every event it brings is dropped, so the hook channel's
+    /// requests from the hook tool's `run` and `status` can be tried on the
+    /// sample data.
     init(sample: SessionStore, receiver: (any HookMessageReceiving)? = nil) {
         directory = nil
         self.receiver = receiver
+        proposals = ProposalSettings(defaults: nil)
         isSample = true
         store = sample
+        agentTime = AgentTimeLog()
+        recorded = AgentTimeLog()
+    }
+
+    /// Shows `agentTime`, the sample agents' time. Only for the sample sessions.
+    func showSample(_ agentTime: AgentTimeLog) {
+        guard isSample else { return }
+        self.agentTime = agentTime
+        recorded = agentTime
     }
 
     /// Opens the channel, and closes and removes it when the app quits.
@@ -66,8 +111,17 @@ final class SessionMonitor {
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main,
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.receiver?.stop() }
+            MainActor.assumeIsolated {
+                self?.receiver?.stop()
+                self?.saveAgentTime(at: .now)
+            }
         }
+    }
+
+    /// Closes the proposal `id`, which he accepted or dismissed, for good.
+    func close(_ id: ProposalID) {
+        recorded.close(id)
+        saveAgentTime(at: .now)
     }
 
     /// The sessions that are there now, oldest first, without those that
@@ -119,12 +173,47 @@ final class SessionMonitor {
         // The name comes from outside the app, so only one of Claude Code's own goes to the log as it is.
         let name = Self.knownEventNames.contains(event.name) ? event.name : "an unknown event"
         log.info("Received \(name, privacy: .public)")
+        // Before the prune, so a session's end still finds it, and ends its stretch then.
+        record(event, at: arrival)
         prune()
         // A tool's end outside a wait changes nothing, and comes with every tool.
         if store != before {
             save()
         }
         onEvent?(event)
+    }
+
+    /// Records `event`, and shows and saves a stretch that began or ended at
+    /// once, and one that only went on at most once a minute.
+    private func record(_ event: HookEvent, at arrival: Date) {
+        // While proposals are off no session is passed in, so the open stretches end and none begins.
+        let sessions = proposals.isOn ? store.sessions : []
+        let reshaped = recorded.record(event, sessions: sessions, at: arrival, project: project)
+        if reshaped || arrival.timeIntervalSince(agentTimeSavedAt) >= 60 {
+            saveAgentTime(at: arrival)
+        }
+    }
+
+    /// Drops the agents' time that grew too old by `now`, and saves that.
+    private func dropExpiredAgentTime(at now: Date) {
+        recorded.dropExpired(at: now)
+        saveAgentTime(at: now)
+    }
+
+    /// Shows and saves what was recorded, when it changed since it was last shown.
+    private func saveAgentTime(at now: Date) {
+        // Set only when it changed, so the window reads it again only then.
+        guard recorded != agentTime else { return }
+        agentTime = recorded
+        // Also when saving fails, so a failing file is tried again only once a minute.
+        agentTimeSavedAt = now
+        guard let directory else { return }
+        do {
+            try agentTime.save(in: directory)
+        } catch {
+            // The error's description holds the path, so only its code is logged.
+            log.error("The agents' time could not be saved, error \((error as NSError).code)")
+        }
     }
 
     private func save() {
@@ -154,5 +243,33 @@ final class SessionMonitor {
     private static func isAlive(_ session: AgentSession) -> Bool {
         // A signal of 0 only asks whether the process exists. EPERM: it does, under another user.
         session.processID > 0 && (kill(session.processID, 0) == 0 || errno == EPERM)
+    }
+}
+
+/// Whether the window proposes the time the agents worked on, and his own
+/// time per issue and day on top, one value for every workspace.
+@MainActor
+@Observable
+final class ProposalSettings {
+    static let isOnKey = "proposals.on"
+    static let ownMinutesKey = "proposals.ownMinutes"
+
+    /// Whether the window proposes agent time. On until he switches it off.
+    var isOn: Bool {
+        didSet { defaults?.set(isOn, forKey: Self.isOnKey) }
+    }
+
+    /// His own time per issue and day, in minutes, within ``DontBurnCore/ProposedTime/ownMinutesRange``.
+    var ownMinutes: Int {
+        didSet { defaults?.set(ownMinutes, forKey: Self.ownMinutesKey) }
+    }
+
+    @ObservationIgnored private let defaults: UserDefaults?
+
+    /// The settings kept in `defaults`, or in memory when it is `nil`.
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+        isOn = defaults?.object(forKey: Self.isOnKey) as? Bool ?? true
+        ownMinutes = ProposedTime.ownMinutes(remembered: defaults?.object(forKey: Self.ownMinutesKey) as? Int)
     }
 }

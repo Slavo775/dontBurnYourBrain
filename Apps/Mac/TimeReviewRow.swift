@@ -5,9 +5,10 @@ import SwiftUI
 
 /// One row of Time review, as the prototype draws it: the switch, the issue
 /// with its workspace's dot and title, the tracked time with its part in
-/// breaks, what goes to the tracker with − and + and the row's state in its
-/// tracker, and the comment. A row without an issue offers only to choose
-/// one, and a row whose worklog's account is gone offers nothing.
+/// breaks or the agent time he accepted, what goes to the tracker with − and
+/// + and the row's state in its tracker, and the comment. A row without an
+/// issue offers only to choose one, and a row whose worklog's account is gone
+/// offers nothing.
 struct ReviewRow: View {
     let row: TimeReview.Row
     let workspace: Workspace
@@ -117,17 +118,12 @@ struct ReviewRow: View {
         }
     }
 
-    /// The tracked time, and its part in breaks.
+    /// The tracked time, and under it the agent time he accepted, or its part in breaks.
     private var tracked: some View {
-        let breaks = row.time.breaks > 0
-            ? String(localized: "\(MenuBarLabel.hoursAndMinutes(row.time.breaks)) in breaks")
-            : String(localized: "no breaks")
-        let spokenBreaks = row.time.breaks > 0
-            ? String(localized: "\(spokenTime(row.time.breaks)) in breaks")
-            : String(localized: "no breaks")
+        let note = row.trackedNote
         return VStack(alignment: .trailing, spacing: 2) {
-            Text(verbatim: MenuBarLabel.hoursAndMinutes(row.time.tracked))
-            Text(verbatim: breaks)
+            Text(verbatim: row.shownTracked)
+            Text(verbatim: note.shown)
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
         }
@@ -135,7 +131,7 @@ struct ReviewRow: View {
         .lineLimit(1)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isStaticText)
-        .accessibilityLabel(Text("Tracked \(spokenTime(row.time.tracked)), \(spokenBreaks)"))
+        .accessibilityLabel(Text("Tracked \(spokenTime(row.time.tracked)), \(note.spoken)"))
     }
 
     /// What goes to the tracker, with − and +, its difference from the
@@ -172,6 +168,9 @@ struct ReviewRow: View {
                     .opacity(row.isLeftOut ? 0.5 : 1)
             }
             ReviewState(state: row.worklogState)
+            if row.proposed != nil {
+                ClearProposedButton(row: row, context: context)
+            }
         }
     }
 

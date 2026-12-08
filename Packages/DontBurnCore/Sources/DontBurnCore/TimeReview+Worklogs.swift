@@ -41,25 +41,28 @@ extension TimeReview {
     /// A project and its day's items by issue key, `nil` for none.
     typealias ProjectItems = (project: Project, items: [String?: [DayLog.Item]])
 
-    /// Gives each of `pushes` that may hold a worklog a row with no items
-    /// when it has none, so a worklog whose time is gone can still be
-    /// removed. Only for a project whose rows show.
+    /// Gives each of `pushes` that may hold a worklog, and each time he
+    /// `accepted` from a proposal, a row with no items when it has none, so a
+    /// worklog whose time is gone can still be removed, and accepted time
+    /// shows. Only for a project whose rows show.
     ///
     /// ponytail: a project whose rows no longer show, as after its time
     /// stopped being tracked, hides its worklogs too. Show them when someone
     /// needs to remove one that way.
-    static func addSentRows(
-        _ pushes: [WorklogPush], to byProject: inout [PersistentIdentifier: ProjectItems], in context: ModelContext,
+    static func addRows(
+        for pushes: [WorklogPush], _ accepted: [AcceptedProposal],
+        to byProject: inout [PersistentIdentifier: ProjectItems], in context: ModelContext,
         keepsTime: (TrackerAccount) -> Bool,
     ) throws {
-        let sent = pushes.filter { $0.worklogID != nil || $0.isOutcomeUnknown }
-        guard !sent.isEmpty else { return }
+        let keys = pushes.filter { $0.worklogID != nil || $0.isOutcomeUnknown }.map { ($0.projectID, $0.issueKey) }
+            + accepted.map { ($0.projectID, $0.issueKey) }
+        guard !keys.isEmpty else { return }
         let projects = try context.fetch(FetchDescriptor<Project>())
-        for push in sent {
-            guard let project = projects.first(where: { $0.id == push.projectID }),
+        for (projectID, issueKey) in keys {
+            guard let project = projects.first(where: { $0.id == projectID }),
                   isReviewed(project, keepsTime: keepsTime)
             else { continue }
-            let key: String? = push.issueKey
+            let key: String? = issueKey
             if byProject[project.persistentModelID]?.items[key] == nil {
                 byProject[project.persistentModelID, default: (project, [:])].items[key] = []
             }
