@@ -4,8 +4,9 @@ import SwiftUI
 
 /// The right-click menu: the timer's actions while a block or a break runs,
 /// or "Take a break" while nothing runs, then the first three workspaces to
-/// start, then Focus for a waiting session, the command bar, the window,
-/// Settings and Quit.
+/// start and "Day off", then Focus for a waiting session, the command bar,
+/// the window, Settings and Quit. A start for a workspace that is off is a
+/// submenu that says how, with "Start anyway", so it asks once.
 struct StatusItemMenu: View {
     let countdown: Countdown
     let needsYou: NeedsYou
@@ -46,10 +47,22 @@ struct StatusItemMenu: View {
         if !starts.isEmpty {
             // While a block runs, a start acts as a switch.
             ForEach(starts) { workspace in
-                Button("Start \(workspace.name.shownName) for \(blockLength(workspace.defaultBlockMinutes))") {
-                    countdown.start(workspace)
+                if let off = countdown.dayOff.off(workspace.id), off.asksBeforeStart {
+                    Menu("Start \(workspace.name.shownName) for \(blockLength(workspace.defaultBlockMinutes))") {
+                        Section(outOfOfficeText(off)) {
+                            Button("Start anyway") {
+                                countdown.workAnyway(byStarting: workspace)
+                                countdown.start(workspace)
+                            }
+                        }
+                    }
+                } else {
+                    Button("Start \(workspace.name.shownName) for \(blockLength(workspace.defaultBlockMinutes))") {
+                        countdown.start(workspace)
+                    }
                 }
             }
+            DayOffMenu(countdown: countdown)
             Divider()
         }
         // The oldest waiting session that has Focus, as the Needs you group lists it.
@@ -84,5 +97,30 @@ private struct BreakLengthMenu: View {
                 }
             }
         }
+    }
+}
+
+/// "Day off", a submenu that takes today off by hand, for every workspace or
+/// for one, or takes it back, as the command bar's `off` does. A workspace
+/// that is off all day for another reason has its row, which cannot be taken.
+private struct DayOffMenu: View {
+    let countdown: Countdown
+
+    var body: some View {
+        Menu("Day off") {
+            row(for: nil)
+            Divider()
+            ForEach(countdown.workspaces) { workspace in
+                row(for: workspace)
+            }
+        }
+    }
+
+    private func row(for workspace: Workspace?) -> some View {
+        let result = countdown.dayOff.dayOffResult(for: workspace)
+        return Button(dayOffTitle(result.action) ?? "") {
+            _ = countdown.take(result.action)
+        }
+        .disabled(result.refusal != nil)
     }
 }

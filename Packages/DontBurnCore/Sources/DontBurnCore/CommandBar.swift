@@ -1,7 +1,7 @@
 import Foundation
 
 /// Something typed into the command bar, before the timer's state decides
-/// what it does. See ``results(in:dueBreakMinutes:lastBreakMinutes:)``.
+/// what it does. See ``results(in:dueBreakMinutes:lastBreakMinutes:dayOff:)``.
 public enum BarCommand: Equatable {
     /// Start a block for the workspace, of `minutes`, or of its default length
     /// when `nil`, with its default rhythm, on `issue` when a key was typed
@@ -27,7 +27,8 @@ public enum BarCommand: Equatable {
 
     /// What `text` asks for, the timer's commands first, then one start per
     /// matching workspace among `workspaces`, in their order. Empty for an
-    /// empty text and when nothing matches.
+    /// empty text and when nothing matches. `off` is read on its own, see
+    /// ``dayOffResults(for:in:dayOff:)``.
     ///
     /// A command word matches by its beginning, without regard to case, so
     /// `p` already offers Pause. `break` takes a length after it, as in
@@ -41,6 +42,28 @@ public enum BarCommand: Equatable {
         let words = text.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         guard let first = words.first else { return [] }
         return timerCommands(first: first, rest: Array(words.dropFirst())) + starts(words, in: workspaces)
+    }
+
+    /// The command bar's rows for a day off by hand, today only, which come
+    /// before the rows of ``commands(for:in:)``. Only the command bar reads
+    /// them, so a command from outside never takes a day off.
+    ///
+    /// The whole word `off` gives one row for every workspace, and `off` with
+    /// the beginning of a workspace's name, as `off gl`, one row for each
+    /// active workspace among `workspaces` whose name begins with it, without
+    /// regard to case. A row takes the day off, or takes it back when that
+    /// day off by hand exists, as `dayOff` reads today. A workspace that is
+    /// off all day for another reason gets the taking back, refused with the
+    /// reason. Empty for any other text.
+    public static func dayOffResults(for text: String, in workspaces: [Workspace], dayOff: DayOff) -> [BarResult] {
+        let words = text.lowercased().split(whereSeparator: \.isWhitespace)
+        guard words.first == "off" else { return [] }
+        let name = words.dropFirst().joined(separator: " ")
+        guard !name.isEmpty else { return [dayOff.dayOffResult(for: nil)] }
+        return workspaces.filter { workspace in
+            let shown = workspace.name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return !workspace.isArchived && shown.range(of: name, options: [.anchored, .caseInsensitive]) != nil
+        }.map { dayOff.dayOffResult(for: $0) }
     }
 
     /// `pause`, `resume`, `break`, `break 10`, `end` and `+15`, from the first
@@ -142,12 +165,18 @@ public enum BarCommand: Equatable {
     /// nothing to pause or end. A typed length for a block is at most
     /// ``IdleBreak/maximumLength`` too. A start on a refused key is refused
     /// with the key's reason, unless its length is refused, which says why first.
-    public func result(in state: TimerState, dueBreakMinutes: Int?, lastBreakMinutes: Int) -> BarResult {
+    ///
+    /// With `dayOff`, a start for a workspace that is off asks once first,
+    /// as ``BarResult/timeOff`` says. Without it nothing is off.
+    public func result(
+        in state: TimerState, dueBreakMinutes: Int?, lastBreakMinutes: Int, dayOff: DayOff? = nil,
+    ) -> BarResult {
         switch self {
         case let .start(workspace, minutes, issue):
             BarResult(
                 .start(workspace, minutes: minutes ?? workspace.defaultBlockMinutes, issue: issue),
                 refusal: Self.refusal(ofLength: minutes) ?? issue?.refusal,
+                timeOff: Self.timeOff(of: workspace, in: dayOff),
             )
         case .pause: Self.pause(in: state)
         case .resume: Self.resume(in: state)
@@ -159,19 +188,29 @@ public enum BarCommand: Equatable {
     }
 
     /// The rows this command gives in `state`: its own, as
-    /// ``result(in:dueBreakMinutes:lastBreakMinutes:)`` says, and right after
+    /// ``result(in:dueBreakMinutes:lastBreakMinutes:dayOff:)`` says, and right after
     /// a start on a typed key, fitting or refused, the same start without the
     /// issue and without a project, which ⌘ Return takes. That row is
     /// refused only when the length is.
-    public func results(in state: TimerState, dueBreakMinutes: Int?, lastBreakMinutes: Int) -> [BarResult] {
-        let own = result(in: state, dueBreakMinutes: dueBreakMinutes, lastBreakMinutes: lastBreakMinutes)
+    public func results(
+        in state: TimerState, dueBreakMinutes: Int?, lastBreakMinutes: Int, dayOff: DayOff? = nil,
+    ) -> [BarResult] {
+        let own = result(
+            in: state, dueBreakMinutes: dueBreakMinutes, lastBreakMinutes: lastBreakMinutes, dayOff: dayOff,
+        )
         guard case let .start(workspace, minutes, _?) = self else { return [own] }
         let withoutIssue = BarAction.startWithoutIssue(workspace, minutes: minutes ?? workspace.defaultBlockMinutes)
-        return [own, BarResult(withoutIssue, refusal: Self.refusal(ofLength: minutes))]
+        let refusal = Self.refusal(ofLength: minutes)
+        return [own, BarResult(withoutIssue, refusal: refusal, timeOff: Self.timeOff(of: workspace, in: dayOff))]
+    }
+
+    /// How `workspace` is off in `dayOff`, when a start for it asks first, or `nil`.
+    private static func timeOff(of workspace: Workspace, in dayOff: DayOff?) -> WorkspaceOff? {
+        dayOff?.off(workspace.id).flatMap { $0.asksBeforeStart ? $0 : nil }
     }
 
     /// The row ⌘ Return takes among `results`, as
-    /// ``results(in:dueBreakMinutes:lastBreakMinutes:)`` gives them, with the
+    /// ``results(in:dueBreakMinutes:lastBreakMinutes:dayOff:)`` gives them, with the
     /// row at `selection` selected.
     ///
     /// On a start on a typed key, fitting or refused, it is the next row, the
@@ -259,6 +298,11 @@ public enum BarAction: Equatable {
     case extend
     /// End the running block.
     case endBlock
+    /// Take today off by hand for the workspace, or for every workspace with `nil`.
+    case takeDayOff(Workspace?)
+    /// Take back today's day off by hand of the workspace, or the one of
+    /// every workspace with `nil`.
+    case takeBackDayOff(Workspace?)
 }
 
 /// Why the command bar cannot take an action in the timer's state now.
@@ -290,6 +334,11 @@ public enum BarRefusal: Equatable, Sendable {
     /// A number was typed as the key, and the workspace's one tracked Jira
     /// project, named `project`, has no scope to put before it.
     case noScope(project: String)
+    /// The workspace is off all day by an Out of office entry, which only
+    /// the calendar takes back.
+    case offInCalendar
+    /// Every workspace has today off by hand, which only `off` alone takes back.
+    case offForEveryWorkspace
 }
 
 /// One row of the command bar: an action and, when it cannot be taken, why.
@@ -298,10 +347,17 @@ public struct BarResult: Equatable {
     public let action: BarAction
     /// Why it cannot be taken now, or `nil` when it can.
     public let refusal: BarRefusal?
+    /// How the workspace of a start is off, when the start asks once before
+    /// it is taken, or `nil` when it does not ask. The bar says why on the
+    /// row's small line and takes it on a second Return. Taken, it marks the
+    /// time off worked anyway, see ``DayOff/marksWorkedAnyway(byStarting:)``.
+    public let timeOff: WorkspaceOff?
 
-    /// A row for `action`, refused for `refusal` when one is given.
-    public init(_ action: BarAction, refusal: BarRefusal? = nil) {
+    /// A row for `action`, refused for `refusal` when one is given, and
+    /// asking first while its workspace is off as `timeOff` says.
+    public init(_ action: BarAction, refusal: BarRefusal? = nil, timeOff: WorkspaceOff? = nil) {
         self.action = action
         self.refusal = refusal
+        self.timeOff = timeOff
     }
 }

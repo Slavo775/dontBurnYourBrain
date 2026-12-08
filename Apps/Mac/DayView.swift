@@ -43,6 +43,11 @@ struct DayView: View {
             let now = fixedTime ?? timeline.date
             let day = isHistory ? historyDay : now
             content(day: day, now: now)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if !isHistory {
+                        TimeOffBands(context: context, now: now, workspaces: workspaces, onChange: onChange)
+                    }
+                }
         }
         .navigationTitle(isHistory ? "History" : "Today")
         .toolbar {

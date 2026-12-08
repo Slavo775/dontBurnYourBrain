@@ -53,8 +53,9 @@ struct DontBurnApp: App {
             thresholdMinutes: Self.launchArgument("DontBurnAwayMinutes").flatMap(AwayStandIn.thresholdMinutes(from:)),
         )
         let idleCycle = Self.launchArgument("DontBurnSimulatedIdle").flatMap(AwayStandIn.idleCycle(from:))
+        let calendars = CalendarConnection.followed(sampleData: sampleData, local: localContainer, synced: container)
         let countdown = Countdown(
-            container: container, fixedTime: Self.fixedTime,
+            container: container, fixedTime: Self.fixedTime, calendars: calendars,
             alerts: AlertCenter(),
             defaults: sampleData ? nil : .standard,
             idleBreak: scenario?.idleBreak(at: now),
@@ -65,7 +66,6 @@ struct DontBurnApp: App {
         _awaySettings = State(initialValue: awaySettings)
         let trackers = Self.trackers(sampleData: sampleData, container: container)
         _trackers = State(initialValue: trackers)
-        let calendars = CalendarConnection.followed(sampleData: sampleData, local: localContainer)
         let mainWindow = MainWindowController(
             container: container, fixedTime: Self.fixedTime, trackers: trackers, calendars: calendars,
         ) { countdown.reschedule() }
@@ -204,8 +204,8 @@ struct DontBurnApp: App {
     /// home folder for the Claude Code profiles, a short or simulated time away,
     /// a stand-in login item, a session switcher shown at launch, a terminal
     /// or editor that reads as not installed, a stand-in for Trello's or
-    /// Jira's API, sample trackers that fail or never answer, or a hook
-    /// channel opened on the sample data.
+    /// Jira's API, sample trackers that fail or never answer, a hook channel
+    /// opened on the sample data, or a sample Out of office.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
             UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String

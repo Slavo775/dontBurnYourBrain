@@ -27,8 +27,9 @@ struct CompactPanelView: View {
 }
 
 /// The running block or break, its four quick actions and End block, the list
-/// of workspaces to switch to, the break's lengths, the issue picker, or,
-/// when nothing runs, the quick start list and the custom block form. A
+/// of workspaces to switch to, the break's lengths, the issue picker, the
+/// question before a start for a workspace that is off, or, when nothing
+/// runs, the quick start list, or the day off, and the custom block form. A
 /// question about time away, or else one about a meeting, waits above the
 /// main page. The compact panel's content, and the expanded panel's left column.
 struct TimerPart: View {
@@ -54,6 +55,8 @@ struct TimerPart: View {
             .frame(height: 360)
         } else if navigation.page == .breakLength {
             BreakLengthList(countdown: countdown, navigation: navigation)
+        } else if navigation.page == .confirmStart, let pending = navigation.pendingStart {
+            ConfirmStartView(pending: pending, countdown: countdown, navigation: navigation)
         } else if let panel = countdown.panel {
             if navigation.page == .switching {
                 WorkspaceList(title: "Switch to", countdown: countdown, navigation: navigation)
@@ -64,6 +67,8 @@ struct TimerPart: View {
             CustomBlockForm(countdown: countdown, navigation: navigation, sessions: sessions)
         } else if countdown.hasStore, countdown.workspaces.isEmpty {
             NoWorkspaces(navigation: navigation)
+        } else if countdown.dayOff.isQuiet {
+            DayOffPart(countdown: countdown, navigation: navigation)
         } else {
             WorkspaceList(title: "Nothing running", countdown: countdown, navigation: navigation)
         }

@@ -44,6 +44,10 @@ public struct DayTimeline {
         /// ``TimerEngine/offers(_:at:)``: Today marks it "not tracked".
         /// Always `false` for an entry and the running block.
         public let isNotTracked: Bool
+        /// Whether it counts: `false` for a meeting of a workspace that is
+        /// off at the time, see ``TimeOffDay/counts(_:)``, which Today marks
+        /// "not counted". Always `true` for an entry and the running block.
+        public var isCounted = true
 
         /// The meeting's or the running block's whole length, past the day's
         /// ends too, or an entry's length on the day.
@@ -94,6 +98,7 @@ public struct DayTimeline {
                 workspace: choices.workspaceID(of: meeting).flatMap { workspaces[$0] },
                 id: "meeting \(meeting.id) \(meeting.start.timeIntervalSinceReferenceDate)",
                 isNotTracked: (timeOff?.counts(meeting) ?? true) && engine.offers(meeting, at: now),
+                isCounted: timeOff?.counts(meeting) ?? true,
             ))
         }
         let runningID = running?.persistentModelID

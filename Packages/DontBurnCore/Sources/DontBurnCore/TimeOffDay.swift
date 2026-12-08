@@ -201,6 +201,27 @@ public struct TimeOffDay: Hashable, Sendable {
             $0.interval.start < meeting.end && meeting.start < $0.interval.end
         }
     }
+
+    /// The day with only the meetings that count, see ``counts(_:)``, so its
+    /// busy stretches, "free until" and next meeting leave out the meetings
+    /// of a workspace that is off.
+    public var countedDay: MeetingDay {
+        MeetingDay(
+            day.bounds.start, in: day.calendar, events: day.meetings.filter(counts) + day.outOfOffice,
+            choices: day.choices,
+        )
+    }
+
+    /// The same day with only the marks `isKept` keeps.
+    func keeping(_ isKept: (TimeOffMark) -> Bool) -> TimeOffDay {
+        TimeOffDay(day: day, marks: marks.filter(isKept), calendarWorkspaceIDs: calendarWorkspaceIDs)
+    }
+
+    private init(day: MeetingDay, marks: [TimeOffMark], calendarWorkspaceIDs: Set<UUID>) {
+        self.day = day
+        self.marks = marks
+        self.calendarWorkspaceIDs = calendarWorkspaceIDs
+    }
 }
 
 /// Why a change of time off was refused. Nothing changed.

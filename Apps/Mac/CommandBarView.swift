@@ -41,6 +41,7 @@ struct CommandBarView: View {
                             isSelected: index == model.selection,
                             takesCommandReturn: index == commandReturn && index != model.selection,
                             hasFailed: index == model.failedSelection,
+                            isConfirming: index == model.confirming,
                         )
                     }
                     .buttonStyle(.plain)
@@ -67,12 +68,15 @@ struct CommandBarView: View {
 
 /// One result: what it does, and the issue's key or why it cannot when it
 /// cannot. The selected one has the sunken background and the Return key,
-/// and the one ⌘ Return takes instead has ⌘↵.
+/// and the one ⌘ Return takes instead has ⌘↵. A start for a workspace that
+/// is off says how in place of the key, and once asked, that Return again
+/// starts it anyway.
 private struct ResultRow: View {
     let result: BarResult
     let isSelected: Bool
     let takesCommandReturn: Bool
     let hasFailed: Bool
+    let isConfirming: Bool
 
     var body: some View {
         HStack(spacing: 12) {
@@ -114,10 +118,11 @@ private struct ResultRow: View {
         }
     }
 
-    /// The workspace a start names, or `nil` for any other row.
+    /// The workspace a start or a day off names, or `nil` for any other row.
     private var workspace: Workspace? {
         switch result.action {
         case let .start(workspace, _, _), let .startWithoutIssue(workspace, _): workspace
+        case let .takeDayOff(workspace), let .takeBackDayOff(workspace): workspace
         default: nil
         }
     }
@@ -127,6 +132,10 @@ private struct ResultRow: View {
     private var detail: String? {
         if let reason {
             return reason
+        }
+        if let off = result.timeOff {
+            let text = outOfOfficeText(off)
+            return isConfirming ? String(localized: "\(text). Press Return again to start anyway.") : text
         }
         guard case let .start(_, _, .key(key, _)?) = result.action else { return nil }
         return key
@@ -140,6 +149,7 @@ private struct ResultRow: View {
         case .startBreak, .plannedBreak, .endBreak: "cup.and.heat.waves"
         case .extend: "plus"
         case .endBlock: "stop"
+        case .takeDayOff, .takeBackDayOff: "rectangle.portrait.and.arrow.right"
         }
     }
 
@@ -156,6 +166,7 @@ private struct ResultRow: View {
         case .endBreak: String(localized: "End break")
         case .extend: String(localized: "Add 15 minutes")
         case .endBlock: String(localized: "End block")
+        case .takeDayOff, .takeBackDayOff: dayOffTitle(result.action) ?? ""
         }
     }
 
@@ -180,6 +191,10 @@ private struct ResultRow: View {
             String(localized: "More than one project of \(workspaceName) uses Jira. Type the whole key.")
         case let .noScope(project):
             String(localized: "Choose a Jira project for \(project.shownName) under Tracker in Settings.")
+        case .offInCalendar:
+            String(localized: "The day off comes from an Out of office entry. Change it in the calendar.")
+        case .offForEveryWorkspace:
+            String(localized: "Every workspace has today off. Type off alone to take it back.")
         }
     }
 

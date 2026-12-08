@@ -2,6 +2,8 @@ import DontBurnCore
 import SwiftUI
 
 /// One row per active workspace, with its number key, to start a block for it.
+/// A workspace with time off today says so in place of its length, and a
+/// start for one that is off asks once first.
 ///
 /// Titled "Switch to", with Back, while a block or a break runs, and "Nothing
 /// running", with "Custom block" and "Take a break", while nothing runs. With
@@ -15,7 +17,7 @@ struct WorkspaceList: View {
         let isSwitching = countdown.panel != nil
         PanelTitle(title) {
             if !isSwitching {
-                FreeTimeLine(now: countdown.now)
+                FreeTimeLine(now: countdown.now, dayOff: countdown.dayOff)
             }
         } trailing: {
             if isSwitching {
@@ -28,19 +30,29 @@ struct WorkspaceList: View {
         let workspaces = countdown.workspaces
         let rows = VStack(spacing: 8) {
             ForEach(Array(workspaces.enumerated()), id: \.element.id) { position, workspace in
+                let off = countdown.dayOff.off(workspace.id)
                 Button {
-                    navigation.page = .main
-                    countdown.start(workspace)
+                    navigation.start(workspace, with: countdown)
                 } label: {
                     StartRow(key: WorkspaceRoster.quickStartKey(at: position).map { "\($0)" }) {
                         WorkspaceDot(color: workspace.color)
-                        HStack(spacing: 4) {
-                            Text(workspace.name.shownName)
-                                .fontWeight(.semibold)
-                                .lineLimit(1)
-                            Text(blockLength(workspace.defaultBlockMinutes))
-                                .foregroundStyle(Color.muted)
-                                .fixedSize()
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 4) {
+                                Text(workspace.name.shownName)
+                                    .fontWeight(.semibold)
+                                    .lineLimit(1)
+                                if off == nil {
+                                    Text(blockLength(workspace.defaultBlockMinutes))
+                                        .foregroundStyle(Color.muted)
+                                        .fixedSize()
+                                }
+                            }
+                            if let off {
+                                Text(outOfOfficeText(off))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Color.muted)
+                                    .lineLimit(1)
+                            }
                         }
                     }
                 }
@@ -282,7 +294,7 @@ struct CustomBlockForm: View {
                     .buttonSizing(.fitted)
                 }
             }
-            MeetingNote(now: countdown.now, minutes: navigation.customMinutes)
+            MeetingNote(now: countdown.now, minutes: navigation.customMinutes, dayOff: countdown.dayOff)
         }
 
         Button("Start") {

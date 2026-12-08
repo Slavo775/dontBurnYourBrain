@@ -60,7 +60,9 @@ struct MeetingQuestionView: View {
     /// The meeting that waits, or `nil` with none, or once the reason it
     /// could not be read is logged.
     private var meeting: CalendarEvent? {
-        guard let context = countdown.context, let today = calendars?.today else { return nil }
+        guard let context = countdown.context, let today = countdown.dayOff.counted(calendars?.today) else {
+            return nil
+        }
         do {
             return try countdown.meetingQuestion.meeting(
                 in: today, with: TimerEngine(context: context), at: countdown.now,

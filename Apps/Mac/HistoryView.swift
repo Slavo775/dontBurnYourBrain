@@ -50,6 +50,10 @@ struct HistoryView: View {
                 RangeView(context: context, fixedTime: fixedTime, range: $range, open: open)
             }
         }
+        // Above the day, the week or the month, so their own parts keep their places.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            TimeOffMarks(context: context, interval: shownInterval)
+        }
         .toolbar {
             // At the right of the header, after the title, as in the prototype.
             ToolbarItem {
@@ -114,12 +118,17 @@ struct HistoryView: View {
         }
     }
 
+    /// The day, the week or the month shown.
+    private var shownInterval: DateInterval {
+        mode == .day
+            ? Calendar.current.dateInterval(of: .day, for: day) ?? DateInterval(start: day, duration: 86400)
+            : DateInterval(start: range.start, end: range.end)
+    }
+
     /// Asks where to save the shown range's entries as CSV, then writes them there once.
     private func export() {
         let calendar = Calendar.current
-        let interval = mode == .day
-            ? calendar.dateInterval(of: .day, for: day) ?? DateInterval(start: day, duration: 86400)
-            : DateInterval(start: range.start, end: range.end)
+        let interval = shownInterval
         let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "export")
         let text: String
         do {

@@ -93,6 +93,24 @@ enum MenuBarImage {
         case dot(WorkspaceColor)
         case outline
         case cup
+        /// The day off: a door with an arrow out, as the prototype's `i-away`.
+        case away
+
+        /// The symbol drawn for it, or `nil` for a dot drawn by hand.
+        var glyphName: String? {
+            switch self {
+            // The prototype's cup is drawn in outline, with steam above it.
+            case .cup: "cup.and.heat.waves"
+            case .away: "rectangle.portrait.and.arrow.right"
+            case .dot, .outline: nil
+            }
+        }
+    }
+
+    /// The symbol named `name` at the cup's size, in black, to be tinted.
+    private static func glyph(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: cupPointSize, weight: .medium))
     }
 
     /// The item's image for `label`, with the badge while `needsYou` sessions wait.
@@ -103,13 +121,8 @@ enum MenuBarImage {
         let symbol = parts.symbol, text = parts.text
         let attributes: [NSAttributedString.Key: Any] = [.font: font]
         let textSize = text.isEmpty ? .zero : (text as NSString).size(withAttributes: attributes)
-        // The prototype's cup is drawn in outline, with steam above it.
-        let cup = NSImage(systemSymbolName: "cup.and.heat.waves", accessibilityDescription: nil)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: cupPointSize, weight: .medium))
-        let symbolSize = switch symbol {
-        case .cup: cup?.size ?? .zero
-        case .dot, .outline: NSSize(width: dotDiameter, height: dotDiameter)
-        }
+        let symbolImage = symbol.glyphName.flatMap(glyph)
+        let symbolSize = symbolImage?.size ?? NSSize(width: dotDiameter, height: dotDiameter)
         let height = ceil(max(textSize.height, symbolSize.height, digits.isEmpty ? 0 : badgeHeight))
         let labelWidth = symbolSize.width + (text.isEmpty ? 0 : gap + textSize.width)
         let badgedWidth = labelWidth + badgeWidth(digits)
@@ -131,9 +144,9 @@ enum MenuBarImage {
                 let path = NSBezierPath(ovalIn: symbolRect.insetBy(dx: 0.75, dy: 0.75))
                 path.lineWidth = 1.5
                 path.stroke()
-            case .cup:
+            case .cup, .away:
                 // The symbol is drawn in black, then tinted where it has ink.
-                cup?.draw(in: symbolRect)
+                symbolImage?.draw(in: symbolRect)
                 ink.setFill()
                 symbolRect.fill(using: .sourceAtop)
             }
@@ -199,6 +212,8 @@ enum MenuBarImage {
             return Parts(.outline, untracked, String(localized: "Nothing running, \(untracked) untracked"))
         case .idle(nil):
             return Parts(.outline, "", String(localized: "Nothing running"))
+        case .dayOff:
+            return Parts(.away, String(localized: "Off"), String(localized: "Day off, no reminders today"))
         }
     }
 
@@ -226,6 +241,7 @@ enum MenuBarImage {
         Image(nsImage: MenuBarImage.image(for: .onBreak(time: "12:30")))
         Image(nsImage: MenuBarImage.image(for: .idle(untracked: nil)))
         Image(nsImage: MenuBarImage.image(for: .idle(untracked: "0:15")))
+        Image(nsImage: MenuBarImage.image(for: .dayOff))
         Image(nsImage: MenuBarImage.image(for: .running(name: "Acme", color: .teal, time: "1:23"), needsYou: 1))
         Image(nsImage: MenuBarImage.image(for: .idle(untracked: nil), needsYou: 12))
     }

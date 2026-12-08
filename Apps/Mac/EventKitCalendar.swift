@@ -18,14 +18,28 @@ extension CalendarConnection {
     /// owner once allowed never lists his calendars in a check. Without the
     /// sample data the argument is ignored, and a Release build reads no
     /// launch argument at all.
-    static func followed(sampleData: Bool, local: ModelContainer?) -> CalendarConnection? {
+    ///
+    /// With the sample data, `-DontBurnSampleTimeOff globex`, `every` or
+    /// `half-day` adds the Out of office of that ``SampleTimeOff`` on the
+    /// sample's day, and for `every` the day off by hand in `synced`.
+    static func followed(sampleData: Bool, local: ModelContainer?, synced: ModelContainer?) -> CalendarConnection? {
         guard let local else { return nil }
         let now = { DontBurnApp.fixedTime ?? .now }
         let calendars: CalendarConnection
         if sampleData {
             let access = CalendarAccess(launchArgument: DontBurnApp.launchArgument("DontBurnCalendarAccess"))
+            let timeOff = SampleTimeOff(launchArgument: DontBurnApp.launchArgument("DontBurnSampleTimeOff"))
+            if let timeOff, let context = synced?.mainContext {
+                do {
+                    try SampleData.seedTimeOff(timeOff, into: context, now: now(), calendar: .autoupdatingCurrent)
+                } catch {
+                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+                        .error("The sample day off could not be taken: \(error.localizedDescription)")
+                }
+            }
             calendars = SampleData.calendarConnection(
                 access: access ?? .allowed, context: local.mainContext, calendar: .autoupdatingCurrent, now: now,
+                events: timeOff.map { SampleData.outOfOffice($0, on: now(), in: .autoupdatingCurrent) } ?? [],
             )
         } else {
             let eventKit = EventKitCalendar()

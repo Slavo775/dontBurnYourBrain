@@ -6,19 +6,22 @@ import SwiftUI
 // The panels' meeting parts. Each reads today's meetings from the calendars
 // in the environment, and is left out while there are none to read: no
 // calendar counts, the permission is not allowed, or there is no local
-// store. Meeting titles are shown, never logged.
+// store. Meeting titles are shown, never logged. The meetings of a
+// workspace that is off do not count here, see ``DayOff/counted(_:)``.
 
 /// Under "Nothing running": "Free until 11:30", or "Free for the rest of the
 /// day". Left out while a meeting is under way.
 struct FreeTimeLine: View {
     /// The moment it is read at.
     let now: Date
+    /// Today's time off, whose workspaces' meetings leave the time free.
+    var dayOff = DayOff()
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
 
     var body: some View {
         // Nothing at all without free time, so the title above keeps its place.
-        if let free = calendars?.today?.freeTime(at: now) {
+        if let free = dayOff.counted(calendars?.today)?.freeTime(at: now) {
             Group {
                 switch free {
                 case let .until(end): Text("Free until \(timeOfDay(end))")
@@ -44,7 +47,9 @@ struct PanelFooter: View {
 
     var body: some View {
         Group {
-            if let next = calendars?.today?.footerMeeting(at: countdown.now, while: countdown.state) {
+            if let next = countdown.dayOff.counted(calendars?.today)?.footerMeeting(
+                at: countdown.now, while: countdown.state,
+            ) {
                 Text("Next: \(next.title.shownName) at \(timeOfDay(next.start))")
                     .truncationMode(.middle)
             } else {
@@ -66,11 +71,13 @@ struct PanelFooter: View {
 struct MeetingNote: View {
     let now: Date
     let minutes: Int
+    /// Today's time off, whose workspaces' meetings are left out.
+    var dayOff = DayOff()
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
 
     var body: some View {
-        if let meeting = calendars?.today?.meeting(startingInBlockFrom: now, minutes: minutes) {
+        if let meeting = dayOff.counted(calendars?.today)?.meeting(startingInBlockFrom: now, minutes: minutes) {
             Text("A meeting starts at \(timeOfDay(meeting.start))")
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
@@ -195,9 +202,13 @@ extension DayTimeline.Item {
     }
 
     /// Where a meeting comes from, as the prototype says it: "Globex
-    /// calendar" for a calendar of a workspace, otherwise "Meeting".
+    /// calendar" for a calendar of a workspace, otherwise "Meeting", and
+    /// "Globex calendar, not counted" while its workspace is off.
     private var meetingSource: Text {
-        workspace.map { Text("\($0.name.shownName) calendar") } ?? Text("Meeting")
+        if !isCounted, let workspace {
+            return Text("\(workspace.name.shownName) calendar, not counted")
+        }
+        return workspace.map { Text("\($0.name.shownName) calendar") } ?? Text("Meeting")
     }
 
     /// Under the title in the panel's "Today": where a meeting comes from,
@@ -254,6 +265,9 @@ extension DayTimeline.Item {
         switch kind {
         case let .meeting(meeting):
             let from = timeOfDay(meeting.start), until = timeOfDay(meeting.end)
+            if let workspace, !isCounted {
+                return Text("Meeting from \(from) to \(until), \(title), \(workspace.name.shownName), not counted")
+            }
             if let workspace {
                 return Text("Meeting from \(from) to \(until), \(title), \(workspace.name.shownName)")
             }

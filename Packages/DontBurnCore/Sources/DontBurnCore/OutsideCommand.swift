@@ -28,6 +28,9 @@ public enum OutsideRefusal: Error, Equatable, Sendable {
     case ambiguous([String])
     /// The command cannot be taken in the timer's state now, for this reason.
     case refused(BarRefusal)
+    /// The start's workspace, named `workspace`, is off, all day when
+    /// `isAllDay`, and only a start in the app can confirm working anyway.
+    case outOfOffice(workspace: String, isAllDay: Bool)
     /// The timer refused the step, or there is no store to take it on.
     case failed
 
@@ -45,6 +48,9 @@ public enum OutsideRefusal: Error, Equatable, Sendable {
         case let .ambiguous(commands):
             "This could mean more than one command: \(commands.joined(separator: ", ")). Send more of it."
         case let .refused(reason): reason.text
+        case let .outOfOffice(workspace, isAllDay):
+            "\(OutsideCommand.name(workspace)) is out of office \(isAllDay ? "all day" : "now")."
+                + " Start it in the app to work anyway."
         case .failed: "The timer could not do this right now."
         }
     }
@@ -67,6 +73,8 @@ extension BarRefusal {
         case .severalJiraProjects: "More than one project of the workspace uses Jira. Send the whole key."
         case let .noScope(project):
             "Choose a Jira project for \(project.isBlank ? "the project" : project) under Tracker in Settings."
+        case .offInCalendar: "The day off comes from an Out of office entry. Change it in the calendar."
+        case .offForEveryWorkspace: "Every workspace has today off. Type off alone to take it back."
         }
     }
 }
@@ -95,7 +103,7 @@ public enum OutsideRequest: Equatable, Sendable {
     /// ``OutsideRefusal/notACommand`` when it is not a JSON object of a
     /// request's shape, and ``OutsideRefusal/notAllowed`` for a request that
     /// is neither `run` nor `status`. The text of `run` is checked by
-    /// ``OutsideCommand/action(for:in:workspaces:dueBreakMinutes:lastBreakMinutes:)``.
+    /// ``OutsideCommand/action(for:in:workspaces:dueBreakMinutes:lastBreakMinutes:dayOff:)``.
     public init(message: Data) throws(OutsideRefusal) {
         guard message.count <= HookEvent.maximumSize else { throw .tooLong }
         let decoded: RequestMessage
@@ -219,21 +227,29 @@ public enum OutsideCommand {
     /// as ``OutsideRefusal/noMatch`` or ``OutsideRefusal/ambiguous(_:)``, which
     /// lists what it could mean, as `p` gives Pause and a start for Personal.
     /// That command's own row decides, as
-    /// ``BarCommand/result(in:dueBreakMinutes:lastBreakMinutes:)`` gives it
+    /// ``BarCommand/result(in:dueBreakMinutes:lastBreakMinutes:dayOff:)`` gives it
     /// with `dueBreakMinutes` and `lastBreakMinutes`: one that is not on the
     /// list of ``isAllowed(_:)`` is ``OutsideRefusal/notAllowed``, and one the
     /// timer's state refuses is ``OutsideRefusal/refused(_:)`` with its reason.
+    /// A start the bar would ask about first, its workspace off in `dayOff`,
+    /// is ``OutsideRefusal/outOfOffice(workspace:isAllDay:)``: only the app asks.
     public static func action(
         for text: String, in state: TimerState, workspaces: [Workspace], dueBreakMinutes: Int?, lastBreakMinutes: Int,
+        dayOff: DayOff? = nil,
     ) throws(OutsideRefusal) -> BarAction {
         try check(text)
         let commands = BarCommand.commands(for: text, in: workspaces)
         guard let command = commands.first else { throw .noMatch }
         guard commands.count == 1 else { throw .ambiguous(commands.map(description(of:))) }
-        let result = command.result(in: state, dueBreakMinutes: dueBreakMinutes, lastBreakMinutes: lastBreakMinutes)
+        let result = command.result(
+            in: state, dueBreakMinutes: dueBreakMinutes, lastBreakMinutes: lastBreakMinutes, dayOff: dayOff,
+        )
         guard isAllowed(result.action) else { throw .notAllowed }
         if let refusal = result.refusal {
             throw .refused(refusal)
+        }
+        if let off = result.timeOff, case let .start(workspace, _, _) = result.action {
+            throw .outOfOffice(workspace: workspace.name, isAllDay: off == .allDay)
         }
         return result.action
     }
@@ -241,13 +257,13 @@ public enum OutsideCommand {
     /// Whether a command from outside may take `action`: start a block, on a
     /// typed key or not, take, start or end a break, add 15 minutes, pause,
     /// resume and end. Not the command bar's start without the typed key,
-    /// which only ⌘ Return takes. A new action is off the list until it is
-    /// added here, and never one that sends time to a tracker, changes a
-    /// setting or removes data.
+    /// which only ⌘ Return takes, and not a day off taken or taken back. A
+    /// new action is off the list until it is added here, and never one that
+    /// sends time to a tracker, changes a setting or removes data.
     public static func isAllowed(_ action: BarAction) -> Bool {
         switch action {
         case .start, .pause, .resume, .startBreak, .plannedBreak, .endBreak, .extend, .endBlock: true
-        case .startWithoutIssue: false
+        case .startWithoutIssue, .takeDayOff, .takeBackDayOff: false
         }
     }
 
@@ -264,6 +280,8 @@ public enum OutsideCommand {
         case .endBreak: "Ended the break."
         case .extend: "Added \(TimerEngine.defaultExtendMinutes) minutes."
         case .endBlock: "Ended the block."
+        // Never taken from outside, see isAllowed(_:).
+        case .takeDayOff, .takeBackDayOff: "Changed today's time off."
         }
     }
 
