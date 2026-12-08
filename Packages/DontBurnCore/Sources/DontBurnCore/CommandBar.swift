@@ -66,6 +66,27 @@ public enum BarCommand: Equatable {
         }.map { dayOff.dayOffResult(for: $0) }
     }
 
+    /// The command bar's row for the day plan, which comes before the rows of
+    /// ``commands(for:in:)``. Only the command bar reads it, so a command from
+    /// outside never starts a planned block.
+    ///
+    /// With nothing typed, the planned block that is due in `plan`, except on
+    /// a quiet day, see ``DayOff/isQuiet``. The word `next` alone, matched by
+    /// its beginning without regard to case, as `n`: the block due, else the
+    /// next of today, see ``DuePlan/offered``. Its start asks once first while
+    /// its workspace is off in `dayOff`, as a start for a workspace does.
+    /// Empty for any other text, and with nothing to offer.
+    public static func planResults(for text: String, plan: DuePlan?, dayOff: DayOff) -> [BarResult] {
+        let words = text.lowercased().split(whereSeparator: \.isWhitespace)
+        let block: TimeBlock? = switch words.count {
+        case 0: plan.flatMap { $0.dayOff.isQuiet ? nil : $0.plan.due }
+        case 1 where "next".hasPrefix(words[0]): plan?.offered
+        default: nil
+        }
+        guard let block, let workspace = block.workspace else { return [] }
+        return [BarResult(.startPlanned(block), timeOff: timeOff(of: workspace, in: dayOff))]
+    }
+
     /// `pause`, `resume`, `break`, `break 10`, `end` and `+15`, from the first
     /// typed word and the words after it.
     private static func timerCommands(first: String, rest: [String]) -> [Self] {
@@ -303,6 +324,9 @@ public enum BarAction: Equatable {
     /// Take back today's day off by hand of the workspace, or the one of
     /// every workspace with `nil`.
     case takeBackDayOff(Workspace?)
+    /// Start the planned block, as ``TimerEngine/start(planned:at:)`` does,
+    /// ending whatever runs.
+    case startPlanned(TimeBlock)
 }
 
 /// Why the command bar cannot take an action in the timer's state now.

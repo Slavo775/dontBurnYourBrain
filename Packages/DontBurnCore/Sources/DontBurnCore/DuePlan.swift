@@ -1,0 +1,177 @@
+import Foundation
+import SwiftData
+
+/// Today's plan as the app offers it at one moment: the planned block the
+/// panel and the command bar offer, the blocks the expanded panel lists, and
+/// when each block is announced as due.
+///
+/// A snapshot, like ``DayPlan``: read it again after a change. It only
+/// tells and asks. A start goes through ``TimerEngine/start(planned:at:)``,
+/// when the user asks. Nothing is stored: due, the moment of an announcement
+/// and whether it was made are derived from the plan, the meetings that
+/// count and the time off at each moment. With no planned block today it
+/// offers, lists and announces nothing, so the app looks as it does without
+/// a plan.
+public struct DuePlan {
+    /// What the Start of a planned block's notification does, see
+    /// ``start(fromAlertOf:)``.
+    public enum AlertStart {
+        /// Start the block: it is still planned and due.
+        case start(TimeBlock)
+        /// Start nothing: the block was removed, started, or moved so it is not due.
+        case notDue
+        /// Start nothing: the block's workspace is off now, and only a start
+        /// in the app can confirm working anyway.
+        case outOfOffice(Workspace)
+    }
+
+    /// Today's plan, with the meetings that count.
+    public let plan: DayPlan
+    /// Today's time off, read at the plan's moment.
+    let dayOff: DayOff
+
+    /// The plan `plan` with today's time off `dayOff`, both read at the same moment.
+    public init(_ plan: DayPlan, dayOff: DayOff) {
+        self.plan = plan
+        self.dayOff = dayOff
+    }
+
+    /// Today's plan read from `context` at the moment `dayOff` was read at,
+    /// around the meetings that count in it, or none without a calendar, in
+    /// `calendar`.
+    public init(_ dayOff: DayOff, in context: ModelContext, calendar: Calendar) throws {
+        let day = dayOff.meetings ?? MeetingDay(dayOff.now, in: calendar, events: [], choices: CalendarChoices([]))
+        try self.init(DayPlan(day, in: context, now: dayOff.now), dayOff: dayOff)
+    }
+
+    /// The moment it was read at.
+    public var now: Date {
+        plan.now
+    }
+
+    /// The planned block offered: the one due at ``now``, else the next of
+    /// today that has not started, or `nil`. Starting the next one early
+    /// counts its length from the start, as ``TimerEngine/start(planned:at:)`` says.
+    public var offered: TimeBlock? {
+        plan.due ?? plan.blocks.first { $0.plannedStart > now }
+    }
+
+    /// The planned blocks that are not over at ``now``, due or still ahead,
+    /// by planned start: the expanded panel's "Today" lists them.
+    public var ahead: [TimeBlock] {
+        plan.blocks.filter { $0.plannedInterval.end > now }
+    }
+
+    /// The block the compact panel's "Nothing running" page offers above its
+    /// quick start rows, which a click, Return and the keypad's Enter start,
+    /// or `nil` when the page shows no such line: while a block or a break
+    /// runs, as `isRunning` says, with no active workspace, as
+    /// `hasWorkspaces` says, and on a quiet day, whose own page shows
+    /// instead, see ``DayOff/isQuiet``. Otherwise ``offered``.
+    public func panelOffer(isRunning: Bool, hasWorkspaces: Bool) -> TimeBlock? {
+        isRunning || !hasWorkspaces || dayOff.isQuiet ? nil : offered
+    }
+
+    /// The announcements of today's planned blocks, by moment, those that
+    /// passed included.
+    ///
+    /// A block is announced at its planned start, or, when that falls in a
+    /// meeting that counts, at the end of the meetings that hold it, the
+    /// meetings that touch or overlap counted as one. Its moment must lie
+    /// before its planned end, so a block a meeting covers to its end is
+    /// never announced. None is announced on a quiet day, see
+    /// ``DayOff/isQuiet``, for a block whose project's time is not tracked,
+    /// as the app does not even ask then, nor for one whose workspace is off
+    /// at its moment. Once a moment has passed it is never announced again,
+    /// as it lies behind every later moment.
+    public var announcements: [DueBlockAlert] {
+        guard !dayOff.isQuiet else { return [] }
+        return plan.blocks.compactMap { block -> DueBlockAlert? in
+            guard let workspace = block.workspace, block.project?.isTimeTracked != false else { return nil }
+            let planned = block.plannedInterval
+            let meeting = plan.day.busy.first { $0.start <= planned.start && planned.start < $0.end }
+            let moment = meeting?.end ?? planned.start
+            guard moment < planned.end, dayOff.active?.isOff(workspace.id, at: moment) != true else { return nil }
+            return DueBlockAlert(block: block.id, date: moment, workspace: workspace.name, planned: planned)
+        }
+        .sorted { $0.date < $1.date }
+    }
+
+    /// The notifications that should be waiting at ``now``: each
+    /// announcement still ahead, when `settings` has its notification on.
+    public func alerts(notifying settings: AlertSettings) -> [DueBlockAlert] {
+        guard settings.notifications.contains(.plannedBlockDue) else { return [] }
+        return announcements.filter { $0.date > now }
+    }
+
+    /// Whether a block was announced after `then`, the latest settle before,
+    /// and by ``now``, and is still due, so its sound plays. A moment more
+    /// than ``AlertKind/maximumSoundDelay`` before ``now`` plays none.
+    public func isAnnounced(since then: Date) -> Bool {
+        let earliest = max(then, now.addingTimeInterval(-AlertKind.maximumSoundDelay))
+        return announcements.contains { $0.date > earliest && $0.date <= now && now < $0.planned.end }
+    }
+
+    /// The next moment after `moment` when what the plan offers or announces
+    /// changes: a planned block's start or end, or an announcement. `nil` when
+    /// none lies ahead today.
+    public func nextChange(after moment: Date) -> Date? {
+        let moments = plan.blocks.flatMap { [$0.plannedStart, $0.plannedInterval.end] } + announcements.map(\.date)
+        return moments.filter { $0 > moment }.min()
+    }
+
+    /// What the Start of the notification of the planned block `id` does at
+    /// ``now``. The block is read again here: one that was removed, started,
+    /// or moved so it is not due, starts nothing. Nor does one whose
+    /// workspace is off now, see ``WorkspaceOff/asksBeforeStart``.
+    public func start(fromAlertOf id: UUID) -> AlertStart {
+        guard let block = plan.blocks.first(where: { $0.id == id && $0.isDue(at: now) }),
+              let workspace = block.workspace
+        else { return .notDue }
+        return dayOff.off(workspace.id)?.asksBeforeStart == true ? .outOfOffice(workspace) : .start(block)
+    }
+}
+
+/// The announcement that a planned block is due: when it comes, and what its
+/// notification says. One per block, so each has its own notification, and
+/// one that is shown stays while the next is planned.
+public struct DueBlockAlert: Equatable, Sendable {
+    /// The block's identifier, which its notification and its Start carry.
+    public let block: UUID
+    /// When it is announced.
+    public let date: Date
+    /// The block's workspace name, as typed, which the text names.
+    public let workspace: String
+    /// The block's planned time, from its start to its end.
+    public let planned: DateInterval
+
+    /// The announcement of `block` at `date`, in `workspace`, planned for `planned`.
+    public init(block: UUID, date: Date, workspace: String, planned: DateInterval) {
+        self.block = block
+        self.date = date
+        self.workspace = workspace
+        self.planned = planned
+    }
+
+    /// Whether `plan`, made for `now`, needs other notifications than
+    /// `previous`, the plan asked for before it, as
+    /// ``PlannedAlert/isChange(from:to:at:)`` says for the timer's alerts.
+    public static func isChange(from previous: [Self], to plan: [Self], at now: Date) -> Bool {
+        isRequestChange(from: previous, to: plan, at: now, date: \.date) { $0.showsSame(as: $1) }
+    }
+
+    /// What replacing the requests of `pending` with those of `plan` at `now`
+    /// leaves pending, and the blocks whose requests the removal must spare,
+    /// as ``PlannedAlert/replacing(_:with:at:)`` says for the timer's alerts,
+    /// one request per block in place of one per kind.
+    public static func replacing(
+        _ pending: [Self], with plan: [Self], at now: Date,
+    ) -> (pending: [Self], spared: Set<UUID>) {
+        replacingRequests(pending, with: plan, at: now, date: \.date, request: \.block)
+    }
+
+    private func showsSame(as other: Self) -> Bool {
+        block == other.block && workspace == other.workspace && planned == other.planned
+            && date.timeIntervalSinceReferenceDate.rounded() == other.date.timeIntervalSinceReferenceDate.rounded()
+    }
+}

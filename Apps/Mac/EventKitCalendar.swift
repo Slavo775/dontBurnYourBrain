@@ -22,7 +22,9 @@ extension CalendarConnection {
     /// With the sample data, `-DontBurnSampleTimeOff globex`, `every` or
     /// `half-day` adds the Out of office of that ``SampleTimeOff`` on the
     /// sample's day and the day before, Globex's of that day worked anyway,
-    /// and for `every` the day off by hand in `synced`.
+    /// and for `every` the day off by hand in `synced`. `-DontBurnSamplePlan
+    /// soon`, `due`, `meeting` or `none` changes the sample plan in `synced`
+    /// as that ``SamplePlan`` says, and serves its meeting.
     static func followed(sampleData: Bool, local: ModelContainer?, synced: ModelContainer?) -> CalendarConnection? {
         guard let local else { return nil }
         let now = { DontBurnApp.fixedTime ?? .now }
@@ -38,9 +40,19 @@ extension CalendarConnection {
                         .error("The sample day off could not be taken: \(error.localizedDescription)")
                 }
             }
+            let plan = SamplePlan(launchArgument: DontBurnApp.launchArgument("DontBurnSamplePlan"))
+            if let plan, let context = synced?.mainContext {
+                do {
+                    try plan.apply(to: context, now: now())
+                } catch {
+                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
+                        .error("The sample plan could not be changed: \(error.localizedDescription)")
+                }
+            }
             calendars = SampleData.calendarConnection(
                 access: access ?? .allowed, context: local.mainContext, calendar: .autoupdatingCurrent, now: now,
-                events: timeOff.map { SampleData.outOfOffice($0, on: now(), in: .autoupdatingCurrent) } ?? [],
+                events: (timeOff.map { SampleData.outOfOffice($0, on: now(), in: .autoupdatingCurrent) } ?? [])
+                    + (plan?.meetings(at: now()) ?? []),
             )
         } else {
             let eventKit = EventKitCalendar()

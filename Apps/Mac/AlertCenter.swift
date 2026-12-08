@@ -22,8 +22,10 @@ final class AlertCenter {
 
     /// Called with a session's id when its notification's Focus is pressed.
     @ObservationIgnored var onFocus: ((AgentSession.ID) -> Void)?
+    /// Called with a planned block's id when its notification's Start is pressed.
+    @ObservationIgnored var onStartPlanned: ((UUID) -> Void)?
 
-    @ObservationIgnored private let center = UNUserNotificationCenter.current()
+    @ObservationIgnored let center = UNUserNotificationCenter.current()
     /// The notification center's delegate, which it does not keep itself.
     @ObservationIgnored private var presenter: ForegroundPresenter?
     /// The plan last asked for, which the next one is compared to.
@@ -31,27 +33,35 @@ final class AlertCenter {
     /// The plan last handed to the notification center, with the alerts on their way that it spared.
     /// Only the changes in the queue read and write it.
     @ObservationIgnored private var pending: [PlannedAlert] = []
+    /// The planned blocks' notifications last asked for, and last handed on, as ``wanted`` and ``pending``.
+    @ObservationIgnored var wantedDue: [DueBlockAlert] = []
+    @ObservationIgnored var pendingDue: [DueBlockAlert] = []
     /// Each change waits for the one before, so a removal never overtakes an earlier add.
     @ObservationIgnored private var lastChange: Task<Void, Never>?
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "alerts")
+    let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "alerts")
 
     init() {
         UserDefaults.standard.register(defaults: AlertKind.defaults)
-        let presenter = ForegroundPresenter { [weak self] id in self?.onFocus?(id) }
+        let presenter = ForegroundPresenter(
+            focus: { [weak self] id in self?.onFocus?(id) }, start: { [weak self] id in self?.onStartPlanned?(id) },
+        )
         self.presenter = presenter
         // Without a delegate, a notification due while the app is in front, such as with Settings open, is dropped.
         center.delegate = presenter
-        // No option: Focus brings the session's terminal forward, not this app.
-        center.setNotificationCategories([UNNotificationCategory(
-            identifier: Self.focusCategory,
-            actions: [
-                UNNotificationAction(
-                    identifier: Self.focusAction, title: String(localized: .focusSession), options: [],
-                ),
-            ],
-            intentIdentifiers: [],
-            options: [],
-        )])
+        // No option: Focus brings the session's terminal forward, and Start starts a block, neither this app.
+        center.setNotificationCategories([
+            UNNotificationCategory(
+                identifier: Self.focusCategory,
+                actions: [
+                    UNNotificationAction(
+                        identifier: Self.focusAction, title: String(localized: .focusSession), options: [],
+                    ),
+                ],
+                intentIdentifiers: [],
+                options: [],
+            ),
+            Self.plannedBlockCategory,
+        ])
         // A question about time away does not outlive the app, so neither does its
         // notification: removed on quit, and again at launch after a crash. On quit
         // at once, not through `enqueue`, since the app exits before a task runs.
@@ -223,11 +233,11 @@ final class AlertCenter {
     }
 
     /// The Focus action's identifier.
-    fileprivate nonisolated static let focusAction = "focus"
+    nonisolated static let focusAction = "focus"
     /// The key of the session's id in a notification's `userInfo`.
-    fileprivate nonisolated static let sessionKey = "session"
+    nonisolated static let sessionKey = "session"
 
-    private func enqueue(_ change: @escaping @MainActor () async -> Void) {
+    func enqueue(_ change: @escaping @MainActor () async -> Void) {
         // A task, since the notification center answers asynchronously and the timer's tick does not wait.
         lastChange = Task { [lastChange] in
             await lastChange?.value
@@ -267,31 +277,6 @@ final class AlertCenter {
     }
 }
 
-/// Shows a notification as a banner even while the app is in front, and
-/// hands a session notification's Focus on.
-private final class ForegroundPresenter: NSObject, UNUserNotificationCenterDelegate, Sendable {
-    private let focus: @MainActor @Sendable (AgentSession.ID) -> Void
-
-    init(focus: @escaping @MainActor @Sendable (AgentSession.ID) -> Void) {
-        self.focus = focus
-    }
-
-    func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == AlertCenter.focusAction,
-              let id = response.notification.request.content.userInfo[AlertCenter.sessionKey] as? String,
-              AgentSession.isPlainID(id)
-        else { return }
-        await focus(id)
-    }
-
-    func userNotificationCenter(
-        _: UNUserNotificationCenter,
-        willPresent _: UNNotification,
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .list]
-    }
-}
-
 extension AlertKind {
     /// The macOS system sound each alert plays, from `/System/Library/Sounds`.
     ///
@@ -303,6 +288,7 @@ extension AlertKind {
         case .breakEnd: "Glass"
         case .focusEnd: "Ping"
         case .warning: "Purr"
+        case .plannedBlockDue: "Hero"
         case .sessionWaiting: "Tink"
         case .sessionFinished: "Pop"
         }
@@ -370,20 +356,8 @@ private extension PlannedAlert {
                     ? String(localized: "The \(workspace) block ends soon.")
                     : String(localized: "The block ends soon."),
             )
-        // A session's alert is never planned. ``AlertCenter/notify(_:about:)`` words it.
-        case .sessionWaiting, .sessionFinished: ("", "")
+        // A session's alert is never planned, and a planned block's has its own, see ``DueBlockAlert``.
+        case .plannedBlockDue, .sessionWaiting, .sessionFinished: ("", "")
         }
-    }
-}
-
-extension LocalizedStringResource {
-    /// "Focus", which brings a session's tab or window forward: on a row, the
-    /// strip and a notification. A key of its own, because Rhythm's "Focus"
-    /// names the focus interval, and a translator gives each its own word.
-    static var focusSession: LocalizedStringResource {
-        LocalizedStringResource(
-            "session.focus", defaultValue: "Focus",
-            comment: "Button: brings an agent session's terminal tab or editor window to the front. A verb.",
-        )
     }
 }

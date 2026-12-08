@@ -25,7 +25,8 @@ struct CommandBarView: View {
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 16)
-            if !model.text.isEmpty {
+            // With the field empty, only a planned block that is due shows.
+            if !model.text.isEmpty || !results.isEmpty {
                 BarLine()
                 if results.isEmpty {
                     Text("No match")
@@ -38,6 +39,7 @@ struct CommandBarView: View {
                     Button { take(index) } label: {
                         ResultRow(
                             result: result,
+                            now: model.countdown.now,
                             isSelected: index == model.selection,
                             takesCommandReturn: index == commandReturn && index != model.selection,
                             hasFailed: index == model.failedSelection,
@@ -73,6 +75,8 @@ struct CommandBarView: View {
 /// starts it anyway.
 private struct ResultRow: View {
     let result: BarResult
+    /// The moment a planned block is said due or next at.
+    let now: Date
     let isSelected: Bool
     let takesCommandReturn: Bool
     let hasFailed: Bool
@@ -134,12 +138,13 @@ private struct ResultRow: View {
         switch result.action {
         case let .start(workspace, _, _), let .startWithoutIssue(workspace, _): workspace
         case let .takeDayOff(workspace), let .takeBackDayOff(workspace): workspace
+        case let .startPlanned(block): block.workspace
         default: nil
         }
     }
 
     /// The small line: why the row cannot be taken, otherwise the key of the
-    /// issue it starts on, or `nil` for none.
+    /// issue it starts on, and when a planned block is, or `nil` for none.
     private var detail: String? {
         if let reason {
             return reason
@@ -148,13 +153,17 @@ private struct ResultRow: View {
             let text = outOfOfficeText(off)
             return isConfirming ? String(localized: "\(text). Press Return again to start anyway.") : text
         }
+        if case let .startPlanned(block) = result.action {
+            let when = plannedWhen(block, at: now)
+            return block.issueLink.map { "\($0.issue.key), \(when)" } ?? when
+        }
         guard case let .start(_, _, .key(key, _)?) = result.action else { return nil }
         return key
     }
 
     private var symbol: String {
         switch result.action {
-        case .start, .startWithoutIssue: "circle"
+        case .start, .startWithoutIssue, .startPlanned: "circle"
         case .pause: "pause"
         case .resume: "play"
         case .startBreak, .plannedBreak, .endBreak: "cup.and.heat.waves"
@@ -178,6 +187,8 @@ private struct ResultRow: View {
         case .extend: String(localized: "Add 15 minutes")
         case .endBlock: String(localized: "End block")
         case .takeDayOff, .takeBackDayOff: dayOffTitle(result.action) ?? ""
+        case let .startPlanned(block):
+            String(localized: "Start the planned \(workspaceName) block for \(blockLength(block.plannedMinutes))")
         }
     }
 

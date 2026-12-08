@@ -150,6 +150,7 @@ private struct GeneralPane: View {
             AlertSection("When a break ends", kind: .breakEnd)
             AlertSection("When a focus interval ends", kind: .focusEnd)
             AlertSection("5 minutes before a block ends", kind: .warning)
+            AlertSection("When a planned block is due", kind: .plannedBlockDue)
             AlertSection("When a session waits for you", kind: .sessionWaiting)
             AlertSection("When a session finishes", kind: .sessionFinished)
             AwaySection(settings: awaySettings)
@@ -240,6 +241,7 @@ private struct AlertSection: View {
         case .breakEnd: ("When a break ends, notification", "When a break ends, sound")
         case .focusEnd: ("When a focus interval ends, notification", "When a focus interval ends, sound")
         case .warning: ("5 minutes before a block ends, notification", "5 minutes before a block ends, sound")
+        case .plannedBlockDue: ("When a planned block is due, notification", "When a planned block is due, sound")
         case .sessionWaiting: ("When a session waits for you, notification", "When a session waits for you, sound")
         case .sessionFinished: ("When a session finishes, notification", "When a session finishes, sound")
         }

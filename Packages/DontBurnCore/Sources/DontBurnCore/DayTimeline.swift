@@ -167,3 +167,47 @@ public struct DayTimeline {
         }
     }
 }
+
+public extension DayTimeline {
+    /// One row of the expanded panel's "Today": an item of the timeline, or
+    /// a planned block, which a click starts.
+    enum Row: Identifiable {
+        /// A meeting or the running block, as ``DayTimeline/ahead(of:)`` gives it.
+        case item(Item)
+        /// A planned block of the day, due or still ahead.
+        case planned(TimeBlock)
+
+        /// Where it starts: the item's start, or the block's planned start.
+        public var start: Date {
+            switch self {
+            case let .item(item): item.start
+            case let .planned(block): block.plannedStart
+            }
+        }
+
+        /// Where it ends: the item's end, or the block's planned end.
+        public var end: Date {
+            switch self {
+            case let .item(item): item.end
+            case let .planned(block): block.plannedInterval.end
+            }
+        }
+
+        /// Unique on the day.
+        public var id: String {
+            switch self {
+            case let .item(item): item.id
+            case let .planned(block): "planned \(block.id)"
+            }
+        }
+    }
+
+    /// The expanded panel's "Today" at `moment`: the meetings and the running
+    /// block of ``ahead(of:)``, and the blocks of `planned` that are still
+    /// planned and not over at `moment`, in time order. With no planned block
+    /// it is ``ahead(of:)`` alone.
+    func rows(ahead moment: Date, planned: [TimeBlock]) -> [Row] {
+        let blocks = planned.filter { $0.isPlanned && $0.plannedInterval.end > moment }.map(Row.planned)
+        return (ahead(of: moment).map(Row.item) + blocks).sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+    }
+}

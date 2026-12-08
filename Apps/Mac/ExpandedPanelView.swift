@@ -45,7 +45,7 @@ struct ExpandedPanelView: View {
                 TimerPart(countdown: countdown, navigation: navigation, sessions: sessions)
                 // On the main page only, so the other pages keep their height.
                 if navigation.page == .main {
-                    PanelTodayList(countdown: countdown)
+                    PanelTodayList(countdown: countdown, navigation: navigation)
                 }
             }
             // Each column is read as a whole, not line by line across both.

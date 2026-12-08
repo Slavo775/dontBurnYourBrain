@@ -221,7 +221,7 @@ public extension TimerEngine {
 
 /// A planned block as its form changes it: its workspace, project, issue,
 /// rhythm, start and length. See ``DayPlanner/change(_:to:on:now:)``.
-public struct PlannedBlockDraft {
+public struct PlannedBlockDraft: Equatable {
     /// The workspace.
     public var workspace: Workspace
     /// The project, or `nil` for none.
