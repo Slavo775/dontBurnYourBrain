@@ -88,14 +88,19 @@ private func today(_ desk: Desk, _ events: [CalendarEvent], at now: Double) thro
     #expect(try today(desk, [designReview, globexSync], at: 50) == ["Globex sync", "Design review"])
 }
 
-@Test func `worked anyway, the time stays off, so a meeting in it is still not offered`() throws {
+/// Card #131: a mark worked anyway no longer makes its workspace off, so a
+/// meeting in its hours counts and is offered again.
+@Test func `worked anyway, the time counts again, so a meeting in it is offered, and the mark stands`() throws {
     let desk = try acmeBlock()
     try desk.timeOff.markWorkedAnyway(#require(TimeOffDay(ninesDay(desk, [acmeAway]), in: desk.context).marks.first))
 
-    #expect(try asked(desk, [designReview, acmeAway], at: 50) == nil)
-    #expect(try today(desk, [designReview, acmeAway], at: 50) == ["Design review"])
-    // With the entry gone, the mark stands on its own times.
-    #expect(try today(desk, [designReview], at: 50) == ["Design review"])
+    #expect(try asked(desk, [designReview, acmeAway], at: 50) == designReview)
+    #expect(try today(desk, [designReview, acmeAway], at: 50) == ["Design review +"])
+    // With the entry gone, the mark stands on its own times, and still takes nothing off.
+    #expect(try markLines(TimeOffDay(ninesDay(desk, [designReview]), in: desk.context), desk) == [
+        "Acme calendar 15 10:00–15 11:00 *",
+    ])
+    #expect(try today(desk, [designReview], at: 50) == ["Design review +"])
     #expect(try asked(desk, [globexSync], at: 50) == globexSync)
 }
 
