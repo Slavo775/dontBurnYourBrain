@@ -99,6 +99,18 @@ private func today(_ desk: Desk, _ events: [CalendarEvent], at now: Double) thro
     #expect(try asked(desk, [globexSync], at: 50) == globexSync)
 }
 
+@Test func `an OOO entry shown as free with others invited is offered as a meeting, as any meeting is`() throws {
+    let desk = try acmeBlock()
+    let shared = CalendarEvent(
+        id: "shared", calendarID: globexProjects, title: "OOO: Globex team", start: at(10), end: at(30),
+        availability: .free,
+    )
+
+    #expect(try asked(desk, [shared], at: 50) == shared)
+    #expect(try today(desk, [shared], at: 50) == ["OOO: Globex team +"])
+    #expect(try desk.engine.meeting(during: away(20, 40), in: ninesDay(desk, [shared])) == shared)
+}
+
 // MARK: - Never an entry, never time worked
 
 /// What the store holds as time worked at `now`: the day, the week and the

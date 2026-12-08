@@ -167,3 +167,19 @@ func `on a day the clocks change, an all-day entry and a day off by hand cover a
     #expect(day.day.meetings == [acmeWeekly, globexSync])
     #expect(day.day.busy == [stretch(monday(10), monday(11))])
 }
+
+@Test func `an OOO entry shown as free makes no mark nor time off, and with others invited is a meeting`() throws {
+    let desk = try Desk()
+    let note = calendarEvent("OOO", monday(13), monday(15), availability: .free, hasOtherAttendees: false)
+    let shared = calendarEvent("OOO: Globex team", monday(10), monday(11), in: globexProjects, availability: .free)
+    let day = try desk.offDay([note, shared])
+
+    #expect(day.marks == [])
+    #expect(day.day.outOfOffice == [])
+    #expect(day.day.meetings == [shared])
+    #expect(day.day.busy == [stretch(monday(10), monday(11))])
+    #expect(day.counts(shared))
+    #expect(!day.isOff(desk.acme.id, at: monday(14)))
+    #expect(day.offTimes(of: desk.acme.id) == [])
+    #expect(day.offTimes(of: desk.globex.id) == [])
+}

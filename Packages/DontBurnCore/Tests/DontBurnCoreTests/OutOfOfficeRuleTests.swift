@@ -73,11 +73,35 @@ func `a title that only holds a name, or runs on past it in the same word, is no
     #expect(CalendarEvent.outOfOfficeNames == ["Out of office", "OOO"])
 }
 
-@Test func `an Out of office entry shown as free with nobody else invited is still Out of office`() {
-    let free = calendarEvent("OOO", monday(13), monday(15), availability: .free, hasOtherAttendees: false)
+@Test(arguments: [false, true])
+func `an entry shown as free is never Out of office, whatever its title, and follows the meeting rules`(
+    hasOthers: Bool,
+) {
+    for title in ["OOO", "Out of office", "OOO: away"] {
+        let free = calendarEvent(title, monday(13), monday(15), availability: .free, hasOtherAttendees: hasOthers)
+        #expect(!free.isOutOfOffice())
+        #expect(!free.isOutOfOffice(names: [title]))
+        // Free with others invited is a meeting; free with nobody else is not.
+        #expect(free.countsAsMeeting == hasOthers)
+    }
+    let allDay = calendarEvent(
+        "OOO", monday(0), local(12, 8), isAllDay: true, availability: .free, hasOtherAttendees: hasOthers,
+    )
+    #expect(!allDay.isOutOfOffice())
+    #expect(!allDay.countsAsMeeting)
+}
 
-    #expect(free.isOutOfOffice())
-    #expect(!free.countsAsMeeting)
+@Test(arguments: [EventAvailability.busy, .unavailable])
+func `an OOO entry shown as busy or unavailable is still Out of office, alone or with others`(
+    availability: EventAvailability,
+) {
+    for hasOthers in [false, true] {
+        let away = calendarEvent(
+            "OOO", monday(13), monday(15), availability: availability, hasOtherAttendees: hasOthers,
+        )
+        #expect(away.isOutOfOffice())
+        #expect(!away.countsAsMeeting)
+    }
 }
 
 // MARK: - Never a meeting, never busy
