@@ -23,9 +23,10 @@ public struct WorkingHours: Hashable, Sendable {
     public static let standard = WorkingHours(start: 9 * 60, end: 17 * 60)
 
     /// Whether the hours make a working day the setting takes: from midnight
-    /// on, ending after they start, by the next midnight.
+    /// on, at least one ``DayPlanner/step`` long, ending by the next midnight.
+    /// So the setting's steppers always have a quarter hour to move in.
     public var isValid: Bool {
-        start >= 0 && start < end && end <= 24 * 60
+        start >= 0 && end - start >= DayPlanner.step && end <= 24 * 60
     }
 
     /// The working day on `day`, as real instants: from its start to its end
@@ -199,6 +200,7 @@ public extension DayPlan {
         /// The time of the working day something covers, each moment once:
         /// a meeting that counts, a planned block, the running block from
         /// its start to its planned end, or a work entry up to ``DayPlan/now``.
+        /// Without the hours left out of ``target``, so it never exceeds it.
         /// "Planned 6:00 of 8:00" reads it against ``target``.
         public let planned: TimeInterval
         /// The time the meetings that count take.
@@ -234,7 +236,8 @@ public extension DayPlan {
     }
 
     /// The summary of the plan for `workingDay`, clipped to the day, its
-    /// target without the time `offTimes` cover. A workspace's planned time
+    /// target, planned and unplanned time without the time `offTimes` cover.
+    /// A workspace's planned time
     /// counts its running block whole, so its row shows the day's plan as it
     /// stands. Done time is read from the store.
     func summary(of workingDay: DateInterval, leavingOut offTimes: [DateInterval] = []) throws -> Summary {
@@ -269,9 +272,12 @@ public extension DayPlan {
             .filter { $0.planned > 0 || $0.done > 0 }
             .sorted { $0.workspace.isListed(before: $1.workspace) }
         let taken = day.busy + blocks.map(\.plannedInterval) + (running.map { [$0] } ?? [])
+            + done.values.flatMap(\.self)
+        // The working day without the hours left out, which nothing counts in.
+        let counted = Self.stretches(of: window, outside: offTimes)
         return Summary(
-            target: window.duration - Self.covered(by: offTimes, within: window),
-            planned: Self.covered(by: taken + done.values.flatMap(\.self), within: window),
+            target: counted.reduce(0) { $0 + $1.duration },
+            planned: counted.reduce(0) { $0 + Self.covered(by: taken, within: $1) },
             meetings: Self.covered(by: day.busy, within: window),
             workspaces: times,
             unplanned: gaps(in: window).flatMap { Self.stretches(of: $0, outside: offTimes) }

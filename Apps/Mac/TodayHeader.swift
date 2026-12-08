@@ -150,8 +150,12 @@ struct LaterMeetings: ViewModifier {
             guard let day, let calendars else { return }
             do {
                 let bounds = MeetingDay.bounds(ofDayContaining: day, in: .current)
-                meetings = try await calendars.days(in: bounds, calendar: .current).first
+                let read = try await calendars.days(in: bounds, calendar: .current).first
+                // A newer reading took over while this one waited, and writes its own day.
+                guard !Task.isCancelled else { return }
+                meetings = read
             } catch {
+                guard !Task.isCancelled else { return }
                 Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
                     .error("Could not read a later day's meetings: \(error.localizedDescription)")
                 meetings = nil

@@ -87,7 +87,8 @@ struct TodayPlan: View {
                 // Where the keys choose and change the plan. With Keyboard navigation off Tab never
                 // leaves the sidebar, so the timeline takes the focus when it shows and when its day
                 // changes, and keeps it: the day changes within the same timeline. Nothing is chosen
-                // then, so no key acts on a block before an arrow key.
+                // then, so no key acts on a block before an arrow key, and no refusal of the day
+                // before stays.
                 .focusable(interactions: .edit)
                 .focused($isFocused)
                 .focusEffectDisabled()
@@ -95,6 +96,7 @@ struct TodayPlan: View {
                 .onAppear { isFocused = true }
                 .onChange(of: timeline.bounds.start) {
                     choice.clear()
+                    refusal = nil
                     isFocused = true
                 }
                 .overlay(alignment: .bottom) {

@@ -91,8 +91,12 @@ struct TimeOffReader<Content: View>: View {
             in: interval, calendar: .current, events: [], choices: CalendarChoices([]),
         )
         do {
-            days = try await calendars?.days(in: interval, calendar: .current) ?? withoutCalendar
+            let read = try await calendars?.days(in: interval, calendar: .current) ?? withoutCalendar
+            // A newer reading took over while this one waited, and writes its own days.
+            guard !Task.isCancelled else { return }
+            days = read
         } catch {
+            guard !Task.isCancelled else { return }
             Self.log.error("Could not read the time off of History: \(error.localizedDescription)")
             days = withoutCalendar
         }
