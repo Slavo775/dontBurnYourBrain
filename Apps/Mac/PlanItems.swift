@@ -55,6 +55,8 @@ struct PlannedBlockItem: View {
             """))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
+            // So VoiceOver says what the arrow keys chose.
+            .accessibilityAddTraits(plan.choice.item == .block(block.id) ? .isSelected : [])
             .accessibilityLabel(spokenLabel)
             .accessibilityAction { plan.open(block) }
             .accessibilityAction(named: Text("Move earlier")) { plan.move(block, -DayPlanner.step) }
@@ -180,17 +182,21 @@ struct OpeningItem: View {
                 FocusOutline(isFocused: plan.isChosen(.opening(opening.id)), height: height)
             }
             .contentShape(Rectangle())
-            .onTapGesture { plan.ask(opening) }
-            .popover(isPresented: Binding(get: { plan.choice.wrappedValue.asking == opening.id }, set: { asks in
-                plan.choice.wrappedValue.asking = asks ? opening.id : nil
+            .onTapGesture { plan.choice.ask(opening) }
+            // Closing touches the popover alone, never the choice, which an add has moved on by then.
+            .popover(isPresented: Binding(get: { plan.choice.asking == opening.id }, set: { asks in
+                if !asks {
+                    plan.choice.closeOffer(of: opening.id)
+                }
             })) {
-                OfferList(offers: opening.offers, chosen: plan.choice.offer.wrappedValue, add: plan.add)
-                    .onKeyPress(phases: [.down, .repeat], action: plan.pressOffer)
+                OfferList(offers: opening.offers, chosen: plan.choice.offer, add: plan.add)
+                    .onKeyPress(phases: [.down, .repeat], action: plan.press)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(plan.choice.item == .opening(opening.id) ? .isSelected : [])
             .accessibilityLabel(text)
-            .accessibilityAction { plan.ask(opening) }
+            .accessibilityAction { plan.choice.ask(opening) }
             .accessibilityActions {
                 ForEach(opening.offers) { offer in
                     Button("Add \(offer.workspace.name.shownName) block") { plan.add(offer) }

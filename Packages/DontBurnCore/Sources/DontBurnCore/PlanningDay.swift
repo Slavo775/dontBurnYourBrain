@@ -167,3 +167,53 @@ public extension DayPlan {
         return day
     }
 }
+
+/// The day Today shows and plans: today, or a later day its day buttons
+/// and their keys chose. A later day that the clock reaches shows as today.
+public struct ShownDay: Equatable, Sendable {
+    /// A press of one of Today's day buttons, or of its keys.
+    public enum Intent: Sendable {
+        /// "Plan tomorrow" or "Plan Monday", ⇧⌘→: the next weekday after
+        /// today, see ``DayPlan/nextWeekday(after:in:)``. Only while today
+        /// shows, as the button does.
+        case planNextWeekday
+        /// ›, ⌘→: the day after the shown one.
+        case nextDay
+        /// "Today", ⌘T: today again.
+        case today
+    }
+
+    /// The later day chosen, from its midnight, or `nil` for today.
+    private var later: Date?
+
+    /// Today.
+    public init() {}
+
+    /// The later day shown at `now`, from its midnight, or `nil` while today
+    /// shows. Both are read in `calendar`.
+    public func laterDay(at now: Date, in calendar: Calendar) -> Date? {
+        later.flatMap { $0 >= MeetingDay.bounds(ofDayContaining: now, in: calendar).end ? $0 : nil }
+    }
+
+    /// The day shown at `now`: the later day, or `now` itself while today shows.
+    public func day(at now: Date, in calendar: Calendar) -> Date {
+        laterDay(at: now, in: calendar) ?? now
+    }
+
+    /// Takes `intent` at `now`, the days read in `calendar`, and returns
+    /// whether it took it. ``Intent/planNextWeekday`` does nothing while a
+    /// later day shows.
+    @discardableResult
+    public mutating func press(_ intent: Intent, at now: Date, in calendar: Calendar) -> Bool {
+        switch intent {
+        case .planNextWeekday:
+            guard laterDay(at: now, in: calendar) == nil else { return false }
+            later = DayPlan.nextWeekday(after: now, in: calendar)
+        case .nextDay:
+            later = MeetingDay.bounds(ofDayContaining: day(at: now, in: calendar), in: calendar).end
+        case .today:
+            later = nil
+        }
+        return true
+    }
+}

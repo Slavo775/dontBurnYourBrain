@@ -60,7 +60,7 @@ struct TodayTimeline: View {
         }
         .scrollPosition($position)
         .onScrollGeometryChange(for: CGRect.self, of: \.visibleRect) { visible = $1 }
-        .onChange(of: plan?.choice.wrappedValue.item) { _, item in reveal(item) }
+        .onChange(of: plan?.choice.item) { _, item in reveal(item) }
         // The window's title bar is see-through, so the hours that scroll up
         // would stand behind the title. They stop at its edge instead.
         .clipped()
@@ -79,7 +79,7 @@ struct TodayTimeline: View {
     }
 
     /// Scrolls the plan's `item` into view, with room above it, unless it shows already.
-    private func reveal(_ item: PlanItemID?) {
+    private func reveal(_ item: PlanChoice.Item?) {
         guard let item, let span = plan?.span(of: item, in: timeline.bounds) else { return }
         let top = Self.edgeRoom + y(span.start)
         guard top < visible.minY || Self.edgeRoom + y(span.end) > visible.maxY else { return }

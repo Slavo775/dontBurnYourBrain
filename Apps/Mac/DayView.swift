@@ -26,9 +26,9 @@ struct DayView: View {
     /// Whether Today shows the list, as its switch chose, or `nil` until then, see
     /// ``showsTimeline(hasPlan:)``. A change of the plan chooses the timeline.
     @State private var picksList: Bool?
-    /// The later day Today plans, from its midnight, or `nil` for today.
-    @State private var laterDay: Date?
-    /// The meetings of ``laterDay``, see ``LaterMeetings``.
+    /// The day Today shows and plans, today or a later one.
+    @State private var shown = ShownDay()
+    /// The meetings of the later day Today shows, see ``LaterMeetings``.
     @State private var laterMeetings: MeetingDay?
     /// Counts the changes of the plan, so Today draws a change at once.
     @State private var planChanges = 0
@@ -64,7 +64,7 @@ struct DayView: View {
                         TimeOffBands(
                             context: context, now: now, workspaces: workspaces,
                             leading: showsTimeline(hasPlan: hasPlan(on: day, at: now)) ? 66 : 20,
-                            laterDay: isLater(day, than: now) ? meetings(on: day) : nil,
+                            laterDay: shown.laterDay(at: now, in: .current).map(meetings(on:)),
                         )
                     }
                 }
@@ -72,7 +72,7 @@ struct DayView: View {
         // A change of the plan moves its blocks at once, and smoothly.
         .animation(.snappy, value: planChanges)
         .onGeometryChange(for: Bool.self) { $0.size.width < 560 } action: { isNarrow = $0 }
-        .modifier(LaterMeetings(day: laterDay, meetings: $laterMeetings))
+        .modifier(LaterMeetings(day: shown.laterDay(at: now, in: .current), meetings: $laterMeetings))
         .toolbar {
             if isHistory {
                 ToolbarItemGroup {
@@ -98,7 +98,7 @@ struct DayView: View {
                 }
             }
             if !isHistory {
-                PlanDayButtons(laterDay: $laterDay, now: now, isNarrow: isNarrow) {
+                PlanDayButtons(shown: $shown, now: now, isNarrow: isNarrow) {
                     picksList = false
                 }
                 TimelineListSwitch(
@@ -203,7 +203,7 @@ struct DayView: View {
                     .scrollContentBackground(.hidden)
                 }
             }
-            .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+            .navigationSubtitle(daySubtitle(of: day, now: now))
         } else {
             ContentUnavailableView("The entries could not be read", systemImage: "exclamationmark.triangle")
         }
@@ -239,9 +239,9 @@ struct DayView: View {
         }
     }
 
-    /// The meetings of the day that holds `day`, see ``MeetingDay/shown(on:today:later:)``.
+    /// The meetings of the day that holds `day`, see ``MeetingDay/shown(on:today:later:in:)``.
     private func meetings(on day: Date) -> MeetingDay {
-        .shown(on: day, today: calendars?.today, later: laterMeetings)
+        .shown(on: day, today: calendars?.today, later: laterMeetings, in: .current)
     }
 
     /// The log of `day` at `now`, or `nil` once the reason it could not be read is logged.
@@ -295,7 +295,7 @@ struct DayView: View {
 private extension DayView {
     /// The day Today shows at `now`: the later day it plans, or today.
     func shownDay(at now: Date) -> Date {
-        laterDay.flatMap { isLater($0, than: now) ? $0 : nil } ?? now
+        shown.day(at: now, in: .current)
     }
 
     /// Whether the day that holds `day` has a planned block at `now`. A plan

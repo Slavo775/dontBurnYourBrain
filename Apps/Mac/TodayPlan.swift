@@ -8,25 +8,8 @@ import SwiftUI
 // its form. Every change goes through ``DayPlanner``, and a refused one
 // snaps back and says why in one line. Nothing here starts a block.
 
-/// A planned block or a free gap on the timeline, as the keys choose it.
-enum PlanItemID: Hashable {
-    case block(PersistentIdentifier)
-    /// A gap, by its ``PlanningDay/Opening/id``.
-    case opening(Date)
-}
-
-/// What the keys have chosen on the timeline, and a click too. Nothing at
-/// first, so no key acts on a block or a gap before one is chosen.
-struct PlanChoice: Equatable {
-    /// The block or gap the keys act on, or `nil`.
-    var item: PlanItemID?
-    /// The gap whose popover is open, or `nil`.
-    var asking: Date?
-    /// The workspace the popover's arrow keys have chosen, by its place.
-    var offer = 0
-}
-
 /// What Today's timeline draws and does for the day's plan.
+@MainActor
 struct TimelinePlan {
     /// The planned blocks of the day, missed ones too.
     let blocks: [TimeBlock]
@@ -43,39 +26,20 @@ struct TimelinePlan {
     /// Opens a block's form.
     let open: (TimeBlock) -> Void
     /// What the keys and clicks have chosen.
-    let choice: Binding<PlanChoice>
+    let choice: PlanChoice
     /// Whether the timeline has the keyboard focus, so the chosen item is outlined.
     let isFocused: Bool
-    /// The popover's keys, see ``TodayPlan``.
-    let pressOffer: (KeyPress) -> KeyPress.Result
-
-    /// The blocks and the gaps in time order, as the arrow keys go through them.
-    var items: [PlanItemID] {
-        let blocks = blocks.map { (start: $0.plannedStart, id: PlanItemID.block($0.id)) }
-        return (blocks + openings.map { ($0.interval.start, PlanItemID.opening($0.id)) })
-            .sorted { $0.start < $1.start }
-            .map(\.id)
-    }
+    /// The keys of the timeline and of its popover, see ``TodayPlan``.
+    let press: (KeyPress) -> KeyPress.Result
 
     /// Whether `item` is outlined as the one the keys act on.
-    func isChosen(_ item: PlanItemID) -> Bool {
-        isFocused && choice.wrappedValue.item == item
-    }
-
-    /// The planned block `item` names, or `nil` for a gap or a block no longer planned.
-    func block(_ item: PlanItemID?) -> TimeBlock? {
-        guard case let .block(id) = item else { return nil }
-        return blocks.first { $0.id == id }
-    }
-
-    /// Chooses `opening` and opens its popover, with its first workspace chosen.
-    func ask(_ opening: PlanningDay.Opening) {
-        choice.wrappedValue = PlanChoice(item: .opening(opening.id), asking: opening.id)
+    func isChosen(_ item: PlanChoice.Item) -> Bool {
+        isFocused && choice.item == item
     }
 
     /// Where `item` lies on `day`, or `nil` when it is gone.
-    func span(of item: PlanItemID, in day: DateInterval) -> (start: Date, end: Date)? {
-        if let block = block(item) {
+    func span(of item: PlanChoice.Item, in day: DateInterval) -> (start: Date, end: Date)? {
+        if case let .block(id) = item, let block = blocks.first(where: { $0.id == id }) {
             return span(of: block, in: day)
         }
         return openings.first { .opening($0.id) == item }.map { ($0.interval.start, $0.interval.end) }
@@ -130,7 +94,7 @@ struct TodayPlan: View {
                 .onKeyPress(phases: [.down, .repeat], action: press)
                 .onAppear { isFocused = true }
                 .onChange(of: timeline.bounds.start) {
-                    choice = PlanChoice()
+                    choice.clear()
                     isFocused = true
                 }
                 .overlay(alignment: .bottom) {
@@ -188,111 +152,42 @@ struct TodayPlan: View {
     }
 
     private var plan: TimelinePlan {
-        let day = planning.plan.day
-        return TimelinePlan(
+        TimelinePlan(
             blocks: planning.plan.blocks, openings: planning.openings, workingDay: planning.workingDay,
-            add: { offer in
-                choice.asking = nil
-                act { planner, now in
-                    let block = try planner.add(
-                        offer.workspace, at: offer.start, minutes: offer.minutes, on: day, now: now,
-                    )
-                    // The new block is chosen, so the keys go on with it.
-                    choice.item = .block(block.id)
-                }
-            },
+            add: { offer in act { try choice.add(offer, on: planning, planner: $0, now: $1) } },
             move: { block, minutes in
-                act { try $0.move(block, to: block.plannedStart + TimeInterval(minutes * 60), on: day, now: $1) }
+                act { try choice.move(block, by: minutes, on: planning, planner: $0, now: $1) }
             },
             resize: { block, minutes in
-                act { try $0.changeLength(of: block, to: block.plannedMinutes + minutes, on: day, now: $1) }
+                act { try choice.changeLength(of: block, by: minutes, on: planning, planner: $0, now: $1) }
             },
-            remove: { block in act { planner, _ in try planner.remove(block) } },
+            remove: { block in act { planner, _ in try choice.remove(block, planner: planner) } },
             open: { block in
-                choice.item = .block(block.id)
+                choice.open(block)
                 editing = block
             },
-            choice: $choice, isFocused: isFocused, pressOffer: pressOffer,
+            choice: choice, isFocused: isFocused, press: press,
         )
     }
 
-    /// The timeline's keys while it has the focus. The arrow keys choose the
-    /// block or gap before or after, ⌥ and an arrow key move the chosen block
-    /// and ⇧ and an arrow key change its length, each by ``DayPlanner/step``.
-    /// Delete removes it and chooses nothing. Return or Space opens its form,
-    /// or the gap's popover. Escape chooses nothing. ⌘ keys pass on.
+    /// The timeline's keys while it has the focus, and an open popover's
+    /// wherever they arrive, as ``PlanChoice`` takes them. ⌘ keys pass on.
     private func press(_ key: KeyPress) -> KeyPress.Result {
-        guard !key.modifiers.contains(.command) else { return .ignored }
-        if choice.asking != nil {
-            return pressOffer(key)
-        }
-        let chosen = choice.item.flatMap { plan.items.contains($0) ? $0 : nil }
-        let block = plan.block(chosen)
-        switch key.key {
-        case .upArrow, .downArrow:
-            return pressArrow(key, chosen: chosen)
-        // The Delete key sends U+007F, Fn-Delete forward delete.
-        case .delete, KeyEquivalent("\u{7F}"), .deleteForward:
-            guard let block else { return .ignored }
-            choice.item = nil
-            plan.remove(block)
-        case .return, .space:
-            return open(chosen)
-        case .escape:
-            guard chosen != nil else { return .ignored }
-            choice.item = nil
-        default:
-            return .ignored
-        }
-        return .handled
-    }
-
-    /// Opens the form of the `chosen` block, or the popover of the `chosen` gap.
-    private func open(_ chosen: PlanItemID?) -> KeyPress.Result {
-        if let block = plan.block(chosen) {
-            plan.open(block)
-        } else if let opening = plan.openings.first(where: { .opening($0.id) == chosen }) {
-            plan.ask(opening)
-        } else {
-            return .ignored
-        }
-        return .handled
-    }
-
-    /// An arrow key: alone it chooses the item before or after `chosen`, or
-    /// the first or the last, and with ⌥ or ⇧ it changes the chosen block.
-    private func pressArrow(_ key: KeyPress, chosen: PlanItemID?) -> KeyPress.Result {
-        let later = key.key == .downArrow
-        let items = plan.items
-        if key.modifiers.contains(.shift) || key.modifiers.contains(.option) {
-            guard let block = plan.block(chosen) else { return .ignored }
-            let minutes = later ? DayPlanner.step : -DayPlanner.step
-            (key.modifiers.contains(.shift) ? plan.resize : plan.move)(block, minutes)
-        } else {
-            guard !items.isEmpty else { return .ignored }
-            let index = chosen.flatMap(items.firstIndex)
-                .map { later ? min($0 + 1, items.count - 1) : max($0 - 1, 0) }
-            choice.item = items[index ?? (later ? 0 : items.count - 1)]
-        }
-        return .handled
-    }
-
-    /// The keys of an open popover, wherever they arrive: the arrow keys
-    /// choose a workspace, Return or Space adds its block, Escape closes it.
-    private func pressOffer(_ key: KeyPress) -> KeyPress.Result {
-        guard let opening = plan.openings.first(where: { $0.id == choice.asking }) else { return .ignored }
-        switch key.key {
-        case .upArrow:
-            choice.offer = max(choice.offer - 1, 0)
-        case .downArrow:
-            choice.offer = min(choice.offer + 1, max(opening.offers.count - 1, 0))
-        case .return, .space:
-            guard opening.offers.indices.contains(choice.offer) else { return .ignored }
-            plan.add(opening.offers[choice.offer])
-        case .escape:
-            choice.asking = nil
-        default:
-            return .ignored
+        guard !key.modifiers.contains(.command), let intent = PlanChoice.Intent(key) else { return .ignored }
+        do {
+            let planner = DayPlanner(context: context)
+            switch try choice.press(intent, on: planning, planner: planner, now: fixedTime ?? .now) {
+            case .ignored:
+                return .ignored
+            case .chosen:
+                break
+            case .planned:
+                planned(refusing: nil)
+            case let .edit(block):
+                editing = block
+            }
+        } catch {
+            planned(refusing: error)
         }
         return .handled
     }
@@ -301,13 +196,48 @@ struct TodayPlan: View {
     private func act(_ change: (DayPlanner, Date) throws -> Void) {
         do {
             try change(DayPlanner(context: context), fixedTime ?? .now)
-            refusal = nil
+            planned(refusing: nil)
         } catch {
-            let reason = planRefusal(error)
-            refusal = reason
+            planned(refusing: error)
+        }
+    }
+
+    /// After a change of the plan he asked for: done, or refused with
+    /// `error`, whose reason shows and VoiceOver reads out.
+    private func planned(refusing error: (any Error)?) {
+        let reason = error.map(planRefusal)
+        refusal = reason
+        if let reason {
             AccessibilityNotification.Announcement(reason).post()
         }
         onPlan()
+    }
+}
+
+extension PlanChoice.Intent {
+    /// What `key` asks of the timeline, or `nil` for a key it leaves alone.
+    /// ⇧ with an arrow key changes the length, before ⌥, which moves.
+    init?(_ key: KeyPress) {
+        switch key.key {
+        case .upArrow, .downArrow:
+            let later = key.key == .downArrow
+            if key.modifiers.contains(.shift) {
+                self = later ? .longer : .shorter
+            } else if key.modifiers.contains(.option) {
+                self = later ? .moveLater : .moveEarlier
+            } else {
+                self = later ? .next : .previous
+            }
+        // The Delete key sends U+007F, Fn-Delete forward delete.
+        case .delete, KeyEquivalent("\u{7F}"), .deleteForward:
+            self = .remove
+        case .return, .space:
+            self = .open
+        case .escape:
+            self = .dismiss
+        default:
+            return nil
+        }
     }
 }
 

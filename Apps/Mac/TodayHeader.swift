@@ -1,3 +1,4 @@
+import AppKit
 import DontBurnCore
 import os
 import SwiftUI
@@ -11,29 +12,28 @@ import SwiftUI
 /// weekday, ⌘→ goes a day on, and ⌘T goes back to today. In a narrow window
 /// they show icons in place of the words, as ``TimelineListSwitch`` does, so
 /// the switch and Add entry stay in the toolbar down to the smallest window.
+/// ``ShownDay`` holds the day they choose.
 struct PlanDayButtons: ToolbarContent {
-    @Binding var laterDay: Date?
+    @Binding var shown: ShownDay
     let now: Date
     let isNarrow: Bool
     let onPlan: () -> Void
 
     var body: some ToolbarContent {
         ToolbarItemGroup {
-            let shown = laterDay.flatMap { isLater($0, than: now) ? $0 : nil }
-            if shown != nil {
+            if shown.laterDay(at: now, in: .current) != nil {
                 Button {
-                    laterDay = nil
+                    press(.today)
                 } label: {
                     label(Text("Today"), systemImage: "arrow.uturn.backward")
                 }
                 .keyboardShortcut("t")
                 .id(isNarrow)
             } else {
-                let next = DayPlan.nextWeekday(after: now, in: .current)
                 Button {
-                    laterDay = next
-                    onPlan()
+                    press(.planNextWeekday)
                 } label: {
+                    let next = DayPlan.nextWeekday(after: now, in: .current)
                     let title = DayPlan.nextWeekdayName(after: now, in: .current) == .tomorrow
                         ? Text("Plan tomorrow") : Text("Plan \(next.formatted(.dateTime.weekday(.wide)))")
                     label(title, systemImage: "calendar.badge.plus")
@@ -43,13 +43,19 @@ struct PlanDayButtons: ToolbarContent {
                 .id(isNarrow)
             }
             Button("Next day", systemImage: "chevron.right") {
-                // Read when pressed: the shortcut can keep an action from an earlier day.
-                let from = laterDay.flatMap { isLater($0, than: now) ? $0 : nil } ?? now
-                laterDay = MeetingDay.bounds(ofDayContaining: from, in: .current).end
-                onPlan()
+                // SwiftUI takes ⇧⌘→ for this ⌘→ before the plan button's own shortcut,
+                // so the key's Shift decides here.
+                let isShifted = NSApp.currentEvent.map { $0.type == .keyDown && $0.modifierFlags.contains(.shift) }
+                press(isShifted == true ? .planNextWeekday : .nextDay)
             }
             .keyboardShortcut(.rightArrow)
         }
+    }
+
+    /// Takes `intent` at the moment it is pressed. Each but "Today" shows the timeline.
+    private func press(_ intent: ShownDay.Intent) {
+        guard shown.press(intent, at: now, in: .current), intent != .today else { return }
+        onPlan()
     }
 
     /// `title`, or its icon alone in a narrow window, with `title` as its help.
@@ -111,20 +117,12 @@ func dayTitle(of day: Date, now: Date) -> Text {
     }
 }
 
-/// Whether `day` lies after the day that holds `now`.
-func isLater(_ day: Date, than now: Date) -> Bool {
-    day >= MeetingDay.bounds(ofDayContaining: now, in: .current).end
-}
-
-extension MeetingDay {
-    /// The meetings and Out of office entries of the day that holds `day`:
-    /// `today` or `later`, as the calendars last gave them, when it is
-    /// theirs, otherwise none, as without a calendar.
-    static func shown(on day: Date, today: MeetingDay?, later: MeetingDay?) -> MeetingDay {
-        let bounds = bounds(ofDayContaining: day, in: .current)
-        return [today, later].compactMap(\.self).first { $0.bounds == bounds }
-            ?? MeetingDay(day, in: .current, events: [], choices: CalendarChoices([]))
-    }
+/// The date under the title of the day shown at `now`: "Thursday,
+/// 10 December", or "10 December" when the title is the weekday already.
+func daySubtitle(of day: Date, now: Date) -> String {
+    let date = Date.FormatStyle.dateTime.day().month(.wide)
+    let isWeekday = DayPlan.name(of: day, now: now, in: .current) == .weekday
+    return day.formatted(isWeekday ? date : date.weekday(.wide))
 }
 
 /// Reads the meetings of a later day Today plans into `meetings`, and again
