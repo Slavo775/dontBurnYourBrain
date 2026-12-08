@@ -8,33 +8,39 @@ import SwiftUI
 /// Sunday, while it shows today, and "Today" back while it shows a later
 /// day, then › a day on. Each calls `onPlan`, so Today shows the timeline.
 /// Their keys work with Keyboard navigation off too: ⇧⌘→ plans the next
-/// weekday, ⌘→ goes a day on, and ⌘T goes back to today.
+/// weekday, ⌘→ goes a day on, and ⌘T goes back to today. In a narrow window
+/// they show icons in place of the words, as ``TimelineListSwitch`` does, so
+/// the switch and Add entry stay in the toolbar down to the smallest window.
 struct PlanDayButtons: ToolbarContent {
     @Binding var laterDay: Date?
     let now: Date
+    let isNarrow: Bool
     let onPlan: () -> Void
 
     var body: some ToolbarContent {
         ToolbarItemGroup {
             let shown = laterDay.flatMap { isLater($0, than: now) ? $0 : nil }
             if shown != nil {
-                Button("Today") {
+                Button {
                     laterDay = nil
+                } label: {
+                    label(Text("Today"), systemImage: "arrow.uturn.backward")
                 }
                 .keyboardShortcut("t")
+                .id(isNarrow)
             } else {
                 let next = DayPlan.nextWeekday(after: now, in: .current)
                 Button {
                     laterDay = next
                     onPlan()
                 } label: {
-                    if DayPlan.nextWeekdayName(after: now, in: .current) == .tomorrow {
-                        Text("Plan tomorrow")
-                    } else {
-                        Text("Plan \(next.formatted(.dateTime.weekday(.wide)))")
-                    }
+                    let title = DayPlan.nextWeekdayName(after: now, in: .current) == .tomorrow
+                        ? Text("Plan tomorrow") : Text("Plan \(next.formatted(.dateTime.weekday(.wide)))")
+                    label(title, systemImage: "calendar.badge.plus")
                 }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
+                // A new item when the width changes, since the toolbar keeps an item's first label.
+                .id(isNarrow)
             }
             Button("Next day", systemImage: "chevron.right") {
                 // Read when pressed: the shortcut can keep an action from an earlier day.
@@ -43,6 +49,22 @@ struct PlanDayButtons: ToolbarContent {
                 onPlan()
             }
             .keyboardShortcut(.rightArrow)
+        }
+    }
+
+    /// `title`, or its icon alone in a narrow window, with `title` as its help.
+    @ViewBuilder
+    private func label(_ title: Text, systemImage: String) -> some View {
+        if isNarrow {
+            Label {
+                title
+            } icon: {
+                Image(systemName: systemImage)
+            }
+            .labelStyle(.iconOnly)
+            .help(title)
+        } else {
+            title
         }
     }
 }

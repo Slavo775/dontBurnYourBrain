@@ -98,7 +98,7 @@ struct DayView: View {
                 }
             }
             if !isHistory {
-                PlanDayButtons(laterDay: $laterDay, now: now) {
+                PlanDayButtons(laterDay: $laterDay, now: now, isNarrow: isNarrow) {
                     picksList = false
                 }
                 TimelineListSwitch(
