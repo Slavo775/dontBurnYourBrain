@@ -157,7 +157,7 @@ struct ProposalMonitorTests {
         desk.monitor.close(id)
         #expect(try desk.proposed().days.isEmpty)
 
-        let restarted = SessionMonitor(directory: desk.folder, receiver: ClockedChannel())
+        let restarted = SessionMonitor(directory: desk.folder, receiver: ClockedChannel(), now: second(3600))
         #expect(restarted.agentTime.closed == [id])
         #expect(AgentDesk.lines(restarted.agentTime) == ["ACM-412 20–620"])
         let proposed = try ProposedTime(
@@ -189,7 +189,7 @@ struct ProposalMonitorTests {
         #expect(!FileManager.default.fileExists(atPath: desk.folder.appending(path: AgentTimeLog.fileName).path))
     }
 
-    @Test func `a stretch that only goes on is saved at most once a minute`() throws {
+    @Test func `a stretch that only goes on is shown and saved at most once a minute`() throws {
         let desk = try AgentDesk()
         defer { desk.remove() }
         try desk.send(10, "UserPromptSubmit")
@@ -198,10 +198,12 @@ struct ProposalMonitorTests {
 
         try desk.send(50, "PostToolUse")
         try desk.send(79, "PostToolUse")
-        #expect(AgentDesk.lines(desk.monitor.agentTime) == ["ACM-412 20–79"])
+        // What the window reads changes only with what is saved.
+        #expect(AgentDesk.lines(desk.monitor.agentTime) == ["ACM-412 20–20"])
         #expect(AgentDesk.lines(desk.saved()) == ["ACM-412 20–20"])
 
         try desk.send(80, "PostToolUse")
+        #expect(AgentDesk.lines(desk.monitor.agentTime) == ["ACM-412 20–80"])
         #expect(AgentDesk.lines(desk.saved()) == ["ACM-412 20–80"])
     }
 

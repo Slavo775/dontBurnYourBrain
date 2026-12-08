@@ -17,6 +17,11 @@ extension ReviewDesk {
             log: log, ownMinutes: own, in: context, now: now, calendar: prague, keepsTime: sampleKeepsTime,
         )
     }
+
+    /// Whether the window offers the proposals of `log` at `now`, nine's day plus ten hours unless said, in Prague.
+    func isOffered(_ log: AgentTimeLog, now: Date = at(600)) throws -> Bool {
+        try ProposedTime.isOffered(log: log, in: context, now: now, calendar: prague, keepsTime: sampleKeepsTime)
+    }
 }
 
 /// Each proposal as `day project key agent+own=total`, in minutes, with the
@@ -227,17 +232,14 @@ func `his own time is the one value he set, for every issue`(own: Int, line: Str
 
 // MARK: - When Proposed shows
 
-@Test func `the window proposes only with the switch on, agent time from the hook and a tracker keeping time`() throws {
+@Test func `the window proposes only with agent time from the hook and a tracker that keeps time`() throws {
     let desk = try ReviewDesk()
     let log = agentLog([workStretch(desk.webShop.id, "ACM-412", at(0), at(30))])
 
-    #expect(try ProposedTime.isOffered(isOn: true, log: log, in: desk.context, keepsTime: sampleKeepsTime))
-    #expect(try !ProposedTime.isOffered(isOn: false, log: log, in: desk.context, keepsTime: sampleKeepsTime))
+    #expect(try desk.isOffered(log))
     // Without the hook no stretch comes.
-    #expect(try !ProposedTime.isOffered(
-        isOn: true, log: AgentTimeLog(), in: desk.context, keepsTime: sampleKeepsTime,
-    ))
-    #expect(try !ProposedTime.isOffered(isOn: true, log: log, in: desk.context) { _ in false })
+    #expect(try !desk.isOffered(AgentTimeLog()))
+    #expect(try !ProposedTime.isOffered(log: log, in: desk.context, now: at(600), calendar: prague) { _ in false })
 }
 
 @Test(arguments: [(nil, 15), (0, 0), (5, 5), (120, 120), (121, 15), (-5, 15), (Int.max, 15)] as [(Int?, Int)])

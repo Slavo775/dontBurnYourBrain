@@ -44,7 +44,9 @@ func `the sample sessions propose what the card's table says, and ACM-413 not at
     // ACM-413 was worked on, in a project whose tracker keeps no time.
     let mobileApp = try #require(projects.first { $0.name == "Mobile app" })
     #expect(log.stretches.contains { $0.issueKey == "ACM-413" && $0.projectID == mobileApp.id })
-    #expect(try ProposedTime.isOffered(isOn: true, log: log, in: context, keepsTime: sampleKeepsTime))
+    #expect(try ProposedTime.isOffered(
+        log: log, in: context, now: sampleNow, calendar: prague, keepsTime: sampleKeepsTime,
+    ))
 }
 
 @Test(arguments: [SessionScenario.empty, .noHook])
@@ -55,7 +57,9 @@ func `without the sample sessions there is no agent time, and Proposed does not 
     let log = try scenario.agentTime(projects: context.fetch(FetchDescriptor<Project>()), now: sampleNow)
 
     #expect(log == AgentTimeLog())
-    #expect(try !ProposedTime.isOffered(isOn: true, log: log, in: context, keepsTime: sampleKeepsTime))
+    #expect(try !ProposedTime.isOffered(
+        log: log, in: context, now: sampleNow, calendar: prague, keepsTime: sampleKeepsTime,
+    ))
 }
 
 @Test func `without the sample projects the sample sessions bring no agent time`() {

@@ -94,14 +94,14 @@ private func sampleAgentLog(_ desk: ReviewDesk) -> AgentTimeLog {
     #expect(row.toTracker == wholeMinutes(120))
 }
 
-@Test func `accepting again replaces what was accepted`() throws {
+@Test func `accepting again adds to what was accepted`() throws {
     let desk = try ReviewDesk()
     let log = sampleAgentLog(desk)
     try desk.accept("ACM-412", in: log)
 
     try desk.proposal("ACM-412", in: log, own: 60).accept(in: desk.context)
 
-    #expect(try desk.acceptedLines() == ["ACM-412 120"])
+    #expect(try desk.acceptedLines() == ["ACM-412 195"])
 }
 
 @Test func `accepted time shows only while its project's rows show`() throws {
