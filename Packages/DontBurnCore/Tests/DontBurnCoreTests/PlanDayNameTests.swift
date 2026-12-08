@@ -1,0 +1,56 @@
+@testable import DontBurnCore
+import Foundation
+import Testing
+
+// Card #133: the day "Plan tomorrow" goes to, and the name Today's title
+// gives the shown day, in Prague, where the clocks go forward on Sunday 29
+// March 2026 and back on Sunday 25 October 2026.
+
+/// The weekday of `date` in Prague, 1 for Sunday.
+private func weekday(_ date: Date) -> Int {
+    prague.component(.weekday, from: date)
+}
+
+@Test(arguments: [
+    (local(12, 7, 9), local(12, 8)), (local(12, 10, 23, 59), local(12, 11)), (local(12, 11, 9), local(12, 14)),
+    (local(12, 12), local(12, 14)), (local(12, 13, 23, 30), local(12, 14)),
+])
+func `the next weekday is the next day from Monday to Thursday, and Monday from Friday to Sunday`(
+    from: Date, next: Date,
+) {
+    #expect(DayPlan.nextWeekday(after: from, in: prague) == next)
+}
+
+@Test func `the next weekday starts at its midnight across a change of the clocks`() {
+    // From Friday 23 October over the long Sunday, and from Friday 27 March over the short one.
+    let afterAutumn = DayPlan.nextWeekday(after: local(10, 23, 12), in: prague)
+    let afterSpring = DayPlan.nextWeekday(after: local(3, 27, 12), in: prague)
+
+    #expect(afterAutumn == local(10, 26))
+    #expect(weekday(afterAutumn) == 2)
+    #expect(afterSpring == local(3, 30))
+    #expect(weekday(afterSpring) == 2)
+}
+
+@Test func `today, an earlier day, tomorrow and a later day each have their name`() {
+    let now = local(12, 8, 9, 5)
+
+    #expect(DayPlan.name(of: local(12, 8, 23, 59), now: now, in: prague) == .today)
+    #expect(DayPlan.name(of: local(12, 8), now: now, in: prague) == .today)
+    #expect(DayPlan.name(of: local(12, 7, 12), now: now, in: prague) == .today)
+    #expect(DayPlan.name(of: local(12, 9), now: now, in: prague) == .tomorrow)
+    #expect(DayPlan.name(of: local(12, 9, 23, 59), now: now, in: prague) == .tomorrow)
+    #expect(DayPlan.name(of: local(12, 10), now: now, in: prague) == .weekday)
+    #expect(DayPlan.name(of: local(12, 14), now: now, in: prague) == .weekday)
+}
+
+@Test func `tomorrow is the whole next day when the clocks change on it or today`() {
+    // Saturday before the long Sunday of 25 hours, and that Sunday itself.
+    #expect(DayPlan.name(of: local(10, 25, 23, 30), now: local(10, 24, 23, 30), in: prague) == .tomorrow)
+    #expect(DayPlan.name(of: local(10, 26), now: local(10, 24, 23, 30), in: prague) == .weekday)
+    #expect(DayPlan.name(of: local(10, 26, 23, 59), now: local(10, 25, 1, 30), in: prague) == .tomorrow)
+    #expect(DayPlan.name(of: local(10, 27), now: local(10, 25, 23, 59), in: prague) == .weekday)
+    // Saturday before the short Sunday of 23 hours.
+    #expect(DayPlan.name(of: local(3, 29, 23, 30), now: local(3, 28, 12), in: prague) == .tomorrow)
+    #expect(DayPlan.name(of: local(3, 30), now: local(3, 28, 12), in: prague) == .weekday)
+}
