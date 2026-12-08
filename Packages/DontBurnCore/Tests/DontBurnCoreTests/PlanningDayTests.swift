@@ -148,6 +148,8 @@ private func clock(_ date: Date) -> String {
     #expect(day.openings.map(offerLines) == [["Acme 13:00+60"], ["Acme 14:30+60", "Globex 14:30+45"]])
     #expect(!day.isDayOff)
     #expect(try day.summary().target == mins(240))
+    // 13:00–14:00 and 14:30–17:00: the hours when everyone is off are not left without a plan.
+    #expect(try day.summary().unplanned == mins(60 + 150))
 }
 
 @Test func `when every workspace is off all day the day is off, with no opening and no target`() throws {
@@ -159,6 +161,7 @@ private func clock(_ date: Date) -> String {
     #expect(day.isDayOff)
     #expect(day.openings.isEmpty)
     #expect(try day.summary().target == 0)
+    #expect(try day.summary().unplanned == 0)
 }
 
 @Test func `a day off follows the working hours: time off over the whole working day makes the day off`() throws {

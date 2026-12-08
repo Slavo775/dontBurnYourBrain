@@ -54,3 +54,31 @@ func `the next weekday is the next day from Monday to Thursday, and Monday from 
     #expect(DayPlan.name(of: local(3, 29, 23, 30), now: local(3, 28, 12), in: prague) == .tomorrow)
     #expect(DayPlan.name(of: local(3, 30), now: local(3, 28, 12), in: prague) == .weekday)
 }
+
+@Test(arguments: [
+    (local(12, 7), PlanDayName.tomorrow), (local(12, 8, 23, 59), .tomorrow), (local(12, 9, 12), .tomorrow),
+    (local(12, 10, 23, 59), .tomorrow), (local(12, 11), .weekday), (local(12, 12, 12), .weekday),
+    (local(12, 13, 23, 59), .weekday),
+])
+func `the plan button names tomorrow from Monday to Thursday, and the weekday from Friday to Sunday`(
+    now: Date, name: PlanDayName,
+) {
+    var mondayFirst = prague
+    mondayFirst.firstWeekday = 2
+
+    #expect(DayPlan.nextWeekdayName(after: now, in: prague) == name)
+    #expect(DayPlan.nextWeekdayName(after: now, in: mondayFirst) == name)
+}
+
+@Test func `on Sunday the button names Monday, although the day it opens is titled tomorrow`() {
+    let sunday = local(12, 13, 9, 5)
+    let next = DayPlan.nextWeekday(after: sunday, in: prague)
+
+    #expect(next == local(12, 14))
+    #expect(DayPlan.nextWeekdayName(after: sunday, in: prague) == .weekday)
+    #expect(DayPlan.name(of: next, now: sunday, in: prague) == .tomorrow)
+    // From Monday to Thursday the button and the title agree.
+    let thursday = local(12, 10, 9, 5)
+    #expect(DayPlan.nextWeekdayName(after: thursday, in: prague) == .tomorrow)
+    #expect(DayPlan.name(of: DayPlan.nextWeekday(after: thursday, in: prague), now: thursday, in: prague) == .tomorrow)
+}
