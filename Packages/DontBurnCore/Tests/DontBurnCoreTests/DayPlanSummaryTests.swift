@@ -188,3 +188,25 @@ private func sampleDesk() throws -> Desk {
     #expect(try plan.summary(of: mondayWorkingDay, leavingOut: []).planned == mins(60 + 60 + 30))
     #expect(try plan.summary(of: mondayWorkingDay, leavingOut: []).unplanned == mins(60 + 120 + 150))
 }
+
+@Test func `a block in the hours left out is not planned time, so the planned time never passes the target`() throws {
+    let desk = try Desk()
+    try desk.add(desk.acme, monday(9), 60)
+    try desk.add(desk.globex, monday(15), 60)
+    try desk.add(desk.personal, monday(16, 45), 15)
+    let plan = try desk.dayPlan(at: morning)
+
+    let summary = try plan.summary(of: mondayWorkingDay, leavingOut: [stretch(monday(8), monday(12))])
+    let lateOff = try plan.summary(of: mondayWorkingDay, leavingOut: [stretch(monday(9), monday(16, 45))])
+
+    // 12:00–17:00 counts: the sync's 30, Globex's 60 and Personal's 15. Acme's 9:00 and the weekly are off.
+    #expect(summary.target == mins(300))
+    #expect(summary.planned == mins(30 + 60 + 15))
+    // Each workspace's own row still counts its whole block, Acme's in the hours off too.
+    #expect(summary.workspaces.map(\.planned) == [mins(60), mins(60), mins(15)])
+    // Only 16:45–17:00 counts, and Personal fills it.
+    #expect(lateOff.target == mins(15))
+    #expect(lateOff.planned == mins(15))
+    #expect(summary.planned <= summary.target)
+    #expect(lateOff.planned <= lateOff.target)
+}

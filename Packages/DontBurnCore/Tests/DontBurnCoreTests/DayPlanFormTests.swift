@@ -171,7 +171,7 @@ private func storedLines(_ desk: Desk) throws -> [String] {
 
 // MARK: - The working hours
 
-@Test func `the working hours are valid from midnight on, ending after they start, by the next midnight`() {
+@Test func `the working hours are valid from midnight on, at least a quarter hour long, by the next midnight`() {
     #expect(WorkingHours.standard.isValid)
     #expect(WorkingHours(start: 0, end: 24 * 60).isValid)
     #expect(WorkingHours(start: 23 * 60 + 45, end: 24 * 60).isValid)
@@ -179,6 +179,11 @@ private func storedLines(_ desk: Desk) throws -> [String] {
     #expect(!WorkingHours(start: 17 * 60, end: 9 * 60).isValid)
     #expect(!WorkingHours(start: -15, end: 9 * 60).isValid)
     #expect(!WorkingHours(start: 9 * 60, end: 24 * 60 + 15).isValid)
+    // Shorter than ``DayPlanner/step`` leaves the setting's steppers no room.
+    #expect(!WorkingHours(start: 0, end: 10).isValid)
+    #expect(!WorkingHours(start: 1430, end: 1440).isValid)
+    #expect(WorkingHours(start: 1425, end: 1440).isValid)
+    #expect(WorkingHours(start: 0, end: 15).isValid)
 }
 
 @Test func `time off over the whole working day is off all day, in the day off and on Today's timeline alike`() throws {

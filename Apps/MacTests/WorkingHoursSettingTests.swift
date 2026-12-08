@@ -39,6 +39,7 @@ struct WorkingHoursSettingTests {
     @Test(arguments: [
         WorkingHours(start: 9 * 60, end: 9 * 60), WorkingHours(start: 17 * 60, end: 9 * 60),
         WorkingHours(start: -15, end: 9 * 60), WorkingHours(start: 9 * 60, end: 24 * 60 + 15),
+        WorkingHours(start: 540, end: 550),
     ])
     func `hours that make no working day are refused, and the kept ones stay`(invalid: WorkingHours) throws {
         try withDefaults { defaults in
@@ -53,13 +54,18 @@ struct WorkingHoursSettingTests {
         }
     }
 
-    @Test func `kept hours that make no working day, or only half of them, are read as 9:00 to 17:00`() throws {
+    @Test func `kept hours that make no working day, too short or half kept, are read as 9:00 to 17:00`() throws {
         try withDefaults { defaults in
             defaults.set(18 * 60, forKey: WorkingHoursSetting.startKey)
             defaults.set(9 * 60, forKey: WorkingHoursSetting.endKey)
             #expect(WorkingHoursSetting(defaults: defaults).hours == .standard)
 
             defaults.removeObject(forKey: WorkingHoursSetting.endKey)
+            #expect(WorkingHoursSetting(defaults: defaults).hours == .standard)
+
+            // Ten minutes, shorter than a quarter hour.
+            defaults.set(0, forKey: WorkingHoursSetting.startKey)
+            defaults.set(10, forKey: WorkingHoursSetting.endKey)
             #expect(WorkingHoursSetting(defaults: defaults).hours == .standard)
         }
     }
