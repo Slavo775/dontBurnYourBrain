@@ -133,10 +133,11 @@ struct ProposedView: View {
 }
 
 /// The proposals' columns: the task, the agent's time, his own, the total,
-/// a block's time on the issue, and the buttons.
+/// a block's time on the issue, and the buttons. The numbers are narrow, so
+/// the task keeps room for its title in the window's first size.
 private enum ProposalColumns {
-    static let time: CGFloat = 64
-    static let actions: CGFloat = 170
+    static let time: CGFloat = 52
+    static let actions: CGFloat = 140
 
     static var header: some View {
         HStack(alignment: .lastTextBaseline, spacing: ReviewColumns.spacing) {
@@ -168,10 +169,13 @@ private struct ProposalRow: View {
     let dismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: ReviewColumns.spacing) {
-            Group {
-                task
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        // On the key's line, so the numbers sit level in every row, with or without "cut" under them.
+        HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
+            task
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            // One element, not a Group, whose modifiers would give each
+            // column the whole sentence.
+            HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(verbatim: MenuBarLabel.hoursAndMinutes(proposal.agentTime))
                     if proposal.isCut {
@@ -192,16 +196,25 @@ private struct ProposalRow: View {
                     .frame(width: ProposalColumns.time, alignment: .trailing)
             }
             .monospacedDigit()
+            .lineLimit(1)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isStaticText)
             .accessibilityLabel(spoken)
-            HStack(spacing: 8) {
+            // Accept is the row's action, so Dismiss stays quiet beside it.
+            HStack(spacing: 4) {
                 Button("Accept", action: accept)
+                    .buttonStyle(PanelButtonStyle())
                     .accessibilityLabel(Text("Accept \(proposal.issueKey)"))
-                Button("Dismiss", action: dismiss)
-                    .accessibilityLabel(Text("Dismiss \(proposal.issueKey)"))
+                Button(action: dismiss) {
+                    Text("Dismiss")
+                        .padding(8)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.muted)
+                .accessibilityLabel(Text("Dismiss \(proposal.issueKey)"))
             }
-            .buttonStyle(PanelButtonStyle())
+            .fixedSize()
             .frame(width: ProposalColumns.actions, alignment: .trailing)
         }
         .padding(.vertical, 10)
@@ -215,6 +228,7 @@ private struct ProposalRow: View {
                 Circle()
                     .fill(workspace.color.color)
                     .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
                 Text(verbatim: proposal.issueKey)
                     .fontWeight(.semibold)
             }
@@ -226,17 +240,20 @@ private struct ProposalRow: View {
                     .lineLimit(1)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 
-    /// What VoiceOver reads for the row's numbers.
+    /// What VoiceOver reads for the row's numbers, after the task names the issue.
     private var spoken: Text {
-        let agent = spokenTime(proposal.agentTime)
+        let agent = proposal.isCut
+            ? String(localized: "agent \(spokenTime(proposal.agentTime)), cut")
+            : String(localized: "agent \(spokenTime(proposal.agentTime))")
         let own = spokenTime(proposal.ownTime)
         let total = spokenTime(proposal.total)
         let block = proposal.blockTime > 0
             ? String(localized: "a block tracked \(spokenTime(proposal.blockTime))")
             : String(localized: "no block")
-        return Text("\(proposal.issueKey), agent \(agent), you \(own), to log \(total), \(block)")
+        return Text("\(agent), you \(own), to log \(total), \(block)")
     }
 }
 
@@ -251,10 +268,12 @@ extension TimeReview.Row {
 
     /// What Time review shows under the row's tracked time, and what
     /// VoiceOver reads for it: the agent time he accepted, or the part in breaks.
+    /// Under "proposed" itself, the hours alone, so the word is not said twice.
     var trackedNote: (shown: String, spoken: String) {
         if let proposed {
+            let hours = MenuBarLabel.hoursAndMinutes(proposed)
             return (
-                String(localized: "+\(MenuBarLabel.hoursAndMinutes(proposed)) proposed"),
+                time.tracked == 0 ? hours : String(localized: "+\(hours) proposed"),
                 String(localized: "\(spokenTime(proposed)) proposed"),
             )
         }
@@ -272,16 +291,23 @@ struct ClearProposedButton: View {
     let context: ModelContext
 
     var body: some View {
-        Button("Clear proposed time") {
+        Button {
             do {
                 try row.clearProposed(in: context)
             } catch {
                 Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
                     .error("Could not clear a row's proposed time: \(error.localizedDescription)")
             }
+        } label: {
+            // Underlined in muted rather than the accent's blue, so the workspace keeps the one color.
+            Text("Clear proposed time")
+                .underline()
+                .contentShape(.rect)
         }
-        .buttonStyle(.link)
+        .buttonStyle(.plain)
         .font(.system(size: 12))
+        .foregroundStyle(Color.muted)
+        .accessibilityLabel(Text("Clear proposed time for \(row.issue?.key ?? "")"))
     }
 }
 

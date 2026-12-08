@@ -147,16 +147,6 @@
     "%@, Dev build" : {
 
     },
-    "%@, agent %@, you %@, to log %@, %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@, agent %2$@, you %3$@, to log %4$@, %5$@"
-          }
-        }
-      }
-    },
     "%@, not tracked" : {
 
     },
@@ -168,6 +158,16 @@
     },
     "%@, running" : {
 
+    },
+    "%@, you %@, to log %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, you %2$@, to log %3$@, %4$@"
+          }
+        }
+      }
     },
     "%@." : {
 
@@ -761,6 +761,9 @@
 
     },
     "Clear proposed time" : {
+
+    },
+    "Clear proposed time for %@" : {
 
     },
     "Collapse the panel" : {
@@ -2347,6 +2350,12 @@
 
     },
     "after" : {
+
+    },
+    "agent %@" : {
+
+    },
+    "agent %@, cut" : {
 
     },
     "allowed" : {

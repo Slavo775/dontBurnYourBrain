@@ -129,7 +129,8 @@ struct MainWindowView: View {
                             Text("Proposed")
                             Spacer(minLength: 0)
                             if proposed > 0 {
-                                WaitingBadge(count: proposed, spoken: Text("\(proposed) proposed"))
+                                // Neutral: a proposal is no tracked time yet, and amber means only that.
+                                WaitingBadge(count: proposed, spoken: Text("\(proposed) proposed"), isUnsentTime: false)
                             }
                         }
                     } icon: {
@@ -217,21 +218,24 @@ struct MainWindowView: View {
     }
 }
 
-/// The prototype's amber count at the end of a sidebar item (`m-count`):
-/// amber, as everywhere, for time a tracker keeps but has not received yet.
+/// The prototype's count at the end of a sidebar item (`m-count`): amber,
+/// as everywhere, for time a tracker keeps but has not received yet, and
+/// neutral for anything else.
 private struct WaitingBadge: View {
     let count: Int
     /// What VoiceOver reads, such as "2 waiting".
     let spoken: Text
+    /// Whether the count is time a tracker keeps but has not received yet.
+    var isUnsentTime = true
 
     var body: some View {
         Text(count, format: .number)
             .font(.system(size: 12, weight: .semibold))
             .monospacedDigit()
-            .foregroundStyle(Color.warn)
+            .foregroundStyle(isUnsentTime ? Color.warn : Color.muted)
             .padding(.horizontal, 6)
             .frame(minWidth: 20, minHeight: 20)
-            .background(Color.warnSoft, in: .capsule)
+            .background(isUnsentTime ? Color.warnSoft : Color.line, in: .capsule)
             .accessibilityLabel(spoken)
     }
 }
