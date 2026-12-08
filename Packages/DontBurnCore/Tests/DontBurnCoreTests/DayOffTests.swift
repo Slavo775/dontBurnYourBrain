@@ -201,18 +201,33 @@ private func bandLines(_ bands: [DayOff.Band]) -> [String] {
     #expect(([nil] + desk.workspaces.map(\.id)).allSatisfy { after.off($0) == nil })
 }
 
-@Test func `starting anyway while off now marks only the time off that covers now, and time off later none`() throws {
+@Test func `starting anyway while off now marks the time off not yet over, later today too, never what ended`() throws {
     let desk = try Desk()
-    let events = [outOfOffice(monday(9), monday(11), key: "morning"), outOfOffice(monday(14), monday(16), key: "later")]
+    let events = [
+        outOfOffice(monday(7), monday(8), key: "early"),
+        outOfOffice(monday(9), monday(11), key: "morning"),
+        outOfOffice(monday(14), monday(16), key: "later"),
+    ]
     let off = try dayOff(desk, events)
 
     #expect(off.off(desk.acme.id) == .until(monday(11)))
-    #expect(off.marksWorkedAnyway(byStarting: desk.acme.id).map(\.calendarEventKey) == ["morning"])
+    let marks = off.marksWorkedAnyway(byStarting: desk.acme.id)
+    #expect(marks.map(\.calendarEventKey) == ["morning", "later"])
     #expect(off.marksWorkedAnyway(byStarting: desk.globex.id).isEmpty)
+    for mark in marks {
+        try desk.timeOff.markWorkedAnyway(mark)
+    }
+    // Nothing makes Acme off again that day, and the time off that ended stays as it was.
+    #expect(try dayOff(desk, events).off(desk.acme.id) == nil)
+    #expect(try dayOff(desk, events, at: monday(15)).off(desk.acme.id) == nil)
+    #expect(try desk.offDay(events, on: halfPastTen).marks.map { "\($0.calendarEventKey ?? "-") \($0.isWorkedAnyway)" }
+        == ["early false", "morning true", "later true"])
 
-    let afternoon = try dayOff(desk, events, at: monday(12))
-    #expect(afternoon.off(desk.acme.id) == .from(monday(14)))
-    #expect(afternoon.marksWorkedAnyway(byStarting: desk.acme.id).isEmpty)
+    // Off only later today, a start does not ask, so it marks nothing.
+    let fresh = try Desk()
+    let afternoon = try dayOff(fresh, events, at: monday(12))
+    #expect(afternoon.off(fresh.acme.id) == .from(monday(14)))
+    #expect(afternoon.marksWorkedAnyway(byStarting: fresh.acme.id).isEmpty)
 }
 
 @Test func `work anyway marks the band's own time off and never starts anything`() throws {
