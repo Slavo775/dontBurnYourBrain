@@ -25,6 +25,8 @@ public enum EventAvailability: Hashable, Sendable {
     case busy
     /// The time shows as free.
     case free
+    /// The time shows as unavailable, as an Out of office entry may mark it.
+    case unavailable
 }
 
 /// A calendar's color, as red, green and blue from 0 to 1 in sRGB.

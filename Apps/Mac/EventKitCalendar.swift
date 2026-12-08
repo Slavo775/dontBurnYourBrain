@@ -178,7 +178,7 @@ actor EventKitCalendar: CalendarReading, CalendarPermission {
             end: end,
             isAllDay: event.isAllDay,
             answer: attendees.first(where: \.isCurrentUser).map { answer($0.participantStatus) } ?? .notAnInvitation,
-            availability: event.availability == .free ? .free : .busy,
+            availability: availability(event.availability),
             hasOtherAttendees: attendees.contains { !$0.isCurrentUser },
         )
     }
@@ -195,6 +195,17 @@ actor EventKitCalendar: CalendarReading, CalendarPermission {
               let original = event.occurrenceDate as Date?
         else { return id }
         return "\(id) \(Int(original.timeIntervalSince1970))"
+    }
+
+    /// Whether the event's time shows as free, unavailable or busy. Tentative,
+    /// and a calendar that keeps no availability, read as busy.
+    private static func availability(_ availability: EKEventAvailability) -> EventAvailability {
+        switch availability {
+        case .free: .free
+        case .unavailable: .unavailable
+        case .busy, .tentative, .notSupported: .busy
+        @unknown default: .busy
+        }
     }
 
     /// The user's answer, from his own status among the attendees.

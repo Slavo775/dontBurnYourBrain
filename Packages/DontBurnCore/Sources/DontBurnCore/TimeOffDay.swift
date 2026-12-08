@@ -1,0 +1,256 @@
+import Foundation
+import SwiftData
+
+// Time off: Out of office entries, read from the calendars each time as
+// meetings are, and days off taken by hand. An entry's title is never kept
+// and never logged, only its times, its calendar's workspace and its key.
+// Time off is never an entry and never time worked: no total reads it.
+
+/// One stretch of time off, as ``TimeOffDay`` reads it: an Out of office
+/// entry of a calendar, or time off stored by hand.
+public struct TimeOffMark: Hashable, Sendable {
+    /// When it starts and ends, whole, not clipped to the day. An all-day
+    /// entry's covers its days from midnight to midnight.
+    public let interval: DateInterval
+    /// The workspace that is off, or `nil` when every workspace is, which
+    /// only a day off taken by hand can be.
+    public let workspaceID: UUID?
+    /// Where it came from.
+    public let source: TimeOffSource
+    /// The ``CalendarEvent/key`` of the Out of office entry, or `nil` for a
+    /// day off taken by hand.
+    public let calendarEventKey: String?
+    /// Whether he worked anyway. The time stays off.
+    public let isWorkedAnyway: Bool
+    /// The ``SchemaV7/TimeOff/id`` of its stored record, or `nil` for an
+    /// Out of office entry that has none.
+    public let recordID: UUID?
+}
+
+/// One day's time off: which workspaces are off, and when.
+///
+/// A snapshot, like ``DayPlan``: read it again after a change. An Out of
+/// office entry of a counted calendar makes the workspace of that calendar
+/// off for its own hours. One in a calendar with no workspace is left out,
+/// and so is the time off of an archived or deleted workspace. A day off
+/// taken by hand makes its workspace off, or every workspace with none. A stored "worked anyway"
+/// record of an entry gives the entry its mark while the entry touches the
+/// day, and stands on its own times once the entry is removed or moved
+/// away. Without it, a removed entry takes its mark with it. With no
+/// calendar and no day off by hand, nothing is ever off.
+public struct TimeOffDay: Hashable, Sendable {
+    /// The day, with its meetings and its Out of office entries.
+    public let day: MeetingDay
+    /// The time off that lies at least partly inside the day, by start.
+    public let marks: [TimeOffMark]
+    /// The workspaces, not archived, a counted calendar belongs to.
+    let calendarWorkspaceIDs: Set<UUID>
+
+    /// The time off of `day`: its Out of office entries, and the records
+    /// `context` holds that lie at least partly inside it.
+    public init(_ day: MeetingDay, in context: ModelContext) throws {
+        let dayStart = day.bounds.start
+        let dayEnd = day.bounds.end
+        let records = try context.fetch(FetchDescriptor<TimeOff>(
+            predicate: #Predicate { $0.start < dayEnd && $0.end > dayStart },
+        ))
+        let workspaces = try Set(
+            context.fetch(FetchDescriptor<Workspace>(predicate: #Predicate { !$0.isArchived })).map(\.id),
+        )
+        var marks: [TimeOffMark] = []
+        var marked: Set<UUID> = []
+        for entry in day.outOfOffice {
+            guard let workspaceID = day.choices.workspaceID(of: entry), workspaces.contains(workspaceID) else {
+                continue
+            }
+            // Two Macs may each have kept one before they synced.
+            let kept = entry.key.isEmpty ? [] : records.filter {
+                $0.source == .calendar && $0.calendarEventKey == entry.key
+            }
+            marked.formUnion(kept.map(\.id))
+            marks.append(TimeOffMark(
+                interval: Self.interval(of: entry, in: day.calendar), workspaceID: workspaceID,
+                source: .calendar, calendarEventKey: entry.key, isWorkedAnyway: kept.contains(where: \.isWorkedAnyway),
+                recordID: kept.first?.id,
+            ))
+        }
+        for record in records where !marked.contains(record.id) {
+            let stands = record.source == .manual || (record.isWorkedAnyway && record.workspaceID != nil)
+            guard stands, record.workspaceID.map(workspaces.contains) ?? true else { continue }
+            marks.append(TimeOffMark(
+                interval: DateInterval(start: record.start, end: max(record.start, record.end)),
+                workspaceID: record.workspaceID, source: record.source, calendarEventKey: record.calendarEventKey,
+                isWorkedAnyway: record.isWorkedAnyway, recordID: record.id,
+            ))
+        }
+        self.day = day
+        self.marks = marks.sorted { $0.interval.start < $1.interval.start }
+        calendarWorkspaceIDs = day.choices.workspaceIDs.intersection(workspaces)
+    }
+
+    /// The time `entry` takes off: its own hours, or for an all-day one,
+    /// its days whole, since EventKit ends one a second before midnight.
+    private static func interval(of entry: CalendarEvent, in calendar: Calendar) -> DateInterval {
+        guard entry.isAllDay else { return DateInterval(start: entry.start, end: entry.end) }
+        let start = MeetingDay.bounds(ofDayContaining: entry.start, in: calendar).start
+        let end = MeetingDay.bounds(ofDayContaining: entry.end.addingTimeInterval(-1), in: calendar).end
+        return DateInterval(start: start, end: max(start, end))
+    }
+
+    /// The marks that make `workspaceID` off: its own and those of every
+    /// workspace. With `nil`, only those of every workspace.
+    public func marks(of workspaceID: UUID?) -> [TimeOffMark] {
+        marks.filter { $0.workspaceID == nil || $0.workspaceID == workspaceID }
+    }
+
+    /// The times `workspaceID` is off, clipped to the day, in order. Marks
+    /// that overlap or touch make one stretch.
+    public func offTimes(of workspaceID: UUID?) -> [DateInterval] {
+        // The free stretches of the day, then the stretches between them.
+        let free = DayPlan.stretches(of: day.bounds, outside: marks(of: workspaceID).map(\.interval))
+        return DayPlan.stretches(of: day.bounds, outside: free)
+    }
+
+    /// Whether `workspaceID` is off at `moment`. A mark's start is off and
+    /// its end is not.
+    public func isOff(_ workspaceID: UUID?, at moment: Date) -> Bool {
+        marks(of: workspaceID).contains { $0.interval.start <= moment && moment < $0.interval.end }
+    }
+
+    /// Whether `workspaceID` is off all day: it has time off, and its time
+    /// off covers the working day of `workingHours`. Otherwise only the
+    /// hours of its marks are off.
+    public func isOffAllDay(_ workspaceID: UUID?, during workingHours: WorkingHours) -> Bool {
+        let own = marks(of: workspaceID)
+        guard !own.isEmpty else { return false }
+        let workingDay = workingHours.interval(on: day, in: day.calendar)
+        return DayPlan.stretches(of: workingDay, outside: own.map(\.interval)).isEmpty
+    }
+
+    /// Whether the whole day is off: every workspace is off all day by
+    /// hand, or some workspace is, and so is every one with a planned block
+    /// in `plan` or a counted calendar. Nothing off means the day is not.
+    public func isWholeDayOff(with plan: DayPlan, during workingHours: WorkingHours) -> Bool {
+        if isOffAllDay(nil, during: workingHours) {
+            return true
+        }
+        let active = calendarWorkspaceIDs.union(plan.blocks.compactMap { $0.workspace?.id })
+        let off = active.union(marks.compactMap(\.workspaceID)).filter { isOffAllDay($0, during: workingHours) }
+        return !off.isEmpty && active.isSubset(of: off)
+    }
+
+    /// Whether `meeting` counts: `false`, "not counted", when the workspace
+    /// of its calendar is off during any of it. A meeting with no workspace
+    /// is not counted only while every workspace is off.
+    public func counts(_ meeting: CalendarEvent) -> Bool {
+        !marks(of: day.choices.workspaceID(of: meeting)).contains {
+            $0.interval.start < meeting.end && meeting.start < $0.interval.end
+        }
+    }
+}
+
+/// Why a change of time off was refused. Nothing changed.
+public enum TimeOffError: Error, Equatable, Sendable {
+    /// The day off was taken back meanwhile, or the workspace is gone.
+    case notFound
+}
+
+/// Takes days off by hand, takes them back, and marks time off worked anyway.
+///
+/// Every change saves the context. Nothing here starts or stops a block, and
+/// nothing writes to a calendar.
+public struct TimeOffPlanner {
+    let context: ModelContext
+
+    /// A planner working on the time off in `context`.
+    public init(context: ModelContext) {
+        self.context = context
+    }
+
+    /// Takes the day that holds `date` in `calendar` off by hand, from its
+    /// midnight to the next, for `workspace`, or every workspace with
+    /// `nil`, and returns its record.
+    ///
+    /// When such a day off of that workspace, or of every workspace with
+    /// `nil`, covers the day already, it returns that one and adds none.
+    @discardableResult
+    public func takeDayOff(_ date: Date, in calendar: Calendar, for workspace: Workspace?) throws -> TimeOff {
+        let day = MeetingDay.bounds(ofDayContaining: date, in: calendar)
+        if let taken = try daysOff(touching: day, for: workspace).first(where: {
+            $0.start <= day.start && $0.end >= day.end
+        }) {
+            return taken
+        }
+        let record = TimeOff(workspaceID: workspace?.id, start: day.start, end: day.end, source: .manual)
+        context.insert(record)
+        try context.save()
+        return record
+    }
+
+    /// Takes back the days off taken by hand for `workspace`, or those of
+    /// every workspace with `nil`, that lie at least partly inside the day
+    /// that holds `date` in `calendar`. None is fine.
+    ///
+    /// An Out of office entry is not taken back here: it goes when it is
+    /// removed from the calendar.
+    public func takeBackDayOff(_ date: Date, in calendar: Calendar, for workspace: Workspace?) throws {
+        let day = MeetingDay.bounds(ofDayContaining: date, in: calendar)
+        for record in try daysOff(touching: day, for: workspace) {
+            context.delete(record)
+        }
+        try context.save()
+    }
+
+    /// Marks that he worked anyway during `mark`, one of
+    /// ``TimeOffDay/marks``. The time stays off.
+    ///
+    /// A day off by hand keeps the mark on its record. An Out of office
+    /// entry gets a record of its own, with its times, its workspace and its
+    /// key, and never its title, which stays when the entry is removed. A
+    /// second mark changes nothing. Throws ``TimeOffError/notFound`` when
+    /// the day off was taken back or the workspace is gone.
+    public func markWorkedAnyway(_ mark: TimeOffMark) throws {
+        if let record = try record(of: mark) {
+            record.isWorkedAnyway = true
+        } else {
+            guard mark.source == .calendar, let workspaceID = mark.workspaceID,
+                  try context.fetchCount(FetchDescriptor<Workspace>(predicate: #Predicate { $0.id == workspaceID })) > 0
+            else { throw TimeOffError.notFound }
+            let record = TimeOff(
+                workspaceID: workspaceID, start: mark.interval.start, end: mark.interval.end, source: .calendar,
+                calendarEventKey: mark.calendarEventKey,
+            )
+            record.isWorkedAnyway = true
+            context.insert(record)
+        }
+        try context.save()
+    }
+
+    /// The days off taken by hand for `workspace`, or every workspace with
+    /// `nil`, that lie at least partly inside `day`.
+    private func daysOff(touching day: DateInterval, for workspace: Workspace?) throws -> [TimeOff] {
+        let start = day.start
+        let end = day.end
+        let manual = TimeOffSource.manual.rawValue
+        // Filtered here, since a store may not match a missing identifier.
+        return try context.fetch(FetchDescriptor<TimeOff>(
+            predicate: #Predicate { $0.sourceRaw == manual && $0.start < end && $0.end > start },
+        )).filter { $0.workspaceID == workspace?.id }
+    }
+
+    /// The record `mark` was read from, or that an earlier mark of the same
+    /// Out of office entry stored, or `nil`.
+    private func record(of mark: TimeOffMark) throws -> TimeOff? {
+        if let id = mark.recordID {
+            return try context.fetch(FetchDescriptor<TimeOff>(predicate: #Predicate { $0.id == id })).first
+        }
+        guard mark.source == .calendar, mark.calendarEventKey != nil else { return nil }
+        let key = mark.calendarEventKey
+        let calendar = TimeOffSource.calendar.rawValue
+        let start = mark.interval.start
+        let end = mark.interval.end
+        return try context.fetch(FetchDescriptor<TimeOff>(predicate: #Predicate {
+            $0.sourceRaw == calendar && $0.calendarEventKey == key && $0.start == start && $0.end == end
+        })).first
+    }
+}
