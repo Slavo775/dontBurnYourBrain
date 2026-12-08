@@ -22,9 +22,10 @@ public enum SchemaV7: VersionedSchema {
     ///
     /// An Out of office entry itself is never stored: it is read from the
     /// calendar each time, as meetings are, so one removed there takes its
-    /// mark with it. Only "worked anyway" is kept for one, and that record
-    /// stays when the entry is removed. Only its times, its workspace and
-    /// its key are kept, never its title or its calendar. The workspace is
+    /// mark with it. Only "worked anyway" is kept for one, for the one day
+    /// he worked, with the entry's hours on that day, and that record stays
+    /// when the entry is removed. Only those times, its workspace and its
+    /// key are kept, never its title or its calendar. The workspace is
     /// named by its identifier, not by a relationship, so no model of
     /// version 6 changes, and a sync can never drop the link and leave one
     /// workspace's day off reading as every workspace's. Time off is never

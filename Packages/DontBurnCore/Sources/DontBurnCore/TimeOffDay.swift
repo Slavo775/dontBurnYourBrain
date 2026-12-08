@@ -26,12 +26,20 @@ public struct TimeOffMark: Hashable, Sendable {
     /// when two Macs each kept one, or `nil` for an Out of office entry that
     /// has none.
     public let recordID: UUID?
+    /// The day it was read for, from midnight to midnight.
+    let day: DateInterval
+
+    /// Its hours inside ``day``: what a "worked anyway" record of an Out of
+    /// office entry covers.
+    var hoursInDay: DateInterval {
+        interval.intersection(with: day) ?? interval
+    }
 
     /// The mark, worked anyway or not as `isWorkedAnyway` says.
     func workedAnyway(_ isWorkedAnyway: Bool) -> TimeOffMark {
         TimeOffMark(
             interval: interval, workspaceID: workspaceID, source: source, calendarEventKey: calendarEventKey,
-            isWorkedAnyway: isWorkedAnyway, recordID: recordID,
+            isWorkedAnyway: isWorkedAnyway, recordID: recordID, day: day,
         )
     }
 }
@@ -42,13 +50,17 @@ public struct TimeOffMark: Hashable, Sendable {
 /// office entry of a counted calendar makes the workspace of that calendar
 /// off for its own hours. One in a calendar with no workspace is left out,
 /// and so is the time off of an archived or deleted workspace. A day off
-/// taken by hand makes its workspace off, or every workspace with none. A
-/// stored "worked anyway" record of an entry gives the entry its mark while
-/// the entry touches the day, and stands on its own times once the entry is
-/// removed or moved away. Without it, a removed entry takes its mark with
-/// it. Records two Macs kept of one entry, or of one workspace's day off,
-/// make one mark, worked anyway when any of them is. With no calendar and
-/// no day off by hand, nothing is ever off.
+/// taken by hand makes its workspace off, or every workspace with none.
+///
+/// A "worked anyway" record of an entry covers the entry's hours on the one
+/// day it was marked on. On that day it flags the entry's mark while the
+/// entry is in the calendar, matched by the entry's key, or by its
+/// workspace and its hours on the day for an entry with no key. Once the
+/// entry is removed or moved away, the record stands on its own there. The
+/// entry's other days are not worked anyway, and a removed entry takes their
+/// marks with it. Records two Macs kept of one entry, or of one workspace's
+/// day off, make one mark, worked anyway when any of them is. With no
+/// calendar and no day off by hand, nothing is ever off.
 public struct TimeOffDay: Hashable, Sendable {
     /// The day, with its meetings and its Out of office entries.
     public let day: MeetingDay
@@ -74,15 +86,19 @@ public struct TimeOffDay: Hashable, Sendable {
             guard let workspaceID = day.choices.workspaceID(of: entry), workspaces.contains(workspaceID) else {
                 continue
             }
-            // Two Macs may each have kept one before they synced.
-            let kept = entry.key.isEmpty ? [] : records.filter {
-                $0.source == .calendar && $0.calendarEventKey == entry.key
+            let interval = Self.interval(of: entry, in: day.calendar)
+            let hours = interval.intersection(with: day.bounds) ?? interval
+            // Only records of this day are read. Two Macs may each have kept one before they synced.
+            let kept = records.filter { record in
+                guard record.source == .calendar else { return false }
+                guard entry.key.isEmpty else { return record.calendarEventKey == entry.key }
+                return (record.calendarEventKey ?? "").isEmpty && record.workspaceID == workspaceID
+                    && record.start == hours.start && record.end == hours.end
             }
             marked.formUnion(kept.map(\.id))
             marks.append(TimeOffMark(
-                interval: Self.interval(of: entry, in: day.calendar), workspaceID: workspaceID,
-                source: .calendar, calendarEventKey: entry.key, isWorkedAnyway: kept.contains(where: \.isWorkedAnyway),
-                recordID: kept.first?.id,
+                interval: interval, workspaceID: workspaceID, source: .calendar, calendarEventKey: entry.key,
+                isWorkedAnyway: kept.contains(where: \.isWorkedAnyway), recordID: kept.first?.id, day: day.bounds,
             ))
         }
         var merged: [Sameness: Int] = [:]
@@ -98,7 +114,7 @@ public struct TimeOffDay: Hashable, Sendable {
             marks.append(TimeOffMark(
                 interval: DateInterval(start: record.start, end: max(record.start, record.end)),
                 workspaceID: record.workspaceID, source: record.source, calendarEventKey: record.calendarEventKey,
-                isWorkedAnyway: record.isWorkedAnyway, recordID: record.id,
+                isWorkedAnyway: record.isWorkedAnyway, recordID: record.id, day: day.bounds,
             ))
         }
         self.day = day
@@ -243,8 +259,10 @@ public struct TimeOffPlanner {
     /// ``TimeOffDay/marks``. The time stays off.
     ///
     /// A day off by hand keeps the mark on its record. An Out of office
-    /// entry gets a record of its own, with its times, its workspace and its
-    /// key, and never its title, which stays when the entry is removed. A
+    /// entry gets a record of its own for the day the mark was read for,
+    /// with the entry's hours on that day, its workspace and its key, and
+    /// never its title. That record stays when the entry is removed, so the
+    /// day he worked keeps its mark, and the entry's other days do not. A
     /// second mark changes nothing. Throws ``TimeOffError/notFound`` when
     /// the day off was taken back or the workspace is gone.
     public func markWorkedAnyway(_ mark: TimeOffMark) throws {
@@ -254,8 +272,9 @@ public struct TimeOffPlanner {
             guard mark.source == .calendar, let workspaceID = mark.workspaceID,
                   try context.fetchCount(FetchDescriptor<Workspace>(predicate: #Predicate { $0.id == workspaceID })) > 0
             else { throw TimeOffError.notFound }
+            let hours = mark.hoursInDay
             let record = TimeOff(
-                workspaceID: workspaceID, start: mark.interval.start, end: mark.interval.end, source: .calendar,
+                workspaceID: workspaceID, start: hours.start, end: hours.end, source: .calendar,
                 calendarEventKey: mark.calendarEventKey,
             )
             record.isWorkedAnyway = true
@@ -277,7 +296,7 @@ public struct TimeOffPlanner {
     }
 
     /// The record `mark` was read from, or that an earlier mark of the same
-    /// Out of office entry stored, or `nil`.
+    /// Out of office entry stored for the same day, or `nil`.
     private func record(of mark: TimeOffMark) throws -> TimeOff? {
         if let id = mark.recordID {
             return try context.fetch(FetchDescriptor<TimeOff>(predicate: #Predicate { $0.id == id })).first
@@ -285,8 +304,8 @@ public struct TimeOffPlanner {
         guard mark.source == .calendar, mark.calendarEventKey != nil else { return nil }
         let key = mark.calendarEventKey
         let calendar = TimeOffSource.calendar.rawValue
-        let start = mark.interval.start
-        let end = mark.interval.end
+        let start = mark.hoursInDay.start
+        let end = mark.hoursInDay.end
         return try context.fetch(FetchDescriptor<TimeOff>(predicate: #Predicate {
             $0.sourceRaw == calendar && $0.calendarEventKey == key && $0.start == start && $0.end == end
         })).first
