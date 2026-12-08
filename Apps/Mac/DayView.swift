@@ -55,7 +55,7 @@ struct DayView: View {
         // Every second, so the running entry and the totals count up.
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             let now = fixedTime ?? timeline.date
-            let day = isHistory ? historyDay : laterDay.flatMap { isLater($0, than: now) ? $0 : nil } ?? now
+            let day = isHistory ? historyDay : shownDay(at: now)
             content(day: day, now: now)
                 .navigationTitle(isHistory ? Text("History") : dayTitle(of: day, now: now))
                 .safeAreaInset(edge: .top, spacing: 0) {
@@ -63,7 +63,7 @@ struct DayView: View {
                         // Past the timeline's 20 pt and its 46 pt gutter of hours, as its items.
                         TimeOffBands(
                             context: context, now: now, workspaces: workspaces,
-                            leading: showsTimeline(hasPlan: false) ? 66 : 20,
+                            leading: showsTimeline(hasPlan: hasPlan(on: day, at: now)) ? 66 : 20,
                             laterDay: isLater(day, than: now) ? meetings(on: day) : nil,
                         )
                     }
@@ -102,7 +102,10 @@ struct DayView: View {
                     picksList = false
                 }
                 TimelineListSwitch(
-                    showsList: Binding(get: { !showsTimeline(hasPlan: false) }, set: { picksList = $0 }),
+                    showsList: Binding(
+                        get: { !showsTimeline(hasPlan: hasPlan(on: shownDay(at: now), at: now)) },
+                        set: { picksList = $0 },
+                    ),
                     isNarrow: isNarrow,
                 )
             }
@@ -241,12 +244,6 @@ struct DayView: View {
         .shown(on: day, today: calendars?.today, later: laterMeetings)
     }
 
-    /// Whether Today shows the timeline: as chosen with its switch, otherwise
-    /// while a calendar counts or the shown day `hasPlan`.
-    private func showsTimeline(hasPlan: Bool) -> Bool {
-        picksList.map(!) ?? (calendars?.today != nil || hasPlan)
-    }
-
     /// The log of `day` at `now`, or `nil` once the reason it could not be read is logged.
     private func log(of day: Date, at now: Date) -> DayLog? {
         do {
@@ -292,6 +289,25 @@ struct DayView: View {
                 .error("Could not delete an entry: \(error.localizedDescription)")
         }
         onChange()
+    }
+}
+
+private extension DayView {
+    /// The day Today shows at `now`: the later day it plans, or today.
+    func shownDay(at now: Date) -> Date {
+        laterDay.flatMap { isLater($0, than: now) ? $0 : nil } ?? now
+    }
+
+    /// Whether the day that holds `day` has a planned block at `now`. A plan
+    /// that cannot be read has none, and ``todayPlan(of:at:)`` logs why.
+    func hasPlan(on day: Date, at now: Date) -> Bool {
+        (try? DayPlan(meetings(on: day), in: context, now: now))?.blocks.isEmpty == false
+    }
+
+    /// Whether Today shows the timeline: as chosen with its switch, otherwise
+    /// while a calendar counts or the shown day `hasPlan`.
+    func showsTimeline(hasPlan: Bool) -> Bool {
+        picksList.map(!) ?? (calendars?.today != nil || hasPlan)
     }
 }
 
@@ -361,28 +377,6 @@ struct WorkspaceName: View {
                 .accessibilityHidden(true)
             Text(workspace.name.shownName)
                 .lineLimit(1)
-        }
-    }
-}
-
-/// `9:00–10:30` in the user's own format, times of day only. A part
-/// clipped at midnight reads `23:30–00:00`.
-func timeRange(_ start: Date, _ end: Date) -> String {
-    "\(timeOfDay(start))–\(timeOfDay(end))"
-}
-
-/// `9:00` in the user's own format.
-func timeOfDay(_ date: Date) -> String {
-    date.formatted(date: .omitted, time: .shortened)
-}
-
-extension TimeEntryKind {
-    /// The kind's name in the interface.
-    var name: LocalizedStringKey {
-        switch self {
-        case .work: "Work"
-        case .break: "Break"
-        case .meeting: "Meeting"
         }
     }
 }

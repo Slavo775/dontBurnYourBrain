@@ -6,9 +6,9 @@ import SwiftUI
 /// A planned block on the timeline: its workspace's color, its name, its
 /// project or issue, "planned" or "missed", and its length. The words, not
 /// the color, tell it from a done one. Drag it to move it, drag its bottom
-/// edge to change its length, each by ``DayPlanner/step``; a click or Return
-/// opens its form. The arrow keys move it, with Shift they change its
-/// length, and Delete removes it. VoiceOver offers the same as actions.
+/// edge to change its length, each by ``DayPlanner/step``; a click opens its
+/// form. The timeline's keys change it once chosen, see ``TodayPlan``.
+/// VoiceOver offers the same as actions.
 struct PlannedBlockItem: View {
     let block: TimeBlock
     let plan: TimelinePlan
@@ -17,7 +17,6 @@ struct PlannedBlockItem: View {
 
     @GestureState private var moving: CGFloat = 0
     @GestureState private var resizing: CGFloat = 0
-    @FocusState private var isFocused: Bool
 
     var body: some View {
         let perMinute = TodayTimeline.hourHeight / 60
@@ -27,7 +26,7 @@ struct PlannedBlockItem: View {
         label(color: color)
             .frame(height: drawnHeight, alignment: .top)
             .overlay {
-                FocusOutline(isFocused: isFocused, height: drawnHeight)
+                FocusOutline(isFocused: plan.isChosen(.block(block.id)), height: drawnHeight)
             }
             // Lifted while it is dragged, so it reads as held above the day.
             .shadow(color: .black.opacity(isDragged ? 0.18 : 0), radius: 8, y: 3)
@@ -50,13 +49,9 @@ struct PlannedBlockItem: View {
                 change(plan.move, by: Self.minutes(value.translation.height))
             })
             .onTapGesture { plan.open(block) }
-            .focusable()
-            .focused($isFocused)
-            .focusEffectDisabled()
-            .onKeyPress(phases: .down, action: press)
             .help(Text("""
-            Drag to move, drag the bottom edge to change the length. Arrow keys move it, with Shift they \
-            change the length, Delete removes it.
+            Drag to move, drag the bottom edge to change the length. Once chosen with the arrow keys, \
+            Option and an arrow key move it, Shift and an arrow key change the length, Delete removes it.
             """))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
@@ -155,35 +150,15 @@ struct PlannedBlockItem: View {
             action(block, minutes)
         }
     }
-
-    private func press(_ key: KeyPress) -> KeyPress.Result {
-        let step = DayPlanner.step
-        let changesLength = key.modifiers.contains(.shift)
-        switch key.key {
-        case .upArrow, .downArrow:
-            let minutes = key.key == .upArrow ? -step : step
-            (changesLength ? plan.resize : plan.move)(block, minutes)
-        case .delete, .deleteForward:
-            // Let go of the focus first, so it never passes to the next block for another Delete.
-            isFocused = false
-            plan.remove(block)
-        case .return, .space: plan.open(block)
-        default: return .ignored
-        }
-        return .handled
-    }
 }
 
 /// A free gap of the working day: "30 min free, click to add a block". A
-/// click, Return or Space asks which workspace in a popover. VoiceOver adds a
-/// block of each workspace straight from its actions.
+/// click, or Return once chosen, asks which workspace in a popover.
+/// VoiceOver adds a block of each workspace straight from its actions.
 struct OpeningItem: View {
     let opening: PlanningDay.Opening
     let height: CGFloat
-    let add: (PlanningDay.BlockOffer) -> Void
-
-    @State private var isAsking = false
-    @FocusState private var isFocused: Bool
+    let plan: TimelinePlan
 
     var body: some View {
         let free = Duration.seconds(Int(opening.interval.duration) / 60 * 60)
@@ -202,30 +177,23 @@ struct OpeningItem: View {
                 }
             }
             .overlay {
-                FocusOutline(isFocused: isFocused, height: height)
+                FocusOutline(isFocused: plan.isChosen(.opening(opening.id)), height: height)
             }
             .contentShape(Rectangle())
-            .onTapGesture { isAsking = true }
-            .focusable()
-            .focused($isFocused)
-            .focusEffectDisabled()
-            .onKeyPress(keys: [.return, .space]) { _ in
-                isAsking = true
-                return .handled
-            }
-            .popover(isPresented: $isAsking) {
-                OfferList(offers: opening.offers) { offer in
-                    isAsking = false
-                    add(offer)
-                }
+            .onTapGesture { plan.ask(opening) }
+            .popover(isPresented: Binding(get: { plan.choice.wrappedValue.asking == opening.id }, set: { asks in
+                plan.choice.wrappedValue.asking = asks ? opening.id : nil
+            })) {
+                OfferList(offers: opening.offers, chosen: plan.choice.offer.wrappedValue, add: plan.add)
+                    .onKeyPress(phases: [.down, .repeat], action: plan.pressOffer)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(text)
-            .accessibilityAction { isAsking = true }
+            .accessibilityAction { plan.ask(opening) }
             .accessibilityActions {
                 ForEach(opening.offers) { offer in
-                    Button("Add \(offer.workspace.name.shownName) block") { add(offer) }
+                    Button("Add \(offer.workspace.name.shownName) block") { plan.add(offer) }
                 }
             }
     }
@@ -234,12 +202,13 @@ struct OpeningItem: View {
 /// The popover of a free gap, after the compact panel's quick start rows:
 /// one row per workspace that is not off then, with its dot, its name and
 /// the block's length, and the times the block takes. The arrow keys choose
-/// a row, outlined with ↵ as the panel's default row, and Return adds it.
+/// a row, outlined with ↵ as the panel's default row, and Return adds it:
+/// the timeline's ``TodayPlan`` handles the keys, here or where they arrive.
 private struct OfferList: View {
     let offers: [PlanningDay.BlockOffer]
+    let chosen: Int
     let add: (PlanningDay.BlockOffer) -> Void
 
-    @State private var chosen = 0
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -281,24 +250,89 @@ private struct OfferList: View {
         }
         .padding(12)
         .frame(width: 280)
-        .focusable()
+        // Takes the keys while the popover is key, also with Keyboard navigation off.
+        .focusable(interactions: .edit)
         .focusEffectDisabled()
         .focused($isFocused)
         .onAppear { isFocused = true }
-        .onKeyPress(.upArrow) {
-            chosen = max(chosen - 1, 0)
-            return .handled
+    }
+}
+
+extension TodayTimeline {
+    /// The plan's blocks and openings, each in its place among the timeline's
+    /// items. `places` holds the blocks' places, then the openings'.
+    @ViewBuilder
+    func planLayer(_ plan: TimelinePlan, places: ArraySlice<Place>, width: CGFloat) -> some View {
+        let first = places.startIndex
+        ForEach(Array(plan.blocks.enumerated()), id: \.element.id) { index, block in
+            let place = places[first + index]
+            let span = plan.span(of: block, in: timeline.bounds)
+            let slot = slot(from: span.start, to: span.end, in: place, width: width)
+            PlannedBlockItem(block: block, plan: plan, isMissed: block.isMissed(at: now), height: slot.height)
+                .frame(width: slot.width, height: slot.height, alignment: .top)
+                .offset(x: slot.minX, y: slot.minY)
+                .accessibilitySortPriority(place.priority)
         }
-        .onKeyPress(.downArrow) {
-            chosen = min(chosen + 1, max(offers.count - 1, 0))
-            return .handled
+        ForEach(Array(plan.openings.enumerated()), id: \.element.id) { index, opening in
+            let place = places[first + plan.blocks.count + index]
+            let slot = slot(from: opening.interval.start, to: opening.interval.end, in: place, width: width)
+            OpeningItem(opening: opening, height: slot.height, plan: plan)
+                .frame(width: slot.width, height: slot.height)
+                .offset(x: slot.minX, y: slot.minY)
+                .accessibilitySortPriority(place.priority)
         }
-        .onKeyPress(.return) {
-            if offers.indices.contains(chosen) {
-                add(offers[chosen])
+    }
+
+    /// A span's lane, how many lanes its group has, and its priority for
+    /// VoiceOver, which reads the spans in time order.
+    struct Place {
+        let lane: Int
+        let lanes: Int
+        let priority: Double
+    }
+
+    /// The ``Place`` of each of `spans`, in any order, after ``places(of:)``.
+    /// Spans that start together keep their order.
+    static func places(ofUnsorted spans: [(start: Date, end: Date)]) -> [Place] {
+        let order = spans.indices.sorted { (spans[$0].start, $0) < (spans[$1].start, $1) }
+        var result = Array(repeating: Place(lane: 0, lanes: 1, priority: 0), count: spans.count)
+        for (rank, (index, place)) in zip(order, places(of: order.map { spans[$0] })).enumerated() {
+            result[index] = Place(lane: place.lane, lanes: place.lanes, priority: Double(spans.count - rank))
+        }
+        return result
+    }
+
+    /// The lane of each of `items`, the spans as drawn in the order of their
+    /// starts, and how many lanes its group has. A group is a run of items
+    /// that overlap one another, directly or through others. Each item takes
+    /// the first lane free at its start.
+    private static func places(of items: [(start: Date, end: Date)]) -> [(lane: Int, lanes: Int)] {
+        var places: [(lane: Int, lanes: Int)] = []
+        var ends: [Date] = []
+        var groupStart = 0
+        var groupEnd = Date.distantPast
+        func closeGroup(before index: Int) {
+            for member in groupStart ..< index {
+                places[member].lanes = ends.count
             }
-            return .handled
+            ends = []
+            groupStart = index
         }
+        for (index, item) in items.enumerated() {
+            if item.start >= groupEnd {
+                closeGroup(before: index)
+            }
+            if let free = ends.firstIndex(where: { $0 <= item.start }) {
+                places.append((free, 1))
+                ends[free] = item.end
+            } else {
+                places.append((ends.count, 1))
+                ends.append(item.end)
+            }
+            groupEnd = max(groupEnd, item.end)
+        }
+        closeGroup(before: items.count)
+        return places
     }
 }
 

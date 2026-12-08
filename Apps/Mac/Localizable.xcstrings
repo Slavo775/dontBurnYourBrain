@@ -903,7 +903,7 @@
     "Discard" : {
 
     },
-    "Drag to move, drag the bottom edge to change the length. Arrow keys move it, with Shift they change the length, Delete removes it." : {
+    "Drag to move, drag the bottom edge to change the length. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, Delete removes it." : {
 
     },
     "Earlier in this session" : {

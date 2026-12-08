@@ -8,6 +8,24 @@ import SwiftUI
 // its form. Every change goes through ``DayPlanner``, and a refused one
 // snaps back and says why in one line. Nothing here starts a block.
 
+/// A planned block or a free gap on the timeline, as the keys choose it.
+enum PlanItemID: Hashable {
+    case block(PersistentIdentifier)
+    /// A gap, by its ``PlanningDay/Opening/id``.
+    case opening(Date)
+}
+
+/// What the keys have chosen on the timeline, and a click too. Nothing at
+/// first, so no key acts on a block or a gap before one is chosen.
+struct PlanChoice: Equatable {
+    /// The block or gap the keys act on, or `nil`.
+    var item: PlanItemID?
+    /// The gap whose popover is open, or `nil`.
+    var asking: Date?
+    /// The workspace the popover's arrow keys have chosen, by its place.
+    var offer = 0
+}
+
 /// What Today's timeline draws and does for the day's plan.
 struct TimelinePlan {
     /// The planned blocks of the day, missed ones too.
@@ -24,6 +42,44 @@ struct TimelinePlan {
     let remove: (TimeBlock) -> Void
     /// Opens a block's form.
     let open: (TimeBlock) -> Void
+    /// What the keys and clicks have chosen.
+    let choice: Binding<PlanChoice>
+    /// Whether the timeline has the keyboard focus, so the chosen item is outlined.
+    let isFocused: Bool
+    /// The popover's keys, see ``TodayPlan``.
+    let pressOffer: (KeyPress) -> KeyPress.Result
+
+    /// The blocks and the gaps in time order, as the arrow keys go through them.
+    var items: [PlanItemID] {
+        let blocks = blocks.map { (start: $0.plannedStart, id: PlanItemID.block($0.id)) }
+        return (blocks + openings.map { ($0.interval.start, PlanItemID.opening($0.id)) })
+            .sorted { $0.start < $1.start }
+            .map(\.id)
+    }
+
+    /// Whether `item` is outlined as the one the keys act on.
+    func isChosen(_ item: PlanItemID) -> Bool {
+        isFocused && choice.wrappedValue.item == item
+    }
+
+    /// The planned block `item` names, or `nil` for a gap or a block no longer planned.
+    func block(_ item: PlanItemID?) -> TimeBlock? {
+        guard case let .block(id) = item else { return nil }
+        return blocks.first { $0.id == id }
+    }
+
+    /// Chooses `opening` and opens its popover, with its first workspace chosen.
+    func ask(_ opening: PlanningDay.Opening) {
+        choice.wrappedValue = PlanChoice(item: .opening(opening.id), asking: opening.id)
+    }
+
+    /// Where `item` lies on `day`, or `nil` when it is gone.
+    func span(of item: PlanItemID, in day: DateInterval) -> (start: Date, end: Date)? {
+        if let block = block(item) {
+            return span(of: block, in: day)
+        }
+        return openings.first { .opening($0.id) == item }.map { ($0.interval.start, $0.interval.end) }
+    }
 
     /// Where each block and then each opening lies, clipped to `day`.
     func spans(in day: DateInterval) -> [(start: Date, end: Date)] {
@@ -56,14 +112,27 @@ struct TodayPlan: View {
     @State private var refusal: String?
     @State private var editing: TimeBlock?
     @State private var isNarrow = false
+    @State private var choice = PlanChoice()
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         let layout = isNarrow
             ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
         layout {
             TodayTimeline(timeline: timeline, now: now, workspaces: workspaces, addMeeting: addMeeting, plan: plan)
-                // Each day opens scrolled to its own morning.
-                .id(timeline.bounds.start)
+                // Where the keys choose and change the plan. With Keyboard navigation off Tab never
+                // leaves the sidebar, so the timeline takes the focus when it shows and when its day
+                // changes, and keeps it: the day changes within the same timeline. Nothing is chosen
+                // then, so no key acts on a block before an arrow key.
+                .focusable(interactions: .edit)
+                .focused($isFocused)
+                .focusEffectDisabled()
+                .onKeyPress(phases: [.down, .repeat], action: press)
+                .onAppear { isFocused = true }
+                .onChange(of: timeline.bounds.start) {
+                    choice = PlanChoice()
+                    isFocused = true
+                }
                 .overlay(alignment: .bottom) {
                     if let refusal {
                         Label {
@@ -123,7 +192,14 @@ struct TodayPlan: View {
         return TimelinePlan(
             blocks: planning.plan.blocks, openings: planning.openings, workingDay: planning.workingDay,
             add: { offer in
-                act { _ = try $0.add(offer.workspace, at: offer.start, minutes: offer.minutes, on: day, now: $1) }
+                choice.asking = nil
+                act { planner, now in
+                    let block = try planner.add(
+                        offer.workspace, at: offer.start, minutes: offer.minutes, on: day, now: now,
+                    )
+                    // The new block is chosen, so the keys go on with it.
+                    choice.item = .block(block.id)
+                }
             },
             move: { block, minutes in
                 act { try $0.move(block, to: block.plannedStart + TimeInterval(minutes * 60), on: day, now: $1) }
@@ -132,8 +208,93 @@ struct TodayPlan: View {
                 act { try $0.changeLength(of: block, to: block.plannedMinutes + minutes, on: day, now: $1) }
             },
             remove: { block in act { planner, _ in try planner.remove(block) } },
-            open: { editing = $0 },
+            open: { block in
+                choice.item = .block(block.id)
+                editing = block
+            },
+            choice: $choice, isFocused: isFocused, pressOffer: pressOffer,
         )
+    }
+
+    /// The timeline's keys while it has the focus. The arrow keys choose the
+    /// block or gap before or after, ⌥ and an arrow key move the chosen block
+    /// and ⇧ and an arrow key change its length, each by ``DayPlanner/step``.
+    /// Delete removes it and chooses nothing. Return or Space opens its form,
+    /// or the gap's popover. Escape chooses nothing. ⌘ keys pass on.
+    private func press(_ key: KeyPress) -> KeyPress.Result {
+        guard !key.modifiers.contains(.command) else { return .ignored }
+        if choice.asking != nil {
+            return pressOffer(key)
+        }
+        let chosen = choice.item.flatMap { plan.items.contains($0) ? $0 : nil }
+        let block = plan.block(chosen)
+        switch key.key {
+        case .upArrow, .downArrow:
+            return pressArrow(key, chosen: chosen)
+        // The Delete key sends U+007F, Fn-Delete forward delete.
+        case .delete, KeyEquivalent("\u{7F}"), .deleteForward:
+            guard let block else { return .ignored }
+            choice.item = nil
+            plan.remove(block)
+        case .return, .space:
+            return open(chosen)
+        case .escape:
+            guard chosen != nil else { return .ignored }
+            choice.item = nil
+        default:
+            return .ignored
+        }
+        return .handled
+    }
+
+    /// Opens the form of the `chosen` block, or the popover of the `chosen` gap.
+    private func open(_ chosen: PlanItemID?) -> KeyPress.Result {
+        if let block = plan.block(chosen) {
+            plan.open(block)
+        } else if let opening = plan.openings.first(where: { .opening($0.id) == chosen }) {
+            plan.ask(opening)
+        } else {
+            return .ignored
+        }
+        return .handled
+    }
+
+    /// An arrow key: alone it chooses the item before or after `chosen`, or
+    /// the first or the last, and with ⌥ or ⇧ it changes the chosen block.
+    private func pressArrow(_ key: KeyPress, chosen: PlanItemID?) -> KeyPress.Result {
+        let later = key.key == .downArrow
+        let items = plan.items
+        if key.modifiers.contains(.shift) || key.modifiers.contains(.option) {
+            guard let block = plan.block(chosen) else { return .ignored }
+            let minutes = later ? DayPlanner.step : -DayPlanner.step
+            (key.modifiers.contains(.shift) ? plan.resize : plan.move)(block, minutes)
+        } else {
+            guard !items.isEmpty else { return .ignored }
+            let index = chosen.flatMap(items.firstIndex)
+                .map { later ? min($0 + 1, items.count - 1) : max($0 - 1, 0) }
+            choice.item = items[index ?? (later ? 0 : items.count - 1)]
+        }
+        return .handled
+    }
+
+    /// The keys of an open popover, wherever they arrive: the arrow keys
+    /// choose a workspace, Return or Space adds its block, Escape closes it.
+    private func pressOffer(_ key: KeyPress) -> KeyPress.Result {
+        guard let opening = plan.openings.first(where: { $0.id == choice.asking }) else { return .ignored }
+        switch key.key {
+        case .upArrow:
+            choice.offer = max(choice.offer - 1, 0)
+        case .downArrow:
+            choice.offer = min(choice.offer + 1, max(opening.offers.count - 1, 0))
+        case .return, .space:
+            guard opening.offers.indices.contains(choice.offer) else { return .ignored }
+            plan.add(opening.offers[choice.offer])
+        case .escape:
+            choice.asking = nil
+        default:
+            return .ignored
+        }
+        return .handled
     }
 
     /// Changes the plan with `change` at this moment, or keeps the reason it was refused.
@@ -189,131 +350,6 @@ extension DayPlanError {
             String(localized: "A planned block from \(timeOfDay(time.start)) to \(timeOfDay(time.end)) is in the way.")
         case .notPlanned:
             String(localized: "This block is no longer planned.")
-        }
-    }
-}
-
-extension TodayTimeline {
-    /// The plan's blocks and openings, each in its place among the timeline's
-    /// items. `places` holds the blocks' places, then the openings'.
-    @ViewBuilder
-    func planLayer(_ plan: TimelinePlan, places: ArraySlice<Place>, width: CGFloat) -> some View {
-        let first = places.startIndex
-        ForEach(Array(plan.blocks.enumerated()), id: \.element.id) { index, block in
-            let place = places[first + index]
-            let span = plan.span(of: block, in: timeline.bounds)
-            let slot = slot(from: span.start, to: span.end, in: place, width: width)
-            PlannedBlockItem(block: block, plan: plan, isMissed: block.isMissed(at: now), height: slot.height)
-                .frame(width: slot.width, height: slot.height, alignment: .top)
-                .offset(x: slot.minX, y: slot.minY)
-                .accessibilitySortPriority(place.priority)
-        }
-        ForEach(Array(plan.openings.enumerated()), id: \.element.id) { index, opening in
-            let place = places[first + plan.blocks.count + index]
-            let slot = slot(from: opening.interval.start, to: opening.interval.end, in: place, width: width)
-            OpeningItem(opening: opening, height: slot.height, add: plan.add)
-                .frame(width: slot.width, height: slot.height)
-                .offset(x: slot.minX, y: slot.minY)
-                .accessibilitySortPriority(place.priority)
-        }
-    }
-
-    /// A span's lane, how many lanes its group has, and its priority for
-    /// VoiceOver, which reads the spans in time order.
-    struct Place {
-        let lane: Int
-        let lanes: Int
-        let priority: Double
-    }
-
-    /// The ``Place`` of each of `spans`, in any order, after ``places(of:)``.
-    /// Spans that start together keep their order.
-    static func places(ofUnsorted spans: [(start: Date, end: Date)]) -> [Place] {
-        let order = spans.indices.sorted { (spans[$0].start, $0) < (spans[$1].start, $1) }
-        var result = Array(repeating: Place(lane: 0, lanes: 1, priority: 0), count: spans.count)
-        for (rank, (index, place)) in zip(order, places(of: order.map { spans[$0] })).enumerated() {
-            result[index] = Place(lane: place.lane, lanes: place.lanes, priority: Double(spans.count - rank))
-        }
-        return result
-    }
-
-    /// The lane of each of `items`, the spans as drawn in the order of their
-    /// starts, and how many lanes its group has. A group is a run of items
-    /// that overlap one another, directly or through others. Each item takes
-    /// the first lane free at its start.
-    private static func places(of items: [(start: Date, end: Date)]) -> [(lane: Int, lanes: Int)] {
-        var places: [(lane: Int, lanes: Int)] = []
-        var ends: [Date] = []
-        var groupStart = 0
-        var groupEnd = Date.distantPast
-        func closeGroup(before index: Int) {
-            for member in groupStart ..< index {
-                places[member].lanes = ends.count
-            }
-            ends = []
-            groupStart = index
-        }
-        for (index, item) in items.enumerated() {
-            if item.start >= groupEnd {
-                closeGroup(before: index)
-            }
-            if let free = ends.firstIndex(where: { $0 <= item.start }) {
-                places.append((free, 1))
-                ends[free] = item.end
-            } else {
-                places.append((ends.count, 1))
-                ends.append(item.end)
-            }
-            groupEnd = max(groupEnd, item.end)
-        }
-        closeGroup(before: items.count)
-        return places
-    }
-}
-
-/// Whether `day` lies after the day that holds `now`.
-func isLater(_ day: Date, than now: Date) -> Bool {
-    day >= MeetingDay.bounds(ofDayContaining: now, in: .current).end
-}
-
-extension MeetingDay {
-    /// The meetings and Out of office entries of the day that holds `day`:
-    /// `today` or `later`, as the calendars last gave them, when it is
-    /// theirs, otherwise none, as without a calendar.
-    static func shown(on day: Date, today: MeetingDay?, later: MeetingDay?) -> MeetingDay {
-        let bounds = bounds(ofDayContaining: day, in: .current)
-        return [today, later].compactMap(\.self).first { $0.bounds == bounds }
-            ?? MeetingDay(day, in: .current, events: [], choices: CalendarChoices([]))
-    }
-}
-
-/// Reads the meetings of a later day Today plans into `meetings`, and again
-/// at each change of the calendars, as today's follow them. With no
-/// calendar, or none that counts, the day has none.
-struct LaterMeetings: ViewModifier {
-    /// The later day, or `nil` while Today shows today.
-    let day: Date?
-    @Binding var meetings: MeetingDay?
-
-    @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
-
-    /// What a new reading waits for: another day, or another reading of the calendars.
-    private struct Reading: Equatable {
-        let day: Date?
-        let readings: Int?
-    }
-
-    func body(content: Content) -> some View {
-        content.task(id: Reading(day: day, readings: calendars?.readings)) {
-            guard let day, let calendars else { return }
-            do {
-                let bounds = MeetingDay.bounds(ofDayContaining: day, in: .current)
-                meetings = try await calendars.days(in: bounds, calendar: .current).first
-            } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                    .error("Could not read a later day's meetings: \(error.localizedDescription)")
-                meetings = nil
-            }
         }
     }
 }

@@ -268,3 +268,25 @@ extension EntryChangeError {
         EntryForm(mode: .add(day: now), context: container.mainContext, fixedTime: now, onChange: {})
     }
 }
+
+/// `9:00–10:30` in the user's own format, times of day only. A part
+/// clipped at midnight reads `23:30–00:00`.
+func timeRange(_ start: Date, _ end: Date) -> String {
+    "\(timeOfDay(start))–\(timeOfDay(end))"
+}
+
+/// `9:00` in the user's own format.
+func timeOfDay(_ date: Date) -> String {
+    date.formatted(date: .omitted, time: .shortened)
+}
+
+extension TimeEntryKind {
+    /// The kind's name in the interface.
+    var name: LocalizedStringKey {
+        switch self {
+        case .work: "Work"
+        case .break: "Break"
+        case .meeting: "Meeting"
+        }
+    }
+}

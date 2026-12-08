@@ -115,10 +115,13 @@ struct PlanSummaryRail: View {
             ?? Text("\(name), planned \(spokenTime(planned))"))
     }
 
-    /// "No plan yet for 2 hours of the day.", from now to the working day's end.
+    /// "No plan yet for 2 hours of the day.", from now to the working day's end,
+    /// or nothing on a day off, which has no plan to make.
     private var unplanned: some View {
         Group {
-            if summary.unplanned >= 60 {
+            if isDayOff {
+                EmptyView()
+            } else if summary.unplanned >= 60 {
                 let time = Duration.seconds(Int(summary.unplanned) / 60 * 60)
                     .formatted(.units(allowed: [.hours, .minutes], width: .wide))
                 Text("No plan yet for \(time) of the day.")

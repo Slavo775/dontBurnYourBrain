@@ -35,6 +35,8 @@ struct TodayTimeline: View {
     private static let offerSpan: TimeInterval = 30 * 60
 
     @State private var position = ScrollPosition()
+    /// What shows of the day, in its own coordinates, so a chosen item is scrolled into view.
+    @State private var visible = CGRect.zero
 
     var body: some View {
         let hours = hourMarks
@@ -57,16 +59,31 @@ struct TodayTimeline: View {
             .padding(.trailing, 28)
         }
         .scrollPosition($position)
+        .onScrollGeometryChange(for: CGRect.self, of: \.visibleRect) { visible = $1 }
+        .onChange(of: plan?.choice.wrappedValue.item) { _, item in reveal(item) }
         // The window's title bar is see-through, so the hours that scroll up
         // would stand behind the title. They stop at its edge instead.
         .clipped()
-        .onAppear {
-            // The line an hour before now at the top, with its label whole above it, so what comes next is in
-            // view. On another day, an hour before its working day.
-            let from = timeline.bounds.contains(now) ? now : plan?.workingDay.start ?? timeline.bounds.start
-            let hour = max(Int(from.timeIntervalSince(timeline.bounds.start) / 3600) - 1, 0)
-            position.scrollTo(y: Self.edgeRoom + CGFloat(hour) * Self.hourHeight - 12)
-        }
+        .onAppear(perform: scrollToStart)
+        // Each day opens scrolled to its own morning.
+        .onChange(of: timeline.bounds.start, scrollToStart)
+    }
+
+    /// Scrolls the line an hour before now to the top, with its label whole
+    /// above it, so what comes next is in view. On another day, an hour
+    /// before its working day.
+    private func scrollToStart() {
+        let from = timeline.bounds.contains(now) ? now : plan?.workingDay.start ?? timeline.bounds.start
+        let hour = max(Int(from.timeIntervalSince(timeline.bounds.start) / 3600) - 1, 0)
+        position.scrollTo(y: Self.edgeRoom + CGFloat(hour) * Self.hourHeight - 12)
+    }
+
+    /// Scrolls the plan's `item` into view, with room above it, unless it shows already.
+    private func reveal(_ item: PlanItemID?) {
+        guard let item, let span = plan?.span(of: item, in: timeline.bounds) else { return }
+        let top = Self.edgeRoom + y(span.start)
+        guard top < visible.minY || Self.edgeRoom + y(span.end) > visible.maxY else { return }
+        position.scrollTo(y: max(top - Self.hourHeight / 2, 0))
     }
 
     /// Each item in its lane, right of the hours' gutter, and the line at now

@@ -50,7 +50,9 @@ public struct PlanningDay {
     public let everyoneOff: [DateInterval]
     /// The active workspaces, in their order.
     public let workspaces: [Workspace]
+    /// The day's time off, without what he worked anyway.
     let timeOff: TimeOffDay
+    /// The hours of the working day, which the whole day off is read during.
     let workingHours: WorkingHours
 
     /// The plan of `day`, read from `context` at `now`, with the working day
@@ -139,6 +141,15 @@ public extension DayPlan {
         let today = MeetingDay.bounds(ofDayContaining: now, in: calendar)
         guard day >= today.end else { return .today }
         return day < MeetingDay.bounds(ofDayContaining: today.end, in: calendar).end ? .tomorrow : .weekday
+    }
+
+    /// What "Plan tomorrow" calls ``nextWeekday(after:in:)`` from the day that
+    /// holds `now`, read in `calendar`: tomorrow from Monday to Thursday, and
+    /// by its weekday's name, "Plan Monday", from Friday to Sunday. On Sunday
+    /// too, although Monday is tomorrow then, as the owner chose.
+    static func nextWeekdayName(after now: Date, in calendar: Calendar) -> PlanDayName {
+        // 2 is Monday and 5 Thursday.
+        (2 ... 5).contains(calendar.component(.weekday, from: now)) ? .tomorrow : .weekday
     }
 
     /// The next day from Monday to Friday after the day that holds `date`,

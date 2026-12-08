@@ -1,11 +1,14 @@
 import DontBurnCore
+import os
 import SwiftUI
 
-// Today's header: the day buttons and the Timeline/List switch.
+// Today's header, the day buttons and the Timeline/List switch, and the day it shows.
 
 /// Today's day buttons: "Plan tomorrow", or "Plan Monday" from Friday to
 /// Sunday, while it shows today, and "Today" back while it shows a later
 /// day, then › a day on. Each calls `onPlan`, so Today shows the timeline.
+/// Their keys work with Keyboard navigation off too: ⇧⌘→ plans the next
+/// weekday, ⌘→ goes a day on, and ⌘T goes back to today.
 struct PlanDayButtons: ToolbarContent {
     @Binding var laterDay: Date?
     let now: Date
@@ -18,23 +21,28 @@ struct PlanDayButtons: ToolbarContent {
                 Button("Today") {
                     laterDay = nil
                 }
+                .keyboardShortcut("t")
             } else {
                 let next = DayPlan.nextWeekday(after: now, in: .current)
                 Button {
                     laterDay = next
                     onPlan()
                 } label: {
-                    if DayPlan.name(of: next, now: now, in: .current) == .tomorrow {
+                    if DayPlan.nextWeekdayName(after: now, in: .current) == .tomorrow {
                         Text("Plan tomorrow")
                     } else {
                         Text("Plan \(next.formatted(.dateTime.weekday(.wide)))")
                     }
                 }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
             }
             Button("Next day", systemImage: "chevron.right") {
-                laterDay = MeetingDay.bounds(ofDayContaining: shown ?? now, in: .current).end
+                // Read when pressed: the shortcut can keep an action from an earlier day.
+                let from = laterDay.flatMap { isLater($0, than: now) ? $0 : nil } ?? now
+                laterDay = MeetingDay.bounds(ofDayContaining: from, in: .current).end
                 onPlan()
             }
+            .keyboardShortcut(.rightArrow)
         }
     }
 }
@@ -78,5 +86,52 @@ func dayTitle(of day: Date, now: Date) -> Text {
     case .today: Text("Today")
     case .tomorrow: Text("Tomorrow")
     case .weekday: Text(day.formatted(.dateTime.weekday(.wide)))
+    }
+}
+
+/// Whether `day` lies after the day that holds `now`.
+func isLater(_ day: Date, than now: Date) -> Bool {
+    day >= MeetingDay.bounds(ofDayContaining: now, in: .current).end
+}
+
+extension MeetingDay {
+    /// The meetings and Out of office entries of the day that holds `day`:
+    /// `today` or `later`, as the calendars last gave them, when it is
+    /// theirs, otherwise none, as without a calendar.
+    static func shown(on day: Date, today: MeetingDay?, later: MeetingDay?) -> MeetingDay {
+        let bounds = bounds(ofDayContaining: day, in: .current)
+        return [today, later].compactMap(\.self).first { $0.bounds == bounds }
+            ?? MeetingDay(day, in: .current, events: [], choices: CalendarChoices([]))
+    }
+}
+
+/// Reads the meetings of a later day Today plans into `meetings`, and again
+/// at each change of the calendars, as today's follow them. With no
+/// calendar, or none that counts, the day has none.
+struct LaterMeetings: ViewModifier {
+    /// The later day, or `nil` while Today shows today.
+    let day: Date?
+    @Binding var meetings: MeetingDay?
+
+    @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+
+    /// What a new reading waits for: another day, or another reading of the calendars.
+    private struct Reading: Equatable {
+        let day: Date?
+        let readings: Int?
+    }
+
+    func body(content: Content) -> some View {
+        content.task(id: Reading(day: day, readings: calendars?.readings)) {
+            guard let day, let calendars else { return }
+            do {
+                let bounds = MeetingDay.bounds(ofDayContaining: day, in: .current)
+                meetings = try await calendars.days(in: bounds, calendar: .current).first
+            } catch {
+                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+                    .error("Could not read a later day's meetings: \(error.localizedDescription)")
+                meetings = nil
+            }
+        }
     }
 }

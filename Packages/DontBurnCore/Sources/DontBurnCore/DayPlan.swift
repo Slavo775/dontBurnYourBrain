@@ -208,7 +208,8 @@ public extension DayPlan {
         /// archived ones.
         public let workspaces: [WorkspaceTime]
         /// The time left without a plan: the length of ``DayPlan/gaps(in:)``,
-        /// from ``DayPlan/now`` on, so time that passed without a plan is not in it.
+        /// from ``DayPlan/now`` on, so time that passed without a plan is not in
+        /// it, without the hours left out of ``target``. A whole day off has none.
         public let unplanned: TimeInterval
     }
 
@@ -273,7 +274,8 @@ public extension DayPlan {
             planned: Self.covered(by: taken + done.values.flatMap(\.self), within: window),
             meetings: Self.covered(by: day.busy, within: window),
             workspaces: times,
-            unplanned: gaps(in: window).reduce(0) { $0 + $1.duration },
+            unplanned: gaps(in: window).flatMap { Self.stretches(of: $0, outside: offTimes) }
+                .reduce(0) { $0 + $1.duration },
         )
     }
 
