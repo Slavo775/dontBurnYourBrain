@@ -7,7 +7,8 @@ import Testing
 // anyway, and what a stored record does when its entry moves or goes.
 
 /// Each stored record as `workspace source start–end key`, with `*` when he
-/// worked anyway, read as ``markLines(_:_:)`` names them.
+/// worked anyway, read as ``markLines(_:_:)`` names them, sorted, since
+/// records that start together come in no set order.
 private func recordLines(_ desk: Desk) throws -> [String] {
     let names = [desk.acme.id: "Acme", desk.globex.id: "Globex", desk.personal.id: "Personal"]
     return try desk.records().map { record in
@@ -16,6 +17,7 @@ private func recordLines(_ desk: Desk) throws -> [String] {
         let key = record.calendarEventKey ?? "-"
         return "\(name) \(record.source) \(onClock(record.start))–\(onClock(record.end)) \(key)\(worked)"
     }
+    .sorted()
 }
 
 /// The one mark of `day`.
@@ -68,15 +70,15 @@ private func entryMark(_ day: TimeOffDay) throws -> TimeOffMark {
     try desk.timeOff.takeBackDayOff(monday(20), in: prague, for: desk.acme)
 
     #expect(try recordLines(desk) == [
-        "Globex manual 7 0:00–8 0:00 -", "all manual 7 0:00–8 0:00 -",
         "Acme calendar 7 13:00–7 15:00 ooo-1 *", "Acme manual 8 0:00–9 0:00 -",
+        "Globex manual 7 0:00–8 0:00 -", "all manual 7 0:00–8 0:00 -",
     ])
 
     try desk.timeOff.takeBackDayOff(monday(12), in: prague, for: nil)
     try desk.timeOff.takeBackDayOff(local(12, 10, 12), in: prague, for: desk.globex)
 
     #expect(try recordLines(desk) == [
-        "Globex manual 7 0:00–8 0:00 -", "Acme calendar 7 13:00–7 15:00 ooo-1 *", "Acme manual 8 0:00–9 0:00 -",
+        "Acme calendar 7 13:00–7 15:00 ooo-1 *", "Acme manual 8 0:00–9 0:00 -", "Globex manual 7 0:00–8 0:00 -",
     ])
     #expect(try desk.offDay().isOff(desk.globex.id, at: monday(12)))
     #expect(try !desk.offDay().isOff(desk.acme.id, at: monday(12)))
@@ -197,4 +199,95 @@ private func entryMark(_ day: TimeOffDay) throws -> TimeOffMark {
     try desk.context.save()
 
     #expect(try markLines(desk.offDay([away]), desk) == ["Acme calendar 7 13:00–7 15:00 *"])
+}
+
+@Test func `once the entry is gone, records of one entry kept on two Macs still make one mark`() throws {
+    let desk = try Desk()
+    for _ in 1 ... 2 {
+        let record = TimeOff(
+            workspaceID: desk.acme.id, start: monday(13), end: monday(15), source: .calendar, calendarEventKey: "ooo-1",
+        )
+        record.isWorkedAnyway = true
+        desk.context.insert(record)
+    }
+    try desk.context.save()
+
+    let gone = try desk.offDay()
+    #expect(markLines(gone, desk) == ["Acme calendar 7 13:00–7 15:00 *"])
+}
+
+// MARK: - Records two Macs kept
+
+/// Stores a record of `source` for `workspace`, or every workspace, from
+/// `start` to `end`, past the planner's checks, as a sync can leave one.
+private func storeRecord(
+    _ desk: Desk, _ workspace: Workspace?, _ start: Date, _ end: Date, source: TimeOffSource = .manual,
+    key: String? = nil, worked: Bool = false,
+) throws {
+    let record = TimeOff(workspaceID: workspace?.id, start: start, end: end, source: source, calendarEventKey: key)
+    record.isWorkedAnyway = worked
+    desk.context.insert(record)
+    try desk.context.save()
+}
+
+@Test func `two Macs' days off by hand for one workspace make one mark, and taking it back removes both`() throws {
+    let desk = try Desk()
+    for _ in 1 ... 2 {
+        try storeRecord(desk, desk.acme, monday(0), local(12, 8))
+    }
+
+    #expect(try markLines(desk.offDay(), desk) == ["Acme manual 7 0:00–8 0:00"])
+    #expect(try desk.records().count == 2)
+
+    try desk.timeOff.takeBackDayOff(monday(12), in: prague, for: desk.acme)
+
+    #expect(try desk.records().isEmpty)
+    #expect(try desk.offDay().marks == [])
+}
+
+@Test func `a merged day off by hand reads worked anyway when either record is, and marking it sets it`() throws {
+    let mixed = try Desk()
+    try storeRecord(mixed, mixed.acme, monday(0), local(12, 8))
+    try storeRecord(mixed, mixed.acme, monday(0), local(12, 8), worked: true)
+    #expect(try markLines(mixed.offDay(), mixed) == ["Acme manual 7 0:00–8 0:00 *"])
+
+    let desk = try Desk()
+    for _ in 1 ... 2 {
+        try storeRecord(desk, desk.acme, monday(0), local(12, 8))
+    }
+
+    try desk.timeOff.markWorkedAnyway(onlyMark(desk.offDay()))
+
+    #expect(try markLines(desk.offDay(), desk) == ["Acme manual 7 0:00–8 0:00 *"])
+    #expect(try desk.records().count { $0.isWorkedAnyway } == 1)
+}
+
+@Test func `days off by hand of other workspaces, for every workspace, or at other times stay apart`() throws {
+    let desk = try Desk()
+    try desk.timeOff.takeDayOff(monday(12), in: prague, for: desk.acme)
+    try desk.timeOff.takeDayOff(monday(12), in: prague, for: desk.globex)
+    try desk.timeOff.takeDayOff(monday(12), in: prague, for: nil)
+    try storeRecord(desk, desk.acme, monday(0), monday(12))
+
+    #expect(try markLines(desk.offDay(), desk).sorted() == [
+        "Acme manual 7 0:00–7 12:00", "Acme manual 7 0:00–8 0:00", "Globex manual 7 0:00–8 0:00",
+        "all manual 7 0:00–8 0:00",
+    ])
+}
+
+@Test func `records with no key merge by workspace and times, and those of one key whatever their times`() throws {
+    let desk = try Desk()
+    for _ in 1 ... 2 {
+        try storeRecord(desk, desk.acme, monday(13), monday(15), source: .calendar, key: "", worked: true)
+    }
+    try storeRecord(desk, desk.acme, monday(16), monday(17), source: .calendar, key: "", worked: true)
+    try storeRecord(desk, desk.globex, monday(9), monday(10), source: .calendar, key: "moved", worked: true)
+    try storeRecord(desk, desk.globex, monday(10), monday(11), source: .calendar, key: "moved", worked: true)
+
+    let lines = try markLines(desk.offDay(), desk)
+
+    #expect(lines.filter { $0.hasPrefix("Acme") }.sorted() == [
+        "Acme calendar 7 13:00–7 15:00 *", "Acme calendar 7 16:00–7 17:00 *",
+    ])
+    #expect(lines.count { $0.hasPrefix("Globex calendar") && $0.hasSuffix(" *") } == 1)
 }

@@ -71,6 +71,32 @@ private func allMonday(in calendarID: String = acmeTeam) -> CalendarEvent {
     #expect(try !day.isWholeDayOff(with: desk.dayPlan(day.day, at: morning), during: nineToFive))
 }
 
+@Test(arguments: [WorkingHours(start: 10 * 60, end: 10 * 60), WorkingHours(start: 17 * 60, end: 9 * 60)])
+func `an empty working day is never off all day nor the whole day off, while 9 to 17 still is`(
+    hours: WorkingHours,
+) throws {
+    let desk = try Desk()
+    try desk.timeOff.takeDayOff(monday(12), in: prague, for: nil)
+    let everyone = try desk.offDay()
+    let plan = try desk.dayPlan(everyone.day, at: morning)
+
+    #expect(hours.interval(on: everyone.day, in: prague).duration == 0)
+    for workspace in [desk.acme.id, desk.globex.id, desk.personal.id, nil] {
+        #expect(!everyone.isOffAllDay(workspace, during: hours))
+        #expect(everyone.isOffAllDay(workspace, during: nineToFive))
+        #expect(everyone.offTimes(of: workspace) == [everyone.day.bounds])
+    }
+    #expect(!everyone.isWholeDayOff(with: plan, during: hours))
+    #expect(everyone.isWholeDayOff(with: plan, during: nineToFive))
+
+    // An hour off in the one workspace with a calendar stays an hour.
+    let other = try Desk()
+    let hour = try other.offDay([outOfOffice(monday(10), monday(11))], choices: counting((acmeTeam, other.acme.id)))
+    #expect(!hour.isOffAllDay(other.acme.id, during: hours))
+    #expect(try !hour.isWholeDayOff(with: other.dayPlan(hour.day, at: morning), during: hours))
+    #expect(hour.isOff(other.acme.id, at: monday(10, 30)))
+}
+
 // MARK: - With no calendar and no day off by hand
 
 @Test(arguments: [monday(12), local(3, 29, 12), local(10, 25, 12)])
