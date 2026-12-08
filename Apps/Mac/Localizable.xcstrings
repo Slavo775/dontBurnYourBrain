@@ -85,6 +85,9 @@
     "%@ off" : {
 
     },
+    "%@ out of office" : {
+
+    },
     "%@ was in your calendar" : {
 
     },
@@ -363,16 +366,30 @@
         }
       }
     },
+    "**%@ out of office** %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "**%1$@ out of office** %2$@"
+          }
+        }
+      }
+    },
+    "**%@ out of office** %@, worked anyway" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "**%1$@ out of office** %2$@, worked anyway"
+          }
+        }
+      }
+    },
     "**%@ out of office** all day" : {
 
     },
     "**%@ out of office** all day, worked anyway" : {
-
-    },
-    "**%@ out of office** part of the day" : {
-
-    },
-    "**%@ out of office** part of the day, worked anyway" : {
 
     },
     "5 minutes before a block ends" : {
@@ -2245,6 +2262,19 @@
     "failed" : {
 
     },
+    "from %@" : {
+
+    },
+    "from %@ until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "from %1$@ until %2$@"
+          }
+        }
+      }
+    },
     "hook installed" : {
 
     },
@@ -2398,6 +2428,9 @@
 
     },
     "to send" : {
+
+    },
+    "until %@" : {
 
     },
     "“%@” already belongs to %@." : {

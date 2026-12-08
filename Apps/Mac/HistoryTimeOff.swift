@@ -20,6 +20,8 @@ struct DayTimeOff: Identifiable {
         let note: TimeOffNote
         /// The workspace, or `nil` for every workspace.
         let workspace: Workspace?
+        /// The day, from its midnight to the next.
+        let day: DateInterval
 
         var id: UUID? {
             note.workspaceID
@@ -36,16 +38,17 @@ struct DayTimeOff: Identifiable {
         }
 
         /// "**Globex out of office** all day", with ", worked anyway" when he
-        /// worked during it, or "part of the day" when it did not cover the
-        /// working hours. A day off of every workspace says "Every workspace".
+        /// worked during it, or its hours, such as "until 13:00", when it did
+        /// not cover the working hours. A day off of every workspace says
+        /// "Every workspace".
         var sentence: AttributedString {
             let name = workspace?.name.shownName ?? String(localized: "Every workspace")
+            let hours = note.times.map { offHoursText($0, in: day) }.formatted(.list(type: .and))
             return switch (note.isAllDay, note.isWorkedAnyway) {
             case (true, false): AttributedString(localized: "**\(name) out of office** all day")
             case (true, true): AttributedString(localized: "**\(name) out of office** all day, worked anyway")
-            case (false, false): AttributedString(localized: "**\(name) out of office** part of the day")
-            case (false, true):
-                AttributedString(localized: "**\(name) out of office** part of the day, worked anyway")
+            case (false, false): AttributedString(localized: "**\(name) out of office** \(hours)")
+            case (false, true): AttributedString(localized: "**\(name) out of office** \(hours), worked anyway")
             }
         }
 
@@ -107,7 +110,7 @@ struct TimeOffReader<Content: View>: View {
                     let workspace = note.workspaceID.flatMap { workspaces[$0] }
                     // The time off of a workspace that is gone shows no more.
                     guard note.workspaceID == nil || workspace != nil else { return nil }
-                    return DayTimeOff.Note(note: note, workspace: workspace)
+                    return DayTimeOff.Note(note: note, workspace: workspace, day: day.bounds)
                 }
                 return notes.isEmpty ? nil : DayTimeOff(day: day.bounds.start, notes: notes)
             }

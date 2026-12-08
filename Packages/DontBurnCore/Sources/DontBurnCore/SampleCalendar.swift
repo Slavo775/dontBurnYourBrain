@@ -192,8 +192,9 @@ public extension SampleData {
 }
 
 /// The Out of office the Dev build adds to the sample data with
-/// `-DontBurnSampleTimeOff`, on the sample's day only, so each state of a day
-/// off can be looked at. Without the argument the sample day is as it was.
+/// `-DontBurnSampleTimeOff`, on the sample's day and the day before, so each
+/// state of a day off can be looked at, in History too. The day before,
+/// Globex's was worked anyway. Without the argument the sample is as it was.
 ///
 /// The raw values are the values the argument takes.
 public enum SampleTimeOff: String, Sendable {
@@ -215,9 +216,18 @@ public enum SampleTimeOff: String, Sendable {
 
 public extension SampleData {
     /// The Out of office entries of `timeOff` in the sample ``calendars``, on
-    /// the day that holds `day`, with hours read in `calendar`. Each is
-    /// titled "Out of office" and shows as unavailable.
+    /// the day that holds `day` and on the day before, with hours read in
+    /// `calendar`. Each is titled "Out of office" and shows as unavailable.
     static func outOfOffice(_ timeOff: SampleTimeOff, on day: Date, in calendar: Calendar) -> [CalendarEvent] {
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: day)
+        return outOfOfficeEntries(timeOff, on: day, in: calendar)
+            + (yesterday.map { outOfOfficeEntries(timeOff, on: $0, in: calendar) } ?? [])
+    }
+
+    /// The entries of ``outOfOffice(_:on:in:)`` on the day that holds `day` alone.
+    private static func outOfOfficeEntries(
+        _ timeOff: SampleTimeOff, on day: Date, in calendar: Calendar,
+    ) -> [CalendarEvent] {
         let bounds = MeetingDay.bounds(ofDayContaining: day, in: calendar)
         let stamp = Int(bounds.start.timeIntervalSince1970)
         func entry(_ name: String, _ calendarID: String, _ start: Date, _ end: Date, allDay: Bool) -> CalendarEvent {
@@ -242,17 +252,28 @@ public extension SampleData {
         }
     }
 
-    /// Takes the day that holds `now` in `calendar` off by hand for the
-    /// sample workspace Personal, for ``SampleTimeOff/every``. Nothing for
-    /// the other cases. Pass the sample store in memory.
+    /// Marks the sample workspace Globex's Out of office of `timeOff` on the
+    /// day before `now` worked anyway, and for ``SampleTimeOff/every`` takes
+    /// the day that holds `now` in `calendar` off by hand for Personal. Pass
+    /// the sample store in memory.
     static func seedTimeOff(
         _ timeOff: SampleTimeOff, into context: ModelContext, now: Date, calendar: Calendar,
     ) throws {
-        guard timeOff == .every,
-              let personal = try context.fetch(FetchDescriptor<Workspace>(predicate: #Predicate {
-                  $0.name == "Personal"
-              })).first
-        else { return }
-        try TimeOffPlanner(context: context).takeDayOff(now, in: calendar, for: personal)
+        let workspaces = try context.fetch(FetchDescriptor<Workspace>())
+        let planner = TimeOffPlanner(context: context)
+        let globex = workspaces.first { $0.name == "Globex" }
+        if let globex, let yesterday = calendar.date(byAdding: .day, value: -1, to: now) {
+            let choices = CalendarChoices([
+                CalendarChoice(calendarID: calendars[1].id, isCounted: true, workspaceID: globex.id),
+            ])
+            let entries = outOfOfficeEntries(timeOff, on: yesterday, in: calendar)
+            let day = MeetingDay(yesterday, in: calendar, events: entries, choices: choices)
+            for mark in try TimeOffDay(day, in: context).marks {
+                try planner.markWorkedAnyway(mark)
+            }
+        }
+        if timeOff == .every, let personal = workspaces.first(where: { $0.name == "Personal" }) {
+            try planner.takeDayOff(now, in: calendar, for: personal)
+        }
     }
 }

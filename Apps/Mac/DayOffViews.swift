@@ -64,6 +64,19 @@ func outOfOfficeText(_ off: WorkspaceOff) -> String {
     }
 }
 
+/// When `time` is off on `day`, in words: "until 13:00" when it starts
+/// with the day, "from 14:00" when it ends with it, otherwise "from 9:00
+/// until 13:00".
+func offHoursText(_ time: DateInterval, in day: DateInterval) -> String {
+    if time.start <= day.start {
+        return String(localized: "until \(timeOfDay(time.end))")
+    }
+    if time.end >= day.end {
+        return String(localized: "from \(timeOfDay(time.start))")
+    }
+    return String(localized: "from \(timeOfDay(time.start)) until \(timeOfDay(time.end))")
+}
+
 /// The title of a row that takes a day off or takes it back, such as "Take
 /// today off for Globex", or `nil` for any other action.
 func dayOffTitle(_ action: BarAction) -> String? {
@@ -286,6 +299,50 @@ struct TimeOffBand<Action: View>: View {
         .background { Hatching(color: color) }
         .overlay(alignment: .leading) { color.frame(width: 4) }
         .clipShape(.rect(cornerRadius: 8))
+    }
+}
+
+/// A workspace's time off of part of the day on Today's timeline, an item
+/// of its own, drawn as a meeting that is not counted (the prototype's
+/// `b.off`): hatched in the workspace's colour, with a 4 pt bar of it, and
+/// "Globex out of office until 13:00" muted. Never a meeting, never time
+/// worked, never "Add as meeting".
+struct OffHoursView: View {
+    let off: DayTimeline.OffHours
+    /// The day, from its midnight to the next.
+    let day: DateInterval
+    let height: CGFloat
+
+    var body: some View {
+        let color = off.workspace?.color.color ?? Color.muted
+        let name = off.workspace?.name.shownName ?? String(localized: "Every workspace")
+        let hours = offHoursText(DateInterval(start: off.start, end: off.end), in: day)
+        // Centred while short, as a timeline item is.
+        let isCentred = height < 32
+        ZStack(alignment: isCentred ? .leading : .topLeading) {
+            Hatching(color: color)
+            if height >= 14 {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(name) out of office")
+                        .fontWeight(.medium)
+                        .layoutPriority(1)
+                    Text(verbatim: hours)
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 12.5))
+                .foregroundStyle(Color.muted)
+                .lineLimit(1)
+                .padding(.leading, 14)
+                .padding(.trailing, 10)
+                .padding(.top, isCentred ? 0 : max(8, min(10, height - 24)))
+            }
+        }
+        .overlay(alignment: .leading) { color.frame(width: 4) }
+        .clipShape(.rect(cornerRadius: min(8, height / 2)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: String(
+            AttributedString(localized: "**\(name) out of office** \(hours)").characters,
+        )))
     }
 }
 

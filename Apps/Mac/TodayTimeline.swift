@@ -4,7 +4,8 @@ import SwiftUI
 
 /// Today as a timeline, one row per hour from midnight to midnight, after the
 /// prototype's day plan (`m-cal`): the meetings in grey, the day's entries
-/// and the running block in their workspace colors, and a line at now. It
+/// and the running block in their workspace colors, time off of part of the
+/// day hatched, see ``OffHoursView``, and a line at now. It
 /// opens scrolled to an hour before now. Edit, Split and Delete stay in the
 /// list. A meeting that is over and not tracked says so, with "Add as
 /// meeting", which asks for a workspace when its calendar has none.
@@ -65,33 +66,52 @@ struct TodayTimeline: View {
 
     /// Each item in its lane, right of the hours' gutter, and the line at now
     /// over them. Items that overlap share the width, and the others take all
-    /// of it. `width` runs from the first line to the right edge.
+    /// of it. Time off of part of the day takes a lane as an item does. `width`
+    /// runs from the first line to the right edge.
     private func items(width: CGFloat) -> some View {
-        let ends = timeline.items.map(drawnEnd)
-        let places = Self.places(of: zip(timeline.items, ends).map { ($0.start, $1) })
-        let laneSpace = width - 2 * Self.itemInset
+        let items = timeline.items
+        let ends = items.map(drawnEnd)
+        let places = Self.places(
+            ofUnsorted: zip(items, ends).map { ($0.start, $1) } + timeline.offHours.map { ($0.start, $0.end) },
+        )
         return ZStack(alignment: .topLeading) {
-            ForEach(Array(timeline.items.enumerated()), id: \.element.id) { index, item in
-                let top = y(item.start)
-                // 1 pt off each end, so items that touch stay apart.
-                let height = max(y(ends[index]) - top - 2, 3)
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                let slot = slot(from: item.start, to: ends[index], in: places[index], width: width)
                 let elapsed = elapsed(of: item)
-                let place = places[index]
-                let laneWidth = laneSpace / CGFloat(place.lanes)
-                let add = adding(item)
-                TimelineItemView(item: item, status: status(of: item), elapsed: elapsed, height: height, adding: add)
-                    .frame(width: max(laneWidth - (place.lanes > 1 ? 4 : 0), 0), height: height)
-                    .offset(x: Self.gutter + Self.itemInset + CGFloat(place.lane) * laneWidth, y: top + 1)
-                    // A running item whose text has no room on either side of now covers the line,
-                    // so the line never crosses its text. The edge of its part that is over shows now.
-                    .zIndex(TimelineItemView.coversNow(height: height, elapsed: elapsed) ? 2 : 0)
-                    // In time order, whatever their places.
-                    .accessibilitySortPriority(Double(timeline.items.count - index))
+                TimelineItemView(
+                    item: item, status: status(of: item), elapsed: elapsed, height: slot.height, adding: adding(item),
+                )
+                .frame(width: slot.width, height: slot.height)
+                .offset(x: slot.minX, y: slot.minY)
+                // A running item whose text has no room on either side of now covers the line,
+                // so the line never crosses its text. The edge of its part that is over shows now.
+                .zIndex(TimelineItemView.coversNow(height: slot.height, elapsed: elapsed) ? 2 : 0)
+                // In time order, whatever their places.
+                .accessibilitySortPriority(places[index].priority)
+            }
+            ForEach(Array(timeline.offHours.enumerated()), id: \.element.id) { index, off in
+                let place = places[items.count + index]
+                let slot = slot(from: off.start, to: off.end, in: place, width: width)
+                OffHoursView(off: off, day: timeline.bounds, height: slot.height)
+                    .frame(width: slot.width, height: slot.height)
+                    .offset(x: slot.minX, y: slot.minY)
+                    .accessibilitySortPriority(place.priority)
             }
             nowLine(width: width)
                 .zIndex(1)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// Where a span from `start` to `end` is drawn in `place`, 1 pt off each
+    /// end, so items that touch stay apart.
+    private func slot(from start: Date, to end: Date, in place: Place, width: CGFloat) -> CGRect {
+        let laneWidth = (width - 2 * Self.itemInset) / CGFloat(place.lanes)
+        let top = y(start)
+        return CGRect(
+            x: Self.gutter + Self.itemInset + CGFloat(place.lane) * laneWidth, y: top + 1,
+            width: max(laneWidth - (place.lanes > 1 ? 4 : 0), 0), height: max(y(end) - top - 2, 3),
+        )
     }
 
     /// The prototype's line at now: 2 pt in the `bad` color, from just left
@@ -153,6 +173,25 @@ struct TodayTimeline: View {
     private var hourMarks: [Date] {
         let count = Int((timeline.bounds.duration / 3600).rounded(.up))
         return (0 ..< count).map { timeline.bounds.start.addingTimeInterval(TimeInterval($0) * 3600) }
+    }
+
+    /// A span's lane, how many lanes its group has, and its priority for
+    /// VoiceOver, which reads the spans in time order.
+    private struct Place {
+        let lane: Int
+        let lanes: Int
+        let priority: Double
+    }
+
+    /// The ``Place`` of each of `spans`, in any order, after ``places(of:)``.
+    /// Spans that start together keep their order.
+    private static func places(ofUnsorted spans: [(start: Date, end: Date)]) -> [Place] {
+        let order = spans.indices.sorted { (spans[$0].start, $0) < (spans[$1].start, $1) }
+        var result = Array(repeating: Place(lane: 0, lanes: 1, priority: 0), count: spans.count)
+        for (rank, (index, place)) in zip(order, places(of: order.map { spans[$0] })).enumerated() {
+            result[index] = Place(lane: place.lane, lanes: place.lanes, priority: Double(spans.count - rank))
+        }
+        return result
     }
 
     /// The lane of each of `items`, the spans as drawn in the order of their

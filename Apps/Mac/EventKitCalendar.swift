@@ -21,7 +21,8 @@ extension CalendarConnection {
     ///
     /// With the sample data, `-DontBurnSampleTimeOff globex`, `every` or
     /// `half-day` adds the Out of office of that ``SampleTimeOff`` on the
-    /// sample's day, and for `every` the day off by hand in `synced`.
+    /// sample's day and the day before, Globex's of that day worked anyway,
+    /// and for `every` the day off by hand in `synced`.
     static func followed(sampleData: Bool, local: ModelContainer?, synced: ModelContainer?) -> CalendarConnection? {
         guard let local else { return nil }
         let now = { DontBurnApp.fixedTime ?? .now }

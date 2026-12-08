@@ -204,7 +204,8 @@ public struct TimeOffDay: Hashable, Sendable {
 
     /// The day with only the meetings that count, see ``counts(_:)``, so its
     /// busy stretches, "free until" and next meeting leave out the meetings
-    /// of a workspace that is off.
+    /// of a workspace that is off. The app reads it of
+    /// ``withoutWorkedAnyway``, so a meeting he worked anyway during counts.
     public var countedDay: MeetingDay {
         MeetingDay(
             day.bounds.start, in: day.calendar, events: day.meetings.filter(counts) + day.outOfOffice,
@@ -212,9 +213,20 @@ public struct TimeOffDay: Hashable, Sendable {
         )
     }
 
-    /// The same day with only the marks `isKept` keeps.
-    func keeping(_ isKept: (TimeOffMark) -> Bool) -> TimeOffDay {
-        TimeOffDay(day: day, marks: marks.filter(isKept), calendarWorkspaceIDs: calendarWorkspaceIDs)
+    /// The same day without the marks he worked anyway, which no longer make
+    /// a workspace off, the day quiet or a meeting "not counted".
+    var withoutWorkedAnyway: TimeOffDay {
+        TimeOffDay(day: day, marks: marks.filter { !$0.isWorkedAnyway }, calendarWorkspaceIDs: calendarWorkspaceIDs)
+    }
+
+    /// The workspaces with time off, or `nil` for every workspace, in the
+    /// order of their first marks.
+    var markedWorkspaceIDs: [UUID?] {
+        var workspaceIDs: [UUID?] = []
+        for mark in marks where !workspaceIDs.contains(mark.workspaceID) {
+            workspaceIDs.append(mark.workspaceID)
+        }
+        return workspaceIDs
     }
 
     private init(day: MeetingDay, marks: [TimeOffMark], calendarWorkspaceIDs: Set<UUID>) {

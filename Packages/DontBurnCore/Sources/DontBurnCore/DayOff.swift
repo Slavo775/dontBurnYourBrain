@@ -56,7 +56,8 @@ public struct DayOff: Sendable {
     /// break he takes, and of the agent sessions are not nags and never read it.
     public let isQuiet: Bool
     /// Today's meetings with only those that count, see
-    /// ``TimeOffDay/countedDay``, or `nil` without a calendar that counts.
+    /// ``TimeOffDay/countedDay``, or `nil` without a calendar that counts. A
+    /// meeting of a workspace he worked anyway during counts again.
     public let meetings: MeetingDay?
 
     /// Nothing off, as with no store.
@@ -80,12 +81,12 @@ public struct DayOff: Sendable {
         let today = meetings?.bounds == MeetingDay.bounds(ofDayContaining: now, in: calendar) ? meetings : nil
         let day = today ?? MeetingDay(now, in: calendar, events: [], choices: CalendarChoices([]))
         let timeOff = try TimeOffDay(day, in: context)
-        let active = timeOff.keeping { !$0.isWorkedAnyway }
+        let active = timeOff.withoutWorkedAnyway
         self.timeOff = timeOff
         self.active = active
         self.now = now
         self.workingHours = workingHours
-        self.meetings = today.map { _ in timeOff.countedDay }
+        self.meetings = today.map { _ in active.countedDay }
         // The planned blocks are read only when something is off.
         isQuiet = active.marks.isEmpty
             ? false : try active.isWholeDayOff(with: DayPlan(day, in: context, now: now), during: workingHours)
@@ -179,6 +180,9 @@ public struct TimeOffNote: Hashable, Sendable {
     public let workspaceID: UUID?
     /// Whether its time off covered the working hours.
     public let isAllDay: Bool
+    /// Its time off inside the day, in order, where marks that overlap or
+    /// touch make one stretch: the hours History names for part of a day.
+    public let times: [DateInterval]
     /// Whether he worked anyway during any of it.
     public let isWorkedAnyway: Bool
 }
@@ -191,17 +195,13 @@ public extension TimeOffDay {
     /// one of them, worked anyway or not. Empty with no time off.
     func notes(during workingHours: WorkingHours = .standard) -> [TimeOffNote] {
         let workingDay = workingHours.interval(on: day, in: day.calendar)
-        var workspaceIDs: [UUID?] = []
-        for mark in marks where !workspaceIDs.contains(mark.workspaceID) {
-            workspaceIDs.append(mark.workspaceID)
-        }
-        return workspaceIDs.map { workspaceID in
-            let own = marks.filter { $0.workspaceID == workspaceID }
+        return markedWorkspaceIDs.map { workspaceID in
+            let own = marks.filter { $0.workspaceID == workspaceID }.map(\.interval)
             return TimeOffNote(
                 workspaceID: workspaceID,
-                isAllDay: workingDay.duration > 0
-                    && DayPlan.stretches(of: workingDay, outside: own.map(\.interval)).isEmpty,
-                isWorkedAnyway: own.contains(where: \.isWorkedAnyway),
+                isAllDay: workingDay.duration > 0 && DayPlan.stretches(of: workingDay, outside: own).isEmpty,
+                times: DayPlan.stretches(of: day.bounds, outside: DayPlan.stretches(of: day.bounds, outside: own)),
+                isWorkedAnyway: marks.contains { $0.workspaceID == workspaceID && $0.isWorkedAnyway },
             )
         }
     }
