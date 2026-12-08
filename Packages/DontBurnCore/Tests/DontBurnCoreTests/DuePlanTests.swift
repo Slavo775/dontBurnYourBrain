@@ -238,6 +238,44 @@ private func acmeMeeting(_ title: String, _ start: Date, _ end: Date) -> Calenda
         == ["Globex 12:00", "Globex 15:00"])
 }
 
+@Test func `a block after an Out of office over the working day is not announced, and its Start asks first`() throws {
+    let desk = try Desk()
+    let acme = try desk.add(desk.acme, monday(18), 30)
+    try desk.add(desk.globex, monday(15), 45)
+    // Acme is off from 8:00 to 17:30, over the working day of 9:00 to 17:00,
+    // so it is off all day, even once the entry is over.
+    let acmeDay = outOfOffice(monday(8), monday(17, 30), key: "acme-day")
+    #expect(try dayOff(desk, [acmeDay], at: monday(17, 45)).off(desk.acme.id) == .allDay)
+
+    #expect(try announcementLines(duePlan(desk, [acmeDay], at: monday(9)).announcements) == ["Globex 15:00"])
+    #expect(try duePlan(desk, [acmeDay], at: monday(17, 45)).alerts(notifying: .standard).isEmpty)
+    #expect(try !duePlan(desk, [acmeDay], at: monday(18)).isAnnounced(since: monday(17, 59)))
+    #expect(try startLine(duePlan(desk, [acmeDay], at: monday(18, 5)).start(fromAlertOf: acme.id))
+        == "outOfOffice Acme")
+    // Still offered, so the panel shows it.
+    #expect(try duePlan(desk, [acmeDay], at: monday(18, 5)).offered.map(blockLine) == "Acme 18:00+30")
+
+    let off = try dayOff(desk, [acmeDay], at: monday(17, 45))
+    for mark in off.marksWorkedAnyway(byStarting: desk.acme.id) {
+        try desk.timeOff.markWorkedAnyway(mark)
+    }
+    #expect(try announcementLines(duePlan(desk, [acmeDay], at: monday(17, 45)).announcements)
+        == ["Globex 15:00", "Acme 18:00"])
+}
+
+@Test func `a block after an Out of office over part of the working day is announced, and Start starts it`() throws {
+    let desk = try Desk()
+    let acme = try desk.add(desk.acme, monday(18), 30)
+    // Acme is off from 8:00 to 16:30, so for part of the working day only.
+    let acmeMost = outOfOffice(monday(8), monday(16, 30), key: "acme-most")
+    #expect(try dayOff(desk, [acmeMost], at: monday(9)).off(desk.acme.id) == .until(monday(16, 30)))
+
+    #expect(try announcementLines(duePlan(desk, [acmeMost], at: monday(9)).announcements) == ["Acme 18:00"])
+    #expect(try duePlan(desk, [acmeMost], at: monday(18)).isAnnounced(since: monday(17, 59)))
+    #expect(try startLine(duePlan(desk, [acmeMost], at: monday(18, 5)).start(fromAlertOf: acme.id))
+        == "start Acme 18:00+30")
+}
+
 @Test func `a block moved later is announced at its new time, and one removed or started not at all`() throws {
     let desk = try Desk()
     let acme = try desk.add(desk.acme, monday(11, 30), 30)
