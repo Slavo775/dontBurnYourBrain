@@ -74,12 +74,7 @@ struct PlannedBlockForm: View {
                 }
             }
             DatePicker("Start", selection: draft.start, displayedComponents: .hourAndMinute)
-            let length = TimeInterval(draft.wrappedValue.minutes * 60)
-            Stepper(value: draft.minutes, in: DayPlanner.step ... 24 * 60, step: DayPlanner.step) {
-                LabeledContent("Length", value: MenuBarLabel.hoursAndMinutes(length))
-            }
-            .accessibilityLabel("Length")
-            .accessibilityValue(Text(spokenTime(length)))
+            lengthRow(draft.minutes)
             if let refusal {
                 Text(verbatim: refusal)
                     .foregroundStyle(Color.bad)
@@ -101,6 +96,20 @@ struct PlannedBlockForm: View {
         }
         .frame(width: 440)
         .navigationTitle("Planned block")
+    }
+
+    /// As the Start row: the value at the right, by its arrows. In the panel's
+    /// words, "1 h 30", so a length never reads as a time of day.
+    private func lengthRow(_ minutes: Binding<Int>) -> some View {
+        LabeledContent("Length") {
+            HStack(spacing: 6) {
+                Text(blockLength(minutes.wrappedValue))
+                    .monospacedDigit()
+                Stepper("Length", value: minutes, in: DayPlanner.step ... 24 * 60, step: DayPlanner.step)
+                    .labelsHidden()
+                    .accessibilityValue(Text(spokenTime(TimeInterval(minutes.wrappedValue * 60))))
+            }
+        }
     }
 
     /// The issue, or None, which opens the picker.

@@ -528,6 +528,9 @@
     "Add 15 minutes" : {
 
     },
+    "Add a block" : {
+
+    },
     "Add a comment" : {
 
     },
@@ -2529,6 +2532,9 @@
     "missed" : {
 
     },
+    "missed, %@" : {
+
+    },
     "no breaks" : {
 
     },
@@ -2575,6 +2581,9 @@
 
     },
     "planned" : {
+
+    },
+    "planned, %@" : {
 
     },
     "rounds" : {

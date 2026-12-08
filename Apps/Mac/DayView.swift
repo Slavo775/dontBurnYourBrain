@@ -6,7 +6,8 @@ import SwiftUI
 /// One day's entries and totals, with Add, Edit, Split and Delete. Today, or
 /// in History an earlier day chosen with a picker and previous and next.
 /// Today plans the day, or a later one, on its timeline, see ``TodayPlan``
-/// and ``PlanDayButtons``. A switch in its header goes to the list and back.
+/// and ``PlanDayButtons``. A switch in its header, ``TimelineListSwitch``,
+/// goes to the list and back.
 /// It opens on the timeline while a calendar counts or the day has a planned
 /// block, otherwise on the list, as before the plan.
 struct DayView: View {
@@ -30,6 +31,8 @@ struct DayView: View {
     @State private var laterMeetings: MeetingDay?
     /// Counts the changes of the plan, so Today draws a change at once.
     @State private var planChanges = 0
+    /// Whether the day is too narrow for the header's words, see ``TimelineListSwitch``.
+    @State private var isNarrow = false
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     @Environment(Countdown.self) private var countdown: Countdown?
@@ -66,6 +69,7 @@ struct DayView: View {
         }
         // A change of the plan moves its blocks at once, and smoothly.
         .animation(.snappy, value: planChanges)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 560 } action: { isNarrow = $0 }
         .modifier(LaterMeetings(day: laterDay, meetings: $laterMeetings))
         .navigationTitle(isHistory ? "History" : "Today")
         .toolbar {
@@ -96,16 +100,10 @@ struct DayView: View {
                 PlanDayButtons(laterDay: $laterDay, now: now) {
                     picksList = false
                 }
-                ToolbarItem {
-                    Picker("Show", selection: Binding(
-                        get: { !showsTimeline(hasPlan: false) }, set: { picksList = $0 },
-                    )) {
-                        Text("Timeline").tag(false)
-                        Text("List").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
+                TimelineListSwitch(
+                    showsList: Binding(get: { !showsTimeline(hasPlan: false) }, set: { picksList = $0 }),
+                    isNarrow: isNarrow,
+                )
             }
             ToolbarItem {
                 Button("Add entry", systemImage: "plus") {

@@ -1,8 +1,7 @@
 import DontBurnCore
 import SwiftUI
 
-// What the plan puts on Today's timeline, planned blocks and free gaps,
-// and the summary beside it.
+// What the plan puts on Today's timeline, planned blocks and free gaps.
 
 /// A planned block on the timeline: its workspace's color, its name, its
 /// project or issue, "planned" or "missed", and its length. The words, not
@@ -18,12 +17,20 @@ struct PlannedBlockItem: View {
 
     @GestureState private var moving: CGFloat = 0
     @GestureState private var resizing: CGFloat = 0
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         let perMinute = TodayTimeline.hourHeight / 60
         let color = isMissed ? Color.muted : block.workspace?.color.color ?? Color.muted
+        let isDragged = moving != 0 || resizing != 0
+        let drawnHeight = max(height + CGFloat(Self.minutes(resizing)) * perMinute, 3)
         label(color: color)
-            .frame(height: max(height + CGFloat(Self.minutes(resizing)) * perMinute, 3), alignment: .top)
+            .frame(height: drawnHeight, alignment: .top)
+            .overlay {
+                FocusOutline(isFocused: isFocused, height: drawnHeight)
+            }
+            // Lifted while it is dragged, so it reads as held above the day.
+            .shadow(color: .black.opacity(isDragged ? 0.18 : 0), radius: 8, y: 3)
             .overlay(alignment: .bottom) {
                 // The bottom edge, which changes the length.
                 Color.clear
@@ -44,6 +51,8 @@ struct PlannedBlockItem: View {
             })
             .onTapGesture { plan.open(block) }
             .focusable()
+            .focused($isFocused)
+            .focusEffectDisabled()
             .onKeyPress(phases: .down, action: press)
             .help(Text("""
             Drag to move, drag the bottom edge to change the length. Arrow keys move it, with Shift they \
@@ -60,41 +69,62 @@ struct PlannedBlockItem: View {
             .accessibilityAction(named: Text("Remove")) { plan.remove(block) }
     }
 
-    /// One line: the name, the project or issue, the state and the length.
+    /// The prototype's `b plan`: the surface with a hairline, the workspace's
+    /// bar, and one line with the name, the project or issue, then the state
+    /// and the length. Untinted, unlike done work, and the words say so too.
     private func label(color: Color) -> some View {
-        ZStack(alignment: height < 32 ? .leading : .topLeading) {
+        let isShort = height < 32
+        let length = blockLength(block.plannedMinutes)
+        return ZStack(alignment: isShort ? .leading : .topLeading) {
             Color.surface
-            color.opacity(0.08)
             if height >= 14 {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: block.workspace?.name.shownName ?? "")
-                        .fontWeight(.semibold)
-                        .layoutPriority(2)
-                    if let detail {
-                        Text(verbatim: detail)
-                            .foregroundStyle(Color.muted)
+                // In a narrow lane the detail goes first, then the length. The state
+                // stays whole, and the name is cut only when nothing else is left.
+                ViewThatFits(in: .horizontal) {
+                    line(state: isMissed ? Text("missed, \(length)") : Text("planned, \(length)"))
+                    line(state: isMissed ? Text("missed") : Text("planned"))
+                    HStack(spacing: 8) {
+                        name
+                        state.fixedSize()
                     }
-                    Spacer(minLength: 0)
-                    (isMissed ? Text("missed") : Text("planned"))
-                        .foregroundStyle(Color.muted)
-                        .layoutPriority(1)
-                    Text(verbatim: MenuBarLabel.hoursAndMinutes(TimeInterval(block.plannedMinutes * 60)))
-                        .monospacedDigit()
-                        .layoutPriority(1)
                 }
                 .font(.system(size: 12.5))
                 .lineLimit(1)
                 .padding(.leading, 14)
                 .padding(.trailing, 10)
-                .padding(.top, height < 32 ? 0 : 8)
+                .padding(.top, isShort ? 0 : 8)
             }
         }
         .overlay {
-            RoundedRectangle(cornerRadius: min(8, height / 2))
-                .strokeBorder(color.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            RoundedRectangle(cornerRadius: min(8, height / 2)).strokeBorder(Color.line)
         }
         .overlay(alignment: .leading) { color.frame(width: 4) }
         .clipShape(.rect(cornerRadius: min(8, height / 2)))
+    }
+
+    /// The name and the state whole, with the detail between them taking
+    /// what room is left, cut, so it never decides whether the line fits.
+    private func line(state: Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            name.fixedSize()
+            Text(verbatim: detail ?? "")
+                .foregroundStyle(Color.muted)
+                .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+            state
+                .foregroundStyle(Color.muted)
+                .fixedSize()
+        }
+    }
+
+    private var name: some View {
+        Text(verbatim: block.workspace?.name.shownName ?? "")
+            .fontWeight(.semibold)
+            .foregroundStyle(isMissed ? Color.muted : Color.ink)
+    }
+
+    private var state: some View {
+        (isMissed ? Text("missed") : Text("planned"))
+            .foregroundStyle(Color.muted)
     }
 
     /// The issue's key and title, or the project's name, or `nil` for neither.
@@ -150,25 +180,32 @@ struct OpeningItem: View {
     let add: (PlanningDay.BlockOffer) -> Void
 
     @State private var isAsking = false
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         let free = Duration.seconds(Int(opening.interval.duration) / 60 * 60)
             .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
         let text = Text("\(free) free, click to add a block")
+        // The prototype's `b add`: a dashed outline in the muted ink, its words in the middle.
         RoundedRectangle(cornerRadius: min(8, height / 2))
-            .strokeBorder(Color.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-            .overlay(alignment: .leading) {
+            .strokeBorder(Color.muted, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            .overlay {
                 if height >= 14 {
                     text
-                        .font(.system(size: 12))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(Color.muted)
                         .lineLimit(1)
-                        .padding(.leading, 14)
+                        .padding(.horizontal, 10)
                 }
+            }
+            .overlay {
+                FocusOutline(isFocused: isFocused, height: height)
             }
             .contentShape(Rectangle())
             .onTapGesture { isAsking = true }
             .focusable()
+            .focused($isFocused)
+            .focusEffectDisabled()
             .onKeyPress(keys: [.return, .space]) { _ in
                 isAsking = true
                 return .handled
@@ -191,8 +228,10 @@ struct OpeningItem: View {
     }
 }
 
-/// The popover of a free gap: one row per workspace that is not off then,
-/// with the block a click adds. The arrow keys choose a row and Return adds it.
+/// The popover of a free gap, after the compact panel's quick start rows:
+/// one row per workspace that is not off then, with its dot, its name and
+/// the block's length, and the times the block takes. The arrow keys choose
+/// a row, outlined with ↵ as the panel's default row, and Return adds it.
 private struct OfferList: View {
     let offers: [PlanningDay.BlockOffer]
     let add: (PlanningDay.BlockOffer) -> Void
@@ -201,35 +240,44 @@ private struct OfferList: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Add a block")
+                .fontWeight(.semibold)
+                .padding(.horizontal, 4)
             if offers.isEmpty {
                 Text("Every workspace is off then.")
                     .foregroundStyle(Color.muted)
-                    .padding(8)
+                    .padding(.horizontal, 4)
             }
             ForEach(Array(offers.enumerated()), id: \.element.id) { index, offer in
                 let end = offer.start.addingTimeInterval(TimeInterval(offer.minutes * 60))
                 Button {
                     add(offer)
                 } label: {
-                    HStack(spacing: 12) {
-                        WorkspaceName(workspace: offer.workspace)
-                        Spacer(minLength: 0)
-                        Text(verbatim: timeRange(offer.start, end))
-                            .monospacedDigit()
-                            .foregroundStyle(Color.muted)
+                    StartRow(key: nil, isDefault: index == chosen) {
+                        WorkspaceDot(color: offer.workspace.color)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 4) {
+                                Text(verbatim: offer.workspace.name.shownName)
+                                    .fontWeight(.semibold)
+                                    .lineLimit(1)
+                                Text(blockLength(offer.minutes))
+                                    .foregroundStyle(Color.muted)
+                                    .fixedSize()
+                            }
+                            Text(verbatim: timeRange(offer.start, end))
+                                .font(.system(size: 12))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.muted)
+                        }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(index == chosen ? Color.accentColor.opacity(0.15) : .clear, in: .rect(cornerRadius: 6))
-                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Add \(offer.workspace.name.shownName) block, \(timeRange(offer.start, end))"))
             }
         }
-        .padding(6)
-        .frame(minWidth: 240)
+        .padding(12)
+        .frame(width: 280)
         .focusable()
         .focusEffectDisabled()
         .focused($isFocused)
@@ -251,84 +299,20 @@ private struct OfferList: View {
     }
 }
 
-/// The summary beside the timeline, after the prototype's `m-rail`:
-/// "Planned 6:00 of 8:00" over its bar, or "Day off" on a day off, then the
-/// done and planned time of each workspace and of the meetings, and the time
-/// of the day with no plan yet. Meetings show only while some count.
-struct PlanSummaryRail: View {
-    let summary: DayPlan.Summary
-    let isDayOff: Bool
+/// The keyboard focus on a plan's item, drawn in the item's own shape, and
+/// only in the key window, as the system draws its ring. The system's ring
+/// kept an earlier size after the plan changed, so it stood taller than the
+/// gap it marked.
+private struct FocusOutline: View {
+    let isFocused: Bool
+    let height: CGFloat
+
+    @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if isDayOff {
-                Text("Day off")
-                    .fontWeight(.semibold)
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Planned \(Self.clock(summary.planned)) of \(Self.clock(summary.target))")
-                        .fontWeight(.semibold)
-                    ProgressView(value: min(summary.planned, summary.target), total: max(summary.target, 1))
-                        .accessibilityHidden(true)
-                }
-            }
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-                GridRow {
-                    Color.clear.frame(width: 0, height: 0)
-                    Text("done")
-                        .gridColumnAlignment(.trailing)
-                    Text("plan")
-                        .gridColumnAlignment(.trailing)
-                }
-                .foregroundStyle(Color.muted)
-                .accessibilityHidden(true)
-                ForEach(summary.workspaces) { time in
-                    row(time.workspace.name.shownName, done: time.done, planned: time.planned) {
-                        WorkspaceName(workspace: time.workspace)
-                    }
-                }
-                if summary.meetings > 0 {
-                    row(String(localized: "Meetings"), done: nil, planned: summary.meetings) {
-                        HStack(spacing: 6) {
-                            Circle().fill(Color.muted).frame(width: 8, height: 8)
-                            Text("Meetings")
-                        }
-                    }
-                }
-            }
-            .monospacedDigit()
-            unplanned
-                .foregroundStyle(Color.muted)
-                .fixedSize(horizontal: false, vertical: true)
+        if isFocused, activeState == .key {
+            RoundedRectangle(cornerRadius: min(8, height / 2))
+                .strokeBorder(Color.accentColor, lineWidth: 2)
         }
-        .font(.system(size: 12.5))
-        .padding(20)
-    }
-
-    /// One row: what it is, its done time or a dash, and its planned time.
-    private func row(
-        _ name: String, done: TimeInterval?, planned: TimeInterval, @ViewBuilder label: () -> some View,
-    ) -> some View {
-        GridRow {
-            label()
-            Text(verbatim: done.map(Self.clock) ?? "–")
-            Text(verbatim: Self.clock(planned))
-                .fontWeight(.semibold)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(done.map { Text("\(name), done \(spokenTime($0)), planned \(spokenTime(planned))") }
-            ?? Text("\(name), planned \(spokenTime(planned))"))
-    }
-
-    /// "No plan yet for 2 hours of the day.", from now to the working day's end.
-    private var unplanned: Text {
-        guard summary.unplanned >= 60 else { return Text("Nothing is left without a plan.") }
-        let time = Duration.seconds(Int(summary.unplanned) / 60 * 60)
-            .formatted(.units(allowed: [.hours, .minutes], width: .wide))
-        return Text("No plan yet for \(time) of the day.")
-    }
-
-    private static func clock(_ seconds: TimeInterval) -> String {
-        MenuBarLabel.hoursAndMinutes(seconds)
     }
 }

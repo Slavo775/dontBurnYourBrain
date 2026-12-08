@@ -272,26 +272,34 @@ struct WorkingHoursSection: View {
     var body: some View {
         let hours = setting.hours
         let step = DayPlanner.step
-        Section {
-            Stepper(value: Binding(
+        // As the other sections of General: a titled group, the explanation in its last row.
+        Section("Working hours") {
+            row("Starts at", spoken: "Working day starts at", in: 0 ... hours.end - step, minutes: Binding(
                 get: { hours.start }, set: { setting.set(WorkingHours(start: $0, end: hours.end)) },
-            ), in: 0 ... hours.end - step, step: step) {
-                LabeledContent("Starts at", value: Self.clock(hours.start))
-            }
-            .accessibilityLabel("Working day starts at")
-            .accessibilityValue(Text(verbatim: Self.clock(hours.start)))
-            Stepper(value: Binding(
+            ))
+            row("Ends at", spoken: "Working day ends at", in: hours.start + step ... 24 * 60, minutes: Binding(
                 get: { hours.end }, set: { setting.set(WorkingHours(start: hours.start, end: $0)) },
-            ), in: hours.start + step ... 24 * 60, step: step) {
-                LabeledContent("Ends at", value: Self.clock(hours.end))
-            }
-            .accessibilityLabel("Working day ends at")
-            .accessibilityValue(Text(verbatim: Self.clock(hours.end)))
-        } header: {
-            Text("Working hours")
-        } footer: {
+            ))
             Text("The same on every day. The day plan's target is their length.")
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// One time: its name at the left, its value at the right by the stepper's
+    /// arrows, as the planned block's Start, in quarter hours.
+    private func row(
+        _ title: LocalizedStringKey, spoken: LocalizedStringKey, in range: ClosedRange<Int>, minutes: Binding<Int>,
+    ) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 6) {
+                Text(verbatim: Self.clock(minutes.wrappedValue))
+                    .monospacedDigit()
+                Stepper(title, value: minutes, in: range, step: DayPlanner.step)
+                    .labelsHidden()
+                    .accessibilityLabel(spoken)
+                    .accessibilityValue(Text(verbatim: Self.clock(minutes.wrappedValue)))
+            }
         }
     }
 

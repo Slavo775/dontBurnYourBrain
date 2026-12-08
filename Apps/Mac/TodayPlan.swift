@@ -58,29 +58,47 @@ struct TodayPlan: View {
     @State private var isNarrow = false
 
     var body: some View {
-        let layout = isNarrow ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        let layout = isNarrow
+            ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
         layout {
             TodayTimeline(timeline: timeline, now: now, workspaces: workspaces, addMeeting: addMeeting, plan: plan)
                 // Each day opens scrolled to its own morning.
                 .id(timeline.bounds.start)
                 .overlay(alignment: .bottom) {
                     if let refusal {
-                        Text(verbatim: refusal)
-                            .font(.system(size: 12.5))
-                            .lineLimit(1)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(.regularMaterial, in: .capsule)
-                            .padding(.bottom, 10)
+                        Label {
+                            Text(verbatim: refusal)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(Color.bad)
+                        }
+                        .font(.system(size: 12.5))
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.regularMaterial, in: .capsule)
+                        .overlay {
+                            Capsule().strokeBorder(Color.line)
+                        }
+                        .padding(.bottom, 10)
                     }
                 }
             if let summary {
-                PlanSummaryRail(summary: summary, isDayOff: planning.isDayOff)
-                    .frame(width: isNarrow ? nil : 250, alignment: .topLeading)
+                // Beside the timeline the prototype's 236 pt, clear of the timeline's scroll bar
+                // and level with its first hour. Below it, under a hairline, full width.
+                PlanSummaryRail(summary: summary, isDayOff: planning.isDayOff, isCompact: isNarrow)
+                    .padding(isNarrow ? EdgeInsets(top: 14, leading: 20, bottom: 16, trailing: 28)
+                        : EdgeInsets(top: 10, leading: 16, bottom: 20, trailing: 28))
+                    .frame(width: isNarrow ? nil : PlanSummaryRail.width + 16 + 28, alignment: .topLeading)
                     .frame(maxWidth: isNarrow ? .infinity : nil, alignment: .leading)
+                    .overlay(alignment: .top) {
+                        if isNarrow {
+                            Color.line.frame(height: 1)
+                        }
+                    }
             }
         }
-        // ponytail: one width for the switch; the Designer may tune it after the prototype.
+        // Narrower than this, the timeline beside the rail would be too narrow for two lanes.
         .onGeometryChange(for: Bool.self) { $0.size.width < 620 } action: { isNarrow = $0 }
         .sheet(item: $editing) { block in
             PlannedBlockForm(block: block, day: planning.plan.day, context: context, fixedTime: fixedTime) {
@@ -300,38 +318,32 @@ struct LaterMeetings: ViewModifier {
     }
 }
 
-/// Today's day buttons: "Plan tomorrow", or "Plan Monday" from Friday to
-/// Sunday, while it shows today, and "Today" back while it shows a later
-/// day, then › a day on. Each calls `onPlan`, so Today shows the timeline.
-struct PlanDayButtons: ToolbarContent {
-    @Binding var laterDay: Date?
-    let now: Date
-    let onPlan: () -> Void
-
-    var body: some ToolbarContent {
-        ToolbarItemGroup {
-            let shown = laterDay.flatMap { isLater($0, than: now) ? $0 : nil }
-            if shown != nil {
-                Button("Today") {
-                    laterDay = nil
-                }
-            } else {
-                let next = DayPlan.nextWeekday(after: now, in: .current)
-                Button {
-                    laterDay = next
-                    onPlan()
-                } label: {
-                    if Calendar.current.isDateInTomorrow(next) {
-                        Text("Plan tomorrow")
-                    } else {
-                        Text("Plan \(next.formatted(.dateTime.weekday(.wide)))")
-                    }
-                }
-            }
-            Button("Next day", systemImage: "chevron.right") {
-                laterDay = MeetingDay.bounds(ofDayContaining: shown ?? now, in: .current).end
-                onPlan()
-            }
-        }
+/// The sample day planned on its timeline, with every sample calendar counted.
+@MainActor
+private func planPreview() -> some View {
+    let now = Date(timeIntervalSince1970: 1_768_466_490)
+    let counted = CalendarChoices(SampleData.calendars.map {
+        CalendarChoice(calendarID: $0.id, isCounted: true, workspaceID: nil)
+    })
+    let meetings = MeetingDay(now, in: .current, events: SampleData.meetings(on: now, in: .current), choices: counted)
+    // A preview that cannot read the sample shows nothing, so failing is fine here.
+    return ModelContainer.sample.flatMap { container -> TodayPlan? in
+        let context = container.mainContext
+        guard let log = try? DayLog(day: now, in: context, now: now, calendar: .current),
+              let planning = try? PlanningDay(meetings, workingHours: .standard, in: context, now: now),
+              let timeline = try? DayTimeline(
+                  day: now, entries: log.items, meetings: meetings, choices: counted, in: context, now: now,
+                  calendar: .current, workingHours: .standard,
+              )
+        else { return nil }
+        return TodayPlan(
+            timeline: timeline, planning: planning, now: now, workspaces: [], context: context, fixedTime: now,
+            addMeeting: { _, _ in }, onPlan: {},
+        )
     }
+    .frame(width: 760, height: 560)
+}
+
+#Preview {
+    planPreview()
 }
