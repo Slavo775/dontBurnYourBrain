@@ -204,7 +204,8 @@ struct DayOffPart: View {
 /// all day", one per workspace that is off and one for a day off of every
 /// workspace, each with "Work anyway". That marks the band's time off worked
 /// anyway through the countdown, so it is off no longer, and starts nothing.
-/// Nothing while no workspace is off.
+/// Nothing while no workspace is off. A later day that Today plans shows its
+/// bands as they stand at its start, with no button.
 struct TimeOffBands: View {
     let context: ModelContext
     let now: Date
@@ -213,6 +214,8 @@ struct TimeOffBands: View {
     /// The room on the left: past the hours' gutter over the timeline, so
     /// the bands line up with its items, as the prototype draws them.
     var leading: CGFloat = 20
+    /// The later day Today plans, with its meetings, or `nil` for today.
+    var laterDay: MeetingDay?
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     @Environment(Countdown.self) private var countdown: Countdown?
@@ -222,10 +225,13 @@ struct TimeOffBands: View {
             VStack(spacing: 8) {
                 ForEach(bands) { band in
                     TimeOffBand(color: band.workspace?.color.color ?? Color.muted, text: Self.text(of: band)) {
-                        Button("Work anyway") {
-                            countdown?.markWorkedAnyway(dayOff.marksWorkedAnyway(for: band.workspace?.id))
+                        // Working anyway is about now, so a later day has no button.
+                        if laterDay == nil {
+                            Button("Work anyway") {
+                                countdown?.markWorkedAnyway(dayOff.marksWorkedAnyway(for: band.workspace?.id))
+                            }
+                            .buttonStyle(PanelButtonStyle(isOnSurface: true))
                         }
-                        .buttonStyle(PanelButtonStyle(isOnSurface: true))
                     }
                 }
             }
@@ -241,11 +247,15 @@ struct TimeOffBands: View {
     /// once, also at a fixed time, which redraws nothing by itself. `nil`
     /// once the reason it could not be read is logged.
     private var dayOff: DayOff? {
-        if let countdown, countdown.dayOff.now == now {
+        if laterDay == nil, let countdown, countdown.dayOff.now == now {
             return countdown.dayOff
         }
         do {
-            return try DayOff(calendars?.today, in: context, now: now, calendar: .current)
+            // A later day is read as at its start, so its time off reads "all day", "until" or "from".
+            return try DayOff(
+                laterDay ?? calendars?.today, in: context, now: laterDay?.bounds.start ?? now, calendar: .current,
+                workingHours: countdown?.workingHours.hours ?? .standard,
+            )
         } catch {
             Self.log.error("Could not read today's time off: \(error.localizedDescription)")
             return nil

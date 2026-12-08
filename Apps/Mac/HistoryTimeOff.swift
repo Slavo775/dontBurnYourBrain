@@ -72,6 +72,8 @@ struct TimeOffReader<Content: View>: View {
     @ViewBuilder let content: ([DayTimeOff]) -> Content
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+    /// Whose working hours say what is off all day, or `nil` for the standard ones.
+    @Environment(Countdown.self) private var countdown: Countdown?
     /// Each day of `interval`, with the entries read once for it.
     @State private var days: [MeetingDay] = []
 
@@ -106,12 +108,14 @@ struct TimeOffReader<Content: View>: View {
             return try days.compactMap { day -> DayTimeOff? in
                 // Today's entries as the calendars hold them now.
                 let read = calendars?.today.flatMap { $0.bounds == day.bounds ? $0 : nil } ?? day
-                let notes = try TimeOffDay(read, in: context).notes().compactMap { note -> DayTimeOff.Note? in
-                    let workspace = note.workspaceID.flatMap { workspaces[$0] }
-                    // The time off of a workspace that is gone shows no more.
-                    guard note.workspaceID == nil || workspace != nil else { return nil }
-                    return DayTimeOff.Note(note: note, workspace: workspace, day: day.bounds)
-                }
+                let hours = countdown?.workingHours.hours ?? .standard
+                let notes = try TimeOffDay(read, in: context).notes(during: hours)
+                    .compactMap { note -> DayTimeOff.Note? in
+                        let workspace = note.workspaceID.flatMap { workspaces[$0] }
+                        // The time off of a workspace that is gone shows no more.
+                        guard note.workspaceID == nil || workspace != nil else { return nil }
+                        return DayTimeOff.Note(note: note, workspace: workspace, day: day.bounds)
+                    }
                 return notes.isEmpty ? nil : DayTimeOff(day: day.bounds.start, notes: notes)
             }
         } catch {

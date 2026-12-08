@@ -1,0 +1,139 @@
+import Foundation
+import SwiftData
+
+/// One day as Today plans it: the plan around the meetings that count, the
+/// day's time off, the working day of the hours given, where a block can be
+/// added, and the summary.
+///
+/// A snapshot, like ``DayPlan``: read it again after a change. Time off he
+/// worked anyway is left out, as it is off no longer, and so are the meetings
+/// of a workspace that is off, as Today marks them "not counted". With no
+/// calendar the day has no meetings and no Out of office, so the working day
+/// is one gap and only a day off by hand is off.
+public struct PlanningDay {
+    /// A free stretch of the working day where a click adds a block.
+    public struct Opening: Identifiable {
+        /// From its start, ``DayPlan/now`` or later, to the next thing in the way.
+        public let interval: DateInterval
+        /// What a click offers: one block per workspace that is not off at its start.
+        public let offers: [BlockOffer]
+
+        /// Its end, which stays while ``DayPlan/now`` moves its start on.
+        public var id: Date {
+            interval.end
+        }
+    }
+
+    /// The block a click on an opening adds for one workspace.
+    public struct BlockOffer: Identifiable {
+        /// The workspace, active and not off at ``start``.
+        public let workspace: Workspace
+        /// Where the block starts.
+        public let start: Date
+        /// Its length: the workspace's default, cut to the opening and to the
+        /// workspace's next time off.
+        public let minutes: Int
+
+        /// The workspace's identifier.
+        public var id: UUID {
+            workspace.id
+        }
+    }
+
+    /// The plan, checked against the meetings that count. Pass its
+    /// ``DayPlan/day`` to ``DayPlanner``.
+    public let plan: DayPlan
+    /// The working day of the hours given, clipped to the day.
+    public let workingDay: DateInterval
+    /// The stretches of the day when every active workspace is off, in
+    /// order. None without an active workspace.
+    public let everyoneOff: [DateInterval]
+    /// The active workspaces, in their order.
+    public let workspaces: [Workspace]
+    let timeOff: TimeOffDay
+    let workingHours: WorkingHours
+
+    /// The plan of `day`, read from `context` at `now`, with the working day
+    /// of `workingHours`. `day` holds the day's meetings and Out of office
+    /// entries, or none without a calendar.
+    public init(_ day: MeetingDay, workingHours: WorkingHours, in context: ModelContext, now: Date) throws {
+        let timeOff = try TimeOffDay(day, in: context).withoutWorkedAnyway
+        let plan = try DayPlan(timeOff.countedDay, in: context, now: now)
+        let workspaces = try WorkspaceRoster(context: context).activeWorkspaces()
+        // Each workspace's free time; what none of them has free is off for everyone.
+        let free = workspaces.flatMap { DayPlan.stretches(of: day.bounds, outside: timeOff.offTimes(of: $0.id)) }
+        self.plan = plan
+        self.timeOff = timeOff
+        self.workingHours = workingHours
+        self.workspaces = workspaces
+        workingDay = plan.clipped(workingHours.interval(on: day, in: day.calendar))
+        everyoneOff = workspaces.isEmpty ? [] : DayPlan.stretches(of: day.bounds, outside: free)
+    }
+
+    /// Where a click adds a block: the plan's gaps in the working day, from
+    /// ``DayPlan/now`` on, outside the hours when every workspace is off, at
+    /// least ``DayPlanner/step`` long, each with what it offers.
+    public var openings: [Opening] {
+        let least = TimeInterval(DayPlanner.step * 60)
+        return plan.gaps(in: workingDay)
+            .flatMap { DayPlan.stretches(of: $0, outside: everyoneOff) }
+            .filter { $0.duration >= least }
+            .map { Opening(interval: $0, offers: offers(in: $0)) }
+    }
+
+    /// Whether the whole day is off, see ``TimeOffDay/isWholeDayOff(with:during:)``:
+    /// "Day off" in place of "Planned 6:00 of 8:00".
+    public var isDayOff: Bool {
+        timeOff.isWholeDayOff(with: plan, during: workingHours)
+    }
+
+    /// The summary of the working day, its target without the hours when
+    /// every workspace is off. See ``DayPlan/summary(of:leavingOut:)``.
+    public func summary() throws -> DayPlan.Summary {
+        try plan.summary(of: workingDay, leavingOut: everyoneOff)
+    }
+
+    /// The blocks a click on `opening` offers, one per active workspace not
+    /// off at its start, in their order.
+    func offers(in opening: DateInterval) -> [BlockOffer] {
+        let start = Self.start(in: opening)
+        return workspaces.compactMap { workspace in
+            guard !timeOff.isOff(workspace.id, at: start) else { return nil }
+            let off = timeOff.offTimes(of: workspace.id).first { $0.start > start }?.start
+            let end = min(opening.end, off ?? opening.end)
+            let minutes = min(workspace.defaultBlockMinutes, Int(end.timeIntervalSince(start) / 60))
+            return minutes > 0 ? BlockOffer(workspace: workspace, start: start, minutes: minutes) : nil
+        }
+    }
+
+    /// Where a block added to `opening` starts: its start moved on to the next
+    /// quarter hour of the clock when that leaves a ``DayPlanner/step``,
+    /// otherwise to the next whole minute.
+    static func start(in opening: DateInterval) -> Date {
+        /// Every time zone in use lies a whole number of quarter hours off UTC,
+        /// so a quarter hour since 1970 is a quarter hour on the clock.
+        func next(_ seconds: TimeInterval) -> Date {
+            Date(timeIntervalSince1970: (opening.start.timeIntervalSince1970 / seconds).rounded(.up) * seconds)
+        }
+        let step = TimeInterval(DayPlanner.step * 60)
+        let quarter = next(step)
+        return opening.end.timeIntervalSince(quarter) >= step ? quarter : next(60)
+    }
+}
+
+public extension DayPlan {
+    /// The next day from Monday to Friday after the day that holds `date`,
+    /// from its midnight: tomorrow, or Monday after a Friday, a Saturday or
+    /// a Sunday. "Plan tomorrow" goes there. The weekdays are fixed, not the
+    /// locale's weekend, and read in `calendar`.
+    static func nextWeekday(after date: Date, in calendar: Calendar) -> Date {
+        var day = MeetingDay.bounds(ofDayContaining: date, in: calendar).end
+        // Three steps reach a weekday from any day.
+        for _ in 0 ..< 3 {
+            // 1 is Sunday and 7 Saturday.
+            guard [1, 7].contains(calendar.component(.weekday, from: day)) else { return day }
+            day = MeetingDay.bounds(ofDayContaining: day, in: calendar).end
+        }
+        return day
+    }
+}

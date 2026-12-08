@@ -126,7 +126,7 @@ struct PanelTodayList: View {
         do {
             return try DayTimeline(
                 day: countdown.now, entries: [], meetings: today, choices: choices, in: context, now: countdown.now,
-                calendar: .current,
+                calendar: .current, workingHours: countdown.workingHours.hours,
             ).ahead(of: countdown.now)
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")

@@ -18,10 +18,15 @@ public struct WorkingHours: Hashable, Sendable {
         self.end = end
     }
 
-    /// The working day every "off all day" and "whole day off" question
-    /// uses: 9:00 to 17:00. Fixed for now: a setting replaces it once the day
-    /// plan (card #133) needs one.
+    /// The working day until the user sets his own in Settings, General:
+    /// 9:00 to 17:00.
     public static let standard = WorkingHours(start: 9 * 60, end: 17 * 60)
+
+    /// Whether the hours make a working day the setting takes: from midnight
+    /// on, ending after they start, by the next midnight.
+    public var isValid: Bool {
+        start >= 0 && start < end && end <= 24 * 60
+    }
 
     /// The working day on `day`, as real instants: from its start to its end
     /// as the clock of `calendar` shows them that day, clipped to the day.
@@ -184,8 +189,14 @@ public extension DayPlan {
     /// each moment once: times that overlap within one number are not added
     /// twice.
     struct Summary {
-        /// The day's target: the working day's length.
+        /// The day's target: the working day's length, without the hours
+        /// left out, those when every workspace is off.
         public let target: TimeInterval
+        /// The time of the working day something covers, each moment once:
+        /// a meeting that counts, a planned block, the running block from
+        /// its start to its planned end, or a work entry up to ``DayPlan/now``.
+        /// "Planned 6:00 of 8:00" reads it against ``target``.
+        public let planned: TimeInterval
         /// The time the meetings that count take.
         public let meetings: TimeInterval
         /// The planned and done time of each workspace that has either:
@@ -214,9 +225,9 @@ public extension DayPlan {
         }
     }
 
-    /// The summary of the plan for `workingDay`, clipped to the day. Done
-    /// time is read from the store.
-    func summary(of workingDay: DateInterval) throws -> Summary {
+    /// The summary of the plan for `workingDay`, clipped to the day, its
+    /// target without the time `offTimes` cover. Done time is read from the store.
+    func summary(of workingDay: DateInterval, leavingOut offTimes: [DateInterval] = []) throws -> Summary {
         let window = clipped(workingDay)
         let doneWindow = DateInterval(start: window.start, end: max(window.start, min(window.end, now)))
         var workspaces: [PersistentIdentifier: Workspace] = [:]
@@ -243,8 +254,10 @@ public extension DayPlan {
             }
             .filter { $0.planned > 0 || $0.done > 0 }
             .sorted { $0.workspace.isListed(before: $1.workspace) }
+        let taken = day.busy + blocks.map(\.plannedInterval) + (running.map { [$0] } ?? [])
         return Summary(
-            target: window.duration,
+            target: window.duration - Self.covered(by: offTimes, within: window),
+            planned: Self.covered(by: taken + done.values.flatMap(\.self), within: window),
             meetings: Self.covered(by: day.busy, within: window),
             workspaces: times,
             unplanned: gaps(in: window).reduce(0) { $0 + $1.duration },

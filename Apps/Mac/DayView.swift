@@ -5,8 +5,10 @@ import SwiftUI
 
 /// One day's entries and totals, with Add, Edit, Split and Delete. Today, or
 /// in History an earlier day chosen with a picker and previous and next.
-/// While a calendar counts, Today opens on its timeline instead, and a
-/// switch in its header goes to the list and back.
+/// Today plans the day, or a later one, on its timeline, see ``TodayPlan``
+/// and ``PlanDayButtons``. A switch in its header goes to the list and back.
+/// It opens on the timeline while a calendar counts or the day has a planned
+/// block, otherwise on the list, as before the plan.
 struct DayView: View {
     let context: ModelContext
     let fixedTime: Date?
@@ -19,10 +21,18 @@ struct DayView: View {
     @State private var splitting: TimeEntry?
     @State private var deleting: TimeEntry?
     @State private var deleteError: EntryChangeError?
-    /// Whether Today shows the list though a calendar counts. With none it always does.
-    @State private var prefersList = false
+    /// Whether Today shows the list, as its switch chose, or `nil` until then, see
+    /// ``showsTimeline(hasPlan:)``. A change of the plan chooses the timeline.
+    @State private var picksList: Bool?
+    /// The later day Today plans, from its midnight, or `nil` for today.
+    @State private var laterDay: Date?
+    /// The meetings of ``laterDay``, see ``LaterMeetings``.
+    @State private var laterMeetings: MeetingDay?
+    /// Counts the changes of the plan, so Today draws a change at once.
+    @State private var planChanges = 0
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+    @Environment(Countdown.self) private var countdown: Countdown?
 
     /// Today with no `historyDay`, otherwise History on that day.
     init(context: ModelContext, fixedTime: Date?, historyDay: Binding<Date>?, onChange: @escaping () -> Void) {
@@ -41,18 +51,22 @@ struct DayView: View {
         // Every second, so the running entry and the totals count up.
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             let now = fixedTime ?? timeline.date
-            let day = isHistory ? historyDay : now
+            let day = isHistory ? historyDay : laterDay.flatMap { isLater($0, than: now) ? $0 : nil } ?? now
             content(day: day, now: now)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if !isHistory {
                         // Past the timeline's 20 pt and its 46 pt gutter of hours, as its items.
-                        let isTimeline = !prefersList && calendars?.today != nil
                         TimeOffBands(
-                            context: context, now: now, workspaces: workspaces, leading: isTimeline ? 66 : 20,
+                            context: context, now: now, workspaces: workspaces,
+                            leading: showsTimeline(hasPlan: false) ? 66 : 20,
+                            laterDay: isLater(day, than: now) ? meetings(on: day) : nil,
                         )
                     }
                 }
         }
+        // A change of the plan moves its blocks at once, and smoothly.
+        .animation(.snappy, value: planChanges)
+        .modifier(LaterMeetings(day: laterDay, meetings: $laterMeetings))
         .navigationTitle(isHistory ? "History" : "Today")
         .toolbar {
             if isHistory {
@@ -78,10 +92,14 @@ struct DayView: View {
                     .disabled(DayLog.earlierDay(after: historyDay, now: now, calendar: .current) == nil)
                 }
             }
-            // Only while a calendar counts, so with none Today looks as it always did.
-            if !isHistory, calendars?.today != nil {
+            if !isHistory {
+                PlanDayButtons(laterDay: $laterDay, now: now) {
+                    picksList = false
+                }
                 ToolbarItem {
-                    Picker("Show", selection: $prefersList) {
+                    Picker("Show", selection: Binding(
+                        get: { !showsTimeline(hasPlan: false) }, set: { picksList = $0 },
+                    )) {
                         Text("Timeline").tag(false)
                         Text("List").tag(true)
                     }
@@ -138,8 +156,8 @@ struct DayView: View {
         if let log = log(of: day, at: now) {
             let tally = RangeTotals.tally([log])
             Group {
-                if let timeline = shownTimeline(of: log, at: now) {
-                    TodayTimeline(timeline: timeline, now: now, workspaces: workspaces, addMeeting: add)
+                if let plan = todayPlan(of: log, at: now) {
+                    plan
                 } else if log.items.isEmpty {
                     // As in Week and Month, an empty day shows the note alone.
                     ContentUnavailableView(
@@ -189,21 +207,45 @@ struct DayView: View {
         }
     }
 
-    /// Today's timeline of `log` at `now`, while a calendar counts and the
-    /// list is not chosen, or `nil`. Also `nil` once the reason it could not
-    /// be read is logged.
-    private func shownTimeline(of log: DayLog, at now: Date) -> DayTimeline? {
-        guard !isHistory, !prefersList, let calendars, let today = calendars.today else { return nil }
+    /// The plan of the shown day of `log` on its timeline at `now`, unless
+    /// Today shows the list, or `nil`. Also `nil` once the reason it could
+    /// not be read is logged.
+    private func todayPlan(of log: DayLog, at now: Date) -> TodayPlan? {
+        guard !isHistory else { return nil }
+        let meetings = meetings(on: log.day)
+        let hours = countdown?.workingHours.hours ?? .standard
         do {
-            return try DayTimeline(
-                day: log.day, entries: log.items, meetings: today, choices: calendars.choices, in: context, now: now,
-                calendar: .current,
+            let planning = try PlanningDay(meetings, workingHours: hours, in: context, now: now)
+            guard showsTimeline(hasPlan: !planning.plan.blocks.isEmpty) else { return nil }
+            let timeline = try DayTimeline(
+                day: log.day, entries: log.items, meetings: meetings,
+                choices: calendars?.choices ?? CalendarChoices([]), in: context, now: now, calendar: .current,
+                workingHours: hours,
             )
+            return TodayPlan(
+                timeline: timeline, planning: planning, now: now, workspaces: workspaces, context: context,
+                fixedTime: fixedTime, addMeeting: add,
+            ) {
+                picksList = false
+                planChanges += 1
+                onChange()
+            }
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read today's timeline: \(error.localizedDescription)")
+                .error("Could not read the day's plan: \(error.localizedDescription)")
             return nil
         }
+    }
+
+    /// The meetings of the day that holds `day`, see ``MeetingDay/shown(on:today:later:)``.
+    private func meetings(on day: Date) -> MeetingDay {
+        .shown(on: day, today: calendars?.today, later: laterMeetings)
+    }
+
+    /// Whether Today shows the timeline: as chosen with its switch, otherwise
+    /// while a calendar counts or the shown day `hasPlan`.
+    private func showsTimeline(hasPlan: Bool) -> Bool {
+        picksList.map(!) ?? (calendars?.today != nil || hasPlan)
     }
 
     /// The log of `day` at `now`, or `nil` once the reason it could not be read is logged.
@@ -342,30 +384,6 @@ extension TimeEntryKind {
         case .work: "Work"
         case .break: "Break"
         case .meeting: "Meeting"
-        }
-    }
-}
-
-extension EntryChangeError {
-    /// The sentence that tells the user why the change was refused.
-    var sentence: String {
-        switch self {
-        case .noWorkspace:
-            return String(localized: "Choose a workspace.")
-        case .endNotAfterStart:
-            return String(localized: "The end must be after the start.")
-        case .inFuture:
-            return String(localized: "An entry can't reach into the future.")
-        case let .overlaps(start, end):
-            // With seconds, since the timer's entries end on any second.
-            let range = (start ..< max(start, end)).formatted(.interval.hour().minute().second())
-            return String(localized: "It would overlap another entry, \(range).")
-        case .runningBlock:
-            return String(
-                localized: "This entry's block is still running. Only its note can change until the block ends.",
-            )
-        case .splitNotInside:
-            return String(localized: "Choose a time that leaves at least a minute on each side.")
         }
     }
 }

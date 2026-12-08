@@ -31,11 +31,20 @@ public enum DayPlanError: Error, Equatable, Sendable {
 /// here starts a block: ``TimerEngine/start(planned:at:)`` does, when the user
 /// asks.
 public struct DayPlanner {
+    /// The step a planned block moves and changes its length by, in
+    /// minutes: a drag lands on it, and a key moves by one.
+    public static let step = 15
+
     let context: ModelContext
 
     /// A planner working on the blocks in `context`.
     public init(context: ModelContext) {
         self.context = context
+    }
+
+    /// `minutes` rounded to the nearest whole ``step``, where a drag lands.
+    public static func snapped(_ minutes: Double) -> Int {
+        Int((minutes / Double(step)).rounded()) * step
     }
 
     /// Plans a block for `workspace` from `start`, on `day`, and returns it.
@@ -93,6 +102,39 @@ public struct DayPlanner {
         let block = try Self.planned(block, in: context)
         try check(block.plannedStart, minutes: minutes, on: day, now: now, ignoring: block, keepsStart: true)
         block.plannedMinutes = minutes
+        try context.save()
+    }
+
+    /// Changes the planned `block` to `draft`, on `day`, the day it is planned on.
+    ///
+    /// Checked as ``add(_:at:minutes:project:issue:rhythm:on:now:)`` checks,
+    /// before anything changes. A start left as it was may have passed, as
+    /// with ``changeLength(of:to:on:now:)``. A move to another workspace drops
+    /// a project of the old one, and the issue then stays as typed by hand, as
+    /// ``EntryEditor/update(_:to:at:)`` does. A rhythm given is settled now,
+    /// as when the block was added. Throws a ``DayPlanError``, a
+    /// ``ProjectAssignmentError`` or an ``IssueLinkError``.
+    public func change(_ block: TimeBlock, to draft: PlannedBlockDraft, on day: MeetingDay, now: Date) throws {
+        let block = try Self.planned(block, in: context)
+        let movesWorkspace = block.workspace?.id != draft.workspace.id
+        let project = movesWorkspace && draft.project?.workspace?.id != draft.workspace.id ? nil : draft.project
+        let relinks = movesWorkspace || project?.id != block.project?.id || draft.issue != block.issueLink?.issue
+        try project?.checkAssignable(to: draft.workspace)
+        if relinks {
+            try draft.issue?.checkLinkable(for: project)
+        }
+        let keepsStart = draft.start == block.plannedStart
+        try check(draft.start, minutes: draft.minutes, on: day, now: now, ignoring: block, keepsStart: keepsStart)
+        block.workspace = draft.workspace
+        try block.assign(project)
+        if relinks {
+            try block.link(fitting: draft.issue)
+        }
+        if let rhythm = draft.rhythm {
+            block.adopt(rhythm.preset(for: draft.workspace))
+        }
+        block.plannedStart = draft.start
+        block.plannedMinutes = draft.minutes
         try context.save()
     }
 
@@ -174,6 +216,51 @@ public extension TimerEngine {
         }
         begin(.work, in: block, at: start)
         try context.save()
+    }
+}
+
+/// A planned block as its form changes it: its workspace, project, issue,
+/// rhythm, start and length. See ``DayPlanner/change(_:to:on:now:)``.
+public struct PlannedBlockDraft {
+    /// The workspace.
+    public var workspace: Workspace
+    /// The project, or `nil` for none.
+    public var project: Project?
+    /// The issue, or `nil` for none.
+    public var issue: Issue?
+    /// The rhythm to follow, or `nil` to keep the one the block has.
+    public var rhythm: BlockRhythm?
+    /// The planned start.
+    public var start: Date
+    /// The planned length, in minutes.
+    public var minutes: Int
+
+    /// The draft of `block` as it is planned, keeping its rhythm, or `nil`
+    /// for a block with no workspace.
+    public init?(_ block: TimeBlock) {
+        guard let workspace = block.workspace else { return nil }
+        self.workspace = workspace
+        project = block.project
+        issue = block.issueLink?.issue
+        rhythm = nil
+        start = block.plannedStart
+        minutes = block.plannedMinutes
+    }
+}
+
+extension TimeBlock {
+    /// Follows `preset` from now on, a copy of it, or no rhythm with `nil`.
+    func adopt(_ preset: FocusPreset?) {
+        if let preset {
+            follow(preset)
+            return
+        }
+        focusPreset = nil
+        focusMinutes = 0
+        breakMinutes = 0
+        longBreakMinutes = 0
+        roundsBeforeLongBreak = 0
+        resumesAfterBreak = true
     }
 }
 

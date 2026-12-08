@@ -134,6 +134,8 @@ targets:
       - Apps/Mac/TerminalFocus.swift
       - Apps/Mac/MenuBarItem.swift
       - Apps/Mac/Countdown+Breaks.swift
+      - Apps/Mac/Countdown+DayOff.swift
+      - Apps/Mac/WorkingHoursSetting.swift
       - Apps/Mac/AlertCenter.swift
       - Apps/Mac/AwayQuestion.swift
       - Apps/Mac/AwayWatcher.swift

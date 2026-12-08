@@ -238,6 +238,30 @@ struct EntryForm: View {
     }
 }
 
+extension EntryChangeError {
+    /// The sentence that tells the user why the change was refused.
+    var sentence: String {
+        switch self {
+        case .noWorkspace:
+            return String(localized: "Choose a workspace.")
+        case .endNotAfterStart:
+            return String(localized: "The end must be after the start.")
+        case .inFuture:
+            return String(localized: "An entry can't reach into the future.")
+        case let .overlaps(start, end):
+            // With seconds, since the timer's entries end on any second.
+            let range = (start ..< max(start, end)).formatted(.interval.hour().minute().second())
+            return String(localized: "It would overlap another entry, \(range).")
+        case .runningBlock:
+            return String(
+                localized: "This entry's block is still running. Only its note can change until the block ends.",
+            )
+        case .splitNotInside:
+            return String(localized: "Choose a time that leaves at least a minute on each side.")
+        }
+    }
+}
+
 #Preview {
     if let container = ModelContainer.sample {
         let now = Date(timeIntervalSince1970: 1_768_466_490)

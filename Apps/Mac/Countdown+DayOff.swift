@@ -1,10 +1,12 @@
 import DontBurnCore
 import Foundation
 import os
+import SwiftData
 
 /// Taking a day off by hand and working anyway, as the panel, the
 /// right-click menu, the command bar and Today offer it. Each change is
 /// saved at once and refreshes the countdown, so the menu bar follows.
+/// Also reading today's time off, during the working hours of Settings.
 extension Countdown {
     /// Takes today off by hand for `workspace`, or every workspace with
     /// `nil`, and returns whether it was taken.
@@ -50,6 +52,46 @@ extension Countdown {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "countdown")
                 .error("Could not \(what): \(error.localizedDescription)")
             return false
+        }
+    }
+}
+
+extension Countdown {
+    /// Today's time off at `now`, read from `context` during the working hours.
+    func readDayOff(in context: ModelContext, at now: Date) throws -> DayOff {
+        try DayOff(calendars?.today, in: context, now: now, calendar: .current, workingHours: workingHours.hours)
+    }
+
+    /// Refreshes each time today's meetings are read again, as after a
+    /// change in the calendar or at midnight, and each time the working hours
+    /// change, also while frozen, so the day off follows.
+    func followChanges() {
+        followCalendars()
+        followWorkingHours()
+    }
+
+    /// Refreshes each time today's meetings are read again.
+    private func followCalendars() {
+        guard let calendars, context != nil else { return }
+        withObservationTracking { _ = calendars.today } onChange: { [weak self] in
+            // A bare task, since `onChange` runs once, before the new day is set and on no
+            // particular actor: the refresh must read it after, on the main actor, then track again.
+            Task { @MainActor in
+                self?.reschedule()
+                self?.followCalendars()
+            }
+        }
+    }
+
+    /// Refreshes each time the working hours change in Settings, so the day
+    /// off follows at once, also with the sample data, which keeps them in memory.
+    private func followWorkingHours() {
+        withObservationTracking { _ = workingHours.hours } onChange: { [weak self] in
+            // As in `followCalendars()`: the refresh must read the new hours, after the change.
+            Task { @MainActor in
+                self?.reschedule()
+                self?.followWorkingHours()
+            }
         }
     }
 }

@@ -90,6 +90,8 @@ public struct DayTimeline {
     /// of that day, the meetings of `meetings` when it is that day, each in
     /// the workspace `choices` give its calendar, and the running block read
     /// from `context` at `now`. Call it after ``TimerEngine/settle(at:)``.
+    /// Time off that covers the working day of `workingHours` has its band
+    /// alone, see ``offHours``.
     ///
     /// Pass no entries for meetings and the running block alone.
     public init(
@@ -100,6 +102,7 @@ public struct DayTimeline {
         in context: ModelContext,
         now: Date,
         calendar: Calendar,
+        workingHours: WorkingHours = .standard,
     ) throws {
         let bounds = MeetingDay.bounds(ofDayContaining: day, in: calendar)
         let engine = TimerEngine(context: context)
@@ -144,7 +147,7 @@ public struct DayTimeline {
         self.bounds = bounds
         self.items = items.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
         offHours = timeOff.map { timeOff in
-            timeOff.markedWorkspaceIDs.filter { !timeOff.isOffAllDay($0, during: .standard) }.flatMap { id in
+            timeOff.markedWorkspaceIDs.filter { !timeOff.isOffAllDay($0, during: workingHours) }.flatMap { id in
                 timeOff.offTimes(of: id).map {
                     OffHours(workspace: id.flatMap { workspaces[$0] }, start: $0.start, end: $0.end)
                 }
