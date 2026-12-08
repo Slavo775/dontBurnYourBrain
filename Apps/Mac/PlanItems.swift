@@ -72,31 +72,32 @@ struct PlannedBlockItem: View {
     private func label(color: Color) -> some View {
         let isShort = height < 32
         let length = blockLength(block.plannedMinutes)
-        return ZStack(alignment: isShort ? .leading : .topLeading) {
-            Color.surface
-            if height >= 14 {
-                // In a narrow lane the detail goes first, then the length. The state
-                // stays whole, and the name is cut only when nothing else is left.
-                ViewThatFits(in: .horizontal) {
-                    line(state: isMissed ? Text("missed, \(length)") : Text("planned, \(length)"))
-                    line(state: isMissed ? Text("missed") : Text("planned"))
-                    HStack(spacing: 8) {
-                        name
-                        state.fixedSize()
+        // The surface alone sets the size: a 15-minute block's line is taller
+        // than the block, and the block must end where its time does. The
+        // hairline goes under the line, which a 15-minute block's letters reach.
+        return Color.surface
+            .overlay { RoundedRectangle(cornerRadius: min(8, height / 2)).strokeBorder(Color.line) }
+            .overlay(alignment: isShort ? .leading : .topLeading) {
+                if height >= 8 {
+                    // In a narrow lane the detail goes first, then the length. The state
+                    // stays whole, and the name is cut only when nothing else is left.
+                    ViewThatFits(in: .horizontal) {
+                        line(state: isMissed ? Text("missed, \(length)") : Text("planned, \(length)"))
+                        line(state: isMissed ? Text("missed") : Text("planned"))
+                        HStack(spacing: 8) {
+                            name
+                            state.fixedSize()
+                        }
                     }
+                    .planLine(height: height)
+                    .lineLimit(1)
+                    .padding(.leading, 14)
+                    .padding(.trailing, 10)
+                    .padding(.top, isShort ? 0 : 8)
                 }
-                .font(.system(size: 12.5))
-                .lineLimit(1)
-                .padding(.leading, 14)
-                .padding(.trailing, 10)
-                .padding(.top, isShort ? 0 : 8)
             }
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: min(8, height / 2)).strokeBorder(Color.line)
-        }
-        .overlay(alignment: .leading) { color.frame(width: 4) }
-        .clipShape(.rect(cornerRadius: min(8, height / 2)))
+            .overlay(alignment: .leading) { color.frame(width: 4) }
+            .clipShape(.rect(cornerRadius: min(8, height / 2)))
     }
 
     /// The name and the state whole, with the detail between them taking
@@ -170,9 +171,11 @@ struct OpeningItem: View {
         RoundedRectangle(cornerRadius: min(8, height / 2))
             .strokeBorder(Color.muted, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
             .overlay {
-                if height >= 14 {
+                if height >= 8 {
                     text
-                        .font(.system(size: 12.5))
+                        // The outline of a 15-minute gap, and an hour's line, break around the words.
+                        .background(Color.surface.padding(.horizontal, -4))
+                        .planLine(height: height)
                         .foregroundStyle(Color.muted)
                         .lineLimit(1)
                         .padding(.horizontal, 10)
@@ -339,6 +342,17 @@ extension TodayTimeline {
         }
         closeGroup(before: items.count)
         return places
+    }
+}
+
+private extension View {
+    /// The timeline's 12.5 pt line, or a 9 pt one in a plan's item too short
+    /// for it, under about 19 minutes, so a 15-minute block or gap still says
+    /// what it is in its own place, and nothing moves on screen. Raised a
+    /// point, so its descenders stay inside the item as its capitals do.
+    func planLine(height: CGFloat) -> some View {
+        let isCompact = height < 14
+        return font(.system(size: isCompact ? 9 : 12.5)).offset(y: isCompact ? -1 : 0)
     }
 }
 
