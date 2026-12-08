@@ -104,6 +104,15 @@ private func today(_ desk: Desk, _ events: [CalendarEvent], at now: Double) thro
     #expect(try asked(desk, [globexSync], at: 50) == globexSync)
 }
 
+@Test func `worked anyway, the question about time away names a meeting in that time again`() throws {
+    let desk = try acmeBlock()
+    let early = meetingEvent(15, 25)
+
+    #expect(try desk.engine.meeting(during: away(20, 40), in: ninesDay(desk, [early, acmeAway])) == nil)
+    try desk.timeOff.markWorkedAnyway(#require(TimeOffDay(ninesDay(desk, [acmeAway]), in: desk.context).marks.first))
+    #expect(try desk.engine.meeting(during: away(20, 40), in: ninesDay(desk, [early, acmeAway])) == early)
+}
+
 @Test func `an OOO entry shown as free with others invited is offered as a meeting, as any meeting is`() throws {
     let desk = try acmeBlock()
     let shared = CalendarEvent(
