@@ -238,9 +238,55 @@ struct EntryForm: View {
     }
 }
 
+extension EntryChangeError {
+    /// The sentence that tells the user why the change was refused.
+    var sentence: String {
+        switch self {
+        case .noWorkspace:
+            return String(localized: "Choose a workspace.")
+        case .endNotAfterStart:
+            return String(localized: "The end must be after the start.")
+        case .inFuture:
+            return String(localized: "An entry can't reach into the future.")
+        case let .overlaps(start, end):
+            // With seconds, since the timer's entries end on any second.
+            let range = (start ..< max(start, end)).formatted(.interval.hour().minute().second())
+            return String(localized: "It would overlap another entry, \(range).")
+        case .runningBlock:
+            return String(
+                localized: "This entry's block is still running. Only its note can change until the block ends.",
+            )
+        case .splitNotInside:
+            return String(localized: "Choose a time that leaves at least a minute on each side.")
+        }
+    }
+}
+
 #Preview {
     if let container = ModelContainer.sample {
         let now = Date(timeIntervalSince1970: 1_768_466_490)
         EntryForm(mode: .add(day: now), context: container.mainContext, fixedTime: now, onChange: {})
+    }
+}
+
+/// `9:00–10:30` in the user's own format, times of day only. A part
+/// clipped at midnight reads `23:30–00:00`.
+func timeRange(_ start: Date, _ end: Date) -> String {
+    "\(timeOfDay(start))–\(timeOfDay(end))"
+}
+
+/// `9:00` in the user's own format.
+func timeOfDay(_ date: Date) -> String {
+    date.formatted(date: .omitted, time: .shortened)
+}
+
+extension TimeEntryKind {
+    /// The kind's name in the interface.
+    var name: LocalizedStringKey {
+        switch self {
+        case .work: "Work"
+        case .break: "Break"
+        case .meeting: "Meeting"
+        }
     }
 }

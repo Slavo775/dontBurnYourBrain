@@ -28,3 +28,20 @@ extension BuildInfo.Variant {
         }
     }
 }
+
+extension Bundle {
+    /// The name the bundle gives the app, so the Dev build names itself as Dev.
+    var displayName: String {
+        object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+            ?? object(forInfoDictionaryKey: "CFBundleName") as? String
+            ?? ""
+    }
+
+    /// The temporary folder the sample folders and sessions lie in, named
+    /// after the bundle identifier, or `nil` without one.
+    var sampleRoot: URL? {
+        bundleIdentifier.map {
+            FileManager.default.temporaryDirectory.appending(path: "\($0).sample", directoryHint: .isDirectory)
+        }
+    }
+}

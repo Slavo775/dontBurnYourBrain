@@ -79,6 +79,11 @@ struct StatusItemMenu: View {
         OpenSettingsButton()
         Divider()
         Button("Quit \(Bundle.main.displayName)") {
+            // AppKit refuses to quit while a sheet is open, such as a block's or an entry's form.
+            // Quit leaves an unsaved form as it leaves the window, so a sheet no longer holds it.
+            for sheet in NSApplication.shared.windows.compactMap(\.attachedSheet) {
+                sheet.preventsApplicationTerminationWhenModal = false
+            }
             NSApplication.shared.terminate(nil)
         }
         .keyboardShortcut("q")

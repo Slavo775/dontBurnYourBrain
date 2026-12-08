@@ -160,6 +160,9 @@ public final class CalendarConnection {
     /// not allowed, or no listed calendar counts. Everything about meetings
     /// is left out of the interface while it is `nil`.
     public private(set) var today: MeetingDay?
+    /// How many times the calendars were read, so a view that reads another
+    /// day with ``days(in:calendar:)`` can read it again after each change.
+    public private(set) var readings = 0
 
     @ObservationIgnored private let permission: any CalendarPermission
     @ObservationIgnored private let reader: any CalendarReading
@@ -186,6 +189,7 @@ public final class CalendarConnection {
     /// Reads the permission and, while it is allowed, the calendars, the
     /// choices and today's meetings again. Asks nothing.
     public func reload() async throws {
+        defer { readings += 1 }
         access = permission.access()
         guard access == .allowed else {
             groups = []

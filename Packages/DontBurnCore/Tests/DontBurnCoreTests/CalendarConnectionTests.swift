@@ -235,3 +235,24 @@ func `following reads again at each change of the calendars, and ends when its t
         ])
     }
 }
+
+/// Card #133: a later day's meetings are read again after each reading.
+@MainActor
+@Test func `every reading counts, also while the permission is refused and while following changes`() async throws {
+    let permission = FakeCalendarPermission(.allowed)
+    let calendars = try CalendarConnection(
+        permission: permission, reader: CountingCalendarReader(changes: 2), context: localCalendarContext(),
+    )
+    #expect(calendars.readings == 0)
+
+    try await calendars.reload()
+    try await calendars.reload()
+    #expect(calendars.readings == 2)
+    permission.set(.refused)
+    try await calendars.reload()
+    #expect(calendars.readings == 3)
+    permission.set(.allowed)
+    try await calendars.follow()
+    // The first reading, then one for each of the two changes.
+    #expect(calendars.readings == 6)
+}
