@@ -103,7 +103,7 @@ public struct ProposedTime {
         keepsTime: (TrackerAccount) -> Bool,
     ) throws {
         let today = calendar.startOfDay(for: now)
-        let oldest = calendar.date(byAdding: .day, value: 1 - AgentTimeLog.keepingDays, to: today) ?? today
+        let oldest = Self.oldestDay(now: now, calendar: calendar)
         let projects = try Dictionary(
             context.fetch(FetchDescriptor<Project>()).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first },
         )
@@ -151,13 +151,29 @@ public struct ProposedTime {
         days = Self.grouped(found)
     }
 
-    /// Whether the window offers the proposals: he wants them, `log` holds a
-    /// stretch, which only the hook brings, and the time review is offered,
-    /// see ``TimeReview/isOffered(in:keepsTime:)``.
+    /// Whether the window offers the proposals at `now`, while he wants
+    /// them: `log` holds a stretch, which only the hook brings, that could be
+    /// proposed. It lies in the last ``AgentTimeLog/keepingDays`` days, in
+    /// `calendar`, in a project whose time is tracked and whose tracker keeps
+    /// time, so the time review is offered too. Agent time that only grew
+    /// old, or lies in projects that are not reviewed, offers nothing.
     public static func isOffered(
-        isOn: Bool, log: AgentTimeLog, in context: ModelContext, keepsTime: (TrackerAccount) -> Bool,
+        log: AgentTimeLog, in context: ModelContext, now: Date, calendar: Calendar,
+        keepsTime: (TrackerAccount) -> Bool,
     ) throws -> Bool {
-        try isOn && !log.stretches.isEmpty && TimeReview.isOffered(in: context, keepsTime: keepsTime)
+        guard !log.stretches.isEmpty else { return false }
+        let oldest = oldestDay(now: now, calendar: calendar)
+        let reviewed = try Set(context.fetch(FetchDescriptor<Project>()).filter {
+            TimeReview.isReviewed($0, keepsTime: keepsTime)
+        }.map(\.id))
+        // As the proposals count days: the one a stretch began on, and each it has time in.
+        return log.stretches.contains { ($0.start >= oldest || $0.end > oldest) && reviewed.contains($0.projectID) }
+    }
+
+    /// Midnight at the start of the oldest day proposed at `now`.
+    private static func oldestDay(now: Date, calendar: Calendar) -> Date {
+        let today = calendar.startOfDay(for: now)
+        return calendar.date(byAdding: .day, value: 1 - AgentTimeLog.keepingDays, to: today) ?? today
     }
 
     /// His own time, in minutes, read back from outside: `minutes` when it is
@@ -236,19 +252,24 @@ public extension ProposedTime.Proposal {
     ///
     /// The row starts fresh, as a merged one does: his own number and his
     /// left-out choice go, so the row sends what it tracked and what he
-    /// accepted. His comment stays. Accepting again replaces what was accepted.
+    /// accepted. His comment stays. Time accepted for the issue that day
+    /// already, such as another issue's that a relink moved there, stays:
+    /// the total is added to it, from the earlier start, at most a day, as a
+    /// merged row keeps the sum of its tracked time.
     func accept(in context: ModelContext) throws {
         let (day, projectID, key) = (id.day, id.projectID, id.issueKey)
         // ponytail: the first of several. Only sync can make a second one; merge them when it arrives.
-        let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(predicate: #Predicate {
+        if let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(predicate: #Predicate {
             $0.day == day && $0.projectID == projectID && $0.issueKey == key
-        })).first ?? {
+        })).first {
+            accepted.minutes = min(accepted.minutes + Int(total / 60), Int(TimeReview.maximumTime / 60))
+            accepted.start = min(accepted.start, start)
+        } else {
             let accepted = AcceptedProposal(day: day, projectID: projectID, issueKey: key)
+            accepted.minutes = Int(total / 60)
+            accepted.start = start
             context.insert(accepted)
-            return accepted
-        }()
-        accepted.minutes = Int(total / 60)
-        accepted.start = start
+        }
         let rowKey: String? = key
         for change in try context.fetch(FetchDescriptor<ReviewChange>(predicate: #Predicate {
             $0.day == day && $0.projectID == projectID && $0.issueKey == rowKey
@@ -263,9 +284,17 @@ public extension ProposedTime.Proposal {
 public extension TimeReview.Row {
     /// Takes the time he accepted from a proposal off the row, and saves it.
     /// The proposal does not come back. Nothing happens when there is none.
+    ///
+    /// A row in its tracker with no tracked time would go back to what was
+    /// sent, so nothing would change there. It keeps 0:00 as his number
+    /// instead, as a sent row whose time is deleted does, so the next send
+    /// removes the worklog.
     func clearProposed(in context: ModelContext) throws {
         guard let key = issue?.key, let accepted = try accepted(key, in: context) else { return }
         context.delete(accepted)
+        if entries.isEmpty, let push, push.worklogID != nil || push.isOutcomeUnknown {
+            try keep(0, in: context)
+        }
         try context.save()
     }
 }

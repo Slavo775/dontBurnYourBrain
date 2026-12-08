@@ -24,7 +24,10 @@ final class SessionMonitor {
     /// Whether these are the sample sessions, which no event joins.
     let isSample: Bool
 
-    /// What the agents worked on, and the proposals he closed.
+    /// What the agents worked on, and the proposals he closed, as last
+    /// shown: set when a stretch begins or ends, a proposal closes or old
+    /// time goes, and at most once a minute while a stretch only goes on, so
+    /// the window does not read the proposals again at every tool.
     private(set) var agentTime: AgentTimeLog
     /// Whether the window proposes ``agentTime``, and his own time on top.
     let proposals: ProposalSettings
@@ -40,21 +43,33 @@ final class SessionMonitor {
     @ObservationIgnored private let directory: URL?
     /// The channel, or `nil` for none.
     @ObservationIgnored private let receiver: (any HookMessageReceiving)?
-    /// When ``agentTime`` was last saved.
+    /// What the agents worked on up to the latest event, which ``agentTime`` shows from time to time.
+    @ObservationIgnored private var recorded: AgentTimeLog
+    /// When ``agentTime`` was last shown and saved, or tried to be.
     @ObservationIgnored private var agentTimeSavedAt = Date.distantPast
     @ObservationIgnored private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "sessions")
 
     /// Loads the sessions and the agents' time saved in `directory`, if any,
-    /// and drops the sessions whose `claude` process is gone. Receives
-    /// nothing until ``start()``. The proposals' settings live in `defaults`.
-    init(directory: URL, receiver: any HookMessageReceiving, defaults: UserDefaults = .standard) {
+    /// and drops the sessions whose `claude` process is gone and the agents'
+    /// time that grew too old by `now`, as again at each change of day.
+    /// Receives nothing until ``start()``. The proposals' settings live in `defaults`.
+    init(directory: URL, receiver: any HookMessageReceiving, defaults: UserDefaults = .standard, now: Date = .now) {
         self.directory = directory
         self.receiver = receiver
         proposals = ProposalSettings(defaults: defaults)
         isSample = false
         store = SessionStore.load(in: directory)
-        agentTime = AgentTimeLog.load(in: directory)
+        let saved = AgentTimeLog.load(in: directory)
+        agentTime = saved
+        recorded = saved
         prune()
+        // Only a hook event drops old time otherwise, and without the hook none comes.
+        dropExpiredAgentTime(at: now)
+        NotificationCenter.default.addObserver(
+            forName: .NSCalendarDayChanged, object: nil, queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.dropExpiredAgentTime(at: .now) }
+        }
     }
 
     /// The sample sessions in `sample`, in memory, which no real session ever
@@ -70,12 +85,14 @@ final class SessionMonitor {
         isSample = true
         store = sample
         agentTime = AgentTimeLog()
+        recorded = AgentTimeLog()
     }
 
     /// Shows `agentTime`, the sample agents' time. Only for the sample sessions.
     func showSample(_ agentTime: AgentTimeLog) {
         guard isSample else { return }
         self.agentTime = agentTime
+        recorded = agentTime
     }
 
     /// Opens the channel, and closes and removes it when the app quits.
@@ -103,7 +120,7 @@ final class SessionMonitor {
 
     /// Closes the proposal `id`, which he accepted or dismissed, for good.
     func close(_ id: ProposalID) {
-        agentTime.close(id)
+        recorded.close(id)
         saveAgentTime(at: .now)
     }
 
@@ -166,24 +183,33 @@ final class SessionMonitor {
         onEvent?(event)
     }
 
-    /// Records `event` in ``agentTime``, and saves a stretch that began or
-    /// ended at once, and one that only went on at most once a minute.
+    /// Records `event`, and shows and saves a stretch that began or ended at
+    /// once, and one that only went on at most once a minute.
     private func record(_ event: HookEvent, at arrival: Date) {
-        var agentTime = agentTime
-        let reshaped = agentTime.record(event, sessions: store.sessions, at: arrival, project: project)
-        // Set only when it changed, so the window reads it again only then.
-        guard agentTime != self.agentTime else { return }
-        self.agentTime = agentTime
+        // While proposals are off no session is passed in, so the open stretches end and none begins.
+        let sessions = proposals.isOn ? store.sessions : []
+        let reshaped = recorded.record(event, sessions: sessions, at: arrival, project: project)
         if reshaped || arrival.timeIntervalSince(agentTimeSavedAt) >= 60 {
             saveAgentTime(at: arrival)
         }
     }
 
+    /// Drops the agents' time that grew too old by `now`, and saves that.
+    private func dropExpiredAgentTime(at now: Date) {
+        recorded.dropExpired(at: now)
+        saveAgentTime(at: now)
+    }
+
+    /// Shows and saves what was recorded, when it changed since it was last shown.
     private func saveAgentTime(at now: Date) {
+        // Set only when it changed, so the window reads it again only then.
+        guard recorded != agentTime else { return }
+        agentTime = recorded
+        // Also when saving fails, so a failing file is tried again only once a minute.
+        agentTimeSavedAt = now
         guard let directory else { return }
         do {
             try agentTime.save(in: directory)
-            agentTimeSavedAt = now
         } catch {
             // The error's description holds the path, so only its code is logged.
             log.error("The agents' time could not be saved, error \((error as NSError).code)")

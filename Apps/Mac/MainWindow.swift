@@ -81,7 +81,8 @@ private enum WindowPage: Hashable {
 /// week's totals, and the chosen page. Time review shows only while a
 /// project's tracker keeps time, with the count of today's rows that wait
 /// for their tracker. Proposed shows only with it, while proposals are on
-/// and the hook brought agent time, with the count of open proposals.
+/// and the hook brought agent time that could still be proposed, with the
+/// count of open proposals.
 struct MainWindowView: View {
     let container: ModelContainer?
     let fixedTime: Date?
@@ -96,8 +97,9 @@ struct MainWindowView: View {
     var sessions: SessionMonitor?
 
     @State private var page: WindowPage? = .today
-    /// The latest save of the store, so a tracker added or removed in
-    /// Settings shows or hides Time review at once.
+    /// The latest save of the store or change of day, so a tracker added or
+    /// removed in Settings shows or hides Time review at once, and agent time
+    /// that grew old hides Proposed.
     @State private var savedAt = Date.now
 
     var body: some View {
@@ -182,6 +184,10 @@ struct MainWindowView: View {
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
             savedAt = .now
         }
+        // Foundation posts this at midnight, and on wake when the day changed during sleep.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            savedAt = .now
+        }
     }
 
     /// How many of today's rows wait for their tracker, as the store stood at `savedAt`.
@@ -199,13 +205,14 @@ struct MainWindowView: View {
         guard let context = container?.mainContext, let trackers, let sessions else { return nil }
         let proposals = sessions.proposals
         let keepsTime = { trackers.keepsTime($0, in: context) }
+        let now = fixedTime ?? .now
         // A failed read hides Proposed, and Time review says why.
-        guard (try? ProposedTime.isOffered(
-            isOn: proposals.isOn, log: sessions.agentTime, in: context, keepsTime: keepsTime,
+        guard proposals.isOn, (try? ProposedTime.isOffered(
+            log: sessions.agentTime, in: context, now: now, calendar: .current, keepsTime: keepsTime,
         )) == true else { return nil }
         // A failed read shows no count, and Proposed says why.
         return (try? ProposedTime(
-            log: sessions.agentTime, ownMinutes: proposals.ownMinutes, in: context, now: fixedTime ?? .now,
+            log: sessions.agentTime, ownMinutes: proposals.ownMinutes, in: context, now: now,
             calendar: .current, keepsTime: keepsTime,
         ))?.proposals.count ?? 0
     }

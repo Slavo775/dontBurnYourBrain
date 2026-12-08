@@ -132,8 +132,11 @@ public struct AgentTimeLog: Codable, Equatable, Sendable {
     }
 
     /// Drops the stretches that ended ``keepingDays`` or more before `now`,
-    /// and the closed proposals of days that long ago. Returns whether any went.
-    private mutating func dropExpired(at now: Date) -> Bool {
+    /// and the closed proposals of days that long ago. Returns whether any
+    /// went. ``record(_:sessions:at:project:)`` does it first too, but only a
+    /// hook event calls that, so a caller also does it when it loads the log.
+    @discardableResult
+    public mutating func dropExpired(at now: Date) -> Bool {
         let limit = TimeInterval(Self.keepingDays * 24 * 60 * 60)
         let count = (stretches.count, closed.count)
         stretches.removeAll { now.timeIntervalSince($0.end) >= limit }
