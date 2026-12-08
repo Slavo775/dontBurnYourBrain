@@ -486,7 +486,7 @@ Only ⌥ Space and ⌥ Tab are global. Both can be changed in Settings, in case 
 
 ## The window
 
-Opened with ⌘O. It is used a few times a week, so it can afford detail. A sidebar on the left, 210 pt wide: Today, History, Sessions and Time review, with an amber count of what is waiting today. At the bottom of the sidebar, last week's totals per workspace, which double as the legend for the charts.
+Opened with ⌘O. It is used a few times a week, so it can afford detail. A sidebar on the left, 210 pt wide: Today, History, Sessions, Time review and, since card #147, Proposed, with an amber count beside Time review of what is waiting today and a grey count beside Proposed of what is open. At the bottom of the sidebar, last week's totals per workspace, which double as the legend for the charts.
 
 ### Today: plan the whole day
 
@@ -559,6 +559,9 @@ The panel's "Log time" button comes later. See [Sending](#time-review-sending) b
 - **Two rows on one issue.** When a relink puts a row onto an issue that already has a row that day, the merged row starts fresh. His hours and "left out" are dropped for both, so it shows the rounded tracked time and is included. Both comments are kept, joined by "; " and capped at 32,767. A move onto an issue with no row that day carries his changes.
 - **A row with a worklog in the tracker** cannot change its issue. The relink is refused with "This time is in the tracker. Untick the row and send to remove it, then change the issue." (`TimeReviewError.inTracker`). Pressing Send clears the message.
 - **Deleted time.** A sent row whose time is deleted stays at 0:00, so its worklog can still be removed.
+- **Proposed time in a row,** since card #147. An accepted proposal ([Proposed](#proposed)) shows as "+h:mm proposed" under the tracked time. A row that has only proposed time shows "proposed" over its time. "Goes to the tracker" is the rounded tracked time plus the accepted time. The worklog of a proposed-only row starts at the first stretch's start. A row with only accepted time shows the key without a title, because the synced store keeps none.
+- **Clear proposed time** takes the accepted part off a row. On a sent row that has only proposed time it keeps 0:00, so the next send offers the removal.
+- **A relink moves the accepted part** to the new issue. Taking the issue off leaves it on the old one.
 
 #### Time review: sending
 
@@ -578,8 +581,31 @@ What card #111 builds. Sending is one confirmed click, and the worklogs can be c
 - **One failure does not stop the others.** Retry is the same button, never automatic.
 - **Sending twice never makes two worklogs.** A row whose add may have been made is looked for among the issue's worklogs before it is added again, by author, a start within a minute, and the seconds. Only a match is taken as sent.
 - **Estimates.** Jira's defaults are kept, so adds and removals change the issue's remaining estimate, as Jira's own Log work does, and Jira notifies the people it usually notifies.
-- **The sidebar** shows an amber count beside Time review: today's rows waiting to be sent, updated or removed. Other days are not counted. The sidebar stays 210 pt.
+- **The sidebar** shows an amber count beside Time review: today's rows waiting to be sent, updated or removed. Other days are not counted. The sidebar stays 210 pt. An accepted proposal counts in this amber badge, because it is tracked time a tracker has not received.
 - **Not built:** Tempo, which the owner does not use, and sending a week at once.
+
+### Proposed
+
+What card #147 builds. The agents' time on an issue, offered for logging. The rules live in `ProposedTime` and `AgentTimeLog` in `DontBurnCore`, and the view in `Apps/Mac/ProposedView.swift`. The look follows Time review.
+
+- **Recording.** For each agent session, the stretches it was "working" on an issue are kept in `AgentTime.json` next to `Local.store`, in the folder named after the bundle identifier. The file belongs to this Mac and is never synced. A stretch is kept only while the session is working, has a current issue, and its folder lies in a project.
+- **What ends a stretch.** A Stop, a permission prompt, a change of issue or project, or a SessionEnd ends it at that event. A `/clear`, `idle_prompt`, or 30 minutes with no hook event cut it at its last event and mark it as cut.
+- **Parallel sessions** on one issue each count. They are not merged. He removes a duplicate himself.
+- **Old stretches.** Stretches older than 14 days, and closed proposals one day later, are dropped at each event, at load and at each change of day. A file that is missing, cannot be read or is over 16 MB loads as empty.
+- **A proposal** is one per day, project and issue, for today and the 13 days before. Agent time is the sum over sessions in whole minutes. His own time goes on top: 15 minutes by default, 0 to 120, one value for all workspaces. The total is rounded by the workspace's step, at most 24 h.
+- **A block already on the issue.** Its time that day is shown beside the proposal and is not subtracted.
+- **Which projects.** Only projects that are tracked and whose tracker keeps time (`keepTime`). Trello and untracked projects never are.
+- **The sidebar item** is "Proposed", with the `sparkles` icon, after Time review. Its count is grey, not amber, because amber means only tracked time a tracker has not received yet. It shows only when the switch in Settings, Sessions is on and some stretch could still be proposed: inside the window, in a project that is tracked and keeps time.
+- **The page** has day headings, project headings as in Time review, and one row per issue: Agent, You, To log, Block (or "-"), a "cut" mark, then Accept and Dismiss.
+- **Accept** stores the minutes as an accepted proposal (day, project, issue, minutes, start) and creates no time entry. History and Today show only timer time. Time review shows it as [above](#time-review-the-hours-are-yours-to-change). Accepting again, or accepting onto minutes a relink moved there, adds. Nothing is sent by accepting. Sending stays in Time review, through its sheet.
+- **Dismiss.** A dismissed or accepted proposal does not come back for that day. Later agent work on that issue that day is not proposed again. The owner has an open question on this.
+- **Without the hook,** with the switch off, or with no project that keeps time, there is no item and no page, and nothing else changes. Nothing is recorded while the switch is off.
+- **Known limits:**
+  - A single tool running over 30 minutes with no event is cut.
+  - An issue chosen by the owner while the agent works takes effect at the session's next event.
+  - The shown agent time can trail the last tool event by up to a minute.
+  - With no hook events, a stretch can stay in the file up to a day past 14 days. It is never shown.
+- **The sample data** has stretches for ACM-412 (two sessions), ACM-436 (cut) and ACM-415 (yesterday). The mobile app's ACM-413 is not proposed, because that project keeps no time. The `none` and `no-hook` scenarios have none.
 
 ### What phase 1 builds
 
@@ -774,6 +800,8 @@ What card 49 builds: the tab after Rhythm, with the profiles and Codex. Cards 51
 
 The prototype draws no Uninstall, no shared settings file and no sheets. The rows follow the owner's answer to question 14 in [phase-0.md](../spikes/phase-0.md#open-questions-for-the-owner). How a file is changed is in [../spikes/claude-hook.md](../spikes/claude-hook.md#rules-for-phase-3s-installer). The rules live in `HookSettings`, `HookInstaller`, `ClaudeProfile` and `ProfileReach` in `DontBurnCore`.
 
+- **Proposed time**, since card #147, last in the tab, after Terminals. A section with a switch, on by default, "Propose time from agent work". Off, nothing is recorded and the Proposed page is gone. Beside it, his time per issue, a stepper in 5-minute steps from 0 to 120, 15 by default, one value for all workspaces.
+
 ### Trackers
 
 The issue trackers the user connected, Jira and Trello first, each with its account. The token goes to the Keychain. A project chooses its tracker under Workspaces.
@@ -943,6 +971,7 @@ Two alerts about agent sessions, with the same kind of switches as the timer's. 
 | Settings: the projects of a workspace, with their folders and the "Track time" switch | 3 |
 | Needs-you strip, expanded panel, session switcher and its section in Settings: Shortcuts, Settings: Sessions, the amber badge, "Focus the waiting session" in the right-click menu, the session alerts in Settings: General | 3 |
 | Issue on a block, a project's tracker, time review, Settings: Trackers | 4 |
+| Proposed time: agent stretches, the Proposed page, accepting into Time review, Settings: Sessions, Proposed time (card #147) | 4 |
 | Day plan, the timeline, next meeting, "free until", Out of office, the Off state, Settings: Calendars | 5 |
 | iPhone pages and the Live Activity | 6 |
 
