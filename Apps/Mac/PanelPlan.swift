@@ -8,9 +8,10 @@ import SwiftUI
 // does without one.
 
 /// Above the quick start rows on "Nothing running": the planned block that
-/// is due, or else the next of today, with its start time. A click, Return or
-/// the keypad's Enter start it. Left out while the page offers none, see
-/// ``DuePlan/panelOffer(isRunning:hasWorkspaces:)``.
+/// is due, or else the next of today, drawn as a quick start row, with "due
+/// now" or "planned" under its name and its start time where a row has its
+/// key. A click, Return or the keypad's Enter start it. Left out while the
+/// page offers none, see ``DuePlan/panelOffer(isRunning:hasWorkspaces:)``.
 struct PanelPlanLine: View {
     let countdown: Countdown
     let navigation: PanelNavigation
@@ -36,11 +37,18 @@ struct PanelPlanLine: View {
                                 .foregroundStyle(Color.muted)
                                 .fixedSize()
                         }
-                        Text(when)
+                        Text(plannedState(block, at: countdown.now))
                             .font(.system(size: 12))
                             .foregroundStyle(Color.muted)
                             .lineLimit(1)
                     }
+                    Spacer(minLength: 0)
+                    // Whole, so a long name or key is cut before the time.
+                    Text(timeOfDay(block.plannedStart))
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.muted)
+                        .fixedSize()
                 }
             }
             .buttonStyle(.plain)
@@ -54,9 +62,10 @@ struct PanelPlanLine: View {
     }
 }
 
-/// One planned row of the expanded panel's "Today", as its other rows: the
-/// start, a bar in the workspace's color, the workspace over "due" or
-/// "planned", with the issue's key, and the length. A click starts it.
+/// One planned row of the expanded panel's "Today", as the prototype's
+/// planned `m-ev`: the start, a dashed bar in the workspace's color, the
+/// workspace over "due now" or "planned", with the issue's key, and the
+/// length as the other rows give it. A click starts it.
 struct PanelPlannedRow: View {
     let block: TimeBlock
     let countdown: Countdown
@@ -74,19 +83,23 @@ struct PanelPlannedRow: View {
                     .fixedSize()
                     // One column, so the bars line up.
                     .frame(minWidth: 40, alignment: .leading)
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(block.workspace?.color.color ?? Color.muted)
-                    .frame(width: 4, height: 36)
+                // The prototype's `bar plan`: dashes of 4 pt, paler than a solid bar.
+                Path { path in
+                    path.move(to: CGPoint(x: 2, y: 0))
+                    path.addLine(to: CGPoint(x: 2, y: 36))
+                }
+                .stroke(block.workspace?.color.color ?? Color.muted, style: StrokeStyle(lineWidth: 4, dash: [4, 4]))
+                .frame(width: 4, height: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: name)
                         .fontWeight(.semibold)
-                    Text(detail)
+                    Text(plannedState(block, at: countdown.now))
                         .font(.system(size: 12))
                         .foregroundStyle(Color.muted)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
-                Text(blockLength(block.plannedMinutes))
+                Text(MenuBarLabel.hoursAndMinutes(TimeInterval(block.plannedMinutes * 60)))
                     .font(.system(size: 12))
                     .monospacedDigit()
                     .foregroundStyle(Color.muted)
@@ -98,22 +111,45 @@ struct PanelPlannedRow: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Start the planned \(name) block, \(plannedWhen(block, at: countdown.now))"))
+        .accessibilityAddTraits(.isButton)
     }
 
     private var name: String {
         block.workspace?.name.shownName ?? ""
     }
-
-    /// "due" or "planned", after the issue's key when it has one: "ACM-412, due".
-    private var detail: String {
-        let state = block.isDue(at: countdown.now) ? String(localized: "due") : String(localized: "planned")
-        return block.issueLink.map { "\($0.issue.key), \(state)" } ?? state
-    }
 }
 
-/// When the planned `block` is, as the panel says it at `now`: "Due since
-/// 10:30" while it is due, otherwise "Next at 10:30".
+/// What the planned `block` is at `now`, after its issue's key when it has
+/// one, as the prototype's planned row says it: "ACM-412, due now" while it
+/// is due, otherwise "ACM-412, planned".
+func plannedState(_ block: TimeBlock, at now: Date) -> String {
+    let isDue = block.isDue(at: now)
+    guard let key = block.issueLink?.issue.key else {
+        return isDue ? String(localized: "due now") : String(localized: "planned")
+    }
+    return isDue ? String(localized: "\(key), due now") : String(localized: "\(key), planned")
+}
+
+/// When the planned `block` is, as the panel and the command bar say it at
+/// `now`, after its issue's key when it has one: "ACM-412, due now, since
+/// 10:30" while it is due, otherwise "ACM-412, planned at 10:30".
 func plannedWhen(_ block: TimeBlock, at now: Date) -> String {
     let start = timeOfDay(block.plannedStart)
-    return block.isDue(at: now) ? String(localized: "Due since \(start)") : String(localized: "Next at \(start)")
+    let isDue = block.isDue(at: now)
+    guard let key = block.issueLink?.issue.key else {
+        return isDue ? String(localized: "due now, since \(start)") : String(localized: "planned at \(start)")
+    }
+    return isDue
+        ? String(localized: "\(key), due now, since \(start)")
+        : String(localized: "\(key), planned at \(start)")
+}
+
+#Preview("Plan line") {
+    // The sample plan's next block, Globex, as "Nothing running" offers it.
+    VStack(spacing: 16) {
+        PanelPlanLine(countdown: .preview(.idle), navigation: PanelNavigation())
+    }
+    .padding(20)
+    .frame(width: 328)
+    .panelSurface()
 }

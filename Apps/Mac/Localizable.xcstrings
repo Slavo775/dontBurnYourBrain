@@ -176,6 +176,19 @@
         }
       }
     },
+    "%@, due now" : {
+
+    },
+    "%@, due now, since %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, due now, since %2$@"
+          }
+        }
+      }
+    },
     "%@, not tracked" : {
 
     },
@@ -185,12 +198,25 @@
     "%@, paused" : {
 
     },
+    "%@, planned" : {
+
+    },
     "%@, planned %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@, planned %2$@"
+          }
+        }
+      }
+    },
+    "%@, planned at %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, planned at %2$@"
           }
         }
       }
@@ -958,9 +984,6 @@
     "Due now: %@ block" : {
 
     },
-    "Due since %@" : {
-
-    },
     "Earlier in this session" : {
 
     },
@@ -1292,9 +1315,6 @@
 
     },
     "New workspace" : {
-
-    },
-    "Next at %@" : {
 
     },
     "Next day" : {
@@ -1939,6 +1959,9 @@
 
     },
     "Start at login" : {
+
+    },
+    "Start now" : {
 
     },
     "Start the planned %@ block for %@" : {
@@ -2630,7 +2653,10 @@
     "done" : {
 
     },
-    "due" : {
+    "due now" : {
+
+    },
+    "due now, since %@" : {
 
     },
     "failed" : {
@@ -2763,6 +2789,9 @@
 
     },
     "planned" : {
+
+    },
+    "planned at %@" : {
 
     },
     "planned, %@" : {

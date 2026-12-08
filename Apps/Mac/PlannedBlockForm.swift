@@ -105,15 +105,15 @@ struct PlannedBlockForm: View {
         }
     }
 
-    /// As the Start row: the value at the right, by its arrows. In the panel's
-    /// words, "1 h 30", so a length never reads as a time of day.
+    /// Remove block on the left, then Start now for today's block, Cancel and Save.
     private var buttons: some View {
         HStack {
             Button("Remove block", role: .destructive, action: remove)
             Spacer()
             // Only today's block, as the panel offers it. Without a timer there is nothing to start.
+            // "Start now", so it is not taken for the Start time above.
             if let countdown, day.bounds.contains(countdown.now) {
-                Button("Start") {
+                Button("Start now") {
                     start(with: countdown)
                 }
             }
@@ -127,6 +127,8 @@ struct PlannedBlockForm: View {
         .padding()
     }
 
+    /// As the Start row: the value at the right, by its arrows. In the panel's
+    /// words, "1 h 30", so a length never reads as a time of day.
     private func lengthRow(_ minutes: Binding<Int>) -> some View {
         LabeledContent("Length") {
             HStack(spacing: 6) {

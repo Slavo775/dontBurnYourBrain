@@ -154,8 +154,7 @@ private struct ResultRow: View {
             return isConfirming ? String(localized: "\(text). Press Return again to start anyway.") : text
         }
         if case let .startPlanned(block) = result.action {
-            let when = plannedWhen(block, at: now)
-            return block.issueLink.map { "\($0.issue.key), \(when)" } ?? when
+            return plannedWhen(block, at: now)
         }
         guard case let .start(_, _, .key(key, _)?) = result.action else { return nil }
         return key
