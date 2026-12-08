@@ -27,8 +27,12 @@ public extension CalendarEvent {
     /// starts with one, ignoring case. A start must end where a word does,
     /// so "OOO: away" is one and "OOOps" is not. An all-day one is one too.
     /// An empty name matches nothing.
+    ///
+    /// One whose time shows as free never is, whatever its title, since a
+    /// real Out of office entry is busy. So a colleague's "OOO" note in a
+    /// shared calendar follows the meeting rules instead.
     func isOutOfOffice(names: [String] = outOfOfficeNames) -> Bool {
-        guard answer != .declined else { return false }
+        guard answer != .declined, availability != .free else { return false }
         guard availability != .unavailable else { return true }
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return names.contains { name in
