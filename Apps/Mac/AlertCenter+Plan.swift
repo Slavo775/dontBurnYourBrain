@@ -65,7 +65,7 @@ extension AlertCenter {
     /// ``DueBlockAlert/replacing(_:with:at:)`` says. Every other request of a
     /// planned block is removed, also one an earlier launch left, so a block
     /// removed or moved never announces its old time.
-    private func replacePendingDue(with plan: [DueBlockAlert]) async {
+    func replacePendingDue(with plan: [DueBlockAlert]) async {
         // The clock is read as the removal runs, which an earlier change in the queue can make later than the tick.
         let spared: Set<UUID>
         (pendingDue, spared) = DueBlockAlert.replacing(pendingDue, with: plan, at: .now)

@@ -109,9 +109,8 @@ struct PanelPlannedRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
+        // On the button itself, so it stays one element that VoiceOver can press.
         .accessibilityLabel(Text("Start the planned \(name) block, \(plannedWhen(block, at: countdown.now))"))
-        .accessibilityAddTraits(.isButton)
     }
 
     private var name: String {

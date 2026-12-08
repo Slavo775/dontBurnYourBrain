@@ -82,8 +82,10 @@ public struct DuePlan {
     /// never announced. None is announced on a quiet day, see
     /// ``DayOff/isQuiet``, for a block whose project's time is not tracked,
     /// as the app does not even ask then, nor for one whose workspace is off
-    /// at its moment. Once a moment has passed it is never announced again,
-    /// as it lies behind every later moment.
+    /// at its moment, or off all day, see ``WorkspaceOff/allDay``, so a block
+    /// after the hours of an Out of office that covers the working day stays
+    /// quiet, as every start of it asks first. Once a moment has passed it
+    /// is never announced again, as it lies behind every later moment.
     public var announcements: [DueBlockAlert] {
         guard !dayOff.isQuiet else { return [] }
         return plan.blocks.compactMap { block -> DueBlockAlert? in
@@ -91,7 +93,9 @@ public struct DuePlan {
             let planned = block.plannedInterval
             let meeting = plan.day.busy.first { $0.start <= planned.start && planned.start < $0.end }
             let moment = meeting?.end ?? planned.start
-            guard moment < planned.end, dayOff.active?.isOff(workspace.id, at: moment) != true else { return nil }
+            guard moment < planned.end, dayOff.off(workspace.id) != .allDay,
+                  dayOff.active?.isOff(workspace.id, at: moment) != true
+            else { return nil }
             return DueBlockAlert(block: block.id, date: moment, workspace: workspace.name, planned: planned)
         }
         .sorted { $0.date < $1.date }

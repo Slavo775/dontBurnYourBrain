@@ -107,7 +107,9 @@ final class AlertCenter {
             }
             canAskPermission = await center.notificationSettings().authorizationStatus == .notDetermined
             isAskingPermission = false
+            // Both plans, since each adds its requests only while notifications are allowed.
             await replacePending(with: wanted)
+            await replacePendingDue(with: wantedDue)
         }
     }
 
