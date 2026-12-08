@@ -67,8 +67,8 @@ struct DontBurnApp: App {
         let trackers = Self.trackers(sampleData: sampleData, container: container)
         _trackers = State(initialValue: trackers)
         let mainWindow = MainWindowController(
-            container: container, fixedTime: Self.fixedTime, trackers: trackers, calendars: calendars,
-        ) { countdown.reschedule() }
+            container: container, fixedTime: Self.fixedTime, trackers: trackers, countdown: countdown,
+        )
         let (sessions, outsideCommands) = Self.startSessions(sample: sampleSessions, now: now, countdown: countdown)
         _outsideCommands = State(initialValue: outsideCommands)
         let hookSetup = HookSetup.current(standIn: Self.launchArgument("DontBurnStandInHome"))

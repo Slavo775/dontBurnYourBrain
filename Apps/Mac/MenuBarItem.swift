@@ -388,6 +388,8 @@ extension Countdown {
     private func followCalendars() {
         guard let calendars, context != nil else { return }
         withObservationTracking { _ = calendars.today } onChange: { [weak self] in
+            // A bare task, since `onChange` runs once, before the new day is set and on no
+            // particular actor: the refresh must read it after, on the main actor, then track again.
             Task { @MainActor in
                 self?.reschedule()
                 self?.followCalendars()

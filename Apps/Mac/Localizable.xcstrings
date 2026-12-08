@@ -195,6 +195,16 @@
         }
       }
     },
+    "%@: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@."
+          }
+        }
+      }
+    },
     "%@–now" : {
 
     },
@@ -1076,6 +1086,19 @@
           }
         }
       }
+    },
+    "Meeting from %@ to %@, %@, not counted" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Meeting from %1$@ to %2$@, %3$@, not counted"
+          }
+        }
+      }
+    },
+    "Meeting, not counted" : {
+
     },
     "Minutes without input before it asks" : {
 

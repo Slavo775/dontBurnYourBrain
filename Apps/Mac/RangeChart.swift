@@ -25,11 +25,33 @@ struct RangeChart: View {
             .padding(.bottom, most == 0 ? 0 : 6 + CGFloat(most) * (Self.markHeight + Self.markGap))
     }
 
+    /// The time off of the bar's days, in day order.
+    private func timeOff(of bar: RangeTotals.Bar) -> [DayTimeOff] {
+        let days = Set(bar.days.map(\.day))
+        return timeOff.filter { days.contains($0.day) }
+    }
+
     /// The time off of the bar's days, one note per workspace, in order.
     private func marks(of bar: RangeTotals.Bar) -> [DayTimeOff.Note] {
-        let days = Set(bar.days.map(\.day))
         var seen = Set<UUID?>()
-        return timeOff.filter { days.contains($0.day) }.flatMap(\.notes).filter { seen.insert($0.id).inserted }
+        return timeOff(of: bar).flatMap(\.notes).filter { seen.insert($0.id).inserted }
+    }
+
+    /// What VoiceOver reads of the bar's time off: a sentence per workspace and
+    /// day, each workspace's days together in the order of its marks. A bar of
+    /// several days names each day, so each keeps its own note, such as
+    /// "Monday 7 December: Globex out of office all day, worked anyway."
+    private func spokenTimeOff(of bar: RangeTotals.Bar) -> [String] {
+        let days = timeOff(of: bar)
+        return marks(of: bar).flatMap { mark in
+            days.compactMap { day in
+                day.notes.first { $0.id == mark.id }.map { note in
+                    guard bar.days.count > 1 else { return String(localized: "\(note.spoken).") }
+                    let name = day.day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+                    return String(localized: "\(name): \(note.spoken).")
+                }
+            }
+        }
     }
 
     private var chart: some View {
@@ -94,7 +116,10 @@ struct RangeChart: View {
                                 .position(x: plot.minX + center, y: plot.minY + barTop - 14)
                                 .accessibilityHidden(true)
                             let marks = marks(of: bar)
-                            BarButton(bar: bar, span: totals.range.span, name: spokenName(bar), timeOff: marks) {
+                            BarButton(
+                                bar: bar, span: totals.range.span, name: spokenName(bar),
+                                timeOff: spokenTimeOff(of: bar),
+                            ) {
                                 open(bar)
                             }
                             // A day or week still to come has nothing to open.
@@ -173,7 +198,8 @@ private struct BarButton: View {
     let span: HistoryRange.Span
     /// The bar's days in full.
     let name: String
-    let timeOff: [DayTimeOff.Note]
+    /// Its time off, a sentence each.
+    let timeOff: [String]
     let action: () -> Void
 
     var body: some View {
@@ -188,7 +214,7 @@ private struct BarButton: View {
 
     /// `Monday 12 January. Acme, 3 hours. Globex, 2 hours, 30 minutes. In all, 5 hours, 30 minutes.`
     /// One sentence per workspace, because a spoken time holds commas itself.
-    /// Then one per workspace with time off, such as `Globex out of office all day.`
+    /// Then its time off, such as `Globex out of office all day.`
     private var label: Text {
         let parts = bar.totals.filter { $0.time.tracked > 0 }
             .map { String(localized: "\($0.workspace.name.shownName), \(spokenTime($0.time.tracked)).") }
@@ -196,7 +222,6 @@ private struct BarButton: View {
             ? Text("\(name). Nothing tracked.")
             : Text("\(name). \(parts.joined(separator: " ")) In all, \(spokenTime(bar.total.tracked)).")
         guard !timeOff.isEmpty else { return tracked }
-        let off = timeOff.map { String(localized: "\($0.spoken).") }.joined(separator: " ")
-        return Text("\(tracked) \(off)")
+        return Text("\(tracked) \(timeOff.joined(separator: " "))")
     }
 }

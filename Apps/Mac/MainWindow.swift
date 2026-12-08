@@ -15,8 +15,7 @@ final class MainWindowController {
     private let container: ModelContainer?
     private let fixedTime: Date?
     private let trackers: TrackerConnections?
-    private let calendars: CalendarConnection?
-    private let onChange: () -> Void
+    private let countdown: Countdown
 
     private lazy var window: NSWindow = {
         let window = NSWindow(
@@ -31,8 +30,8 @@ final class MainWindowController {
         window.collectionBehavior.insert(.moveToActiveSpace)
         window.contentViewController = NSHostingController(
             rootView: MainWindowView(
-                container: container, fixedTime: fixedTime, onChange: onChange, trackers: trackers,
-                calendars: calendars,
+                container: container, fixedTime: fixedTime, onChange: { [countdown] in countdown.reschedule() },
+                trackers: trackers, calendars: countdown.calendars, countdown: countdown,
             ),
         )
         window.setContentSize(NSSize(width: 860, height: 560))
@@ -43,19 +42,15 @@ final class MainWindowController {
     }()
 
     /// A window over the store in `container`, or saying the data could not be
-    /// opened when it is `nil`. `onChange` runs after every saved change, so
+    /// opened when it is `nil`. Every saved change refreshes `countdown`, so
     /// the menu bar item and the panel follow at once. An entry's issue picker
     /// reaches its project's tracker through `trackers`. Today shows the
-    /// meetings of `calendars`.
-    init(
-        container: ModelContainer?, fixedTime: Date?, trackers: TrackerConnections?, calendars: CalendarConnection?,
-        onChange: @escaping () -> Void,
-    ) {
+    /// meetings of the countdown's calendars, and marks time off worked anyway through it.
+    init(container: ModelContainer?, fixedTime: Date?, trackers: TrackerConnections?, countdown: Countdown) {
         self.container = container
         self.fixedTime = fixedTime
         self.trackers = trackers
-        self.calendars = calendars
-        self.onChange = onChange
+        self.countdown = countdown
     }
 
     /// Opens the window, or brings it forward, in front of the active app.
@@ -85,6 +80,8 @@ struct MainWindowView: View {
     var trackers: TrackerConnections?
     /// Today's meetings, or `nil` for none.
     var calendars: CalendarConnection?
+    /// What Today's "Work anyway" marks time off through, or `nil` for none.
+    var countdown: Countdown?
 
     @State private var page: WindowPage? = .today
     /// The latest save of the store, so a tracker added or removed in
@@ -149,6 +146,7 @@ struct MainWindowView: View {
         }
         .environment(\.trackers, trackers)
         .environment(calendars)
+        .environment(countdown)
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
             savedAt = .now
         }

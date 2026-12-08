@@ -203,8 +203,8 @@ struct DayOffPart: View {
 /// Today's bands above the timeline or the list: "Globex is out of office
 /// all day", one per workspace that is off and one for a day off of every
 /// workspace, each with "Work anyway". That marks the band's time off worked
-/// anyway, so it is off no longer, and starts nothing. Nothing while no
-/// workspace is off.
+/// anyway through the countdown, so it is off no longer, and starts nothing.
+/// Nothing while no workspace is off.
 struct TimeOffBands: View {
     let context: ModelContext
     let now: Date
@@ -213,9 +213,9 @@ struct TimeOffBands: View {
     /// The room on the left: past the hours' gutter over the timeline, so
     /// the bands line up with its items, as the prototype draws them.
     var leading: CGFloat = 20
-    let onChange: () -> Void
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+    @Environment(Countdown.self) private var countdown: Countdown?
 
     var body: some View {
         if let dayOff, case let bands = dayOff.bands(of: workspaces), !bands.isEmpty {
@@ -223,7 +223,7 @@ struct TimeOffBands: View {
                 ForEach(bands) { band in
                     TimeOffBand(color: band.workspace?.color.color ?? Color.muted, text: Self.text(of: band)) {
                         Button("Work anyway") {
-                            workAnyway(dayOff.marksWorkedAnyway(for: band.workspace?.id))
+                            countdown?.markWorkedAnyway(dayOff.marksWorkedAnyway(for: band.workspace?.id))
                         }
                         .buttonStyle(PanelButtonStyle(isOnSurface: true))
                     }
@@ -235,27 +235,21 @@ struct TimeOffBands: View {
         }
     }
 
-    /// Today's time off at `now`, or `nil` once the reason it could not be read is logged.
+    /// Today's time off at `now`: the countdown's when it was read at that
+    /// moment, as with a fixed clock, otherwise read again. Either way the
+    /// bands follow the countdown, so "Work anyway" takes its band away at
+    /// once, also at a fixed time, which redraws nothing by itself. `nil`
+    /// once the reason it could not be read is logged.
     private var dayOff: DayOff? {
+        if let countdown, countdown.dayOff.now == now {
+            return countdown.dayOff
+        }
         do {
             return try DayOff(calendars?.today, in: context, now: now, calendar: .current)
         } catch {
             Self.log.error("Could not read today's time off: \(error.localizedDescription)")
             return nil
         }
-    }
-
-    /// Marks each of `marks` worked anyway, then tells the countdown.
-    private func workAnyway(_ marks: [TimeOffMark]) {
-        let planner = TimeOffPlanner(context: context)
-        for mark in marks {
-            do {
-                try planner.markWorkedAnyway(mark)
-            } catch {
-                Self.log.error("Could not mark time off worked anyway: \(error.localizedDescription)")
-            }
-        }
-        onChange()
     }
 
     /// "**Globex is out of office** all day", or "**Every workspace is out of office** all day".

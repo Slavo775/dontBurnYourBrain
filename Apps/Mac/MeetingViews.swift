@@ -203,10 +203,11 @@ extension DayTimeline.Item {
 
     /// Where a meeting comes from, as the prototype says it: "Globex
     /// calendar" for a calendar of a workspace, otherwise "Meeting", and
-    /// "Globex calendar, not counted" while its workspace is off.
+    /// "Globex calendar, not counted" while its workspace is off, or
+    /// "Meeting, not counted" with no workspace while every workspace is.
     private var meetingSource: Text {
-        if !isCounted, let workspace {
-            return Text("\(workspace.name.shownName) calendar, not counted")
+        if !isCounted {
+            return workspace.map { Text("\($0.name.shownName) calendar, not counted") } ?? Text("Meeting, not counted")
         }
         return workspace.map { Text("\($0.name.shownName) calendar") } ?? Text("Meeting")
     }
@@ -270,6 +271,9 @@ extension DayTimeline.Item {
             }
             if let workspace {
                 return Text("Meeting from \(from) to \(until), \(title), \(workspace.name.shownName)")
+            }
+            if !isCounted {
+                return Text("Meeting from \(from) to \(until), \(title), not counted")
             }
             return Text("Meeting from \(from) to \(until), \(title)")
         case let .runningBlock(block, status):

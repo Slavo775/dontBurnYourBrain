@@ -111,15 +111,19 @@ public struct DayOff: Sendable {
     }
 
     /// The marks a start for `workspaceID` marks worked anyway, once he
-    /// confirmed it: every mark that makes it off today while it is off all
-    /// day, otherwise those that cover ``now``. A day off for every workspace
-    /// is one of them, so working anyway on one workspace ends it for all.
-    /// None when the start does not ask, see ``WorkspaceOff/asksBeforeStart``.
+    /// confirmed it, so nothing makes it off again for the rest of the day:
+    /// every mark that makes it off today and is not over at ``now``, the one
+    /// it is off in and those later today. Marks already over stay as they
+    /// are, except while it is off all day, when every mark that makes it so
+    /// is marked, since an entry such as 8:00 to 18:00 still makes it off all
+    /// day after it ended. A day off for every workspace is one of them, so
+    /// working anyway on one workspace ends it for all. None when the start
+    /// does not ask, see ``WorkspaceOff/asksBeforeStart``.
     public func marksWorkedAnyway(byStarting workspaceID: UUID) -> [TimeOffMark] {
         guard let active, let off = off(workspaceID), off.asksBeforeStart else { return [] }
         let own = active.marks(of: workspaceID)
         guard off != .allDay else { return own }
-        return own.filter { $0.interval.start <= now && now < $0.interval.end }
+        return own.filter { $0.interval.end > now }
     }
 
     /// The marks Today's "Work anyway" for `workspaceID` marks: its own

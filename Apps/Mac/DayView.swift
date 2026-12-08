@@ -49,7 +49,6 @@ struct DayView: View {
                         let isTimeline = !prefersList && calendars?.today != nil
                         TimeOffBands(
                             context: context, now: now, workspaces: workspaces, leading: isTimeline ? 66 : 20,
-                            onChange: onChange,
                         )
                     }
                 }
