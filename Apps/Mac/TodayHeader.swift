@@ -43,17 +43,21 @@ struct PlanDayButtons: ToolbarContent {
                 .id(isNarrow)
             }
             Button("Next day", systemImage: "chevron.right") {
-                // SwiftUI takes ⇧⌘→ for this ⌘→ before the plan button's own shortcut,
-                // so the key's Shift decides here.
-                let isShifted = NSApp.currentEvent.map { $0.type == .keyDown && $0.modifierFlags.contains(.shift) }
-                press(isShifted == true ? .planNextWeekday : .nextDay)
+                press(.nextDay)
             }
             .keyboardShortcut(.rightArrow)
         }
     }
 
-    /// Takes `intent` at the moment it is pressed. Each but "Today" shows the timeline.
-    private func press(_ intent: ShownDay.Intent) {
+    /// Takes the `button`'s intent at the moment it is pressed, or the → key's
+    /// when that pressed it. Each but "Today" shows the timeline.
+    private func press(_ button: ShownDay.Intent) {
+        // SwiftUI takes ⌘→ and ⇧⌘→ alike for whichever of the two shortcuts it finds
+        // first, and that changes as the plan button comes and goes. So the key's Shift decides.
+        var intent = button
+        if let key = NSApp.currentEvent, key.type == .keyDown, key.specialKey == .rightArrow {
+            intent = ShownDay.Intent(rightArrowWithShift: key.modifierFlags.contains(.shift))
+        }
         guard shown.press(intent, at: now, in: .current), intent != .today else { return }
         onPlan()
     }

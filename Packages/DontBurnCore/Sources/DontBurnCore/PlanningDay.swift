@@ -181,6 +181,12 @@ public struct ShownDay: Equatable, Sendable {
         case nextDay
         /// "Today", ⌘T: today again.
         case today
+
+        /// What ⌘→ asks, with ⇧ or without, whichever day button's shortcut
+        /// took the key: ⇧⌘→ the next weekday, ⌘→ the day after the shown one.
+        public init(rightArrowWithShift shift: Bool) {
+            self = shift ? .planNextWeekday : .nextDay
+        }
     }
 
     /// The later day chosen, from its midnight, or `nil` for today.
