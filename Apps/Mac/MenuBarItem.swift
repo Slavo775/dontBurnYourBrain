@@ -79,6 +79,8 @@ final class Countdown {
     let alerts: AlertCenter?
     /// The question about time away, or `nil` without a store.
     let away: AwayQuestion?
+    /// The question about a meeting that ended while a block worked, kept in memory.
+    var meetingQuestion: MeetingQuestion
 
     let context: ModelContext?
     private let appStart: Date
@@ -110,8 +112,8 @@ final class Countdown {
     /// stay in memory and start from `idleBreak` and the default length.
     ///
     /// The question about time away follows `awaySettings`, and notices time
-    /// away through `idleTime` unless the countdown is frozen. `timeAway`
-    /// waits from the start, as in a scenario.
+    /// away through `idleTime` unless the countdown is frozen. `timeAway` and
+    /// `meetingQuestion` wait from the start, as in a scenario.
     init(
         container: ModelContainer?,
         fixedTime: Date?,
@@ -121,6 +123,7 @@ final class Countdown {
         awaySettings: AwaySettings = AwaySettings(defaults: nil),
         idleTime: (any IdleTimeReading)? = nil,
         timeAway: TimeAway? = nil,
+        meetingQuestion: MeetingQuestion? = nil,
     ) {
         context = container?.mainContext
         self.fixedTime = fixedTime
@@ -142,6 +145,7 @@ final class Countdown {
         }
         appStart = fixedTime ?? .now
         now = appStart
+        self.meetingQuestion = meetingQuestion ?? MeetingQuestion(askedAfter: appStart)
         let next = refresh(at: appStart)
         guard fixedTime == nil, context != nil else { return }
 

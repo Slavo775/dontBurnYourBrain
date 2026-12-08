@@ -5,13 +5,18 @@ import SwiftUI
 /// Today as a timeline, one row per hour from midnight to midnight, after the
 /// prototype's day plan (`m-cal`): the meetings in grey, the day's entries
 /// and the running block in their workspace colors, and a line at now. It
-/// opens scrolled to an hour before now. It only shows: Add, Edit, Split and
-/// Delete stay in the list.
+/// opens scrolled to an hour before now. Edit, Split and Delete stay in the
+/// list. A meeting that is over and not tracked says so, with "Add as
+/// meeting", which asks for a workspace when its calendar has none.
 ///
 /// VoiceOver reads the items alone, in time order.
 struct TodayTimeline: View {
     let timeline: DayTimeline
     let now: Date
+    /// The workspaces "Add as meeting" offers for a calendar with none.
+    let workspaces: [Workspace]
+    /// Takes a meeting as meeting entries in the workspace with that identifier.
+    let addMeeting: (CalendarEvent, UUID) -> Void
 
     private static let hourHeight: CGFloat = 44
     /// The hours' column, left of the first line: a 38 pt label and its gap.
@@ -20,6 +25,10 @@ struct TodayTimeline: View {
     private static let itemInset: CGFloat = 8
     /// The room above the first line and below the last, for their labels.
     private static let edgeRoom: CGFloat = 16
+    /// The least time a meeting that offers "Add as meeting" is drawn over,
+    /// so its line and its button show however short it is, as Calendar
+    /// draws a short event: the height of a half-hour item.
+    private static let offerSpan: TimeInterval = 30 * 60
 
     @State private var position = ScrollPosition()
 
@@ -58,17 +67,19 @@ struct TodayTimeline: View {
     /// over them. Items that overlap share the width, and the others take all
     /// of it. `width` runs from the first line to the right edge.
     private func items(width: CGFloat) -> some View {
-        let places = Self.places(of: timeline.items)
+        let ends = timeline.items.map(drawnEnd)
+        let places = Self.places(of: zip(timeline.items, ends).map { ($0.start, $1) })
         let laneSpace = width - 2 * Self.itemInset
         return ZStack(alignment: .topLeading) {
             ForEach(Array(timeline.items.enumerated()), id: \.element.id) { index, item in
                 let top = y(item.start)
                 // 1 pt off each end, so items that touch stay apart.
-                let height = max(y(item.end) - top - 2, 3)
+                let height = max(y(ends[index]) - top - 2, 3)
                 let elapsed = elapsed(of: item)
                 let place = places[index]
                 let laneWidth = laneSpace / CGFloat(place.lanes)
-                TimelineItemView(item: item, status: status(of: item), elapsed: elapsed, height: height)
+                let add = adding(item)
+                TimelineItemView(item: item, status: status(of: item), elapsed: elapsed, height: height, adding: add)
                     .frame(width: max(laneWidth - (place.lanes > 1 ? 4 : 0), 0), height: height)
                     .offset(x: Self.gutter + Self.itemInset + CGFloat(place.lane) * laneWidth, y: top + 1)
                     // A running item whose text has no room on either side of now covers the line,
@@ -99,16 +110,30 @@ struct TodayTimeline: View {
     }
 
     /// What stands at the item's end: the running block's state and time
-    /// left, or an entry's kind. A meeting says it in its second part instead.
+    /// left, an entry's kind, or "not tracked" for a meeting that can be
+    /// added. Another meeting says what it is in its second part instead.
     private func status(of item: DayTimeline.Item) -> Text? {
         switch item.kind {
         case .meeting:
-            nil
+            item.isNotTracked ? Text("not tracked") : nil
         case let .entry(entry):
             Text(entry.entry.kind.name)
         case .runningBlock:
             item.blockStatus
         }
+    }
+
+    /// "Add as meeting" for a meeting that is not tracked, or `nil`.
+    private func adding(_ item: DayTimeline.Item) -> AddMeeting? {
+        guard item.isNotTracked, case let .meeting(meeting) = item.kind else { return nil }
+        return AddMeeting(workspace: item.workspace, workspaces: workspaces) { addMeeting(meeting, $0) }
+    }
+
+    /// Where the item is drawn to: its end, or for a meeting that offers "Add
+    /// as meeting", at least ``offerSpan`` after its start, within the day.
+    private func drawnEnd(of item: DayTimeline.Item) -> Date {
+        guard item.isNotTracked else { return item.end }
+        return max(item.end, min(item.start.addingTimeInterval(Self.offerSpan), timeline.bounds.end))
     }
 
     /// How far the running block reaches above now, which the prototype
@@ -130,10 +155,11 @@ struct TodayTimeline: View {
         return (0 ..< count).map { timeline.bounds.start.addingTimeInterval(TimeInterval($0) * 3600) }
     }
 
-    /// The lane of each of `items`, in order, and how many lanes its group
-    /// has. A group is a run of items that overlap one another, directly or
-    /// through others. Each item takes the first lane free at its start.
-    private static func places(of items: [DayTimeline.Item]) -> [(lane: Int, lanes: Int)] {
+    /// The lane of each of `items`, the spans as drawn in the order of their
+    /// starts, and how many lanes its group has. A group is a run of items
+    /// that overlap one another, directly or through others. Each item takes
+    /// the first lane free at its start.
+    private static func places(of items: [(start: Date, end: Date)]) -> [(lane: Int, lanes: Int)] {
         var places: [(lane: Int, lanes: Int)] = []
         var ends: [Date] = []
         var groupStart = 0
@@ -189,13 +215,16 @@ private struct HourRow: View {
 /// One item on the timeline, as the prototype's `b`: a 4 pt bar in its
 /// color on a pale tint of it, and one line with the title, what it is, and
 /// its status at the end. A short item centres the line, and one too short
-/// for it shows the bar and the tint alone.
+/// for it shows the bar and the tint alone. A meeting that offers "Add as
+/// meeting" is never drawn that short, so its button always shows.
 private struct TimelineItemView: View {
     let item: DayTimeline.Item
     let status: Text?
     /// The running block's part above now, drawn stronger.
     let elapsed: CGFloat
     let height: CGFloat
+    /// "Add as meeting" at its end, or `nil`.
+    let adding: AddMeeting?
 
     /// The height of the line of text, at 12.5 pt.
     private static let lineHeight: CGFloat = 15
@@ -244,12 +273,36 @@ private struct TimelineItemView: View {
                     Text(verbatim: item.title)
                         .fontWeight(.semibold)
                         .layoutPriority(2)
-                    item.timelineDetail?
-                        .foregroundStyle(Color.muted)
+                    if item.isMeeting {
+                        // A meeting's source is a short label, so it shows whole or not at all.
+                        ViewThatFits(in: .horizontal) {
+                            item.timelineDetail?
+                                .foregroundStyle(Color.muted)
+                            Color.clear.frame(width: 0, height: 0)
+                        }
+                    } else {
+                        item.timelineDetail?
+                            .foregroundStyle(Color.muted)
+                    }
                     Spacer(minLength: 0)
-                    status?
-                        .foregroundStyle(Color.muted)
+                    if let adding {
+                        // "not tracked" goes whole before the title is cut, then the button
+                        // shortens to "Add", and it never goes.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                status?
+                                    .foregroundStyle(Color.muted)
+                                adding
+                            }
+                            adding
+                            adding.compact
+                        }
                         .layoutPriority(1)
+                    } else {
+                        status?
+                            .foregroundStyle(Color.muted)
+                            .layoutPriority(1)
+                    }
                 }
                 .font(.system(size: 12.5))
                 .lineLimit(1)
@@ -263,7 +316,12 @@ private struct TimelineItemView: View {
         }
         .clipShape(.rect(cornerRadius: corner))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.spokenLabel)
+        .accessibilityLabel(item.isNotTracked ? Text("\(item.spokenLabel), not tracked") : item.spokenLabel)
+        .accessibilityActions {
+            if let adding {
+                adding.actions
+            }
+        }
     }
 }
 
@@ -282,7 +340,9 @@ private func timelinePreview() -> some View {
             meetings: meetings, choices: counted, in: container.mainContext, now: now, calendar: .current,
         )
     }
-    return timeline.map { TodayTimeline(timeline: $0, now: now).frame(width: 650, height: 500) }
+    return timeline.map {
+        TodayTimeline(timeline: $0, now: now, workspaces: [], addMeeting: { _, _ in }).frame(width: 650, height: 500)
+    }
 }
 
 #Preview {

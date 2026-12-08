@@ -39,6 +39,10 @@ public struct DayTimeline {
         public let workspace: Workspace?
         /// Unique on the day: a meeting's occurrence, an entry or the block.
         public let id: String
+        /// Whether it is a meeting that is over and can become meeting
+        /// entries, see ``TimerEngine/offers(_:at:)``: Today marks it "not
+        /// tracked". Always `false` for an entry and the running block.
+        public let isNotTracked: Bool
 
         /// The meeting's or the running block's whole length, past the day's
         /// ends too, or an entry's length on the day.
@@ -59,7 +63,7 @@ public struct DayTimeline {
     /// The timeline of the day that holds `day` in `calendar`, with `entries`
     /// of that day, the meetings of `meetings` when it is that day, each in
     /// the workspace `choices` give its calendar, and the running block read
-    /// from `context` at `now`.
+    /// from `context` at `now`. Call it after ``TimerEngine/settle(at:)``.
     ///
     /// Pass no entries for meetings and the running block alone.
     public init(
@@ -80,19 +84,20 @@ public struct DayTimeline {
         var items: [Item] = []
         // A day's meetings read before midnight are not the next day's.
         for meeting in meetings?.bounds == bounds ? meetings?.meetings ?? [] : [] {
-            items.append(Item(
+            try items.append(Item(
                 kind: .meeting(meeting),
                 start: max(meeting.start, bounds.start),
                 end: min(meeting.end, bounds.end),
                 workspace: choices.workspaceID(of: meeting).flatMap { workspaces[$0] },
                 id: "meeting \(meeting.id) \(meeting.start.timeIntervalSinceReferenceDate)",
+                isNotTracked: engine.offers(meeting, at: now),
             ))
         }
         let runningID = running?.persistentModelID
         for entry in entries where runningID == nil || entry.entry.block?.persistentModelID != runningID {
             items.append(Item(
                 kind: .entry(entry), start: entry.start, end: entry.end, workspace: entry.entry.workspace,
-                id: "entry \(entry.entry.id)",
+                id: "entry \(entry.entry.id)", isNotTracked: false,
             ))
         }
         if let running {
@@ -102,7 +107,7 @@ public struct DayTimeline {
             if start < end {
                 items.append(Item(
                     kind: .runningBlock(running, status), start: start, end: end, workspace: running.workspace,
-                    id: "block \(running.id)",
+                    id: "block \(running.id)", isNotTracked: false,
                 ))
             }
         }

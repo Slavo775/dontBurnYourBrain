@@ -23,16 +23,20 @@ private enum V3MigrationPlan: SchemaMigrationPlan {
 /// The sample set at `now` with its history, as a Dev build of version 3 wrote it into `folder`,
 /// and what it wrote.
 private func writeV3Store(in folder: URL, now: Date) throws -> [String] {
+    let sample = try ModelContext(ModelStore.inMemory())
+    try SampleData.seed(into: sample, now: now)
+    try SampleData.seedHistory(into: sample, now: now, calendar: prague)
+    try sample.save()
+
     let schema = Schema(versionedSchema: SchemaV3.self)
     let configuration = ModelConfiguration(
         schema: schema, url: folder.appending(path: ModelStore.fileName), cloudKitDatabase: .none,
     )
     let container = try ModelContainer(for: schema, migrationPlan: V3MigrationPlan.self, configurations: configuration)
     let context = ModelContext(container)
-    try SampleData.seed(into: context, now: now)
-    try SampleData.seedHistory(into: context, now: now, calendar: prague)
+    try insertVersion3Copy(of: sample, into: context)
     try context.save()
-    return try contents(context)
+    return try contents(sample)
 }
 
 /// What a store holds, model by model, to compare it before and after.

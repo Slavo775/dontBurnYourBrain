@@ -49,6 +49,17 @@ private func reviewContents(_ context: ModelContext) throws -> [String] {
     let now = local(12, 4, 14)
     try withTemporaryFolder { folder in
         let (written, review) = try {
+            let sample = try ModelContext(ModelStore.inMemory())
+            try SampleData.seed(into: sample, now: now)
+            try SampleData.seedHistory(into: sample, now: now, calendar: prague)
+            try SampleData.seedReview(into: sample, now: now, calendar: prague)
+            let webShop = try #require(try sample.fetch(FetchDescriptor<Project>()).first { $0.name == "Web shop" })
+            let change = ReviewChange(day: local(12, 2), projectID: webShop.id, issueKey: "ACM-412")
+            change.minutes = 95
+            change.comment = "Checkout"
+            sample.insert(change)
+            try sample.save()
+
             let schema = Schema(versionedSchema: SchemaV4.self)
             let configuration = ModelConfiguration(
                 schema: schema, url: folder.url.appending(path: ModelStore.fileName), cloudKitDatabase: .none,
@@ -57,16 +68,18 @@ private func reviewContents(_ context: ModelContext) throws -> [String] {
                 for: schema, migrationPlan: V4MigrationPlan.self, configurations: configuration,
             )
             let context = ModelContext(container)
-            try SampleData.seed(into: context, now: now)
-            try SampleData.seedHistory(into: context, now: now, calendar: prague)
-            try SampleData.seedReview(into: context, now: now, calendar: prague)
-            let webShop = try #require(try context.fetch(FetchDescriptor<Project>()).first { $0.name == "Web shop" })
-            let change = ReviewChange(day: local(12, 2), projectID: webShop.id, issueKey: "ACM-412")
-            change.minutes = 95
-            change.comment = "Checkout"
-            context.insert(change)
+            try insertVersion3Copy(of: sample, into: context)
+            // A review change is the same model in version 4 as now.
+            for old in try sample.fetch(FetchDescriptor<ReviewChange>()) {
+                let copy = ReviewChange(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
+                copy.id = old.id
+                copy.minutes = old.minutes
+                copy.comment = old.comment
+                copy.isLeftOut = old.isLeftOut
+                context.insert(copy)
+            }
             try context.save()
-            return try (counts(context), reviewContents(context))
+            return try (counts(sample), reviewContents(sample))
         }()
         #expect(written["ReviewChange"] ?? 0 > 0)
         #expect(written["IssueLink"] ?? 0 > 3)

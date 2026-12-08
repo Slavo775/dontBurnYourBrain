@@ -486,6 +486,18 @@ Opened with ⌘O. It is used a few times a week, so it can afford detail. A side
 - On the right, a summary: "Planned 6:00 of 8:00", then done and planned hours per workspace and for meetings, and a line such as "2 hours of the day have no plan yet."
 - The plan never starts a timer by itself. When a planned block is due, the app asks, and one click or key starts it.
 
+### The meeting question
+
+What card 129 builds, in `Apps/Mac/MeetingQuestionView.swift`, with the rules in `MeetingEntries.swift` in `DontBurnCore` and the Today button in `AddMeeting.swift`. These are the owner's decisions on card 129, 8 Dec.
+
+- **When.** Once, after a meeting that ended while a block's work ran during it, and never live. It is kept in memory. A newer meeting replaces it, and a meeting that ended before launch is left to Today.
+- **Where and look.** At the top of the compact panel, quiet, with no notification and no sound, and it never opens the panel. It follows the question about time away: a title naming the meeting, and two rows, "Meeting" and "Not a meeting". It never shows while a question about time away waits.
+- **No keys.** The rows take no keys. A click answers.
+- **Answers.** "Meeting" takes the whole meeting, see [features.md](features.md#rules-worth-fixing-early). "Not a meeting" changes nothing and the meeting is not asked about again.
+- **Time away.** When a time away overlaps such a meeting, that question's line reads "<title> was in your calendar" and lists Meeting first.
+- **Known limit.** VoiceOver lists the "Add as meeting in ..." workspaces in reverse order.
+- **Sample data.** `-DontBurnTimerState meeting`, see [dev-setup.md](dev-setup.md).
+
 ### The timeline in Today
 
 What card 128 builds, in `Apps/Mac/TodayTimeline.swift`, fed by `DayTimeline` in `DontBurnCore`. These are the owner's decisions on card 128, 7 Dec.
@@ -496,6 +508,8 @@ What card 128 builds, in `Apps/Mac/TodayTimeline.swift`, fed by `DayTimeline` in
 - **The running block** is shown whole, from its start to its planned end, in place of its own entries. It reads "running, 1:24 left", "paused, 1:24 left" or "on a break, 0:04 left", and keeps its real end and time left past midnight.
 - **Overlap.** Overlapping items share the width in lanes. An item under about 19 minutes shows only its bar. A line marks now, and the running item's text never sits under it.
 - **VoiceOver** reads the items in time order, such as "Meeting from 9:30 to 10:00, Acme weekly, Acme".
+- **Not tracked (card 129).** A counted meeting that is over and not taken is marked "not tracked", with a small neutral "Add as meeting" button at its end. For a calendar with no workspace the button is a menu of workspaces. A short one is drawn at least 30 minutes tall until it is added. In a narrow lane "not tracked" goes whole before the title is cut, then the button reads "Add", and it never goes. VoiceOver adds ", not tracked".
+- **A source label** such as "Acme calendar" is shown whole or not at all, never cut. This holds for meeting items from card 128 too.
 - **Not built yet** (card #133): clicking a gap to add a block, dragging, resizing, the summary on the right and "Plan tomorrow". The rest of this section is the plan for them.
 
 What the shared package decides since card #132 (`DayPlan`, `DayPlanner` and `WorkingHours` in `DontBurnCore`; no interface yet, that is cards #133 and #134):

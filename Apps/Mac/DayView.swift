@@ -130,7 +130,7 @@ struct DayView: View {
             let tally = RangeTotals.tally([log])
             Group {
                 if let timeline = shownTimeline(of: log, at: now) {
-                    TodayTimeline(timeline: timeline, now: now)
+                    TodayTimeline(timeline: timeline, now: now, workspaces: workspaces, addMeeting: add)
                 } else if log.items.isEmpty {
                     // As in Week and Month, an empty day shows the note alone.
                     ContentUnavailableView(
@@ -206,6 +206,30 @@ struct DayView: View {
                 .error("Could not read a day's entries: \(error.localizedDescription)")
             return nil
         }
+    }
+
+    /// The active workspaces, in their order, that "Add as meeting" offers for
+    /// a calendar with none, or none once the reason they could not be read is logged.
+    private var workspaces: [Workspace] {
+        do {
+            return try WorkspaceRoster(context: context).activeWorkspaces()
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                .error("Could not read the workspaces: \(error.localizedDescription)")
+            return []
+        }
+    }
+
+    /// Takes `meeting` as meeting entries now, in the workspace `workspaceID`.
+    private func add(_ meeting: CalendarEvent, in workspaceID: UUID) {
+        do {
+            try TimerEngine(context: context).take(meeting, in: workspaceID, at: fixedTime ?? .now)
+        } catch {
+            // The error alone, never the meeting's title.
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                .error("Could not add a meeting: \(error.localizedDescription)")
+        }
+        onChange()
     }
 
     private func delete(_ entry: TimeEntry) {

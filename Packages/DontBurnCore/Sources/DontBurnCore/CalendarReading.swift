@@ -73,6 +73,11 @@ public struct CalendarEvent: Hashable, Sendable {
     /// The event's identifier. Occurrences of a repeating event can share it,
     /// so with ``start`` it names one occurrence.
     public let id: String
+    /// The occurrence's identity, which stays when the event moves, on this
+    /// Mac and on others: for EventKit, the server's identifier, with the
+    /// original start of one occurrence of a repeating event. An entry made
+    /// from the meeting keeps it, see ``TimeEntry/calendarEventKey``.
+    public let key: String
     /// The ``EventCalendar/id`` of the calendar the event is in.
     public let calendarID: String
     /// The event's title. Shown, never logged.
@@ -90,9 +95,11 @@ public struct CalendarEvent: Hashable, Sendable {
     /// Whether anyone besides the user is invited.
     public let hasOtherAttendees: Bool
 
-    /// The event `id` in the calendar `calendarID`, from `start` to `end`.
+    /// The event `id` in the calendar `calendarID`, from `start` to `end`,
+    /// whose ``key`` is `key`, or `id` without one.
     public init(
         id: String,
+        key: String? = nil,
         calendarID: String,
         title: String,
         start: Date,
@@ -103,6 +110,7 @@ public struct CalendarEvent: Hashable, Sendable {
         hasOtherAttendees: Bool = true,
     ) {
         self.id = id
+        self.key = key ?? id
         self.calendarID = calendarID
         self.title = title
         self.start = start

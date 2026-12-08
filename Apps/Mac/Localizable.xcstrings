@@ -63,6 +63,9 @@
         }
       }
     },
+    "%@ was in your calendar" : {
+
+    },
     "%@ · %@" : {
       "localizations" : {
         "en" : {
@@ -116,6 +119,9 @@
     "%@, Dev build" : {
 
     },
+    "%@, not tracked" : {
+
+    },
     "%@, on a break" : {
 
     },
@@ -131,6 +137,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@. %2$@ In all, %3$@."
+          }
+        }
+      }
+    },
+    "%@. In your calendar from %@ to %@. Was it a meeting?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@. In your calendar from %2$@ to %3$@. Was it a meeting?"
           }
         }
       }
@@ -380,6 +396,12 @@
     "Add an issue" : {
 
     },
+    "Add as meeting" : {
+
+    },
+    "Add as meeting in %@" : {
+
+    },
     "Add entry" : {
 
     },
@@ -470,8 +492,15 @@
     "Away for %@" : {
 
     },
-    "Away for %@. Was it work?" : {
-
+    "Away for %@. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Away for %1$@. %2$@"
+          }
+        }
+      }
     },
     "Back" : {
 
@@ -808,6 +837,9 @@
     "If the shortcut doesn't open the switcher, another app may use it." : {
 
     },
+    "In your calendar %@. Was it a meeting?" : {
+
+    },
     "Include %@" : {
 
     },
@@ -1064,6 +1096,9 @@
 
     },
     "None" : {
+
+    },
+    "Not a meeting" : {
 
     },
     "Note" : {
@@ -2134,6 +2169,9 @@
 
     },
     "not sent" : {
+
+    },
+    "not tracked" : {
 
     },
     "nothing changes" : {

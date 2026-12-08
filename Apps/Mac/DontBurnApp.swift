@@ -60,7 +60,7 @@ struct DontBurnApp: App {
             idleBreak: scenario?.idleBreak(at: now),
             awaySettings: awaySettings,
             idleTime: idleCycle.map { SimulatedIdleTime(launch: .now, cycle: $0) } ?? SystemIdleTime(),
-            timeAway: scenario?.timeAway(at: now),
+            timeAway: scenario?.timeAway(at: now), meetingQuestion: scenario?.meetingQuestion(at: now),
         )
         _awaySettings = State(initialValue: awaySettings)
         let trackers = Self.trackers(sampleData: sampleData, container: container)
