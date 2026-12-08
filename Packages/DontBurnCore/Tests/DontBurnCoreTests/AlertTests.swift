@@ -162,8 +162,10 @@ struct AlertPlanTests {
         #expect(plan == [PlannedAlert(kind: .blockEnd, date: at(60), workspace: "Acme")])
     }
 
-    @Test func `the standard settings switch the warning off, and every end and both session alerts on`() {
-        let standard: Set<AlertKind> = [.blockEnd, .breakEnd, .focusEnd, .sessionWaiting, .sessionFinished]
+    @Test func `the standard settings switch every alert on but the warning, a due planned block too`() {
+        let standard: Set<AlertKind> = [
+            .blockEnd, .breakEnd, .focusEnd, .plannedBlockDue, .sessionWaiting, .sessionFinished,
+        ]
         #expect(AlertSettings.standard.notifications == standard)
         #expect(AlertSettings.standard.sounds == standard)
     }
