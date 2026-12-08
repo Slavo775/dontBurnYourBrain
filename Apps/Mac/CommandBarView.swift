@@ -110,12 +110,23 @@ private struct ResultRow: View {
     }
 
     @ViewBuilder private var icon: some View {
-        if let workspace {
-            WorkspaceDot(color: workspace.color)
+        if case .takeDayOff = result.action {
+            dayOffIcon
+        } else if case .takeBackDayOff = result.action {
+            dayOffIcon
+        } else if let workspace {
+            // Outlined while the start asks first, as the hatched row in the panel.
+            WorkspaceDot(color: workspace.color, isOutlined: result.timeOff?.asksBeforeStart == true)
         } else {
             Image(systemName: symbol)
                 .foregroundStyle(Color.muted)
         }
+    }
+
+    /// The away icon of a day off, in its workspace's colour, or muted for every workspace.
+    private var dayOffIcon: some View {
+        Image(systemName: awaySymbol)
+            .foregroundStyle(workspace?.color.color ?? Color.muted)
     }
 
     /// The workspace a start or a day off names, or `nil` for any other row.
@@ -149,7 +160,7 @@ private struct ResultRow: View {
         case .startBreak, .plannedBreak, .endBreak: "cup.and.heat.waves"
         case .extend: "plus"
         case .endBlock: "stop"
-        case .takeDayOff, .takeBackDayOff: "rectangle.portrait.and.arrow.right"
+        case .takeDayOff, .takeBackDayOff: awaySymbol
         }
     }
 

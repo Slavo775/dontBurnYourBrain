@@ -101,7 +101,7 @@ enum MenuBarImage {
             switch self {
             // The prototype's cup is drawn in outline, with steam above it.
             case .cup: "cup.and.heat.waves"
-            case .away: "rectangle.portrait.and.arrow.right"
+            case .away: awaySymbol
             case .dot, .outline: nil
             }
         }

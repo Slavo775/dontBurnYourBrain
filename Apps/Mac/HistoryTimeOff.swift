@@ -3,39 +3,80 @@ import os
 import SwiftData
 import SwiftUI
 
-/// History's marks of the time off in `interval`, in Day, Week and Month, so
-/// a short week does not look like forgotten time: one line per day and
-/// workspace with time off, such as "Mon 7 Dec: Globex out of office all
-/// day, worked anyway". Nothing while there is none.
+/// One day's time off as History marks it, so a short week does not look
+/// like forgotten time.
+struct DayTimeOff: Identifiable {
+    /// The day's start.
+    let day: Date
+    /// One per workspace with time off, and one for every workspace.
+    let notes: [Note]
+
+    var id: Date {
+        day
+    }
+
+    /// One workspace's time off on the day.
+    struct Note: Identifiable {
+        let note: TimeOffNote
+        /// The workspace, or `nil` for every workspace.
+        let workspace: Workspace?
+
+        var id: UUID? {
+            note.workspaceID
+        }
+
+        /// The hatching's colour: the workspace's, or grey for every workspace.
+        var color: Color {
+            workspace?.color.color ?? Color.muted
+        }
+
+        /// The chart's short mark: "Globex off", or "Day off" for every workspace.
+        var mark: String {
+            workspace.map { String(localized: "\($0.name.shownName) off") } ?? String(localized: "Day off")
+        }
+
+        /// "**Globex out of office** all day", with ", worked anyway" when he
+        /// worked during it, or "part of the day" when it did not cover the
+        /// working hours. A day off of every workspace says "Every workspace".
+        var sentence: AttributedString {
+            let name = workspace?.name.shownName ?? String(localized: "Every workspace")
+            return switch (note.isAllDay, note.isWorkedAnyway) {
+            case (true, false): AttributedString(localized: "**\(name) out of office** all day")
+            case (true, true): AttributedString(localized: "**\(name) out of office** all day, worked anyway")
+            case (false, false): AttributedString(localized: "**\(name) out of office** part of the day")
+            case (false, true):
+                AttributedString(localized: "**\(name) out of office** part of the day, worked anyway")
+            }
+        }
+
+        /// ``sentence`` as plain words, for VoiceOver.
+        var spoken: String {
+            String(sentence.characters)
+        }
+    }
+}
+
+/// Reads History's time off in `interval` and hands `content` one
+/// ``DayTimeOff`` per day that has any, in day order.
 ///
 /// The Out of office entries of the range are read from the calendars once
 /// for it and never kept, see ``CalendarConnection/days(in:calendar:)``, and
 /// today's follow the calendars as Today does. Without a calendar, or while
 /// it cannot be read, only days off by hand show.
-struct TimeOffMarks: View {
+struct TimeOffReader<Content: View>: View {
     let context: ModelContext
     let interval: DateInterval
+    @ViewBuilder let content: ([DayTimeOff]) -> Content
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     /// Each day of `interval`, with the entries read once for it.
     @State private var days: [MeetingDay] = []
 
     var body: some View {
-        let lines = lines
-        VStack(alignment: .leading, spacing: 4) {
-            // By place, since two workspaces may share a name.
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                Label(line, systemImage: "rectangle.portrait.and.arrow.right")
+        content(timeOff)
+            .task(id: interval) {
+                await read()
             }
-        }
-        .font(.system(size: 12))
-        .foregroundStyle(Color.muted)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20)
-        .padding(.vertical, lines.isEmpty ? 0 : 8)
-        .task(id: interval) {
-            await read()
-        }
     }
 
     /// Reads the days of `interval` with their entries, or without any once
@@ -52,23 +93,23 @@ struct TimeOffMarks: View {
         }
     }
 
-    /// One line per day and workspace with time off, in day order, or none
-    /// once the reason they could not be read is logged.
-    private var lines: [String] {
+    /// The days with time off, or none once the reason they could not be read is logged.
+    private var timeOff: [DayTimeOff] {
         do {
             let workspaces = try Dictionary(
                 context.fetch(FetchDescriptor<Workspace>()).map { ($0.id, $0) },
                 uniquingKeysWith: { first, _ in first },
             )
-            return try days.flatMap { day -> [String] in
+            return try days.compactMap { day -> DayTimeOff? in
                 // Today's entries as the calendars hold them now.
                 let read = calendars?.today.flatMap { $0.bounds == day.bounds ? $0 : nil } ?? day
-                return try TimeOffDay(read, in: context).notes().compactMap { note -> String? in
+                let notes = try TimeOffDay(read, in: context).notes().compactMap { note -> DayTimeOff.Note? in
                     let workspace = note.workspaceID.flatMap { workspaces[$0] }
                     // The time off of a workspace that is gone shows no more.
                     guard note.workspaceID == nil || workspace != nil else { return nil }
-                    return Self.line(note, workspace: workspace, on: day.bounds.start)
+                    return DayTimeOff.Note(note: note, workspace: workspace)
                 }
+                return notes.isEmpty ? nil : DayTimeOff(day: day.bounds.start, notes: notes)
             }
         } catch {
             Self.log.error("Could not read the time off of History: \(error.localizedDescription)")
@@ -76,19 +117,56 @@ struct TimeOffMarks: View {
         }
     }
 
-    /// "Mon 7 Dec: Globex out of office all day", with ", worked anyway"
-    /// when he worked during it, or "part of the day" when it did not cover
-    /// the working hours. A day off of every workspace says "Every workspace".
-    private static func line(_ note: TimeOffNote, workspace: Workspace?, on day: Date) -> String {
-        let date = day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-        let name = workspace?.name.shownName ?? String(localized: "Every workspace")
-        return switch (note.isAllDay, note.isWorkedAnyway) {
-        case (true, false): String(localized: "\(date): \(name) out of office all day")
-        case (true, true): String(localized: "\(date): \(name) out of office all day, worked anyway")
-        case (false, false): String(localized: "\(date): \(name) out of office part of the day")
-        case (false, true): String(localized: "\(date): \(name) out of office part of the day, worked anyway")
+    private static var log: Logger {
+        Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "timeOff")
+    }
+}
+
+/// A day in History: one hatched band per workspace with time off, as
+/// Today's, with no button. Nothing on a day without.
+struct DayTimeOffBands: View {
+    let notes: [DayTimeOff.Note]
+
+    var body: some View {
+        if !notes.isEmpty {
+            VStack(spacing: 8) {
+                ForEach(notes) { note in
+                    TimeOffBand(color: note.color, text: note.sentence)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
         }
     }
+}
 
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "timeOff")
+/// Under the chart of Week and Month: each day's time off in words, one
+/// line per day and workspace, such as "Tue 8 Dec  **Globex out of office**
+/// all day, worked anyway". The chart marks the same days.
+struct TimeOffList: View {
+    let days: [DayTimeOff]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Time off")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.muted)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(days) { day in
+                ForEach(day.notes) { note in
+                    HStack(spacing: 10) {
+                        Image(systemName: awaySymbol)
+                            .foregroundStyle(note.color)
+                            .accessibilityHidden(true)
+                        Text(day.day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.muted)
+                            .frame(minWidth: 84, alignment: .leading)
+                        Text(strongInInk(note.sentence))
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
 }

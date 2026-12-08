@@ -7,6 +7,51 @@ import SwiftUI
 // left out while nothing is off, so with no Out of office entry and no day
 // off by hand nothing here shows. Out of office titles are never shown or logged.
 
+/// The prototype's `i-away`, a door with an arrow out: the menu bar's Off,
+/// the Day off page, Today's bands, History's marks and the command bar.
+let awaySymbol = "rectangle.portrait.and.arrow.right"
+
+/// The prototype's hatching for time off: stripes at 135°, 5 pt of `color`
+/// at 17 % and 5 pt at 6 % over the surface. It means "not working time"
+/// wherever it shows, and words beside it always say so too.
+struct Hatching: View {
+    let color: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let whole = Path(CGRect(origin: .zero, size: size))
+            context.fill(whole, with: .color(Color.surface))
+            context.fill(whole, with: .color(color.opacity(0.06)))
+            // Stripes along x + y = c, 10 pt apart and 5 pt wide across them.
+            let step = 10 * 2.squareRoot(), width = step / 2, height = size.height
+            var stripes = Path()
+            var start: CGFloat = 0
+            while start < size.width + height {
+                stripes.addLines([
+                    CGPoint(x: start, y: 0), CGPoint(x: start + width, y: 0),
+                    CGPoint(x: start + width - height, y: height), CGPoint(x: start - height, y: height),
+                ])
+                stripes.closeSubpath()
+                start += step
+            }
+            // 11.7 % over the 6 % mixes to the prototype's 17 %.
+            context.fill(stripes, with: .color(color.opacity(0.117)))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// `text`, with its strong part in ink and the rest muted, as the
+/// prototype's `m-ooo` writes "**Globex is out of office** all day".
+func strongInInk(_ text: AttributedString) -> AttributedString {
+    var text = text
+    for run in text.runs {
+        let isStrong = run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true
+        text[run.range].foregroundColor = isStrong ? Color.ink : Color.muted
+    }
+    return text
+}
+
 /// How `off` reads on a workspace's row: "Out of office all day", "Out of
 /// office until 13:00", "Out of office for the rest of the day" or "Out of
 /// office from 14:00". A day off by hand reads the same.
@@ -83,13 +128,24 @@ struct DayOffPart: View {
     let navigation: PanelNavigation
 
     var body: some View {
-        PanelTitle("Day off") {
-            Text(who)
-                .font(.system(size: 12))
+        // The prototype's `m-awayic` tile beside the title.
+        HStack(spacing: 10) {
+            Image(systemName: awaySymbol)
+                .font(.system(size: 15))
                 .foregroundStyle(Color.muted)
-                .lineLimit(1)
-        } trailing: {
-            ExpandButton(navigation: navigation)
+                .frame(width: 36, height: 36)
+                .background(Color.sunken, in: .rect(cornerRadius: 10))
+                .accessibilityHidden(true)
+            PanelTitle("Day off") {
+                Text(who)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.muted)
+                    // Three names wrap rather than lose one.
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            } trailing: {
+                ExpandButton(navigation: navigation)
+            }
         }
         VStack(alignment: .leading, spacing: 2) {
             Text("No reminders today")
@@ -115,15 +171,19 @@ struct DayOffPart: View {
         .buttonStyle(.plain)
     }
 
-    /// Who is off: "You took the day off" while a day off by hand takes every
-    /// workspace, otherwise "Out of office: Acme and Globex".
+    /// Who is off, as the prototype says it: "You took the day off" while a
+    /// day off by hand takes every workspace, otherwise "Globex is out of
+    /// office" or "Acme and Globex are out of office".
     private var who: String {
         let bands = countdown.dayOff.bands(of: countdown.workspaces)
         if bands.contains(where: { $0.workspace == nil }) {
             return String(localized: "You took the day off")
         }
-        let names = bands.compactMap { $0.workspace?.name.shownName }.formatted(.list(type: .and))
-        return String(localized: "Out of office: \(names)")
+        let names = bands.compactMap { $0.workspace?.name.shownName }
+        guard names.count > 1 else {
+            return names.first.map { String(localized: "\($0) is out of office") } ?? ""
+        }
+        return String(localized: "\(names.formatted(.list(type: .and))) are out of office")
     }
 }
 
@@ -137,6 +197,9 @@ struct TimeOffBands: View {
     let now: Date
     /// The active workspaces, in their order.
     let workspaces: [Workspace]
+    /// The room on the left: past the hours' gutter over the timeline, so
+    /// the bands line up with its items, as the prototype draws them.
+    var leading: CGFloat = 20
     let onChange: () -> Void
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
@@ -145,22 +208,16 @@ struct TimeOffBands: View {
         if let dayOff, case let bands = dayOff.bands(of: workspaces), !bands.isEmpty {
             VStack(spacing: 8) {
                 ForEach(bands) { band in
-                    HStack(spacing: 10) {
-                        Image(systemName: "rectangle.portrait.and.arrow.right")
-                            .foregroundStyle(band.workspace?.color.color ?? Color.muted)
-                            .accessibilityHidden(true)
-                        Text(Self.text(of: band))
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    TimeOffBand(color: band.workspace?.color.color ?? Color.muted, text: Self.text(of: band)) {
                         Button("Work anyway") {
                             workAnyway(dayOff.marksWorkedAnyway(for: band.workspace?.id))
                         }
+                        .buttonStyle(PanelButtonStyle(isOnSurface: true))
                     }
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 44)
-                    .background(Color.sunken, in: .rect(cornerRadius: 8))
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.leading, leading)
+            .padding(.trailing, 28)
             .padding(.vertical, 8)
         }
     }
@@ -188,16 +245,77 @@ struct TimeOffBands: View {
         onChange()
     }
 
-    /// "Globex is out of office all day", or "Every workspace is out of office all day".
-    private static func text(of band: DayOff.Band) -> String {
+    /// "**Globex is out of office** all day", or "**Every workspace is out of office** all day".
+    private static func text(of band: DayOff.Band) -> AttributedString {
         let name = band.workspace?.name.shownName ?? String(localized: "Every workspace")
         return switch band.off {
-        case .allDay: String(localized: "\(name) is out of office all day")
-        case let .until(end): String(localized: "\(name) is out of office until \(timeOfDay(end))")
-        case .restOfDay: String(localized: "\(name) is out of office for the rest of the day")
-        case let .from(start): String(localized: "\(name) is out of office from \(timeOfDay(start))")
+        case .allDay: AttributedString(localized: "**\(name) is out of office** all day")
+        case let .until(end): AttributedString(localized: "**\(name) is out of office** until \(timeOfDay(end))")
+        case .restOfDay: AttributedString(localized: "**\(name) is out of office** for the rest of the day")
+        case let .from(start): AttributedString(localized: "**\(name) is out of office** from \(timeOfDay(start))")
         }
     }
 
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "timeOff")
+}
+
+/// One band of time off, as the prototype's `m-ooo`: hatched in `color`,
+/// with a 4 pt bar of it on the left, the away icon, the words with their
+/// strong part in ink, and `action` at the end. Today's bands and a day in
+/// History use it.
+struct TimeOffBand<Action: View>: View {
+    let color: Color
+    let text: AttributedString
+    @ViewBuilder let action: Action
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: awaySymbol)
+                .font(.system(size: 15))
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
+            Text(strongInInk(text))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            action
+        }
+        .font(.system(size: 12.5))
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 6)
+        .frame(minHeight: 44)
+        .background { Hatching(color: color) }
+        .overlay(alignment: .leading) { color.frame(width: 4) }
+        .clipShape(.rect(cornerRadius: 8))
+    }
+}
+
+extension TimeOffBand where Action == EmptyView {
+    /// A band with no button, as History marks a day.
+    init(color: Color, text: AttributedString) {
+        self.init(color: color, text: text) { EmptyView() }
+    }
+}
+
+#Preview("Time off") {
+    let name = "Globex"
+    VStack(alignment: .leading, spacing: 12) {
+        StartRow(key: "2", hatching: .indigo) {
+            WorkspaceDot(color: .indigo, isOutlined: true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: name)
+                    .fontWeight(.semibold)
+                Text(outOfOfficeText(.allDay))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.muted)
+            }
+        }
+        let text = AttributedString(localized: "**\(name) is out of office** all day")
+        TimeOffBand(color: WorkspaceColor.indigo.color, text: text) {
+            Button("Work anyway") {}
+                .buttonStyle(PanelButtonStyle(isOnSurface: true))
+        }
+    }
+    .padding(20)
+    .frame(width: 520)
+    .panelSurface()
 }

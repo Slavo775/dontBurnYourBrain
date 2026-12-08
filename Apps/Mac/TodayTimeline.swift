@@ -263,7 +263,12 @@ private struct TimelineItemView: View {
         ZStack(alignment: isCentred ? .leading : .topLeading) {
             // The tint is the item's own view, so one too short for its line still shows.
             Color.surface
-            item.barColor.opacity(0.14)
+            if item.isCounted {
+                item.barColor.opacity(0.14)
+            } else {
+                // A meeting of a workspace that is off, hatched as the prototype's `b.off`. Its words say so too.
+                Hatching(color: item.barColor)
+            }
             item.barColor.opacity(0.2)
                 .frame(height: elapsed)
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -271,13 +276,19 @@ private struct TimelineItemView: View {
                 // In a narrow lane the detail gives way first, then the status, and the title last.
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(verbatim: item.title)
-                        .fontWeight(.semibold)
+                        .fontWeight(item.isCounted ? .semibold : .medium)
+                        .foregroundStyle(item.isCounted ? Color.ink : Color.muted)
                         .layoutPriority(2)
                     if item.isMeeting {
-                        // A meeting's source is a short label, so it shows whole or not at all.
+                        // A meeting's source is a short label, so it shows whole or not at all. One
+                        // that is not counted keeps "not counted", so the hatching never speaks alone.
                         ViewThatFits(in: .horizontal) {
                             item.timelineDetail?
                                 .foregroundStyle(Color.muted)
+                            if !item.isCounted {
+                                Text("not counted")
+                                    .foregroundStyle(Color.muted)
+                            }
                             Color.clear.frame(width: 0, height: 0)
                         }
                     } else {

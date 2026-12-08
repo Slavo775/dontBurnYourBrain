@@ -42,17 +42,17 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        Group {
+        TimeOffReader(context: context, interval: shownInterval) { timeOff in
             switch mode {
             case .day:
                 DayView(context: context, fixedTime: fixedTime, historyDay: $day, onChange: onChange)
+                    // Above the day, so its own parts keep their places.
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        DayTimeOffBands(notes: timeOff.first?.notes ?? [])
+                    }
             case .week, .month:
-                RangeView(context: context, fixedTime: fixedTime, range: $range, open: open)
+                RangeView(context: context, fixedTime: fixedTime, range: $range, timeOff: timeOff, open: open)
             }
-        }
-        // Above the day, the week or the month, so their own parts keep their places.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            TimeOffMarks(context: context, interval: shownInterval)
         }
         .toolbar {
             // At the right of the header, after the title, as in the prototype.

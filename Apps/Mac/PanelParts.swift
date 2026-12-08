@@ -94,6 +94,9 @@ struct PanelButtonStyle: ButtonStyle {
     var isProminent = false
     /// The prototype's `big` one, a window's main action, such as Time review's Send.
     var isLarge = false
+    /// The surface with a hairline, for a button on a tinted or hatched band,
+    /// such as Today's "Work anyway".
+    var isOnSurface = false
 
     @Environment(\.isEnabled) private var isEnabled
 
@@ -105,6 +108,11 @@ struct PanelButtonStyle: ButtonStyle {
             .padding(.horizontal, isLarge ? 18 : 12)
             .padding(.vertical, isLarge ? 12 : 8)
             .background(background(isPressed: configuration.isPressed), in: .rect(cornerRadius: corner))
+            .overlay {
+                if isOnSurface {
+                    RoundedRectangle(cornerRadius: corner).strokeBorder(Color.line)
+                }
+            }
             .contentShape(.rect(cornerRadius: corner))
             .opacity(isEnabled ? 1 : 0.45)
     }
@@ -113,16 +121,23 @@ struct PanelButtonStyle: ButtonStyle {
         if isProminent {
             return Color.ink.opacity(isPressed ? 0.8 : 1)
         }
+        if isOnSurface {
+            return isPressed ? Color.sunken : Color.surface
+        }
         return isPressed ? Color.line : Color.sunken
     }
 }
 
+/// A workspace's dot, or its outline for a workspace that is off, as the
+/// prototype's `m-start.away` draws it.
 struct WorkspaceDot: View {
     let color: WorkspaceColor
+    var isOutlined = false
 
     var body: some View {
         Circle()
-            .fill(color.color)
+            .fill(isOutlined ? Color.clear : color.color)
+            .strokeBorder(isOutlined ? color.color : Color.clear, lineWidth: 1.5)
             .frame(width: 10, height: 10)
     }
 }

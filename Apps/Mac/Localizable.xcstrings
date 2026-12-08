@@ -1,10 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
     "%@ %@ is removed for good." : {
 
     },
     "%@ (archived)" : {
+
+    },
+    "%@ are out of office" : {
 
     },
     "%@ block finished" : {
@@ -47,31 +60,8 @@
     "%@ is not running." : {
 
     },
-    "%@ is out of office all day" : {
+    "%@ is out of office" : {
 
-    },
-    "%@ is out of office for the rest of the day" : {
-
-    },
-    "%@ is out of office from %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ is out of office from %2$@"
-          }
-        }
-      }
-    },
-    "%@ is out of office until %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ is out of office until %2$@"
-          }
-        }
-      }
     },
     "%@ less than tracked" : {
 
@@ -91,6 +81,9 @@
           }
         }
       }
+    },
+    "%@ off" : {
+
     },
     "%@ was in your calendar" : {
 
@@ -160,6 +153,9 @@
     "%@, running" : {
 
     },
+    "%@." : {
+
+    },
     "%@. %@ In all, %@." : {
       "localizations" : {
         "en" : {
@@ -192,46 +188,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@. Work, %2$@. Breaks, %3$@. Total, %4$@."
-          }
-        }
-      }
-    },
-    "%@: %@ out of office all day" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: %2$@ out of office all day"
-          }
-        }
-      }
-    },
-    "%@: %@ out of office all day, worked anyway" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: %2$@ out of office all day, worked anyway"
-          }
-        }
-      }
-    },
-    "%@: %@ out of office part of the day" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: %2$@ out of office part of the day"
-          }
-        }
-      }
-    },
-    "%@: %@ out of office part of the day, worked anyway" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: %2$@ out of office part of the day, worked anyway"
           }
         }
       }
@@ -379,6 +335,44 @@
       }
     },
     "%lld waiting" : {
+
+    },
+    "**%@ is out of office** all day" : {
+
+    },
+    "**%@ is out of office** for the rest of the day" : {
+
+    },
+    "**%@ is out of office** from %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "**%1$@ is out of office** from %2$@"
+          }
+        }
+      }
+    },
+    "**%@ is out of office** until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "**%1$@ is out of office** until %2$@"
+          }
+        }
+      }
+    },
+    "**%@ out of office** all day" : {
+
+    },
+    "**%@ out of office** all day, worked anyway" : {
+
+    },
+    "**%@ out of office** part of the day" : {
+
+    },
+    "**%@ out of office** part of the day, worked anyway" : {
 
     },
     "5 minutes before a block ends" : {
@@ -1315,9 +1309,6 @@
     "Out of office until %@" : {
 
     },
-    "Out of office: %@" : {
-
-    },
     "Page" : {
 
     },
@@ -1979,6 +1970,9 @@
     "Time for a break" : {
 
     },
+    "Time off" : {
+
+    },
     "Time review" : {
 
     },
@@ -2308,6 +2302,9 @@
 
     },
     "no breaks" : {
+
+    },
+    "not counted" : {
 
     },
     "not found" : {

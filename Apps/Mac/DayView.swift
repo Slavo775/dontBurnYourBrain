@@ -45,7 +45,12 @@ struct DayView: View {
             content(day: day, now: now)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if !isHistory {
-                        TimeOffBands(context: context, now: now, workspaces: workspaces, onChange: onChange)
+                        // Past the timeline's 20 pt and its 46 pt gutter of hours, as its items.
+                        let isTimeline = !prefersList && calendars?.today != nil
+                        TimeOffBands(
+                            context: context, now: now, workspaces: workspaces, leading: isTimeline ? 66 : 20,
+                            onChange: onChange,
+                        )
                     }
                 }
         }
