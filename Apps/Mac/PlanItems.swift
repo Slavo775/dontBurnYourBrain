@@ -163,7 +163,10 @@ struct PlannedBlockItem: View {
         case .upArrow, .downArrow:
             let minutes = key.key == .upArrow ? -step : step
             (changesLength ? plan.resize : plan.move)(block, minutes)
-        case .delete, .deleteForward: plan.remove(block)
+        case .delete, .deleteForward:
+            // Let go of the focus first, so it never passes to the next block for another Delete.
+            isFocused = false
+            plan.remove(block)
         case .return, .space: plan.open(block)
         default: return .ignored
         }

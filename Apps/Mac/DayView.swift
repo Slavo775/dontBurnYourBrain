@@ -9,7 +9,8 @@ import SwiftUI
 /// and ``PlanDayButtons``. A switch in its header, ``TimelineListSwitch``,
 /// goes to the list and back.
 /// It opens on the timeline while a calendar counts or the day has a planned
-/// block, otherwise on the list, as before the plan.
+/// block, otherwise on the list, as before the plan. Its title names the
+/// shown day, see ``dayTitle(of:now:)``.
 struct DayView: View {
     let context: ModelContext
     let fixedTime: Date?
@@ -56,6 +57,7 @@ struct DayView: View {
             let now = fixedTime ?? timeline.date
             let day = isHistory ? historyDay : laterDay.flatMap { isLater($0, than: now) ? $0 : nil } ?? now
             content(day: day, now: now)
+                .navigationTitle(isHistory ? Text("History") : dayTitle(of: day, now: now))
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if !isHistory {
                         // Past the timeline's 20 pt and its 46 pt gutter of hours, as its items.
@@ -71,7 +73,6 @@ struct DayView: View {
         .animation(.snappy, value: planChanges)
         .onGeometryChange(for: Bool.self) { $0.size.width < 560 } action: { isNarrow = $0 }
         .modifier(LaterMeetings(day: laterDay, meetings: $laterMeetings))
-        .navigationTitle(isHistory ? "History" : "Today")
         .toolbar {
             if isHistory {
                 ToolbarItemGroup {

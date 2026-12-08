@@ -121,7 +121,26 @@ public struct PlanningDay {
     }
 }
 
+/// What Today calls the day it shows, see ``DayPlan/name(of:now:in:)``.
+public enum PlanDayName: Equatable, Sendable {
+    /// "Today".
+    case today
+    /// "Tomorrow".
+    case tomorrow
+    /// A later day, by its weekday's name, such as "Saturday".
+    case weekday
+}
+
 public extension DayPlan {
+    /// What Today calls the day that holds `day` at `now`, both read in
+    /// `calendar`: today, tomorrow, or a later day by its weekday. An earlier
+    /// day, which Today never shows, is today too.
+    static func name(of day: Date, now: Date, in calendar: Calendar) -> PlanDayName {
+        let today = MeetingDay.bounds(ofDayContaining: now, in: calendar)
+        guard day >= today.end else { return .today }
+        return day < MeetingDay.bounds(ofDayContaining: today.end, in: calendar).end ? .tomorrow : .weekday
+    }
+
     /// The next day from Monday to Friday after the day that holds `date`,
     /// from its midnight: tomorrow, or Monday after a Friday, a Saturday or
     /// a Sunday. "Plan tomorrow" goes there. The weekdays are fixed, not the

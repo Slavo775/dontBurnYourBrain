@@ -84,6 +84,10 @@ struct MainWindowView: View {
     var countdown: Countdown?
 
     @State private var page: WindowPage? = .today
+    /// Whether the sidebar has the keyboard focus. The window opens with it
+    /// there, so nothing on a page takes the focus by itself, such as a
+    /// planned block that Delete removes: only a click or Tab moves it.
+    @FocusState private var isSidebarFocused: Bool
     /// The latest save of the store, so a tracker added or removed in
     /// Settings shows or hides Time review at once.
     @State private var savedAt = Date.now
@@ -119,6 +123,7 @@ struct MainWindowView: View {
             .navigationSplitViewColumnWidth(210)
             .scrollContentBackground(.hidden)
             .background(Color.sunken)
+            .focused($isSidebarFocused)
         } detail: {
             Group {
                 if let context = container?.mainContext {
@@ -144,6 +149,8 @@ struct MainWindowView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.surface)
         }
+        // Read when the window first appears, and when the focus moves without a click or Tab.
+        .defaultFocus($isSidebarFocused, true)
         .environment(\.trackers, trackers)
         .environment(calendars)
         .environment(countdown)

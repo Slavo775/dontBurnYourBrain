@@ -24,7 +24,7 @@ struct PlanDayButtons: ToolbarContent {
                     laterDay = next
                     onPlan()
                 } label: {
-                    if Calendar.current.isDateInTomorrow(next) {
+                    if DayPlan.name(of: next, now: now, in: .current) == .tomorrow {
                         Text("Plan tomorrow")
                     } else {
                         Text("Plan \(next.formatted(.dateTime.weekday(.wide)))")
@@ -68,5 +68,15 @@ struct TimelineListSwitch: ToolbarContent {
         } else {
             Text(title)
         }
+    }
+}
+
+/// Today's title for the day it shows at `now`: "Today", "Tomorrow", or the
+/// weekday's name for a later day, such as "Saturday". See ``DayPlan/name(of:now:in:)``.
+func dayTitle(of day: Date, now: Date) -> Text {
+    switch DayPlan.name(of: day, now: now, in: .current) {
+    case .today: Text("Today")
+    case .tomorrow: Text("Tomorrow")
+    case .weekday: Text(day.formatted(.dateTime.weekday(.wide)))
     }
 }

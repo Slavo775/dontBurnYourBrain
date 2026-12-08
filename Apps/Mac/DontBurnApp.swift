@@ -247,7 +247,7 @@ struct DontBurnApp: App {
         do {
             if sampleData {
                 let container = try ModelStore.inMemory()
-                try SampleData.seed(into: container.mainContext, now: now)
+                try SampleData.seed(into: container.mainContext, now: now, calendar: .current)
                 try SampleData.seedHistory(into: container.mainContext, now: now, calendar: .current)
                 try SampleData.seedReview(into: container.mainContext, now: now, calendar: .current)
                 try SampleData.seedWorklogs(into: container.mainContext, now: now, calendar: .current)
