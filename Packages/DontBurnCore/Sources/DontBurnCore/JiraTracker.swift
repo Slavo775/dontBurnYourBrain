@@ -93,9 +93,7 @@ public struct JiraTracker: IssueTracking {
     static let timeout: TimeInterval = 15
 
     /// What Jira can do here.
-    public let capabilities: Set<TrackerCapability> = [
-        .listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes,
-    ]
+    public let capabilities = TrackerKind.jira.capabilities
 
     private let site: URL
     private let signIn: JiraSignIn

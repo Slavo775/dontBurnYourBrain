@@ -78,6 +78,10 @@ public final class WorklogSender {
     private let context: ModelContext
     private let timeZone: TimeZone
     private let tracker: (TrackerAccount) throws -> any IssueTracking
+    /// Each account's tracker, or why it could not be made, by the account's
+    /// identifier, made afresh by each call, so one press of Send reads an
+    /// account's sign-in once, not once per row, even after a refusal.
+    @ObservationIgnored private var made: [UUID: Result<any IssueTracking, any Error>] = [:]
 
     /// A sender over `context` that writes starts in `timeZone` and reaches
     /// each account through `tracker`.
@@ -136,7 +140,7 @@ public final class WorklogSender {
                 try context.save()
             }
             do {
-                let tracker = try tracker(account(step.accountID))
+                let tracker = try tracker(for: account(step.accountID))
                 switch step.action {
                 case .add:
                     let draft = WorklogDraft(
@@ -164,10 +168,24 @@ public final class WorklogSender {
         }
     }
 
-    /// Starts `next`, or throws ``WorklogSenderError/busy`` while other work runs.
+    /// Starts `next`, or throws ``WorklogSenderError/busy`` while other work
+    /// runs. Each call makes its trackers afresh, so a refusal in one call is
+    /// asked again in the next.
     private func start(_ next: Work) throws {
         guard work == nil else { throw WorklogSenderError.busy }
         work = next
+        made = [:]
+    }
+
+    /// The tracker of `account`, made at most once in the call that runs,
+    /// or the failure that making it threw the first time.
+    private func tracker(for account: TrackerAccount) throws -> any IssueTracking {
+        if let result = made[account.id] {
+            return try result.get()
+        }
+        let result = Result { try tracker(account) }
+        made[account.id] = result
+        return try result.get()
     }
 
     // MARK: - Preparing
@@ -178,7 +196,7 @@ public final class WorklogSender {
         var push = row.push
         if let lost = push, lost.isOutcomeUnknown, let account = row.pushAccount {
             do {
-                if let found = try await tracker(account).worklog(matching: lost.draft(in: timeZone), on: key) {
+                if let found = try await tracker(for: account).worklog(matching: lost.draft(in: timeZone), on: key) {
                     lost.adopt(found)
                 } else {
                     context.delete(lost)
@@ -197,7 +215,7 @@ public final class WorklogSender {
                 return nil
             }
             do {
-                if let found = try await tracker(account).worklog(id, on: key) {
+                if let found = try await tracker(for: account).worklog(id, on: key) {
                     let differs = found.seconds != sent.sentSeconds || found.comment != sent.sentComment
                     return step(action, for: row, account: account, push: sent, trackerHas: differs ? found : nil)
                 }
@@ -221,7 +239,7 @@ public final class WorklogSender {
         else { return nil }
         let failure: WorklogFailure
         do {
-            if try await tracker(account).issue(for: key) != nil {
+            if try await tracker(for: account).issue(for: key) != nil {
                 return step(.add, for: row, account: account, push: push, trackerHas: nil)
             }
             failure = .unknownIssue

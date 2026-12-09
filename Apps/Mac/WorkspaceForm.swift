@@ -11,7 +11,6 @@ struct WorkspaceForm: View {
     let restore: () -> Void
 
     @FocusState private var isNameFocused: Bool
-    @Environment(\.modelContext) private var context
     /// The trackers, or `nil` when they cannot be used, which leaves Round to out.
     @Environment(TrackerConnections.self) private var connections: TrackerConnections?
 
@@ -19,7 +18,7 @@ struct WorkspaceForm: View {
     /// decides, so its rounding step matters.
     private var showsRounding: Bool {
         guard let connections else { return false }
-        return TimeReview.isOffered(for: workspace) { connections.keepsTime($0, in: context) }
+        return TimeReview.isOffered(for: workspace) { connections.keepsTime($0) }
     }
 
     var body: some View {

@@ -55,7 +55,7 @@ public struct TrelloTracker: IssueTracking {
     static let maximumSignInLength = 256
 
     /// What Trello can do here: everything but keep time.
-    public let capabilities: Set<TrackerCapability> = [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
+    public let capabilities = TrackerKind.trello.capabilities
 
     private let address: URL
     private let signIn: TrelloSignIn

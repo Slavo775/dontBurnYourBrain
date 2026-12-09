@@ -149,7 +149,7 @@ struct TimeReviewView: View {
         do {
             return try TimeReview(
                 day: day, in: context, now: now, calendar: .current,
-                keepsTime: { trackers?.keepsTime($0, in: context) == true },
+                keepsTime: { trackers?.keepsTime($0) == true },
             )
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
