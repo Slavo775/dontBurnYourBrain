@@ -33,9 +33,6 @@ struct TodayTimeline: View {
     private static let itemInset: CGFloat = 8
     /// The room above the first line and below the last, for their labels.
     private static let edgeRoom: CGFloat = 16
-    /// The room the tracked items leave at their right for the words of a
-    /// past day's plan behind them.
-    static let pastStrip: CGFloat = 120
     /// The least time a meeting that offers "Add as meeting" is drawn over,
     /// so its line and its button show however short it is, as Calendar
     /// draws a short event: the height of a half-hour item.
@@ -98,8 +95,8 @@ struct TodayTimeline: View {
     /// over them. Items that overlap share the width, and the others take all
     /// of it. Time off of part of the day takes a lane as an item does. `width`
     /// runs from the first line to the right edge. A past day's plan lies
-    /// behind them in lanes of its own, and they leave ``pastStrip`` free at
-    /// their right for its words.
+    /// behind them in lanes of its own, and those that meet it leave
+    /// ``pastStrip`` free at their right for its words.
     private func items(width: CGFloat) -> some View {
         let items = timeline.items
         let ends = items.map(drawnEnd)
@@ -108,13 +105,14 @@ struct TodayTimeline: View {
         let pastSpans = past?.blocks.map { span(of: $0) } ?? []
         // VoiceOver reads a past plan's blocks among the items, in time order too.
         let order = pastSpans.isEmpty ? places : Self.places(ofUnsorted: spans + pastSpans)
-        let itemWidth = past == nil ? width : max(width - Self.pastStrip, 0)
+        let meetsPlan = Self.meetsPlan(spans, plan: pastSpans)
+        let itemWidth = { (index: Int) in meetsPlan[index] ? max(width - Self.pastStrip, 0) : width }
         return ZStack(alignment: .topLeading) {
             if let past {
                 pastLayer(past, priorities: order.dropFirst(spans.count).map(\.priority), width: width)
             }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                let slot = slot(from: item.start, to: ends[index], in: places[index], width: itemWidth)
+                let slot = slot(from: item.start, to: ends[index], in: places[index], width: itemWidth(index))
                 let elapsed = elapsed(of: item)
                 TimelineItemView(
                     item: item, status: status(of: item), elapsed: elapsed, height: slot.height, adding: adding(item),
@@ -129,7 +127,7 @@ struct TodayTimeline: View {
             }
             ForEach(Array(timeline.offHours.enumerated()), id: \.element.id) { index, off in
                 let place = places[items.count + index]
-                let slot = slot(from: off.start, to: off.end, in: place, width: itemWidth)
+                let slot = slot(from: off.start, to: off.end, in: place, width: itemWidth(items.count + index))
                 OffHoursView(off: off, day: timeline.bounds, height: slot.height)
                     .frame(width: slot.width, height: slot.height)
                     .offset(x: slot.minX, y: slot.minY)
@@ -259,6 +257,8 @@ private struct TimelineItemView: View {
     private static let lineHeight: CGFloat = 15
     /// The least room between the text and the line at now, or the item's edge.
     private static let margin: CGFloat = 3
+    /// The least height whose title may wrap: two lines and a top-aligned item's room, about 55 minutes.
+    private static let twoLines: CGFloat = 40
 
     /// Where the running item's text starts, so the line at now never
     /// crosses it: below the part that is over, as the prototype puts it, or
@@ -307,6 +307,8 @@ private struct TimelineItemView: View {
                     Text(verbatim: item.title)
                         .fontWeight(item.isCounted ? .semibold : .medium)
                         .foregroundStyle(item.isCounted ? Color.ink : Color.muted)
+                        // Too long for its lane, it wraps where two lines fit, but not in the running item.
+                        .lineLimit(elapsed == 0 && height >= Self.twoLines ? 2 : 1)
                         .layoutPriority(2)
                     if item.isMeeting {
                         // A meeting's source is a short label, so it shows whole or not at all. One
@@ -336,6 +338,13 @@ private struct TimelineItemView: View {
                             }
                             adding
                             adding.compact
+                        }
+                        .layoutPriority(1)
+                    } else if item.isNotTracked {
+                        // A past day has no "Add as meeting", and "not tracked" still goes whole.
+                        ViewThatFits(in: .horizontal) {
+                            status?.foregroundStyle(Color.muted)
+                            Color.clear.frame(width: 0, height: 0)
                         }
                         .layoutPriority(1)
                     } else {

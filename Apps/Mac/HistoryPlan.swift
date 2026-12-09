@@ -69,8 +69,11 @@ struct HistoryPlanView: View {
             ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
         layout {
             TodayTimeline(timeline: timeline, now: now, workspaces: [], addMeeting: { _, _ in }, past: past)
+                // A new timeline when the layout changes, so it scrolls to its working day again.
+                // The narrow layout kept the wide one's offset, and showed the night.
+                .id(isNarrow)
             // As Today's summary: beside the timeline, or below it under a hairline.
-            ComparisonRail(comparison: past.comparison, isCompact: isNarrow)
+            rail
                 .padding(isNarrow ? EdgeInsets(top: 14, leading: 20, bottom: 16, trailing: 28)
                     : EdgeInsets(top: 10, leading: 16, bottom: 20, trailing: 28))
                 .frame(width: isNarrow ? nil : PlanSummaryRail.width + 16 + 28, alignment: .topLeading)
@@ -82,6 +85,37 @@ struct HistoryPlanView: View {
                 }
         }
         .onGeometryChange(for: Bool.self) { $0.size.width < 620 } action: { isNarrow = $0 }
+    }
+
+    /// The headline over the numbers, as Today's "Planned 6:00 of 8:00".
+    /// Below a narrow timeline it stands left of them while it fits on one
+    /// line, as in Today, and above them otherwise.
+    @ViewBuilder
+    private var rail: some View {
+        let headline = Text("Plan against what happened")
+            .font(.system(size: 13, weight: .semibold))
+            .accessibilityAddTraits(.isHeader)
+        let numbers = ComparisonRail(comparison: past.comparison, isCompact: isNarrow)
+        if isNarrow {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 24) {
+                    headline
+                        .fixedSize()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    numbers
+                        .frame(width: PlanSummaryRail.width)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    headline
+                    numbers
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 18) {
+                headline
+                numbers
+            }
+        }
     }
 }
 
@@ -144,54 +178,85 @@ struct ComparisonRail: View {
 
 /// A block of a past day's plan, read-only: a dashed outline in its
 /// workspace's color, grey once missed, at its planned time behind what was
-/// tracked, with "planned" or "missed" and its length at its right, where
-/// the tracked items leave room. The outline and the words, not the color,
-/// tell it from done work.
+/// tracked. Its words stand in the strip the tracked items leave at its
+/// right, as a planned block's in Today: the workspace's name, in ink or
+/// grey once missed, then "planned" or "missed" and the length, on one line
+/// when the block is short. The outline and the words, not the color, tell
+/// it from done work, and the name says whose it was once it is grey.
 struct PastPlannedItem: View {
     let block: PastPlan.Block
     let height: CGFloat
 
     var body: some View {
         let color = block.isMissed ? Color.muted : block.block.workspace?.color.color ?? Color.muted
-        let isShort = height < 32
+        let isShort = height < 30
+        // Two lines take 26 pt, so a block under 40 pt centres them inside its outline.
+        let isCentred = height < 40
         RoundedRectangle(cornerRadius: min(8, height / 2))
             .strokeBorder(color, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
-            .overlay(alignment: isShort ? .trailing : .topTrailing) {
+            .overlay(alignment: isCentred ? .trailing : .topTrailing) {
                 if height >= 8 {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 4) {
-                            Text(verbatim: block.block.workspace?.name.shownName ?? "")
-                                .fontWeight(.semibold)
-                            state(withLength: true)
+                    Group {
+                        if isShort {
+                            // As in Today: the length goes first, then the name is cut, and the state stays.
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 4) { name; state(withLength: true) }
+                                HStack(spacing: 4) { name; state(withLength: false) }
+                                HStack(spacing: 4) { name; state(withLength: false).fixedSize() }
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 0) {
+                                name
+                                ViewThatFits(in: .horizontal) {
+                                    state(withLength: true)
+                                    state(withLength: false)
+                                }
+                            }
                         }
-                        state(withLength: true)
-                        state(withLength: false)
                     }
                     .font(.system(size: height < 14 ? 9 : 11))
-                    .foregroundStyle(Color.muted)
                     .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .padding(.top, isShort ? 0 : 6)
-                    .frame(width: TodayTimeline.pastStrip, alignment: .trailing)
+                    .padding(.leading, 10)
+                    .padding(.trailing, 8)
+                    .padding(.top, isCentred ? 0 : 6)
+                    .frame(width: TodayTimeline.pastStrip, alignment: .leading)
                 }
             }
+            .help(spokenLabel)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(plannedSpokenLabel(
-                block.block, from: block.interval.start, to: block.interval.end, isMissed: block.isMissed,
-            ))
+            .accessibilityLabel(spokenLabel)
+    }
+
+    private var name: some View {
+        Text(verbatim: block.block.workspace?.name.shownName ?? "")
+            .fontWeight(.semibold)
+            .foregroundStyle(block.isMissed ? Color.muted : Color.ink)
     }
 
     /// "planned" or "missed", with the planned length when `withLength`, such as "planned, 1 h 30".
-    private func state(withLength: Bool) -> Text {
+    private func state(withLength: Bool) -> some View {
         let length = blockLength(Int(block.interval.duration / 60))
-        if withLength {
-            return block.isMissed ? Text("missed, \(length)") : Text("planned, \(length)")
+        let words = switch (block.isMissed, withLength) {
+        case (true, true): Text("missed, \(length)")
+        case (false, true): Text("planned, \(length)")
+        case (true, false): Text("missed")
+        case (false, false): Text("planned")
         }
-        return block.isMissed ? Text("missed") : Text("planned")
+        return words.foregroundStyle(Color.muted)
+    }
+
+    /// "Personal from 16:00 to 16:45, Side project, missed", also its tooltip,
+    /// since the strip has no room for the project or the issue.
+    private var spokenLabel: Text {
+        plannedSpokenLabel(block.block, from: block.interval.start, to: block.interval.end, isMissed: block.isMissed)
     }
 }
 
 extension TodayTimeline {
+    /// The room the tracked items that meet a past day's plan leave at their
+    /// right for the words of the plan behind them, see ``meetsPlan(_:plan:)``.
+    static let pastStrip: CGFloat = 120
+
     /// A past day's plan behind the tracked items: each block at its planned
     /// time across the whole `width`, in lanes of their own, read by
     /// VoiceOver with `priorities`, one per block, among the items.
@@ -212,6 +277,33 @@ extension TodayTimeline {
     func span(of block: PastPlan.Block) -> (start: Date, end: Date) {
         let start = min(max(block.interval.start, timeline.bounds.start), timeline.bounds.end)
         return (start, max(start, min(block.interval.end, timeline.bounds.end)))
+    }
+
+    /// Whether each of `spans` lies in a run of spans that overlap one
+    /// another, as ``places(ofUnsorted:)`` groups them into lanes, that meets
+    /// one of `plan`. Such a run leaves ``pastStrip`` free for the plan's
+    /// words, and the others take the whole width, so their words stay whole.
+    static func meetsPlan(_ spans: [(start: Date, end: Date)], plan: [(start: Date, end: Date)]) -> [Bool] {
+        var result = Array(repeating: false, count: spans.count)
+        var run: [Int] = []
+        var runEnd = Date.distantPast
+        func closeRun() {
+            guard let first = run.first else { return }
+            let meets = plan.contains { $0.start < runEnd && $0.end > spans[first].start }
+            for index in run {
+                result[index] = meets
+            }
+            run = []
+        }
+        for index in spans.indices.sorted(by: { (spans[$0].start, $0) < (spans[$1].start, $1) }) {
+            if spans[index].start >= runEnd {
+                closeRun()
+            }
+            run.append(index)
+            runEnd = max(runEnd, spans[index].end)
+        }
+        closeRun()
+        return result
     }
 }
 
