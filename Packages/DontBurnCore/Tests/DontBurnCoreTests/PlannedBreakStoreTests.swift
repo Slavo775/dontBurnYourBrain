@@ -3,7 +3,7 @@ import Foundation
 import SwiftData
 import Testing
 
-// Card #153: a store of version 9, as 0.5.0 writes it with its own models, opens in version 11
+// Card #153: a store of version 9, as 0.5.0 writes it with its own models, opens in version 13
 // with its plan intact and no planned break, and a break planned afterwards
 // survives closing and reopening the store. The Dev build's sample plan has a
 // lunch break, and `lunch` and `evening` change it. Each store lives in a
@@ -56,7 +56,7 @@ extension TimeBlock: StoredBlock {
 }
 
 /// One line per workspace, project, block, entry and time off, from their fields, so a store of
-/// version 9 and one of version 11 read the same.
+/// version 9 and one of version 13 read the same.
 private enum StoreLine {
     static func workspace(_ id: UUID, _ name: String, _ order: Int, _ minutes: Int) -> String {
         "workspace \(id) \(name) \(order) \(minutes)"
@@ -143,7 +143,7 @@ private func writeV9Store(in folder: URL) throws -> [String] {
     return try v9Lines(context)
 }
 
-@Test func `a store from 0.5.0 opens in version 11 with its plan intact and no planned break`() throws {
+@Test func `a store from 0.5.0 opens in version 13 with its plan intact and no planned break`() throws {
     let now = local(12, 7, 16)
     try withTemporaryFolder { folder in
         let written = try writeV9Store(in: folder.url)
@@ -153,7 +153,7 @@ private func writeV9Store(in folder: URL) throws -> [String] {
         for _ in 1 ... 2 {
             let context = try ModelContext(ModelStore.onDisk(in: folder.url))
             #expect(try planLines(context) == written)
-            #expect(try context.fetchCount(FetchDescriptor<PlannedBreak>()) == 0)
+            #expect(try plannedBreaks(context).isEmpty)
             let kept = try blocks(context).filter { $0.keptPlannedStart != nil }
             #expect(kept.map(\.keptPlan) == [stretch(local(12, 7, 15), local(12, 7, 15, 30))])
             let today = try DayPlan(
@@ -198,8 +198,8 @@ private func writeV9Store(in folder: URL) throws -> [String] {
     let without = try ModelContext(ModelStore.inMemory())
     try SampleData.seed(into: without, now: now)
 
-    #expect(try withCalendar.fetch(FetchDescriptor<PlannedBreak>()).map(breakLine) == ["Lunch 12:00+60"])
-    #expect(try without.fetchCount(FetchDescriptor<PlannedBreak>()) == 0)
+    #expect(try plannedBreaks(withCalendar).map(breakLine) == ["Lunch 12:00+60"])
+    #expect(try plannedBreaks(without).isEmpty)
 }
 
 @Test func `lunch moves the only break to ten minutes before launch, so it is due, and none removes it`() throws {
@@ -210,7 +210,7 @@ private func writeV9Store(in folder: URL) throws -> [String] {
 
     try SamplePlan.lunch.apply(to: context, now: now)
 
-    let breaks = try context.fetch(FetchDescriptor<PlannedBreak>())
+    let breaks = try plannedBreaks(context)
     #expect(breaks.map(breakLine) == ["Lunch 15:50+60"])
     #expect(breaks.first?.plannedStart == tuesday(15, 50).addingTimeInterval(1))
     #expect(try blocks(context).filter(\.isPlanned).count == plannedBefore)
@@ -219,7 +219,7 @@ private func writeV9Store(in folder: URL) throws -> [String] {
         == "Lunch 15:50+60")
 
     try SamplePlan.empty.apply(to: context, now: now)
-    #expect(try context.fetchCount(FetchDescriptor<PlannedBreak>()) == 0)
+    #expect(try plannedBreaks(context).isEmpty)
     #expect(try blocks(context).filter(\.isPlanned).isEmpty)
 }
 

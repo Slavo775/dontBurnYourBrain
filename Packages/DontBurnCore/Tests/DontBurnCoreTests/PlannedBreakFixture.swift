@@ -13,36 +13,44 @@ extension Desk {
     func addBreak(
         _ start: Date, _ minutes: Int, _ name: String = "Lunch",
         on day: MeetingDay = mondayMeetings, now: Date = morning,
-    ) throws -> PlannedBreak {
+    ) throws -> TimeBlock {
         try planner.addBreak(at: start, minutes: minutes, name: name, on: day, now: now)
     }
 
     /// Stores a planned break past the plan's checks, as sync can leave one, and saves.
     @discardableResult
-    func storedBreak(_ start: Date, _ minutes: Int, _ name: String = "Lunch") throws -> PlannedBreak {
-        let plannedBreak = PlannedBreak(plannedStart: start, plannedMinutes: minutes, name: name)
+    func storedBreak(_ start: Date, _ minutes: Int, _ name: String = "Lunch") throws -> TimeBlock {
+        let plannedBreak = TimeBlock(.break, plannedStart: start, plannedMinutes: minutes, note: name)
         context.insert(plannedBreak)
         try context.save()
         return plannedBreak
     }
 
     /// Every planned break in the store, earliest first.
-    func storedBreaks() throws -> [PlannedBreak] {
-        try context.fetch(FetchDescriptor<PlannedBreak>(sortBy: [SortDescriptor(\.plannedStart)]))
+    func storedBreaks() throws -> [TimeBlock] {
+        try plannedBreaks(context)
     }
 }
 
+/// Every planned break in the store, a block of kind break, earliest first.
+func plannedBreaks(_ context: ModelContext) throws -> [TimeBlock] {
+    let pause = TimeEntryKind.break.rawValue
+    return try context.fetch(FetchDescriptor<TimeBlock>(
+        predicate: #Predicate { $0.kindRaw == pause }, sortBy: [SortDescriptor(\.plannedStart)],
+    ))
+}
+
 /// `plannedBreak` as `name start+minutes`, its start on Prague's clock, `-`
-/// for no name and ` started` once started, such as `Lunch 12:00+60`.
-func breakLine(_ plannedBreak: PlannedBreak) -> String {
+/// for no note and ` started` once started, such as `Lunch 12:00+60`.
+func breakLine(_ plannedBreak: TimeBlock) -> String {
     let clock = prague.dateComponents([.hour, .minute], from: plannedBreak.plannedStart)
     let start = String(format: "%ld:%02ld", clock.hour ?? 0, clock.minute ?? 0)
-    let name = plannedBreak.name.isEmpty ? "-" : plannedBreak.name
+    let name = plannedBreak.note.isEmpty ? "-" : plannedBreak.note
     return "\(name) \(start)+\(plannedBreak.plannedMinutes)\(plannedBreak.isStarted ? " started" : "")"
 }
 
 /// Each of `breaks` as ``breakLine(_:)``.
-func breakLines(_ breaks: [PlannedBreak]) -> [String] {
+func breakLines(_ breaks: [TimeBlock]) -> [String] {
     breaks.map(breakLine)
 }
 
@@ -56,7 +64,7 @@ func itemLine(_ item: PlannedItem?) -> String? {
 }
 
 /// `plannedBreak` as another context on the same store finds it.
-func foundBreak(_ plannedBreak: PlannedBreak, in context: ModelContext) throws -> PlannedBreak {
+func foundBreak(_ plannedBreak: TimeBlock, in context: ModelContext) throws -> TimeBlock {
     let id = plannedBreak.id
-    return try #require(try context.fetch(FetchDescriptor<PlannedBreak>(predicate: #Predicate { $0.id == id })).first)
+    return try #require(try plannedBreaks(context).first { $0.id == id })
 }

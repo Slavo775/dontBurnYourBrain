@@ -306,7 +306,7 @@ func `while a block runs the footer names a planned break coming first, due or n
     let early = try desk.storedBreak(monday(9, 30), 30)
     let tie = try desk.storedBreak(monday(10), 30)
 
-    func footer(_ item: PlannedBreak, meetings: MeetingDay? = mondayMeetings, at time: Date = monday(9)) -> String {
+    func footer(_ item: TimeBlock, meetings: MeetingDay? = mondayMeetings, at time: Date = monday(9)) -> String {
         footerLine(FooterNext(at: time, while: state, meetings: meetings, planned: .plannedBreak(item)))
     }
 
@@ -326,7 +326,7 @@ func `while a block runs the footer names a planned break coming first, due or n
     let started = try desk.addBreak(monday(13), 15, "Coffee")
     let over = try desk.addBreak(monday(8, 15), 15, "Early")
     try desk.addBreak(monday(15), 30, "Walk")
-    _ = try desk.engine.start(planned: started, at: monday(9))
+    _ = try desk.engine.start(plannedBreak: started, at: monday(9))
     let now = monday(9, 30)
     let timeline = try DayTimeline(
         day: now, entries: [], meetings: mondayMeetings, choices: bothCounted, in: desk.context, now: now,
