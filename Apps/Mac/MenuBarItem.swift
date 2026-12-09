@@ -55,6 +55,10 @@ final class Countdown {
     /// without a store, and only days off by hand without ``calendars``.
     private(set) var dayOff = DayOff()
 
+    /// Today's plan at the latest refresh, which the panel and the command bar
+    /// offer and the alerts announce, or `nil` without a store.
+    private(set) var plan: DuePlan?
+
     /// The moment of the latest refresh, at least once a minute, and every
     /// second while a block or a break counts down in the open panel: the
     /// time the panel's meeting lines are read at.
@@ -101,7 +105,7 @@ final class Countdown {
     @ObservationIgnored private var defaultsObserver: (any NSObjectProtocol)?
     /// What the last settle reported, and when. `nil` after a user's action,
     /// so only what runs out by itself plays a sound.
-    @ObservationIgnored private var settled: Settled?
+    @ObservationIgnored var settled: Settled?
     /// The latest break with nothing running, still running or finished, or
     /// `nil`. A finished one keeps the end it really had, where untracked time
     /// starts. The views read it through ``panel`` and ``label``.
@@ -165,6 +169,7 @@ final class Countdown {
         self.meetingQuestion = meetingQuestion ?? MeetingQuestion(askedAfter: appStart)
         let next = refresh(at: appStart)
         followChanges()
+        alerts?.onStartPlanned = { [weak self] in self?.start(fromAlertOf: $0) }
         guard fixedTime == nil, context != nil else { return }
 
         let timer = Timer(fire: next, interval: MenuBarLabel.untrackedThreshold, repeats: true) { [weak self] _ in
@@ -332,8 +337,8 @@ final class Countdown {
             )
             let block = try engine.runningBlock()
             let rhythm = try engine.rhythm(at: now)
+            (dayOff, plan) = try readDay(in: context, at: now)
             announce(status, rhythm: rhythm, workspace: block?.workspace?.name ?? "", at: now)
-            dayOff = try readDayOff(in: context, at: now)
             // A quiet day asks nothing about time away, as with nothing running.
             away?.follow(dayOff.isQuiet ? .idle : status.state)
             label = MenuBarLabel(
@@ -348,14 +353,15 @@ final class Countdown {
             totals = isPanelOpen ? today.totals(including: workspaces) : []
             presets = try PresetRoster(context: context).presets().map(PresetName.init)
             saveBreaks()
-            let next = MenuBarLabel.nextRedraw(status: status, rhythm: rhythm, untrackedSince: since, after: now)
-            guard isPanelOpen, let tick = CompactPanel.nextRedraw(status: status, after: now) else { return next }
-            return min(next, tick)
+            let redraw = MenuBarLabel.nextRedraw(status: status, rhythm: rhythm, untrackedSince: since, after: now)
+            let tick = isPanelOpen ? CompactPanel.nextRedraw(status: status, after: now) : nil
+            // Also when a planned block starts, ends or is announced, so its sound comes on time.
+            return [redraw, tick, plan?.nextChange(after: now)].compactMap(\.self).min() ?? redraw
         } catch {
             log.error("The timer could not be read: \(error.localizedDescription)")
             settled = nil
             label = .idle(untracked: nil)
-            dayOff = DayOff()
+            (dayOff, plan) = (DayOff(), nil)
             panel = nil
             workspaces = []
             presets = []
@@ -363,27 +369,5 @@ final class Countdown {
             totals = []
             return now.addingTimeInterval(60)
         }
-    }
-
-    private struct Settled {
-        let status: TimerStatus
-        let rhythm: FocusRhythm?
-        let time: Date
-    }
-
-    /// Plays the sound of an alert whose moment passed since the last settle,
-    /// and replans the pending notifications.
-    private func announce(_ status: TimerStatus, rhythm: FocusRhythm?, workspace: String, at now: Date) {
-        defer { settled = Settled(status: status, rhythm: rhythm, time: now) }
-        guard let alerts else { return }
-        if let settled, let kind = AlertKind.due(
-            from: settled.status, rhythm: settled.rhythm, at: settled.time, to: status, at: now,
-        ) {
-            alerts.play(kind)
-        }
-        let plan = PlannedAlert.plan(
-            for: status, rhythm: rhythm, workspace: workspace, settings: alerts.settings, at: now,
-        )
-        alerts.schedule(plan, at: now)
     }
 }

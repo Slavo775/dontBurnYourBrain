@@ -130,6 +130,7 @@ private extension BarAction {
         case .endBlock: String(localized: "Ended the block")
         // Never taken from outside, see OutsideCommand.isAllowed(_:).
         case .takeDayOff, .takeBackDayOff: dayOffTitle(self) ?? ""
+        case .startPlanned: String(localized: "Started the planned block")
         }
     }
 }

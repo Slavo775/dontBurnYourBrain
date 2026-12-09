@@ -228,7 +228,38 @@ public extension MeetingDay {
     func footerMeeting(at moment: Date, while state: TimerState) -> CalendarEvent? {
         state.hasBlock ? nextMeeting(after: moment) : nil
     }
+}
 
+/// What the compact panel's footer names in place of today's tracked time
+/// while a block runs: the next meeting, or the planned block that is due
+/// or next.
+public enum FooterNext: Equatable {
+    /// The next meeting: "Next: Acme weekly at 9:30".
+    case meeting(CalendarEvent)
+    /// The planned block offered, see ``DuePlan/offered``, due at the moment
+    /// when `isDue`, otherwise still ahead.
+    case planned(TimeBlock, isDue: Bool)
+
+    /// What the footer names at `moment` while a block runs in `state`,
+    /// working, paused or on a break: whichever comes first of the next
+    /// meeting of `meetings`, see ``MeetingDay/footerMeeting(at:while:)``,
+    /// and `planned`, the planned block offered. A meeting wins a tie, and a
+    /// planned block that is due comes before any meeting ahead. `nil` while
+    /// none runs, or with neither, and the footer shows the tracked time.
+    public init?(at moment: Date, while state: TimerState, meetings: MeetingDay?, planned: TimeBlock?) {
+        guard state.hasBlock else { return nil }
+        let meeting = meetings?.footerMeeting(at: moment, while: state)
+        if let planned, meeting.map({ $0.start > planned.plannedStart }) ?? true {
+            self = .planned(planned, isDue: planned.isDue(at: moment))
+        } else if let meeting {
+            self = .meeting(meeting)
+        } else {
+            return nil
+        }
+    }
+}
+
+public extension MeetingDay {
     /// The first meeting that starts inside a block from `start` lasting
     /// `minutes`, after its start and before its planned end, as the custom
     /// block form notes it, or `nil`.

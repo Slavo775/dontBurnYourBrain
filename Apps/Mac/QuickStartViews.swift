@@ -6,7 +6,8 @@ import SwiftUI
 /// start for one that is off asks once first.
 ///
 /// Titled "Switch to", with Back, while a block or a break runs, and "Nothing
-/// running", with "Custom block" and "Take a break", while nothing runs. With
+/// running", with the planned block above, and "Custom block" and "Take a
+/// break" below, while nothing runs. With
 /// nothing running and more than nine workspaces the rows scroll; the first nine fit.
 struct WorkspaceList: View {
     let title: LocalizedStringKey
@@ -26,6 +27,9 @@ struct WorkspaceList: View {
                 ExpandButton(navigation: navigation)
             }
         }
+
+        // The planned block, above the rows and outside their scrolling. Only while nothing runs.
+        PanelPlanLine(countdown: countdown, navigation: navigation)
 
         let workspaces = countdown.workspaces
         let rows = VStack(spacing: 8) {

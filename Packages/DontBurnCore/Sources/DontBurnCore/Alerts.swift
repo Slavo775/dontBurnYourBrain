@@ -1,8 +1,8 @@
 import Foundation
 
 /// One of the moments the app announces with a sound and a notification:
-/// four of the timer's, and two of the agent sessions', which
-/// ``SessionChange`` finds.
+/// four of the timer's, one of the day plan's, which ``DuePlan`` finds, and
+/// two of the agent sessions', which ``SessionChange`` finds.
 public enum AlertKind: String, CaseIterable, Sendable {
     /// A block ran to its planned end.
     case blockEnd
@@ -13,6 +13,9 @@ public enum AlertKind: String, CaseIterable, Sendable {
     case focusEnd
     /// A block has ``warningLead`` left.
     case warning
+    /// A planned block became due, see ``DuePlan/announcements``. Planned
+    /// with one notification per block, see ``DueBlockAlert``.
+    case plannedBlockDue
     /// An agent session started waiting for the user. Never planned: it shows at once.
     case sessionWaiting
     /// An agent session's turn finished. Never planned: it shows at once.
@@ -80,17 +83,25 @@ public struct AlertSettings: Equatable, Sendable {
     public var sounds: Set<AlertKind>
 
     /// The settings before the user changes any: the block's, the break's and
-    /// the focus interval's end and both session alerts give both, the
-    /// warning gives neither.
+    /// the focus interval's end, a planned block that is due and both session
+    /// alerts give both, the warning gives neither.
     public static let standard = AlertSettings(
-        notifications: [.blockEnd, .breakEnd, .focusEnd, .sessionWaiting, .sessionFinished],
-        sounds: [.blockEnd, .breakEnd, .focusEnd, .sessionWaiting, .sessionFinished],
+        notifications: [.blockEnd, .breakEnd, .focusEnd, .plannedBlockDue, .sessionWaiting, .sessionFinished],
+        sounds: [.blockEnd, .breakEnd, .focusEnd, .plannedBlockDue, .sessionWaiting, .sessionFinished],
     )
 
     /// Settings with `notifications` and `sounds` switched on.
     public init(notifications: Set<AlertKind>, sounds: Set<AlertKind>) {
         self.notifications = notifications
         self.sounds = sounds
+    }
+
+    /// The one sound that plays when the moments of `kinds` passed between
+    /// the same two settles: the first whose sound is on, so the timer's own
+    /// alert, as ``AlertKind/due(from:rhythm:at:to:at:)`` picks it, before a
+    /// planned block's. `nil` entries are skipped.
+    public func sound(among kinds: [AlertKind?]) -> AlertKind? {
+        kinds.compactMap(\.self).first { sounds.contains($0) }
     }
 }
 
@@ -180,8 +191,7 @@ public struct PlannedAlert: Equatable, Sendable {
     /// workspace, the break's minutes and the wait for Resume make, and the
     /// same rounded second, which is all a notification keeps.
     public static func isChange(from previous: [Self], to plan: [Self], at now: Date) -> Bool {
-        let left = previous.filter { !(0 ..< 1).contains(now.timeIntervalSince($0.date)) }
-        return !left.elementsEqual(plan) { $0.showsSame(as: $1) }
+        isRequestChange(from: previous, to: plan, at: now, date: \.date) { $0.showsSame(as: $1) }
     }
 
     /// What replacing the requests of `pending` with those of `plan` at `now`
@@ -202,19 +212,7 @@ public struct PlannedAlert: Equatable, Sendable {
     public static func replacing(
         _ pending: [Self], with plan: [Self], at now: Date,
     ) -> (pending: [Self], spared: Set<AlertKind>) {
-        let onTheirWay = pending.filter { alert in
-            alert.wholeSecond <= now.timeIntervalSinceReferenceDate && now.timeIntervalSince(alert.date) < 1
-        }
-        let unmoved = pending.filter { alert in
-            plan.contains { $0.kind == alert.kind && $0.wholeSecond == alert.wholeSecond }
-        }
-        let kept = onTheirWay.filter { alert in !plan.contains { $0.kind == alert.kind } }
-        return (kept + plan, Set((onTheirWay + unmoved).map(\.kind)))
-    }
-
-    /// The second its notification shows in, as the trigger keeps it, in seconds since the reference date.
-    private var wholeSecond: TimeInterval {
-        date.timeIntervalSinceReferenceDate.rounded(.down)
+        replacingRequests(pending, with: plan, at: now, date: \.date, request: \.kind)
     }
 
     private func showsSame(as other: Self) -> Bool {
@@ -223,4 +221,37 @@ public struct PlannedAlert: Equatable, Sendable {
             && waitsForResume == other.waitsForResume
             && date.timeIntervalSinceReferenceDate.rounded() == other.date.timeIntervalSinceReferenceDate.rounded()
     }
+}
+
+/// Whether `plan`, made for `now`, needs other notifications than `previous`,
+/// as ``PlannedAlert/isChange(from:to:at:)`` says, each alert's moment read
+/// at `date`, and two alerts compared by `showsSame`.
+func isRequestChange<Alert>(
+    from previous: [Alert], to plan: [Alert], at now: Date, date: KeyPath<Alert, Date>,
+    showsSame: (Alert, Alert) -> Bool,
+) -> Bool {
+    let left = previous.filter { !(0 ..< 1).contains(now.timeIntervalSince($0[keyPath: date])) }
+    return !left.elementsEqual(plan, by: showsSame)
+}
+
+/// What replacing the requests of `pending` with those of `plan` at `now`
+/// leaves pending, and the requests the removal must spare, as
+/// ``PlannedAlert/replacing(_:with:at:)`` says, each alert's moment read at
+/// `date`, and the request it replaces at `request`.
+func replacingRequests<Alert, Request: Hashable>(
+    _ pending: [Alert], with plan: [Alert], at now: Date, date: KeyPath<Alert, Date>,
+    request: KeyPath<Alert, Request>,
+) -> (pending: [Alert], spared: Set<Request>) {
+    /// The second its notification shows in, as the trigger keeps it, in seconds since the reference date.
+    func wholeSecond(_ alert: Alert) -> TimeInterval {
+        alert[keyPath: date].timeIntervalSinceReferenceDate.rounded(.down)
+    }
+    let onTheirWay = pending.filter { alert in
+        wholeSecond(alert) <= now.timeIntervalSinceReferenceDate && now.timeIntervalSince(alert[keyPath: date]) < 1
+    }
+    let unmoved = pending.filter { alert in
+        plan.contains { $0[keyPath: request] == alert[keyPath: request] && wholeSecond($0) == wholeSecond(alert) }
+    }
+    let kept = onTheirWay.filter { alert in !plan.contains { $0[keyPath: request] == alert[keyPath: request] } }
+    return (kept + plan, Set((onTheirWay + unmoved).map { $0[keyPath: request] }))
 }

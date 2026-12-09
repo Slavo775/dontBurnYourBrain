@@ -256,14 +256,14 @@ public enum OutsideCommand {
 
     /// Whether a command from outside may take `action`: start a block, on a
     /// typed key or not, take, start or end a break, add 15 minutes, pause,
-    /// resume and end. Not the command bar's start without the typed key,
-    /// which only ⌘ Return takes, and not a day off taken or taken back. A
+    /// resume and end. Not the bar's start without the typed key, which only
+    /// ⌘ Return takes, a day off taken or taken back, or a planned block. A
     /// new action is off the list until it is added here, and never one that
     /// sends time to a tracker, changes a setting or removes data.
     public static func isAllowed(_ action: BarAction) -> Bool {
         switch action {
         case .start, .pause, .resume, .startBreak, .plannedBreak, .endBreak, .extend, .endBlock: true
-        case .startWithoutIssue, .takeDayOff, .takeBackDayOff: false
+        case .startWithoutIssue, .takeDayOff, .takeBackDayOff, .startPlanned: false
         }
     }
 
@@ -282,6 +282,7 @@ public enum OutsideCommand {
         case .endBlock: "Ended the block."
         // Never taken from outside, see isAllowed(_:).
         case .takeDayOff, .takeBackDayOff: "Changed today's time off."
+        case .startPlanned: "Started the planned block."
         }
     }
 

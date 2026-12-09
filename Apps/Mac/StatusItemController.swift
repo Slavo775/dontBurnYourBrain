@@ -46,12 +46,12 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             calendars: calendars,
         ) { [weak self] in self?.openWindow() })
         panel.delegate = self
-        // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open. Then
-        // every key while the block's or the custom block's issue picker shows, or the question before a start.
+        // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open. Then every key while
+        // the block's or the custom block's issue picker shows or the question before a start, and the plan's Return.
         panel.onKey = { [weak self] event in
             guard let self else { return false }
             return sessions.handleIssueKey(event) ?? navigation.handleIssueKey(event)
-                ?? navigation.handleConfirmKey(event, with: countdown) ?? handleKey(event)
+                ?? navigation.handleStartKey(event, with: countdown) ?? handleKey(event)
         }
         return panel
     }()

@@ -31,7 +31,14 @@ final class PanelNavigation {
         let start: @MainActor (Countdown) -> Void
     }
 
-    var page = Page.main
+    var page = Page.main {
+        // A refusal belongs to the page it was made on.
+        didSet { planStartFailed = false }
+    }
+
+    /// Whether the latest start of a planned block made in the panel was
+    /// refused, so the panel says it is no longer planned.
+    private(set) var planStartFailed = false
 
     /// Whether the panel is wide, with the sessions beside the block. It stays
     /// so until it is collapsed, also while the panel is closed.
@@ -136,6 +143,41 @@ final class PanelNavigation {
         }
         pendingStart = PendingStart(workspace: workspace, off: off, start: start)
         page = .confirmStart
+    }
+
+    /// Starts the planned `block` on `countdown`, through
+    /// ``Countdown/start(planned:)``, and returns to the main page. While its
+    /// workspace is off, it asks once first, as ``start(_:with:_:)`` does.
+    func startPlanned(_ block: TimeBlock, with countdown: Countdown) {
+        guard let workspace = block.workspace else { return }
+        start(workspace, with: countdown) { [weak self] countdown in
+            countdown.start(planned: block)
+            self?.planStartFailed = countdown.lastStepFailed
+        }
+    }
+
+    /// Return or the keypad's Enter on the main page with nothing running:
+    /// starts the planned block the page offers, see
+    /// ``DuePlan/panelOffer(isRunning:hasWorkspaces:)``. `nil` when the page
+    /// offers none, or for another key, which keeps its meaning.
+    func handlePlanKey(_ event: NSEvent, with countdown: Countdown) -> Bool? {
+        guard page == .main, [36, 76].contains(event.keyCode),
+              event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
+              let block = countdown.plan?.panelOffer(
+                  isRunning: countdown.panel != nil, hasWorkspaces: !countdown.workspaces.isEmpty,
+              )
+        else { return nil }
+        if !event.isARepeat {
+            startPlanned(block, with: countdown)
+        }
+        return true
+    }
+
+    /// The keys that start something on the page shown: those of the
+    /// question before a start, see ``handleConfirmKey(_:with:)``, then
+    /// Return on the planned block, see ``handlePlanKey(_:with:)``.
+    func handleStartKey(_ event: NSEvent, with countdown: Countdown) -> Bool? {
+        handleConfirmKey(event, with: countdown) ?? handlePlanKey(event, with: countdown)
     }
 
     /// "Start anyway": marks the time off worked anyway, then takes the

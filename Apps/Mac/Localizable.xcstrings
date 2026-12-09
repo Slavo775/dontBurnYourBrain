@@ -23,6 +23,9 @@
     "%@ block finished" : {
 
     },
+    "%@ block is due" : {
+
+    },
     "%@ calendar" : {
 
     },
@@ -74,6 +77,9 @@
 
     },
     "%@ is out of office" : {
+
+    },
+    "%@ is out of office now. Start it in the panel to work anyway." : {
 
     },
     "%@ less than tracked" : {
@@ -170,6 +176,19 @@
         }
       }
     },
+    "%@, due now" : {
+
+    },
+    "%@, due now, since %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, due now, since %2$@"
+          }
+        }
+      }
+    },
     "%@, not tracked" : {
 
     },
@@ -179,12 +198,25 @@
     "%@, paused" : {
 
     },
+    "%@, planned" : {
+
+    },
     "%@, planned %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@, planned %2$@"
+          }
+        }
+      }
+    },
+    "%@, planned at %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, planned at %2$@"
           }
         }
       }
@@ -949,6 +981,9 @@
     "Drag to move, drag the bottom edge to change the length. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, Delete removes it." : {
 
     },
+    "Due now: %@ block" : {
+
+    },
     "Earlier in this session" : {
 
     },
@@ -1301,6 +1336,16 @@
         }
       }
     },
+    "Next: %@ block at %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Next: %1$@ block at %2$@"
+          }
+        }
+      }
+    },
     "No Claude Code profile found." : {
 
     },
@@ -1417,6 +1462,9 @@
 
     },
     "Nothing selected" : {
+
+    },
+    "Nothing started" : {
 
     },
     "Nothing to review" : {
@@ -1549,7 +1597,20 @@
         }
       }
     },
+    "Planned %@ to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Planned %1$@ to %2$@."
+          }
+        }
+      }
+    },
     "Planned block" : {
+
+    },
+    "Planned block is due" : {
 
     },
     "Presets can't be shown or changed right now." : {
@@ -1900,6 +1961,29 @@
     "Start at login" : {
 
     },
+    "Start now" : {
+
+    },
+    "Start the planned %@ block for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start the planned %1$@ block for %2$@"
+          }
+        }
+      }
+    },
+    "Start the planned %@ block, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start the planned %1$@ block, %2$@"
+          }
+        }
+      }
+    },
     "Started %@ for %@" : {
       "localizations" : {
         "en" : {
@@ -1921,6 +2005,9 @@
       }
     },
     "Started a %@ break" : {
+
+    },
+    "Started the planned block" : {
 
     },
     "Starting at login is off for %@. Allow it in System Settings → Login Items." : {
@@ -1978,6 +2065,9 @@
 
     },
     "That leaves the block no time." : {
+
+    },
+    "That planned block is no longer due." : {
 
     },
     "The %@ block ends soon." : {
@@ -2446,6 +2536,15 @@
     "When a focus interval ends, sound" : {
 
     },
+    "When a planned block is due" : {
+
+    },
+    "When a planned block is due, notification" : {
+
+    },
+    "When a planned block is due, sound" : {
+
+    },
     "When a session finishes" : {
 
     },
@@ -2552,6 +2651,12 @@
 
     },
     "done" : {
+
+    },
+    "due now" : {
+
+    },
+    "due now, since %@" : {
 
     },
     "failed" : {
@@ -2684,6 +2789,9 @@
 
     },
     "planned" : {
+
+    },
+    "planned at %@" : {
 
     },
     "planned, %@" : {

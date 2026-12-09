@@ -34,10 +34,12 @@ final class CommandBarModel {
         self.countdown = countdown
     }
 
-    /// The rows for the typed text, with the timer and today's time off as
-    /// they are now: a day off first, then the commands.
+    /// The rows for the typed text, with the timer, today's time off and the
+    /// plan as they are now: a day off first, then the planned block, which
+    /// shows with the field empty while one is due, then the commands.
     var results: [BarResult] {
         BarCommand.dayOffResults(for: text, in: countdown.workspaces, dayOff: countdown.dayOff)
+            + BarCommand.planResults(for: text, plan: countdown.plan, dayOff: countdown.dayOff)
             + BarCommand.commands(for: text, in: countdown.workspaces).flatMap {
                 $0.results(
                     in: countdown.state,
@@ -285,10 +287,19 @@ extension Countdown {
         case .endBreak: perform(.breakOrEndBreak)
         case .extend: perform(.extend)
         case .endBlock: endBlock()
-        case let .takeDayOff(workspace): return takeDayOff(for: workspace)
-        case let .takeBackDayOff(workspace): return takeBackDayOff(for: workspace)
+        case .takeDayOff, .takeBackDayOff: return changeDayOff(by: action)
+        case let .startPlanned(block): start(planned: block)
         }
         return !lastStepFailed
+    }
+
+    /// Takes a day off by hand, or takes one back, and returns whether it changed.
+    private func changeDayOff(by action: BarAction) -> Bool {
+        switch action {
+        case let .takeDayOff(workspace): takeDayOff(for: workspace)
+        case let .takeBackDayOff(workspace): takeBackDayOff(for: workspace)
+        default: false
+        }
     }
 }
 
@@ -297,6 +308,7 @@ extension BarAction {
     var startedWorkspace: Workspace? {
         switch self {
         case let .start(workspace, _, _), let .startWithoutIssue(workspace, _): workspace
+        case let .startPlanned(block): block.workspace
         default: nil
         }
     }

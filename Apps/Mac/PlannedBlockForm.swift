@@ -20,12 +20,15 @@ struct PlannedBlockForm: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.trackers) private var trackers
+    @Environment(Countdown.self) private var countdown: Countdown?
     @State private var draft: PlannedBlockDraft?
     /// The preset the rhythm picker shows, `nil` for none.
     @State private var presetID: FocusPreset.ID?
     @State private var refusal: String?
     /// The open issue picker, shown in place of the form, or `nil`.
     @State private var picker: IssuePicker?
+    /// Whether the start waits for "Start anyway", its workspace off now.
+    @State private var asksToStart = false
 
     init(block: TimeBlock, day: MeetingDay, context: ModelContext, fixedTime: Date?, onChange: @escaping () -> Void) {
         self.block = block
@@ -82,20 +85,46 @@ struct PlannedBlockForm: View {
         }
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Button("Remove block", role: .destructive, action: remove)
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                Button("Save", action: save)
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding()
+            buttons
         }
         .frame(width: 440)
         .navigationTitle("Planned block")
+        .confirmationDialog(
+            "Start \(draft.wrappedValue.workspace.name.shownName) anyway?", isPresented: $asksToStart,
+        ) {
+            Button("Start anyway") {
+                if let countdown {
+                    start(with: countdown, anyway: true)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let off = countdown?.dayOff.off(draft.wrappedValue.workspace.id) {
+                Text(verbatim: outOfOfficeText(off))
+            }
+        }
+    }
+
+    /// Remove block on the left, then Start now for today's block, Cancel and Save.
+    private var buttons: some View {
+        HStack {
+            Button("Remove block", role: .destructive, action: remove)
+            Spacer()
+            // Only today's block, as the panel offers it. Without a timer there is nothing to start.
+            // "Start now", so it is not taken for the Start time above.
+            if let countdown, day.bounds.contains(countdown.now) {
+                Button("Start now") {
+                    start(with: countdown)
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                dismiss()
+            }
+            .keyboardShortcut(.cancelAction)
+            Button("Save", action: save)
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding()
     }
 
     /// As the Start row: the value at the right, by its arrows. In the panel's
@@ -194,16 +223,45 @@ struct PlannedBlockForm: View {
     }
 
     private func save() {
-        guard var draft else { return }
+        guard apply() else { return }
+        onChange()
+        dismiss()
+    }
+
+    /// Saves the draft, and returns whether the plan took it. A refusal shows in the form.
+    private func apply() -> Bool {
+        guard var draft else { return false }
         do {
             if presetID != block.focusPreset?.id {
                 draft.rhythm = try PresetRoster(context: context).rhythm(ofPreset: presetID)
             }
             try DayPlanner(context: context).change(block, to: draft, on: day, now: fixedTime ?? .now)
-            onChange()
-            dismiss()
+            return true
         } catch {
             refusal = planRefusal(error)
+            return false
+        }
+    }
+
+    /// Saves what changed, then starts the block now on `countdown`, as the
+    /// panel does. While its workspace is off, it asks first, and once
+    /// confirmed, `anyway`, marks the time off worked anyway.
+    private func start(with countdown: Countdown, anyway: Bool = false) {
+        let changed = draft != PlannedBlockDraft(block) || presetID != block.focusPreset?.id
+        guard !changed || apply(), let workspace = block.workspace else { return }
+        if countdown.dayOff.off(workspace.id)?.asksBeforeStart == true {
+            guard anyway else {
+                asksToStart = true
+                return
+            }
+            countdown.workAnyway(byStarting: workspace)
+        }
+        countdown.start(planned: block)
+        onChange()
+        if countdown.lastStepFailed {
+            refusal = DayPlanError.notPlanned.sentence
+        } else {
+            dismiss()
         }
     }
 
