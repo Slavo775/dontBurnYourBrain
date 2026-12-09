@@ -17,6 +17,7 @@ func `install then uninstall gives back the settings file byte for byte`(origina
 
         #expect(try desk.read(file) == original)
         #expect(result.isIdentical)
+        #expect(!result.removedNothing)
         #expect(result.differingKeys.isEmpty)
         #expect(!result.wasReplaced)
         #expect(result.keptBackup == nil)
