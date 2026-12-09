@@ -234,7 +234,16 @@ Card #8 writes `docs/spikes/phase-0.md` across all the spikes and corrects the s
 
 **The two jumps in Terminal.** Activating Terminal brings forward the window that was key when Terminal was last active, and macOS moves to that window's Space. Nothing sent by Apple events before that move ends can stop it. So after the script the app waits up to 1 s for a Space change. When one comes, it checks the tty again and runs the script once more, which moves on to the tab's Space. The move ended about 0.25 s after the script answered when measured. iTerm2 needs none of this.
 
-**The known failure.** If the user switches Space during that 1 s wait, the switch counts as macOS's move. The second run then activates Terminal from a Space with none of its windows, and the screen ends on the other full-screen Terminal window. It happened 7 of 7 times. No other tab is selected, because the tty check runs again. The Tester's suggested fix, not tried: run the second script only when one of Terminal's windows is on screen after the change.
+**The known failure, and its fix in card #90.** If the user switched Space during that 1 s wait, the switch counted as macOS's move. The second run then activated Terminal from a Space with none of its windows, and the screen ended on the other full-screen Terminal window. It happened 7 of 7 times. No other tab was selected, because the tty check runs again.
+
+Card #90 runs the second script only when a Terminal window came on screen with the Space change, compared with the windows on screen before the first script. The list reads only number, owner process ID and layer. Otherwise the app logs "Focus in Terminal skips the second step: not its own Space change", and the Focus ends with the first script's outcome. The rule is `showsNewWindow(of:since:)` in `FocusHandle.swift`. Measured on the Dev build: a Space switch during the wait stayed where it went 6/6, with the skip line each time. Case (a) 10/10 and case (b) 12/12. A panel reopened during the wait stayed open 2/2. iTerm2 Focus 5/5.
+
+Limits that remain, from the Reviewer, not tried by hand:
+
+- A switch to a Space that shows a Terminal window that was not on screen before still runs the second script, the other full-screen Terminal window included. The screen then moves on to the tab's Space.
+- A switch that comes before macOS's own move counts as that move. The second step is skipped, and the screen can end on the other full-screen window.
+
+Terminal's and iTerm2's scripts also skip a window whose AppleScript id is `missing value`. iTerm2's loop takes each id by index, because inside iTerm2's tell block `contents of` is iTerm2's own term.
 
 **The other cases:**
 
@@ -243,7 +252,7 @@ Card #8 writes `docs/spikes/phase-0.md` across all the spikes and corrects the s
 - A closed tab, and a tty reused by a new window: the row said the tab is gone, and the other window did not come forward.
 - Error −1712, with a dialog open: the row's note was read at about 5.3 s, after the script's 5-second timeout.
 - With neither terminal in use, the sessions were listed without Focus.
-- A locked screen was not tried by hand. The Reviewer read the guard in the code. The lock is read once per press, so Terminal's second run, up to 1 s later, is not checked again.
+- A locked screen was not tried by hand. The Reviewer read the guard in the code. Since card #90 the lock is read in `AppleEvents.call`, before every Apple event, so Terminal's second run, up to 1 s later, is checked too. It returns "not sent" while the screen is locked, although the first script may already have brought the tab forward, and a panel the Focus was pressed from then stays open. Not tried by hand, and the lock read cannot be injected, so no test covers it.
 - A session inside tmux was not tried. The Reviewer reasoned from tmux's defaults that its handle is wrong: in Terminal the tab looks gone, and in iTerm2 Focus can bring forward the tab where the tmux server started. *1 Dec 2026:* card #89 tried it with GNU screen, and such a session now has no Focus, [below](#card-89-sessions-inside-tmux-or-screen).
 
 **For whoever checks the next round:**
