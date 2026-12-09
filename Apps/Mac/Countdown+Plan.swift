@@ -3,7 +3,7 @@ import Foundation
 import SwiftData
 
 /// The day plan on the countdown: the sound and the notifications of a
-/// planned block that is due, and starting a planned block, from the panel,
+/// planned block or break that is due, and starting one, from the panel,
 /// the command bar, Today and a notification's Start. The rules are
 /// ``DuePlan``'s, read at each refresh as ``plan``.
 extension Countdown {
@@ -46,10 +46,11 @@ extension Countdown {
         startBlock { try $0.start(planned: block, at: $1) }
     }
 
-    /// The Start of the notification of the planned block `id`, the owner's
-    /// own click. The plan is read again first, so a block removed, started
-    /// or moved so it is not due starts nothing, and neither does one whose
-    /// workspace is off now. Then a notification says why.
+    /// The Start of the notification of the planned block or break `id`,
+    /// the owner's own click. The plan is read again first, so an item
+    /// removed, started or moved so it is not due starts nothing, and
+    /// neither does a block whose workspace is off now. Then a notification
+    /// says why.
     func start(fromAlertOf id: UUID) {
         reschedule()
         switch plan?.start(fromAlertOf: id) ?? .notDue {
@@ -58,8 +59,13 @@ extension Countdown {
             if lastStepFailed {
                 alerts?.notifyPlanNotStarted(String(localized: "This block is no longer planned."))
             }
+        case let .takeBreak(plannedBreak):
+            start(planned: plannedBreak)
+            if lastStepFailed {
+                alerts?.notifyPlanNotStarted(String(localized: "This break is no longer planned."))
+            }
         case .notDue:
-            alerts?.notifyPlanNotStarted(String(localized: "That planned block is no longer due."))
+            alerts?.notifyPlanNotStarted(String(localized: "That planned item is no longer due."))
         case let .outOfOffice(workspace):
             alerts?.notifyPlanNotStarted(String(
                 localized: "\(workspace.name.shownName) is out of office now. Start it in the panel to work anyway.",

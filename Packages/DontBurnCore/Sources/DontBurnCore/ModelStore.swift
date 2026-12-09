@@ -5,14 +5,14 @@ import SwiftData
 ///
 /// A later version adds its schema and a stage here. Version 1 is what the
 /// stores of v0.1.0 hold and version 2 what those of v0.3.0 hold, so neither
-/// ever changes. Dev stores already hold versions 3 to 8, so they do not
+/// ever changes. Dev stores already hold versions 3 to 9, so they do not
 /// change either.
 public enum DontBurnMigrationPlan: SchemaMigrationPlan {
     /// Every schema version, oldest first.
     public static var schemas: [any VersionedSchema.Type] {
         [
             SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
-            SchemaV8.self, SchemaV9.self,
+            SchemaV8.self, SchemaV9.self, SchemaV11.self,
         ]
     }
 
@@ -29,6 +29,7 @@ public enum DontBurnMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
             .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
             .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self),
+            .lightweight(fromVersion: SchemaV9.self, toVersion: SchemaV11.self),
         ]
     }
 }
@@ -65,7 +66,7 @@ public enum ModelStore {
 
     /// The current schema.
     public static var schema: Schema {
-        Schema(versionedSchema: SchemaV9.self)
+        Schema(versionedSchema: SchemaV11.self)
     }
 
     /// The current local schema.

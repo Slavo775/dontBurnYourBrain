@@ -3,33 +3,40 @@ import os
 import SwiftData
 import SwiftUI
 
-// Planning the day on Today's timeline: a free gap adds a block, a planned
-// block moves and changes its length by mouse, keys or VoiceOver, and opens
-// its form. Every change goes through ``DayPlanner``, and a refused one
-// snaps back and says why in one line. Nothing here starts a block.
+// Planning the day on Today's timeline: a click or a drag on free time opens
+// the form of a new block or break, a planned item moves and changes its
+// length by mouse, keys or VoiceOver, and opens its form. Every change goes
+// through ``DayPlanner``, and a refused one snaps back and says why in one
+// line. Nothing here starts a block or a break.
 
 /// What Today's timeline draws and does for the day's plan.
 @MainActor
 struct TimelinePlan {
     /// The planned blocks of the day, missed ones too.
     let blocks: [TimeBlock]
-    /// The free gaps where a click adds a block.
+    /// The planned breaks of the day, started ones too.
+    let breaks: [PlannedBreak]
+    /// The free stretches of the day where a click or a drag adds an item.
     let openings: [PlanningDay.Opening]
     /// The working day, which another day than today opens scrolled to.
     let workingDay: DateInterval
-    let add: (PlanningDay.BlockOffer) -> Void
-    /// Moves a block by minutes, later when positive.
-    let move: (TimeBlock, Int) -> Void
-    /// Changes a block's length by minutes, longer when positive.
-    let resize: (TimeBlock, Int) -> Void
-    let remove: (TimeBlock) -> Void
-    /// Opens a block's form.
-    let open: (TimeBlock) -> Void
-    /// What the keys and clicks have chosen.
+    /// The note of a block outside the working hours that apply to it, or
+    /// `nil` inside them.
+    let outsideNote: (TimeBlock) -> String?
+    /// Opens the form of a new item, from a click, a drag or VoiceOver.
+    let add: (NewPlanItem) -> Void
+    /// Moves an item by minutes, later when positive.
+    let move: (PlannedItem, Int) -> Void
+    /// Changes an item's length by minutes, longer when positive.
+    let resize: (PlannedItem, Int) -> Void
+    let remove: (PlannedItem) -> Void
+    /// Opens an item's form.
+    let open: (PlannedItem) -> Void
+    /// What the keys, clicks and drags have chosen.
     let choice: PlanChoice
     /// Whether the timeline has the keyboard focus, so the chosen item is outlined.
     let isFocused: Bool
-    /// The keys of the timeline and of its popover, see ``TodayPlan``.
+    /// The keys of the timeline, see ``TodayPlan``.
     let press: (KeyPress) -> KeyPress.Result
 
     /// Whether `item` is outlined as the one the keys act on.
@@ -37,24 +44,41 @@ struct TimelinePlan {
         isFocused && choice.item == item
     }
 
-    /// Where `item` lies on `day`, or `nil` when it is gone.
+    /// Where `item` lies on `day`, or `nil` when it is gone: a free stretch's
+    /// selection while it has one, so it can be scrolled into view.
     func span(of item: PlanChoice.Item, in day: DateInterval) -> (start: Date, end: Date)? {
-        if case let .block(id) = item, let block = blocks.first(where: { $0.id == id }) {
-            return span(of: block, in: day)
+        switch item {
+        case let .block(id):
+            return blocks.first { $0.id == id }.map { span(of: .block($0), in: day) }
+        case let .plannedBreak(id):
+            return breaks.first { $0.id == id }.map { span(of: .plannedBreak($0), in: day) }
+        case .opening:
+            if choice.item == item, let selection = choice.selection {
+                return (selection.start, selection.end)
+            }
+            return openings.first { .opening($0.id) == item }.map { ($0.interval.start, $0.interval.end) }
         }
-        return openings.first { .opening($0.id) == item }.map { ($0.interval.start, $0.interval.end) }
     }
 
-    /// Where each block and then each opening lies, clipped to `day`.
+    /// Where each block, then each break, then each opening lies, clipped to `day`.
     func spans(in day: DateInterval) -> [(start: Date, end: Date)] {
-        blocks.map { span(of: $0, in: day) } + openings.map { ($0.interval.start, $0.interval.end) }
+        blocks.map { span(of: .block($0), in: day) } + breaks.map { span(of: .plannedBreak($0), in: day) }
+            + openings.map { ($0.interval.start, $0.interval.end) }
     }
 
-    /// Where `block` lies on `day`, from its planned start for its planned minutes.
-    func span(of block: TimeBlock, in day: DateInterval) -> (start: Date, end: Date) {
-        let end = block.plannedStart.addingTimeInterval(TimeInterval(max(block.plannedMinutes, 0) * 60))
-        let start = min(max(block.plannedStart, day.start), day.end)
-        return (start, max(start, min(end, day.end)))
+    /// Where `item` lies on `day`, from its planned start for its planned minutes.
+    func span(of item: PlannedItem, in day: DateInterval) -> (start: Date, end: Date) {
+        let interval = item.plannedInterval
+        let start = min(max(interval.start, day.start), day.end)
+        return (start, max(start, min(interval.end, day.end)))
+    }
+
+    /// What the keys and VoiceOver call `item`.
+    static func choiceItem(of item: PlannedItem) -> PlanChoice.Item {
+        switch item {
+        case let .block(block): .block(block.id)
+        case let .plannedBreak(plannedBreak): .plannedBreak(plannedBreak.id)
+        }
     }
 }
 
@@ -74,7 +98,8 @@ struct TodayPlan: View {
     let onPlan: () -> Void
 
     @State private var refusal: String?
-    @State private var editing: TimeBlock?
+    /// The open form, of a planned item or of a new one, or `nil`.
+    @State private var form: PlannedBlockForm.Subject?
     @State private var isNarrow = false
     @State private var choice = PlanChoice()
     @FocusState private var isFocused: Bool
@@ -135,10 +160,14 @@ struct TodayPlan: View {
         }
         // Narrower than this, the timeline beside the rail would be too narrow for two lanes.
         .onGeometryChange(for: Bool.self) { $0.size.width < 620 } action: { isNarrow = $0 }
-        .sheet(item: $editing) { block in
-            PlannedBlockForm(block: block, day: planning.plan.day, context: context, fixedTime: fixedTime) {
-                onPlan()
-            }
+        .sheet(item: $form) { subject in
+            PlannedBlockForm(
+                subject: subject, planning: planning, context: context, fixedTime: fixedTime,
+                add: { draft in
+                    try choice.add(draft, on: planning, planner: DayPlanner(context: context), now: fixedTime ?? .now)
+                },
+                onChange: onPlan,
+            )
         }
     }
 
@@ -155,25 +184,29 @@ struct TodayPlan: View {
 
     private var plan: TimelinePlan {
         TimelinePlan(
-            blocks: planning.plan.blocks, openings: planning.openings, workingDay: planning.workingDay,
-            add: { offer in act { try choice.add(offer, on: planning, planner: $0, now: $1) } },
-            move: { block, minutes in
-                act { try choice.move(block, by: minutes, on: planning, planner: $0, now: $1) }
+            blocks: planning.plan.blocks, breaks: planning.plan.breaks, openings: planning.openings,
+            workingDay: planning.workingDay,
+            outsideNote: { block in
+                planning.outsideNote(for: PlannedItem.block(block).plannedInterval, of: block.workspace)
             },
-            resize: { block, minutes in
-                act { try choice.changeLength(of: block, by: minutes, on: planning, planner: $0, now: $1) }
+            add: { item in form = .new(item) },
+            move: { item, minutes in
+                act { try choice.move(item, by: minutes, on: planning, planner: $0, now: $1) }
             },
-            remove: { block in act { planner, _ in try choice.remove(block, planner: planner) } },
-            open: { block in
-                choice.open(block)
-                editing = block
+            resize: { item, minutes in
+                act { try choice.changeLength(of: item, by: minutes, on: planning, planner: $0, now: $1) }
+            },
+            remove: { item in act { planner, _ in try choice.remove(item, planner: planner) } },
+            open: { item in
+                choice.open(item)
+                form = .edit(item)
             },
             choice: choice, isFocused: isFocused, press: press,
         )
     }
 
-    /// The timeline's keys while it has the focus, and an open popover's
-    /// wherever they arrive, as ``PlanChoice`` takes them. ⌘ keys pass on.
+    /// The timeline's keys while it has the focus, as ``PlanChoice`` takes
+    /// them. ⌘ keys pass on.
     private func press(_ key: KeyPress) -> KeyPress.Result {
         guard !key.modifiers.contains(.command), let intent = PlanChoice.Intent(key) else { return .ignored }
         do {
@@ -185,8 +218,10 @@ struct TodayPlan: View {
                 break
             case .planned:
                 planned(refusing: nil)
-            case let .edit(block):
-                editing = block
+            case let .edit(item):
+                form = .edit(item)
+            case let .add(item):
+                form = .new(item)
             }
         } catch {
             planned(refusing: error)
@@ -280,9 +315,24 @@ extension DayPlanError {
             String(localized: "The running block is in the way until \(timeOfDay(time.end)).")
         case let .inTheWay(.plannedBlock(time)):
             String(localized: "A planned block from \(timeOfDay(time.start)) to \(timeOfDay(time.end)) is in the way.")
+        case let .inTheWay(.plannedBreak(time)):
+            String(localized: "A planned break from \(timeOfDay(time.start)) to \(timeOfDay(time.end)) is in the way.")
         case .notPlanned:
             String(localized: "This block is no longer planned.")
+        case .noWorkspace:
+            String(localized: "A block needs a workspace. Add one in Settings, or plan a break.")
         }
+    }
+}
+
+extension PlanningDay {
+    /// "Outside your working hours (9:00 to 17:00)" for a block of
+    /// `workspace` over `interval` outside the hours that apply to it, see
+    /// ``PlanningDay/isOutsideHours(_:of:)``, or `nil` inside them.
+    func outsideNote(for interval: DateInterval, of workspace: Workspace?) -> String? {
+        guard isOutsideHours(interval, of: workspace) else { return nil }
+        let hours = hours(for: workspace).interval(on: plan.day, in: plan.day.calendar)
+        return String(localized: "Outside your working hours (\(timeOfDay(hours.start)) to \(timeOfDay(hours.end)))")
     }
 }
 

@@ -2,53 +2,61 @@ import Foundation
 import Observation
 import SwiftData
 
-/// What is chosen on Today's timeline, a planned block or a free gap, and
-/// what each key does with it.
+/// What is chosen on Today's timeline, a planned block, a planned break or
+/// a free stretch, and what each key does with it.
 ///
-/// Nothing is chosen at first, so no key acts on a block before an arrow key
-/// chose one. The arrow keys choose the block or gap before or after, in time
-/// order. ⌥ and an arrow key move the chosen block by ``DayPlanner/step``, ⇧
-/// and an arrow key change its length by as much, and Delete removes it.
-/// Return opens the chosen block's form, or the chosen gap's popover, which
-/// asks for a workspace. Escape chooses nothing, or closes the popover.
+/// Nothing is chosen at first, so no key acts on an item before an arrow key
+/// chose one. The arrow keys choose the item or free stretch before or
+/// after, in time order, free stretches outside the working hours too. ⌥ and
+/// an arrow key move the chosen item by ``DayPlanner/step``, ⇧ and an arrow
+/// key change its length by as much, and Delete removes it. Return opens the
+/// chosen item's form. Escape chooses nothing.
 ///
-/// A click, a drag and a VoiceOver action change the plan through the same
-/// calls as the keys, so what is chosen afterwards is the same on every path:
-/// the new block after an add, the block after a move or a change of length,
-/// and nothing after a removal. Every change goes through ``DayPlanner`` at
-/// the moment given and throws what it refuses. One object holds the whole
-/// choice, so a popover that closes never writes an earlier choice back.
+/// A chosen free stretch holds a ``selection``: a step long at first, at its
+/// earliest start, see ``PlanningDay/Opening/earliestStart``. ⇧ and an arrow
+/// key make it shorter or longer, and ⌥ and an arrow key move it, by
+/// ``DayPlanner/step`` within the stretch. Return opens the form of a new
+/// item on it, as a click at its start does, or, once ⇧ stretched it, as a
+/// drag over it does. A click and a drag choose the same way.
+///
+/// A click, a drag, a form and a VoiceOver action change the plan through
+/// the same calls as the keys, so what is chosen afterwards is the same on
+/// every path: the new item after an add, the item after a move or a change
+/// of length, and nothing after a removal. Every change goes through
+/// ``DayPlanner`` at the moment given and throws what it refuses.
 @MainActor
 @Observable
 public final class PlanChoice {
-    /// A planned block or a free gap on the timeline.
+    /// A planned item or a free stretch on the timeline.
     public enum Item: Hashable {
         /// A planned block, by its identifier.
         case block(PersistentIdentifier)
-        /// A free gap, by its ``PlanningDay/Opening/id``.
+        /// A planned break, by its identifier.
+        case plannedBreak(PersistentIdentifier)
+        /// A free stretch, by its ``PlanningDay/Opening/id``.
         case opening(Date)
     }
 
     /// What a key asks of the timeline.
     public enum Intent: Sendable {
-        /// ↑: the item before, or the workspace above in the popover.
+        /// ↑: the item before.
         case previous
-        /// ↓: the item after, or the workspace below in the popover.
+        /// ↓: the item after.
         case next
-        /// ⌥↑: the chosen block a step earlier.
+        /// ⌥↑: the chosen item, or the selection, a step earlier.
         case moveEarlier
-        /// ⌥↓: the chosen block a step later.
+        /// ⌥↓: the chosen item, or the selection, a step later.
         case moveLater
-        /// ⇧↑: the chosen block a step shorter.
+        /// ⇧↑: the chosen item, or the selection, a step shorter.
         case shorter
-        /// ⇧↓: the chosen block a step longer.
+        /// ⇧↓: the chosen item, or the selection, a step longer.
         case longer
-        /// Delete or Fn-Delete: the chosen block removed.
+        /// Delete or Fn-Delete: the chosen item removed.
         case remove
-        /// Return or Space: the chosen block's form, the chosen gap's popover,
-        /// or, in the popover, the chosen workspace's block added.
+        /// Return or Space: the chosen item's form, or the form of a new
+        /// item on the selection.
         case open
-        /// Escape: nothing chosen, or the popover closed.
+        /// Escape: nothing chosen.
         case dismiss
     }
 
@@ -56,139 +64,248 @@ public final class PlanChoice {
     public enum Outcome {
         /// Nothing: the key passes on.
         case ignored
-        /// The choice or the popover changed.
+        /// The choice or the selection changed.
         case chosen
         /// The plan changed.
         case planned
-        /// The chosen block's form opens.
-        case edit(TimeBlock)
+        /// The chosen item's form opens.
+        case edit(PlannedItem)
+        /// The form of a new item opens, on the selection.
+        case add(NewPlanItem)
     }
 
-    /// The block or gap the keys act on, or `nil`.
+    /// The item or free stretch the keys act on, or `nil`.
     public private(set) var item: Item?
-    /// The gap whose popover is open, by its ``PlanningDay/Opening/id``, or `nil`.
-    public private(set) var asking: Date?
-    /// The workspace the popover's arrow keys have chosen, by its place in
-    /// the gap's ``PlanningDay/Opening/offers``.
-    public private(set) var offer = 0
+    /// The part of the chosen free stretch a new item takes, or `nil` while
+    /// no free stretch is chosen.
+    public private(set) var selection: DateInterval?
+    /// Whether ⇧ or a drag set the selection's length, so the form takes it.
+    private var isStretched = false
 
-    /// Nothing chosen, and no popover open.
+    /// Nothing chosen.
     public init() {}
 
-    /// The blocks and gaps of `day` in time order, as the arrow keys go through them.
+    /// The planned items and free stretches of `day` in time order, as the
+    /// arrow keys go through them.
     public static func items(of day: PlanningDay) -> [Item] {
         let blocks = day.plan.blocks.map { (start: $0.plannedStart, item: Item.block($0.id)) }
-        return (blocks + day.openings.map { ($0.interval.start, Item.opening($0.id)) })
+        let breaks = day.plan.breaks.map { (start: $0.plannedStart, item: Item.plannedBreak($0.id)) }
+        return (blocks + breaks + day.openings.map { ($0.interval.start, Item.opening($0.id)) })
             .sorted { $0.start < $1.start }
             .map(\.item)
     }
 
-    /// The planned block of `day` that `item` names, or `nil` for a gap or a
-    /// block no longer planned.
+    /// The planned block of `day` that `item` names, or `nil` for anything else.
     public static func block(_ item: Item?, in day: PlanningDay) -> TimeBlock? {
         guard case let .block(id) = item else { return nil }
         return day.plan.blocks.first { $0.id == id }
     }
 
-    /// Takes `intent` on `day` at `now`, changing the plan with `planner`.
-    /// An open popover takes the keys first, see ``Intent``. Throws what
-    /// `planner` refuses, and nothing changes then but a popover that closed.
-    public func press(_ intent: Intent, on day: PlanningDay, planner: DayPlanner, now: Date) throws -> Outcome {
-        if let opening = askedOpening(in: day) {
-            return try press(intent, offering: opening, on: day, planner: planner, now: now)
+    /// The planned item of `day` that `item` names, or `nil` for a free
+    /// stretch or an item no longer planned.
+    public static func planned(_ item: Item?, in day: PlanningDay) -> PlannedItem? {
+        switch item {
+        case .block: block(item, in: day).map(PlannedItem.block)
+        case let .plannedBreak(id): day.plan.breaks.first { $0.id == id }.map(PlannedItem.plannedBreak)
+        case .opening, nil: nil
         }
+    }
+
+    /// Takes `intent` on `day` at `now`, changing the plan with `planner`.
+    /// Throws what `planner` refuses, and nothing changes then.
+    public func press(_ intent: Intent, on day: PlanningDay, planner: DayPlanner, now: Date) throws -> Outcome {
         let items = Self.items(of: day)
         let chosen = item.flatMap { items.contains($0) ? $0 : nil }
+        let opening = day.openings.first { .opening($0.id) == chosen }
         switch intent {
         case .previous, .next:
             guard !items.isEmpty else { return .ignored }
             let later = intent == .next
             let index = chosen.flatMap(items.firstIndex).map { later ? min($0 + 1, items.count - 1) : max($0 - 1, 0) }
-            item = items[index ?? (later ? 0 : items.count - 1)]
+            choose(items[index ?? (later ? 0 : items.count - 1)], on: day)
         case .moveEarlier, .moveLater, .shorter, .longer, .remove:
-            guard let block = Self.block(chosen, in: day) else { return .ignored }
-            try change(block, as: intent, on: day, planner: planner, now: now)
-            return .planned
-        case .open:
-            if let block = Self.block(chosen, in: day) {
-                open(block)
-                return .edit(block)
+            if let planned = Self.planned(chosen, in: day) {
+                try change(planned, as: intent, on: day, planner: planner, now: now)
+                return .planned
             }
-            guard let opening = day.openings.first(where: { .opening($0.id) == chosen }) else { return .ignored }
-            ask(opening)
+            guard let opening, intent != .remove else { return .ignored }
+            reselect(as: intent, in: opening)
+        case .open:
+            if let planned = Self.planned(chosen, in: day) {
+                open(planned)
+                return .edit(planned)
+            }
+            guard let opening else { return .ignored }
+            return .add(newItem(in: opening))
         case .dismiss:
             guard chosen != nil else { return .ignored }
-            item = nil
+            clear()
         }
         return .chosen
     }
 
-    /// Chooses `opening` and opens its popover, with its first workspace chosen.
-    public func ask(_ opening: PlanningDay.Opening) {
-        item = .opening(opening.id)
-        asking = opening.id
-        offer = 0
+    /// Chooses the part of `opening` a click at `moment` lies in, a step
+    /// long, and returns the new item a click there adds, of its default length.
+    public func click(at moment: Date, in opening: PlanningDay.Opening) -> NewPlanItem {
+        select(opening.span(from: moment, to: moment), in: opening, isStretched: false)
+        return newItem(in: opening)
     }
 
-    /// Closes the popover of the gap `opening`, the ``PlanningDay/Opening/id``,
-    /// when it is the open one. The choice stays.
-    public func closeOffer(of opening: Date) {
-        if asking == opening {
-            asking = nil
+    /// Chooses the part of `opening` a drag from `press` to `pointer` draws,
+    /// see ``PlanningDay/Opening/span(from:to:)``, and returns the new item
+    /// it adds, of the length drawn.
+    public func draw(from press: Date, to pointer: Date, in opening: PlanningDay.Opening) -> NewPlanItem {
+        select(opening.span(from: press, to: pointer), in: opening, isStretched: true)
+        return newItem(in: opening)
+    }
+
+    /// Chooses `opening` with its first selection, and returns the new item
+    /// its start takes, a break when `isBreak`, as VoiceOver's "Add block…"
+    /// and "Add break…" ask.
+    public func ask(_ opening: PlanningDay.Opening, isBreak: Bool) -> NewPlanItem {
+        choose(opening)
+        var item = newItem(in: opening)
+        item.isBreak = isBreak
+        return item
+    }
+
+    /// Adds `draft` on `day` at `now`, and chooses the new item.
+    public func add(_ draft: PlanDraft, on day: PlanningDay, planner: DayPlanner, now: Date) throws {
+        let added = try planner.add(draft, on: day.plan.day, now: now)
+        open(added)
+    }
+
+    /// Chooses `item` and moves it by `minutes` on `day` at `now`, later when positive.
+    public func move(_ item: PlannedItem, by minutes: Int, on day: PlanningDay, planner: DayPlanner, now: Date) throws {
+        open(item)
+        let start = item.plannedStart + TimeInterval(minutes * 60)
+        switch item {
+        case let .block(block): try planner.move(block, to: start, on: day.plan.day, now: now)
+        case let .plannedBreak(plannedBreak): try planner.move(plannedBreak, to: start, on: day.plan.day, now: now)
         }
     }
 
-    /// Adds the block `offer` names on `day` at `now`, closes the popover,
-    /// and chooses the new block.
-    public func add(_ offer: PlanningDay.BlockOffer, on day: PlanningDay, planner: DayPlanner, now: Date) throws {
-        asking = nil
-        let block = try planner.add(
-            offer.workspace, at: offer.start, minutes: offer.minutes, on: day.plan.day, now: now,
-        )
-        item = .block(block.id)
-    }
-
-    /// Chooses `block` and moves it by `minutes` on `day` at `now`, later when positive.
-    public func move(_ block: TimeBlock, by minutes: Int, on day: PlanningDay, planner: DayPlanner, now: Date) throws {
-        item = .block(block.id)
-        try planner.move(block, to: block.plannedStart + TimeInterval(minutes * 60), on: day.plan.day, now: now)
-    }
-
-    /// Chooses `block` and changes its length by `minutes` on `day` at `now`,
+    /// Chooses `item` and changes its length by `minutes` on `day` at `now`,
     /// longer when positive.
     public func changeLength(
-        of block: TimeBlock,
+        of item: PlannedItem,
         by minutes: Int,
         on day: PlanningDay,
         planner: DayPlanner,
         now: Date,
     ) throws {
-        item = .block(block.id)
-        try planner.changeLength(of: block, to: block.plannedMinutes + minutes, on: day.plan.day, now: now)
+        open(item)
+        let length = item.plannedMinutes + minutes
+        switch item {
+        case let .block(block): try planner.changeLength(of: block, to: length, on: day.plan.day, now: now)
+        case let .plannedBreak(plannedBreak):
+            try planner.changeLength(of: plannedBreak, to: length, on: day.plan.day, now: now)
+        }
     }
 
-    /// Removes `block` and chooses nothing.
-    public func remove(_ block: TimeBlock, planner: DayPlanner) throws {
-        item = nil
-        try planner.remove(block)
+    /// Removes `item` and chooses nothing.
+    public func remove(_ item: PlannedItem, planner: DayPlanner) throws {
+        clear()
+        switch item {
+        case let .block(block): try planner.remove(block)
+        case let .plannedBreak(plannedBreak): try planner.remove(plannedBreak)
+        }
     }
 
-    /// Chooses `block`, whose form opens.
-    public func open(_ block: TimeBlock) {
-        item = .block(block.id)
+    /// Chooses `item`, whose form opens.
+    public func open(_ item: PlannedItem) {
+        switch item {
+        case let .block(block): self.item = .block(block.id)
+        case let .plannedBreak(plannedBreak): self.item = .plannedBreak(plannedBreak.id)
+        }
+        selection = nil
+        isStretched = false
     }
 
-    /// Chooses nothing and closes the popover, as when another day shows.
+    /// Chooses nothing, as when another day shows.
     public func clear() {
         item = nil
-        asking = nil
-        offer = 0
+        selection = nil
+        isStretched = false
     }
 
-    /// Changes the chosen `block` as `intent` asks: a step earlier or later,
+    /// Chooses `item` of `day`, a free stretch with its first selection.
+    private func choose(_ item: Item, on day: PlanningDay) {
+        if case .opening = item, let opening = day.openings.first(where: { .opening($0.id) == item }) {
+            choose(opening)
+        } else {
+            self.item = item
+            selection = nil
+            isStretched = false
+        }
+    }
+
+    /// Chooses `opening` with a step at its earliest start selected, or all
+    /// it has when it is shorter.
+    private func choose(_ opening: PlanningDay.Opening) {
+        let start = opening.earliestStart
+        let end = min(start + TimeInterval(DayPlanner.step * 60), opening.interval.end)
+        select(DateInterval(start: start, end: end), in: opening, isStretched: false)
+    }
+
+    private func select(_ span: DateInterval, in opening: PlanningDay.Opening, isStretched: Bool) {
+        item = .opening(opening.id)
+        selection = span
+        self.isStretched = isStretched
+    }
+
+    /// The selection in `opening`, or its first one when the selection no
+    /// longer lies inside it, as after ``DayPlan/now`` moved past its start.
+    private func currentSelection(in opening: PlanningDay.Opening) -> DateInterval {
+        if let selection, selection.start >= opening.earliestStart, selection.end <= opening.interval.end {
+            return selection
+        }
+        choose(opening)
+        return selection ?? opening.interval
+    }
+
+    /// Moves or stretches the selection in `opening` by a step, as `intent`
+    /// asks, never out of the stretch, and never shorter than a step unless
+    /// the stretch is.
+    private func reselect(as intent: Intent, in opening: PlanningDay.Opening) {
+        let step = TimeInterval(DayPlanner.step * 60)
+        let span = currentSelection(in: opening)
+        let low = opening.earliestStart, high = opening.interval.end
+        var start = span.start, end = span.end
+        switch intent {
+        case .moveEarlier:
+            let shift = min(step, start.timeIntervalSince(low))
+            start -= shift
+            end -= shift
+        case .moveLater:
+            let shift = min(step, high.timeIntervalSince(end))
+            start += shift
+            end += shift
+        case .shorter:
+            end = max(end - step, min(start + step, high))
+            isStretched = true
+        case .longer:
+            end = min(end + step, high)
+            isStretched = true
+        case .previous, .next, .remove, .open, .dismiss:
+            break
+        }
+        selection = DateInterval(start: start, end: end)
+    }
+
+    /// The new item the selection in `opening` adds: as a click at its start,
+    /// or, once stretched, of its length.
+    private func newItem(in opening: PlanningDay.Opening) -> NewPlanItem {
+        let span = currentSelection(in: opening)
+        return NewPlanItem(
+            start: span.start, minutes: isStretched ? Int(span.duration / 60) : nil, end: opening.interval.end,
+        )
+    }
+
+    /// Changes the chosen `item` as `intent` asks: a step earlier or later,
     /// shorter or longer, or removed.
     private func change(
-        _ block: TimeBlock,
+        _ item: PlannedItem,
         as intent: Intent,
         on day: PlanningDay,
         planner: DayPlanner,
@@ -197,51 +314,14 @@ public final class PlanChoice {
         switch intent {
         case .moveEarlier, .moveLater:
             let minutes = intent == .moveLater ? DayPlanner.step : -DayPlanner.step
-            try move(block, by: minutes, on: day, planner: planner, now: now)
+            try move(item, by: minutes, on: day, planner: planner, now: now)
         case .shorter, .longer:
             let minutes = intent == .longer ? DayPlanner.step : -DayPlanner.step
-            try changeLength(of: block, by: minutes, on: day, planner: planner, now: now)
+            try changeLength(of: item, by: minutes, on: day, planner: planner, now: now)
         case .remove:
-            try remove(block, planner: planner)
+            try remove(item, planner: planner)
         case .previous, .next, .open, .dismiss:
             break
         }
-    }
-
-    /// The gap of `day` whose popover is open, or `nil`. A popover whose gap
-    /// is gone closed with it.
-    private func askedOpening(in day: PlanningDay) -> PlanningDay.Opening? {
-        guard let asking else { return nil }
-        if let opening = day.openings.first(where: { $0.id == asking }) {
-            return opening
-        }
-        self.asking = nil
-        return nil
-    }
-
-    /// The keys of the open popover of `opening`: the arrow keys choose a
-    /// workspace, Return adds its block, and Escape closes the popover.
-    private func press(
-        _ intent: Intent,
-        offering opening: PlanningDay.Opening,
-        on day: PlanningDay,
-        planner: DayPlanner,
-        now: Date,
-    ) throws -> Outcome {
-        switch intent {
-        case .previous:
-            offer = max(offer - 1, 0)
-        case .next:
-            offer = min(offer + 1, max(opening.offers.count - 1, 0))
-        case .open:
-            guard opening.offers.indices.contains(offer) else { return .ignored }
-            try add(opening.offers[offer], on: day, planner: planner, now: now)
-            return .planned
-        case .dismiss:
-            asking = nil
-        case .moveEarlier, .moveLater, .shorter, .longer, .remove:
-            return .ignored
-        }
-        return .chosen
     }
 }

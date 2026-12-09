@@ -36,7 +36,7 @@ struct FreeTimeLine: View {
 }
 
 /// The compact panel's footer: today's tracked time, or while a block runs
-/// the next meeting or planned block in its place, see ``FooterNext``, as the
+/// the next meeting, planned block or planned break in its place, see ``FooterNext``, as the
 /// prototype draws it: "Next: Sprint sync at 11:30". One line, cut in the
 /// middle, so the time stays and the panel never widens.
 struct PanelFooter: View {
@@ -49,7 +49,7 @@ struct PanelFooter: View {
         Group {
             switch FooterNext(
                 at: countdown.now, while: countdown.state, meetings: countdown.dayOff.counted(calendars?.today),
-                planned: countdown.plan?.offered,
+                planned: countdown.plan?.offeredItem,
             ) {
             case let .meeting(next):
                 Text("Next: \(next.title.shownName) at \(timeOfDay(next.start))")
@@ -59,6 +59,12 @@ struct PanelFooter: View {
                     .truncationMode(.middle)
             case let .planned(block, isDue: false):
                 Text("Next: \(block.workspace?.name.shownName ?? "") block at \(timeOfDay(block.plannedStart))")
+                    .truncationMode(.middle)
+            case let .plannedBreak(plannedBreak, isDue: true):
+                Text("Due now: \(plannedBreak.shownName)")
+                    .truncationMode(.middle)
+            case let .plannedBreak(plannedBreak, isDue: false):
+                Text("Next: \(plannedBreak.shownName) at \(timeOfDay(plannedBreak.plannedStart))")
                     .truncationMode(.middle)
             case nil:
                 Text("Today: \(tracked) tracked")
@@ -95,9 +101,9 @@ struct MeetingNote: View {
 }
 
 /// The expanded panel's "Today", under the four actions: the running block,
-/// the meetings and the planned blocks still ahead, each with its start and
-/// its length. A click on a planned block starts it. Left out with neither a
-/// calendar to read nor a planned block ahead.
+/// the meetings and the planned blocks and breaks still ahead, each with its
+/// start and its length. A click on a planned item starts it. Left out with
+/// neither a calendar to read nor a planned item ahead.
 struct PanelTodayList: View {
     let countdown: Countdown
     let navigation: PanelNavigation
@@ -110,7 +116,8 @@ struct PanelTodayList: View {
 
     var body: some View {
         let today = calendars?.today
-        if let context = countdown.context, today != nil || countdown.plan?.ahead.isEmpty == false {
+        let hasPlan = countdown.plan.map { !$0.ahead.isEmpty || !$0.breaksAhead.isEmpty } ?? false
+        if let context = countdown.context, today != nil || hasPlan {
             // The prototype's group title and its `m-ev` rows, which bring their own room.
             VStack(alignment: .leading, spacing: 0) {
                 Text("Today")
@@ -130,22 +137,24 @@ struct PanelTodayList: View {
                     case let .item(item):
                         PanelTodayRow(item: item)
                     case let .planned(block):
-                        PanelPlannedRow(block: block, countdown: countdown, navigation: navigation)
+                        PanelPlannedRow(item: .block(block), countdown: countdown, navigation: navigation)
+                    case let .plannedBreak(plannedBreak):
+                        PanelPlannedRow(item: .plannedBreak(plannedBreak), countdown: countdown, navigation: navigation)
                     }
                 }
             }
         }
     }
 
-    /// What is still ahead at the countdown's moment, the planned blocks
-    /// too, or nothing once the reason it could not be read is logged.
+    /// What is still ahead at the countdown's moment, the planned blocks and
+    /// breaks too, or nothing once the reason it could not be read is logged.
     private func ahead(today: MeetingDay?, choices: CalendarChoices, in context: ModelContext) -> [DayTimeline.Row] {
         let now = countdown.now
         do {
             return try DayTimeline(
                 day: now, entries: [], meetings: today ?? MeetingDay(now, in: .current, events: [], choices: choices),
                 choices: choices, in: context, now: now, calendar: .current, workingHours: countdown.workingHours.hours,
-            ).rows(ahead: now, planned: countdown.plan?.ahead ?? [])
+            ).rows(ahead: now, planned: countdown.plan?.ahead ?? [], breaks: countdown.plan?.breaksAhead ?? [])
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
                 .error("Could not read today's timeline: \(error.localizedDescription)")

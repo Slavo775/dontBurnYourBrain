@@ -1,23 +1,26 @@
 import Foundation
 import SwiftData
 
-/// Today's plan as the app offers it at one moment: the planned block the
-/// panel and the command bar offer, the blocks the expanded panel lists, and
-/// when each block is announced as due.
+/// Today's plan as the app offers it at one moment: the planned item the
+/// panel offers, the planned block the command bar offers, the items the
+/// expanded panel lists, and when each is announced as due.
 ///
 /// A snapshot, like ``DayPlan``: read it again after a change. It only
 /// tells and asks. A start goes through ``TimerEngine/start(planned:at:)``,
-/// when the user asks. Nothing is stored: due, the moment of an announcement
-/// and whether it was made are derived from the plan, the meetings that
-/// count and the time off at each moment. With no planned block today it
-/// offers, lists and announces nothing, so the app looks as it does without
-/// a plan.
+/// for a block or a break, when the user asks. Nothing is stored but a
+/// break's mark that it was started: due, the moment of an announcement and
+/// whether it was made are derived from the plan, the meetings that count
+/// and the time off at each moment. A planned break that was started is
+/// offered and announced no more. With no planned item today it offers,
+/// lists and announces nothing, so the app looks as it does without a plan.
 public struct DuePlan {
     /// What the Start of a planned block's notification does, see
     /// ``start(fromAlertOf:)``.
     public enum AlertStart {
         /// Start the block: it is still planned and due.
         case start(TimeBlock)
+        /// Start the planned break: it is still on the plan, due and never started.
+        case takeBreak(PlannedBreak)
         /// Start nothing: the block was removed, started, or moved so it is not due.
         case notDue
         /// Start nothing: the block's workspace is off now, and only a start
@@ -49,11 +52,24 @@ public struct DuePlan {
         plan.now
     }
 
-    /// The planned block offered: the one due at ``now``, else the next of
-    /// today that has not started, or `nil`. Starting the next one early
-    /// counts its length from the start, as ``TimerEngine/start(planned:at:)`` says.
+    /// The planned block offered, breaks left out, as the command bar offers
+    /// it: the one due at ``now``, else the next of today that has not
+    /// started, or `nil`. Starting the next one early counts its length from
+    /// the start, as ``TimerEngine/start(planned:at:)`` says. The panel
+    /// offers ``offeredItem``, breaks included.
     public var offered: TimeBlock? {
         plan.due ?? plan.blocks.first { $0.plannedStart > now }
+    }
+
+    /// The planned item offered, a block or a break: the one due at ``now``,
+    /// the earliest when several are, else the next of today that has not
+    /// started, or `nil`. A planned break that was started is not offered,
+    /// see ``SchemaV11/PlannedBreak/isDue(at:)``. Starting one early counts
+    /// its length from the start, a break's too.
+    public var offeredItem: PlannedItem? {
+        let items = (plan.blocks.map(PlannedItem.block) + breaksOffered.map(PlannedItem.plannedBreak))
+            .sorted { $0.plannedStart < $1.plannedStart }
+        return items.first { $0.isDue(at: now) } ?? items.first { $0.plannedStart > now }
     }
 
     /// The planned blocks that are not over at ``now``, due or still ahead,
@@ -62,43 +78,68 @@ public struct DuePlan {
         plan.blocks.filter { $0.plannedInterval.end > now }
     }
 
-    /// The block the compact panel's "Nothing running" page offers above its
+    /// The planned breaks never started that are not over at ``now``, due or
+    /// still ahead, by planned start: the expanded panel's "Today" lists them.
+    public var breaksAhead: [PlannedBreak] {
+        breaksOffered.filter { $0.plannedInterval.end > now }
+    }
+
+    /// The planned breaks that may still be offered: those never started.
+    private var breaksOffered: [PlannedBreak] {
+        plan.breaks.filter { !$0.isStarted }
+    }
+
+    /// The item the compact panel's "Nothing running" page offers above its
     /// quick start rows, which a click, Return and the keypad's Enter start,
     /// or `nil` when the page shows no such line: while a block or a break
     /// runs, as `isRunning` says, with no active workspace, as
     /// `hasWorkspaces` says, and on a quiet day, whose own page shows
-    /// instead, see ``DayOff/isQuiet``. Otherwise ``offered``.
-    public func panelOffer(isRunning: Bool, hasWorkspaces: Bool) -> TimeBlock? {
-        isRunning || !hasWorkspaces || dayOff.isQuiet ? nil : offered
+    /// instead, see ``DayOff/isQuiet``. Otherwise ``offeredItem``.
+    public func panelOffer(isRunning: Bool, hasWorkspaces: Bool) -> PlannedItem? {
+        isRunning || !hasWorkspaces || dayOff.isQuiet ? nil : offeredItem
     }
 
-    /// The announcements of today's planned blocks, by moment, those that
-    /// passed included.
+    /// The announcements of today's planned blocks and breaks, by moment,
+    /// those that passed included.
     ///
-    /// A block is announced at its planned start, or, when that falls in a
+    /// An item is announced at its planned start, or, when that falls in a
     /// meeting that counts, at the end of the meetings that hold it, the
     /// meetings that touch or overlap counted as one. Its moment must lie
-    /// before its planned end, so a block a meeting covers to its end is
+    /// before its planned end, so an item a meeting covers to its end is
     /// never announced. None is announced on a quiet day, see
-    /// ``DayOff/isQuiet``, for a block whose project's time is not tracked,
-    /// as the app does not even ask then, nor for one whose workspace is off
-    /// at its moment, or off all day, see ``WorkspaceOff/allDay``, so a block
-    /// after the hours of an Out of office that covers the working day stays
-    /// quiet, as every start of it asks first. Once a moment has passed it
-    /// is never announced again, as it lies behind every later moment.
+    /// ``DayOff/isQuiet``. A block whose project's time is not tracked is
+    /// not announced, as the app does not even ask then, nor one whose
+    /// workspace is off at its moment, or off all day, see
+    /// ``WorkspaceOff/allDay``, so a block after the hours of an Out of
+    /// office that covers the working day stays quiet, as every start of it
+    /// asks first. A break names no workspace: it is not announced once
+    /// started, nor while every workspace is off by a day off by hand. Once
+    /// a moment has passed it is never announced again, as it lies behind
+    /// every later moment.
     public var announcements: [DueBlockAlert] {
         guard !dayOff.isQuiet else { return [] }
-        return plan.blocks.compactMap { block -> DueBlockAlert? in
+        let blocks = plan.blocks.compactMap { block -> DueBlockAlert? in
             guard let workspace = block.workspace, block.project?.isTimeTracked != false else { return nil }
             let planned = block.plannedInterval
-            let meeting = plan.day.busy.first { $0.start <= planned.start && planned.start < $0.end }
-            let moment = meeting?.end ?? planned.start
+            let moment = moment(of: planned)
             guard moment < planned.end, dayOff.off(workspace.id) != .allDay,
                   dayOff.active?.isOff(workspace.id, at: moment) != true
             else { return nil }
             return DueBlockAlert(block: block.id, date: moment, workspace: workspace.name, planned: planned)
         }
-        .sorted { $0.date < $1.date }
+        let breaks = breaksOffered.compactMap { plannedBreak -> DueBlockAlert? in
+            let planned = plannedBreak.plannedInterval
+            let moment = moment(of: planned)
+            guard moment < planned.end, dayOff.active?.isOff(nil, at: moment) != true else { return nil }
+            return DueBlockAlert(block: plannedBreak.id, date: moment, workspace: "", planned: planned, isBreak: true)
+        }
+        return (blocks + breaks).sorted { $0.date < $1.date }
+    }
+
+    /// When an item planned for `planned` is announced: at its start, or at
+    /// the end of the meetings that count and hold it.
+    private func moment(of planned: DateInterval) -> Date {
+        plan.day.busy.first { $0.start <= planned.start && planned.start < $0.end }?.end ?? planned.start
     }
 
     /// The notifications that should be waiting at ``now``: each
@@ -117,18 +158,22 @@ public struct DuePlan {
     }
 
     /// The next moment after `moment` when what the plan offers or announces
-    /// changes: a planned block's start or end, or an announcement. `nil` when
-    /// none lies ahead today.
+    /// changes: a planned block's or a break's start or end, or an
+    /// announcement. `nil` when none lies ahead today.
     public func nextChange(after moment: Date) -> Date? {
-        let moments = plan.blocks.flatMap { [$0.plannedStart, $0.plannedInterval.end] } + announcements.map(\.date)
+        let items = plan.blocks.map(\.plannedInterval) + breaksOffered.map(\.plannedInterval)
+        let moments = items.flatMap { [$0.start, $0.end] } + announcements.map(\.date)
         return moments.filter { $0 > moment }.min()
     }
 
-    /// What the Start of the notification of the planned block `id` does at
-    /// ``now``. The block is read again here: one that was removed, started,
-    /// or moved so it is not due, starts nothing. Nor does one whose
-    /// workspace is off now, see ``WorkspaceOff/asksBeforeStart``.
+    /// What the Start of the notification of the planned block or break `id`
+    /// does at ``now``. The item is read again here: one that was removed,
+    /// started, or moved so it is not due, starts nothing. Nor does a block
+    /// whose workspace is off now, see ``WorkspaceOff/asksBeforeStart``.
     public func start(fromAlertOf id: UUID) -> AlertStart {
+        if let plannedBreak = plan.breaks.first(where: { $0.id == id && $0.isDue(at: now) }) {
+            return .takeBreak(plannedBreak)
+        }
         guard let block = plan.blocks.first(where: { $0.id == id && $0.isDue(at: now) }),
               let workspace = block.workspace
         else { return .notDue }
@@ -136,25 +181,30 @@ public struct DuePlan {
     }
 }
 
-/// The announcement that a planned block is due: when it comes, and what its
-/// notification says. One per block, so each has its own notification, and
-/// one that is shown stays while the next is planned.
+/// The announcement that a planned block or break is due: when it comes,
+/// and what its notification says. One per item, so each has its own
+/// notification, and one that is shown stays while the next is planned.
 public struct DueBlockAlert: Equatable, Sendable {
-    /// The block's identifier, which its notification and its Start carry.
+    /// The item's identifier, which its notification and its Start carry.
     public let block: UUID
     /// When it is announced.
     public let date: Date
-    /// The block's workspace name, as typed, which the text names.
+    /// The block's workspace name, as typed, which the text names, or empty
+    /// for a break. A break's own name is never in a notification.
     public let workspace: String
-    /// The block's planned time, from its start to its end.
+    /// The item's planned time, from its start to its end.
     public let planned: DateInterval
+    /// Whether it announces a planned break, otherwise a planned block.
+    public let isBreak: Bool
 
-    /// The announcement of `block` at `date`, in `workspace`, planned for `planned`.
-    public init(block: UUID, date: Date, workspace: String, planned: DateInterval) {
+    /// The announcement of `block` at `date`, in `workspace`, planned for
+    /// `planned`, a break when `isBreak`.
+    public init(block: UUID, date: Date, workspace: String, planned: DateInterval, isBreak: Bool = false) {
         self.block = block
         self.date = date
         self.workspace = workspace
         self.planned = planned
+        self.isBreak = isBreak
     }
 
     /// Whether `plan`, made for `now`, needs other notifications than
@@ -175,7 +225,7 @@ public struct DueBlockAlert: Equatable, Sendable {
     }
 
     private func showsSame(as other: Self) -> Bool {
-        block == other.block && workspace == other.workspace && planned == other.planned
+        block == other.block && workspace == other.workspace && planned == other.planned && isBreak == other.isBreak
             && date.timeIntervalSinceReferenceDate.rounded() == other.date.timeIntervalSinceReferenceDate.rounded()
     }
 }

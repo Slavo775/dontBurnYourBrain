@@ -49,16 +49,16 @@ public struct WorkingHours: Hashable, Sendable {
     }
 }
 
-/// One day's plan: its planned blocks around its meetings, and the running
-/// block, as the store holds them at a moment.
+/// One day's plan: its planned blocks and planned breaks around its
+/// meetings, and the running block, as the store holds them at a moment.
 ///
 /// A snapshot, like ``DayLog``: read it again after a change. Change the plan
 /// through ``DayPlanner``. Due, missed and in the way are derived from the
-/// times and the stored states, never stored. A block that a meeting moved
+/// times and the stored states, never stored. An item that a meeting moved
 /// onto after it was planned stays where it is: ``obstacle(for:)`` reports it,
-/// and nothing moves, shortens or removes it. With no planned block,
-/// ``blocks`` and ``missed`` are empty, ``due`` is `nil`, and no workspace has
-/// planned time.
+/// and nothing moves, shortens or removes it. With no planned item,
+/// ``blocks``, ``breaks`` and ``missed`` are empty, ``due`` is `nil`, and no
+/// workspace has planned time.
 public struct DayPlan {
     /// What lies in the way of a planned block's time. Each names only the
     /// time it takes, never a meeting's title.
@@ -69,6 +69,8 @@ public struct DayPlan {
         case runningBlock(DateInterval)
         /// Another planned block, from its planned start for its planned minutes.
         case plannedBlock(DateInterval)
+        /// A planned break, from its planned start for its planned minutes.
+        case plannedBreak(DateInterval)
     }
 
     /// The day, from midnight to midnight, with its meetings.
@@ -78,6 +80,9 @@ public struct DayPlan {
     /// The planned blocks that lie at least partly inside the day, by planned
     /// start. Missed ones stay, as the plan keeps them.
     public let blocks: [TimeBlock]
+    /// The planned breaks that lie at least partly inside the day, by
+    /// planned start, started ones too, as the plan keeps them.
+    public let breaks: [PlannedBreak]
     /// The time the running block takes, from its start to its planned end at
     /// ``now`` as ``TimerEngine`` derives it, so a pause moves its end later,
     /// or `nil` when no block runs.
@@ -97,6 +102,13 @@ public struct DayPlan {
         // missed ones of earlier days too. Bound the start when they pile up.
         blocks = try context.fetch(FetchDescriptor<TimeBlock>(
             predicate: #Predicate { $0.stateRaw == planned && $0.plannedStart < dayEnd },
+            sortBy: [SortDescriptor(\.plannedStart)],
+        )).filter { $0.plannedStart >= dayStart || $0.plannedInterval.end > dayStart }
+        // A break lies inside its day, at most 25 hours long, so one that
+        // reaches into this day starts less than that before it.
+        let earliest = dayStart.addingTimeInterval(-25 * 60 * 60)
+        breaks = try context.fetch(FetchDescriptor<PlannedBreak>(
+            predicate: #Predicate { $0.plannedStart < dayEnd && $0.plannedStart > earliest },
             sortBy: [SortDescriptor(\.plannedStart)],
         )).filter { $0.plannedStart >= dayStart || $0.plannedInterval.end > dayStart }
         let engine = TimerEngine(context: context)
@@ -122,16 +134,28 @@ public struct DayPlan {
         blocks.filter { $0.isMissed(at: now) }
     }
 
+    /// Whether nothing is planned on the day: no planned block and no planned break.
+    public var isEmpty: Bool {
+        blocks.isEmpty && breaks.isEmpty
+    }
+
     /// What lies in the way of `block`'s planned time: the first meeting that
     /// overlaps it, else the running block, else the first other planned
-    /// block, or `nil` when nothing does. Touching is not overlapping.
+    /// block, else the first planned break, or `nil` when nothing does.
+    /// Touching is not overlapping.
     public func obstacle(for block: TimeBlock) -> Obstacle? {
-        obstacle(to: block.plannedInterval, ignoring: block)
+        obstacle(to: block.plannedInterval, ignoring: block.persistentModelID)
+    }
+
+    /// What lies in the way of `plannedBreak`'s planned time, as
+    /// ``obstacle(for:)`` checks a block's, leaving the break itself out.
+    public func obstacle(for plannedBreak: PlannedBreak) -> Obstacle? {
+        obstacle(to: plannedBreak.plannedInterval, ignoring: plannedBreak.persistentModelID)
     }
 
     /// What lies in the way of `interval`, as ``obstacle(for:)`` checks it,
-    /// leaving `block` out of the planned blocks.
-    func obstacle(to interval: DateInterval, ignoring block: TimeBlock?) -> Obstacle? {
+    /// leaving the planned item `ignored` out.
+    func obstacle(to interval: DateInterval, ignoring ignored: PersistentIdentifier?) -> Obstacle? {
         if let meeting = day.meetings.first(where: { overlap($0.start, $0.end, interval) }) {
             return .meeting(DateInterval(start: meeting.start, end: meeting.end))
         }
@@ -139,23 +163,32 @@ public struct DayPlan {
             return .runningBlock(running)
         }
         let other = blocks.first { other in
-            other.persistentModelID != block?.persistentModelID
-                && overlap(other.plannedStart, other.plannedInterval.end, interval)
+            other.persistentModelID != ignored && overlap(other.plannedStart, other.plannedInterval.end, interval)
         }
-        return other.map { .plannedBlock($0.plannedInterval) }
+        if let other {
+            return .plannedBlock(other.plannedInterval)
+        }
+        let pause = breaks.first { other in
+            other.persistentModelID != ignored && overlap(other.plannedStart, other.plannedInterval.end, interval)
+        }
+        return pause.map { .plannedBreak($0.plannedInterval) }
     }
 
     /// The stretches of `workingDay` that have no plan, in order: from ``now``,
     /// or the working day's start when it is later, to the working day's end,
-    /// the times no meeting, planned block or running block takes.
+    /// the times no meeting, planned block, planned break or running block takes.
     ///
     /// The working day is clipped to the day. A day that is over has none.
     public func gaps(in workingDay: DateInterval) -> [DateInterval] {
         let window = clipped(workingDay)
         let from = max(now, window.start)
         guard from < window.end else { return [] }
-        let taken = day.busy + blocks.map(\.plannedInterval) + (running.map { [$0] } ?? [])
         return Self.stretches(of: DateInterval(start: from, end: window.end), outside: taken)
+    }
+
+    /// The times a meeting, a planned item or the running block takes.
+    private var taken: [DateInterval] {
+        day.busy + blocks.map(\.plannedInterval) + breaks.map(\.plannedInterval) + (running.map { [$0] } ?? [])
     }
 
     /// `workingDay` clipped to the day, empty at the nearer end when it lies outside.
@@ -190,16 +223,16 @@ public struct DayPlan {
 public extension DayPlan {
     /// The numbers of the plan's summary for one working day, in seconds.
     ///
-    /// Each number counts only what lies inside the working day, and counts
-    /// each moment once: times that overlap within one number are not added
-    /// twice.
+    /// Each number but ``breaks`` and ``outsideHours`` counts only what lies
+    /// inside the working day, and each counts each moment once: times that
+    /// overlap within one number are not added twice.
     struct Summary {
         /// The day's target: the working day's length, without the hours
         /// left out, those when every workspace is off.
         public let target: TimeInterval
         /// The time of the working day something covers, each moment once:
-        /// a meeting that counts, a planned block, the running block from
-        /// its start to its planned end, or a work entry up to ``DayPlan/now``.
+        /// a meeting that counts, a planned block or break, the running block
+        /// from its start to its planned end, or a work entry up to ``DayPlan/now``.
         /// Without the hours left out of ``target``, so it never exceeds it.
         /// "Planned 6:00 of 8:00" reads it against ``target``.
         public let planned: TimeInterval
@@ -213,6 +246,13 @@ public extension DayPlan {
         /// from ``DayPlan/now`` on, so time that passed without a plan is not in
         /// it, without the hours left out of ``target``. A whole day off has none.
         public let unplanned: TimeInterval
+        /// The time the planned breaks take, each one whole, wherever on the
+        /// day it lies, each moment once. It is in no workspace's time.
+        public let breaks: TimeInterval
+        /// The time planned blocks take outside the working day, each moment
+        /// once, which ``planned`` and each workspace's planned time leave out.
+        /// Breaks and the running block are not in it.
+        public let outsideHours: TimeInterval
     }
 
     /// One workspace's planned and done time in a working day, in seconds,
@@ -271,17 +311,20 @@ public extension DayPlan {
             }
             .filter { $0.planned > 0 || $0.done > 0 }
             .sorted { $0.workspace.isListed(before: $1.workspace) }
-        let taken = day.busy + blocks.map(\.plannedInterval) + (running.map { [$0] } ?? [])
-            + done.values.flatMap(\.self)
+        let covered = taken + done.values.flatMap(\.self)
         // The working day without the hours left out, which nothing counts in.
         let counted = Self.stretches(of: window, outside: offTimes)
+        let blockTimes = blocks.map(\.plannedInterval)
         return Summary(
             target: counted.reduce(0) { $0 + $1.duration },
-            planned: counted.reduce(0) { $0 + Self.covered(by: taken, within: $1) },
+            planned: counted.reduce(0) { $0 + Self.covered(by: covered, within: $1) },
             meetings: Self.covered(by: day.busy, within: window),
             workspaces: times,
             unplanned: gaps(in: window).flatMap { Self.stretches(of: $0, outside: offTimes) }
                 .reduce(0) { $0 + $1.duration },
+            breaks: Self.covered(by: breaks.map(\.plannedInterval), within: day.bounds),
+            outsideHours: Self.stretches(of: day.bounds, outside: [window])
+                .reduce(0) { $0 + Self.covered(by: blockTimes, within: $1) },
         )
     }
 

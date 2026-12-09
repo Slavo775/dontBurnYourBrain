@@ -242,6 +242,18 @@ final class Countdown {
         askPermissionInPanel()
     }
 
+    /// Starts the planned `plannedBreak` now, through
+    /// ``TimerEngine/start(planned:at:)``: whatever runs ends first, and a
+    /// break with nothing running of its planned length starts, counted from
+    /// now. A break removed from the plan is refused, which
+    /// ``lastStepFailed`` then says. It leaves the remembered length alone.
+    func start(planned plannedBreak: PlannedBreak) {
+        act("take a break from the plan") { engine, now in
+            try changeBreak(with: engine, at: now) { $0 = try engine.start(planned: plannedBreak, at: now) }
+        }
+        askPermissionInPanel()
+    }
+
     /// Starts a block for `workspace` now at its default length and rhythm.
     /// Whatever runs ends first, so this also switches, and it ends a break
     /// with nothing running, silently.

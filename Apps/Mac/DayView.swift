@@ -232,7 +232,7 @@ struct DayView: View {
         let hours = countdown?.workingHours.hours ?? .standard
         do {
             let planning = try PlanningDay(meetings, workingHours: hours, in: context, now: now)
-            guard showsTimeline(hasPlan: !planning.plan.blocks.isEmpty) else { return nil }
+            guard showsTimeline(hasPlan: !planning.plan.isEmpty) else { return nil }
             let timeline = try DayTimeline(
                 day: log.day, entries: log.items, meetings: meetings,
                 choices: calendars?.choices ?? CalendarChoices([]), in: context, now: now, calendar: .current,
@@ -334,10 +334,11 @@ private extension DayView {
         shown.day(at: now, in: .current)
     }
 
-    /// Whether the day that holds `day` has a planned block at `now`. A plan
-    /// that cannot be read has none, and ``todayPlan(of:at:)`` logs why.
+    /// Whether the day that holds `day` has a planned block or break at
+    /// `now`. A plan that cannot be read has none, and ``todayPlan(of:at:)``
+    /// logs why.
     func hasPlan(on day: Date, at now: Date) -> Bool {
-        (try? DayPlan(meetings(on: day), in: context, now: now))?.blocks.isEmpty == false
+        (try? DayPlan(meetings(on: day), in: context, now: now))?.isEmpty == false
     }
 
     /// Whether Today shows the timeline: as chosen with its switch, otherwise

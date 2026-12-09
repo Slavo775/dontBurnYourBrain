@@ -170,26 +170,30 @@ public struct DayTimeline {
 
 public extension DayTimeline {
     /// One row of the expanded panel's "Today": an item of the timeline, or
-    /// a planned block, which a click starts.
+    /// a planned block or break, which a click starts.
     enum Row: Identifiable {
         /// A meeting or the running block, as ``DayTimeline/ahead(of:)`` gives it.
         case item(Item)
         /// A planned block of the day, due or still ahead.
         case planned(TimeBlock)
+        /// A planned break of the day, never started, due or still ahead.
+        case plannedBreak(PlannedBreak)
 
-        /// Where it starts: the item's start, or the block's planned start.
+        /// Where it starts: the item's start, or the planned start.
         public var start: Date {
             switch self {
             case let .item(item): item.start
             case let .planned(block): block.plannedStart
+            case let .plannedBreak(plannedBreak): plannedBreak.plannedStart
             }
         }
 
-        /// Where it ends: the item's end, or the block's planned end.
+        /// Where it ends: the item's end, or the planned end.
         public var end: Date {
             switch self {
             case let .item(item): item.end
             case let .planned(block): block.plannedInterval.end
+            case let .plannedBreak(plannedBreak): plannedBreak.plannedInterval.end
             }
         }
 
@@ -198,16 +202,19 @@ public extension DayTimeline {
             switch self {
             case let .item(item): item.id
             case let .planned(block): "planned \(block.id)"
+            case let .plannedBreak(plannedBreak): "planned break \(plannedBreak.id)"
             }
         }
     }
 
     /// The expanded panel's "Today" at `moment`: the meetings and the running
-    /// block of ``ahead(of:)``, and the blocks of `planned` that are still
-    /// planned and not over at `moment`, in time order. With no planned block
+    /// block of ``ahead(of:)``, the blocks of `planned` that are still
+    /// planned and not over at `moment`, and the breaks of `breaks` never
+    /// started and not over at `moment`, in time order. With no planned item
     /// it is ``ahead(of:)`` alone.
-    func rows(ahead moment: Date, planned: [TimeBlock]) -> [Row] {
+    func rows(ahead moment: Date, planned: [TimeBlock], breaks: [PlannedBreak] = []) -> [Row] {
         let blocks = planned.filter { $0.isPlanned && $0.plannedInterval.end > moment }.map(Row.planned)
-        return (ahead(of: moment).map(Row.item) + blocks).sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+        let pauses = breaks.filter { !$0.isStarted && $0.plannedInterval.end > moment }.map(Row.plannedBreak)
+        return (ahead(of: moment).map(Row.item) + blocks + pauses).sorted { ($0.start, $0.end) < ($1.start, $1.end) }
     }
 }
