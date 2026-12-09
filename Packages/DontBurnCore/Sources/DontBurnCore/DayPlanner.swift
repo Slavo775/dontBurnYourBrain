@@ -26,9 +26,9 @@ public enum DayPlanError: Error, Equatable, Sendable {
 /// Adds, moves, changes the length of and removes planned blocks and
 /// planned breaks.
 ///
-/// A planned block is a ``SchemaV3/TimeBlock`` whose state is planned, in a
-/// workspace, and may name a project, an issue and a rhythm. A planned break
-/// is a ``SchemaV11/PlannedBreak``, with a name of its own. Neither ever
+/// A planned block is a ``SchemaV12/TimeBlock`` of kind work whose state is
+/// planned, in a workspace, and may name a project, an issue and a rhythm. A
+/// planned break is one of kind break, with its name as its note. Neither ever
 /// overlaps a meeting that counts, another planned item or the running
 /// block, it is never added or moved to start before the moment of the
 /// change, a change of length never ends it at or before that moment, and it
@@ -107,25 +107,27 @@ public struct DayPlanner {
         ))
     }
 
-    /// Moves the planned `block` to start at `start`, on `day`, keeping its length.
+    /// Moves the planned `block`, or the planned break, to start at `start`,
+    /// on `day`, keeping its length. A break may have been started, as it
+    /// stays on the plan.
     ///
     /// Throws a ``DayPlanError`` before changing anything.
     public func move(_ block: TimeBlock, to start: Date, on day: MeetingDay, now: Date) throws {
-        let block = try Self.planned(block, in: context)
+        let block = try Self.onPlan(block, in: context)
         try check(start, minutes: block.plannedMinutes, on: day, now: now, ignoring: block.persistentModelID)
         block.plannedStart = start
         try context.save()
     }
 
-    /// Changes the planned `block`'s length to `minutes`, keeping its start,
-    /// on `day`, the day it is planned on.
+    /// Changes the planned `block`'s length, or the planned break's, to
+    /// `minutes`, keeping its start, on `day`, the day it is planned on.
     ///
     /// A block whose start has passed, as one that is due, may change its
     /// length too, as long as its new end lies after `now`. Throws a
     /// ``DayPlanError`` before changing anything, ``DayPlanError/endInPast``
     /// for an end at or before `now`.
     public func changeLength(of block: TimeBlock, to minutes: Int, on day: MeetingDay, now: Date) throws {
-        let block = try Self.planned(block, in: context)
+        let block = try Self.onPlan(block, in: context)
         try check(
             block.plannedStart, minutes: minutes, on: day, now: now, ignoring: block.persistentModelID,
             keepsStart: true,
@@ -170,11 +172,13 @@ public struct DayPlanner {
         try context.save()
     }
 
-    /// Removes the planned `block` from the store, whenever it lies, missed
-    /// ones included. Throws ``DayPlanError/notPlanned`` for a block that is
-    /// not planned any longer.
+    /// Removes the planned `block`, or the planned break, from the store,
+    /// whenever it lies, missed ones included. Throws
+    /// ``DayPlanError/notPlanned`` for a block that is not planned any
+    /// longer, and ``DayPlanError/breakNotPlanned`` for a break already
+    /// removed. A break with nothing running that the removed break started goes on.
     public func remove(_ block: TimeBlock) throws {
-        try context.delete(Self.planned(block, in: context))
+        try context.delete(Self.onPlan(block, in: context))
         try context.save()
     }
 
@@ -206,15 +210,17 @@ public struct DayPlanner {
     }
 
     /// `block` as `context` holds it, read again from the store, when it is
-    /// still planned there. Throws ``DayPlanError/notPlanned`` when it was
-    /// started or removed meanwhile, here or in another context on this store.
+    /// still planned there and of kind work. Throws ``DayPlanError/notPlanned``
+    /// when it was started or removed meanwhile, here or in another context
+    /// on this store, and for a break or a kind this version does not know.
     /// It sees only what has reached this store: two devices that both start
     /// the block before they sync are left to the sync work of phase 6.
     static func planned(_ block: TimeBlock, in context: ModelContext) throws -> TimeBlock {
         let id = block.id
         let planned = TimeBlockState.planned.rawValue
+        let work = TimeEntryKind.work.rawValue
         let found = try context.fetch(FetchDescriptor<TimeBlock>(
-            predicate: #Predicate { $0.id == id && $0.stateRaw == planned },
+            predicate: #Predicate { $0.id == id && $0.stateRaw == planned && $0.kindRaw == work },
         ))
         guard let fresh = found.first(where: \.isPlanned) else { throw DayPlanError.notPlanned }
         return fresh

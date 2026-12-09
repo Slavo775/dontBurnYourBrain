@@ -15,7 +15,7 @@ struct TimelinePlan {
     /// The planned blocks of the day, missed ones too.
     let blocks: [TimeBlock]
     /// The planned breaks of the day, started ones too.
-    let breaks: [PlannedBreak]
+    let breaks: [TimeBlock]
     /// The free stretches of the day where a click or a drag adds an item.
     let openings: [PlanningDay.Opening]
     /// The working day, which another day than today opens scrolled to.
