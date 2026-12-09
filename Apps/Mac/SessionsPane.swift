@@ -139,12 +139,13 @@ struct SessionsPane: View {
         }
     }
 
-    /// A refused install or uninstall, with the lines of the stale install on
-    /// record, which run the old copy's command, when the file has one.
+    /// A refused install or uninstall, with the command whose groups are taken
+    /// out by hand: a stale install's, which runs the old copy, or for an
+    /// uninstall otherwise this copy's own.
     private func refusal(_ error: HookInstallError, file: String, isUninstall: Bool) -> SessionsSheet {
-        SessionsSheet(.refused(
-            error, file: file, isUninstall: isUninstall, staleLines: setup.staleLines(forSettingsFile: file),
-        ))
+        let stale = setup.installer?.staleCommand(ofSettingsFile: file)
+        let own = isUninstall ? setup.installer?.command.text : nil
+        return SessionsSheet(.refused(error, file: file, isUninstall: isUninstall, commandToTakeOut: stale ?? own))
     }
 }
 

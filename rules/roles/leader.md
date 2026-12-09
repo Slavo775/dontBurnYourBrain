@@ -40,6 +40,7 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
 
     Ask for one yes, and change nothing on the board or on GitHub before it. A Leader that resumes the card or takes it over does not ask again. Each of these needs a yes of its own, asked with the exact list of items: a new card, a change to another card other than step 9's merge order, a label, a delete of anything the flow did not make for the card, or a bulk change to files or branches that the card does not ask for.
 12. Comment on the card: `**Leader**: <the owner's yes, the plan, who works on it> → <next>`.
+13. When a brief says what a stored record holds or covers, first walk it through each case the card names, such as an entry over several days, a removed source and two devices, and write the outcome of each into the brief.
 
 **A brief** to a subagent holds: the card number, title and link (for reference, since subagents never touch Trello), the goal, the done-when list, the branch, the worktree path, what to do, the reports of the roles before it in full, the findings of earlier rounds and the round number. Never ask the owner for a time or a hand step before a role checks the card in the Dev build: no role waits for him. A step the card gives him is done with the stand-ins of "Running the Dev build" in `rules/testing.md`, and the brief says which. Paste the card text into the brief. The subagent cannot read Trello.
 
