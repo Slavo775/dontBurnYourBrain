@@ -297,3 +297,53 @@ private func plannedBlocks(_ context: ModelContext) throws -> [TimeBlock] {
     #expect(try plannedBlocks(context).isEmpty)
     #expect(try TimerEngine(context: context).runningBlock() != nil)
 }
+
+// MARK: - Card #153: planned breaks in the footer and in "Today"
+
+@Test(arguments: [TimerState.working, .paused, .onBreak])
+func `while a block runs the footer names a planned break coming first, due or next`(state: TimerState) throws {
+    let desk = try Desk()
+    let early = try desk.storedBreak(monday(9, 30), 30)
+    let tie = try desk.storedBreak(monday(10), 30)
+
+    func footer(_ item: PlannedBreak, meetings: MeetingDay? = mondayMeetings, at time: Date = monday(9)) -> String {
+        footerLine(FooterNext(at: time, while: state, meetings: meetings, planned: .plannedBreak(item)))
+    }
+
+    #expect(footer(early) == "next break 30")
+    #expect(footer(early, at: monday(9, 45)) == "due break 30")
+    // A meeting wins a tie, and a break that is due comes before any meeting ahead.
+    #expect(footer(tie) == "meeting Acme weekly")
+    #expect(footer(tie, at: monday(10, 5)) == "due break 30")
+    #expect(footer(tie, meetings: nil) == "next break 30")
+    #expect(FooterNext(at: monday(9, 45), while: .idle, meetings: nil, planned: .plannedBreak(early)) == nil)
+}
+
+@Test func `today's rows list the breaks never started and not over, in time order with the rest`() throws {
+    let desk = try Desk()
+    try desk.add(desk.globex, monday(11, 30), 30)
+    let lunch = try desk.addBreak(monday(12), 60)
+    let started = try desk.addBreak(monday(13), 15, "Coffee")
+    let over = try desk.addBreak(monday(8, 15), 15, "Early")
+    try desk.addBreak(monday(15), 30, "Walk")
+    _ = try desk.engine.start(planned: started, at: monday(9))
+    let now = monday(9, 30)
+    let timeline = try DayTimeline(
+        day: now, entries: [], meetings: mondayMeetings, choices: bothCounted, in: desk.context, now: now,
+        calendar: prague,
+    )
+    let due = try plan(desk, at: now)
+
+    #expect(breakLines(due.breaksAhead) == ["Lunch 12:00+60", "Walk 15:00+30"])
+    let rows = timeline.rows(ahead: now, planned: due.ahead, breaks: due.plan.breaks)
+    #expect(rows.map(rowLine) == [
+        "meeting Acme weekly",
+        "planned Globex 11:30+30",
+        "planned break 60",
+        "meeting Globex sync",
+        "planned break 30",
+    ])
+    #expect(Set(rows.map(\.id)).count == rows.count)
+    #expect(rows.contains { $0.id == DayTimeline.Row.plannedBreak(lunch).id })
+    #expect(!rows.contains { $0.id == DayTimeline.Row.plannedBreak(over).id })
+}
