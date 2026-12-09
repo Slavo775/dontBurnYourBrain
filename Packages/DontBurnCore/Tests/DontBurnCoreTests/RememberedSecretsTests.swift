@@ -7,7 +7,7 @@ import Testing
 // and tokens are made up.
 
 /// A store that keeps every read it was asked for, and can refuse a reference.
-private final class CountingSecrets: SecretStoring {
+final class CountingSecrets: SecretStoring {
     private struct State {
         var stored: [String: String] = [:]
         var reads: [String] = []
