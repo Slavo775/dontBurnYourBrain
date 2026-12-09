@@ -56,6 +56,7 @@ The compiler runs in Swift 6 mode with warnings as errors, SwiftFormat owns the 
 - Models live in `DontBurnCore`. The store's place on disk comes only from `StoreLocation`, never from the default.
 - Tests and previews use a store in memory.
 - A card that changes the data model is marked "schema change". See [releases.md](releases.md).
+- A record that two devices can each create for the same thing is merged when it is read, and a test shows that two such records give one result.
 
 ## Availability and dependencies
 
