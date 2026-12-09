@@ -8,8 +8,8 @@ import Testing
 // Card #133: what Today's keys, clicks and VoiceOver actions choose on the
 // timeline, on Monday 7 December 2026 in Prague at 8:00, with the working day
 // from 9:00 to 17:00, Acme weekly from 10 to 11 and Globex sync from 14 to
-// 14:30. Its gaps are 9:00–10:00, 11:00–14:00 and 14:30–17:00, each known by
-// its end.
+// 14:30. Its free stretches are 8:00–10:00, 11:00–14:00 and 14:30 to
+// midnight, each known by its end.
 
 private let choiceMeetings = [
     calendarEvent("Acme weekly", monday(10), monday(11)),
@@ -33,6 +33,12 @@ private struct Timeline {
     @discardableResult
     func press(_ intent: PlanChoice.Intent) throws -> PlanChoice.Outcome {
         try choice.press(intent, on: day(), planner: desk.planner, now: morning)
+    }
+
+    /// Adds `item` as its form opens it, unchanged, as Add does.
+    func add(_ item: NewPlanItem) throws {
+        let day = try day()
+        try choice.add(day.draft(for: item), on: day, planner: desk.planner, now: morning)
     }
 
     /// The day's blocks as `Workspace start+minutes`.
@@ -70,30 +76,35 @@ private func isIgnored(_ outcome: PlanChoice.Outcome) -> Bool {
     }
 }
 
+/// The new item whose form `outcome` opens, or `nil`.
+private func newItem(_ outcome: PlanChoice.Outcome) -> NewPlanItem? {
+    if case let .add(item) = outcome {
+        item
+    } else {
+        nil
+    }
+}
+
 @MainActor
-@Test func `a block added from a gap's popover is chosen, and a closing popover leaves it chosen`() throws {
+@Test func `a block added from a free stretch's form is chosen, and the keys then change it`() throws {
     let timeline = try Timeline()
 
     try timeline.press(.next)
     try timeline.press(.next)
     #expect(timeline.choice.item == .opening(monday(14)))
-    #expect(try isChosen(timeline.press(.open)))
-    #expect(timeline.choice.asking == monday(14))
-    try timeline.press(.next)
-    #expect(try isPlanned(timeline.press(.open)))
+    let new = try #require(try newItem(timeline.press(.open)))
+    #expect(new == NewPlanItem(start: monday(11), minutes: nil, end: monday(14)))
+    try timeline.add(new)
     let added = try timeline.block(at: monday(11))
 
-    #expect(try timeline.lines() == ["Globex 11:00+45"])
+    #expect(try timeline.lines() == ["Acme 11:00+60"])
     #expect(timeline.choice.item == .block(added.id))
-    #expect(timeline.choice.asking == nil)
-    // The gap left after the block keeps the old gap's id, its end, as the popover's setter passes it.
-    timeline.choice.closeOffer(of: monday(14))
-    #expect(timeline.choice.item == .block(added.id))
+    #expect(timeline.choice.selection == nil)
     #expect(try isPlanned(timeline.press(.longer)))
-    #expect(try timeline.lines() == ["Globex 11:00+60"])
+    #expect(try timeline.lines() == ["Acme 11:00+75"])
     #expect(try isPlanned(timeline.press(.moveLater)))
-    #expect(try timeline.lines() == ["Globex 11:15+60"])
-    guard case let .edit(block) = try timeline.press(.open) else {
+    #expect(try timeline.lines() == ["Acme 11:15+75"])
+    guard case let .edit(.block(block)) = try timeline.press(.open) else {
         Issue.record("Return on the new block opens no form")
         return
     }
@@ -107,12 +118,11 @@ private func isIgnored(_ outcome: PlanChoice.Outcome) -> Bool {
 
     for _ in 0 ..< 4 {
         try timeline.press(.next)
-        try timeline.press(.open)
-        try timeline.press(.open)
+        try timeline.add(#require(try newItem(timeline.press(.open))))
         try timeline.press(.shorter)
     }
 
-    // Each in the gap left before the sync, Acme's default hour cut to it, then a quarter shorter.
+    // Each in the free stretch left before the sync, Acme's default hour cut to it, then a quarter shorter.
     #expect(try timeline.lines() == ["Acme 11:00+45", "Acme 11:45+45", "Acme 12:30+45", "Acme 13:15+30"])
     #expect(try timeline.choice.item == .block(timeline.block(at: monday(13, 15)).id))
 }
@@ -124,9 +134,11 @@ private func isIgnored(_ outcome: PlanChoice.Outcome) -> Bool {
     let globex = try timeline.desk.add(timeline.desk.globex, monday(15), 45)
     let choice = timeline.choice
 
-    try choice.move(acme, by: 15, on: timeline.day(), planner: timeline.desk.planner, now: morning)
+    try choice.move(.block(acme), by: 15, on: timeline.day(), planner: timeline.desk.planner, now: morning)
     #expect(choice.item == .block(acme.id))
-    try choice.changeLength(of: globex, by: -15, on: timeline.day(), planner: timeline.desk.planner, now: morning)
+    try choice.changeLength(
+        of: .block(globex), by: -15, on: timeline.day(), planner: timeline.desk.planner, now: morning,
+    )
     #expect(choice.item == .block(globex.id))
     #expect(try timeline.lines() == ["Acme 11:15+60", "Globex 15:00+30"])
 
@@ -141,21 +153,21 @@ private func isIgnored(_ outcome: PlanChoice.Outcome) -> Bool {
     #expect(try isIgnored(timeline.press(.dismiss)))
     #expect(try isIgnored(timeline.press(.remove)))
 
-    let offer = try #require(try timeline.day().openings.last?.offers.last)
-    try choice.add(offer, on: timeline.day(), planner: timeline.desk.planner, now: morning)
+    let last = try #require(try timeline.day().openings.last)
+    try timeline.add(choice.click(at: monday(14, 30), in: last))
     #expect(try choice.item == .block(timeline.block(at: monday(14, 30)).id))
-    choice.open(acme)
+    choice.open(.block(acme))
     #expect(choice.item == .block(acme.id))
-    try choice.remove(acme, planner: timeline.desk.planner)
+    try choice.remove(.block(acme), planner: timeline.desk.planner)
     #expect(choice.item == nil)
 }
 
 @MainActor
-@Test func `the arrow keys go through blocks and gaps in time order and stop at both ends`() throws {
+@Test func `the arrow keys go through blocks and free stretches in time order and stop at both ends`() throws {
     let timeline = try Timeline()
     let acme = try timeline.desk.add(timeline.desk.acme, monday(12), 60)
     let order: [PlanChoice.Item] = [.opening(monday(10)), .opening(monday(12)), .block(acme.id), .opening(monday(14)),
-                                    .opening(monday(17))]
+                                    .opening(tuesday(0))]
 
     #expect(try PlanChoice.items(of: timeline.day()) == order)
     #expect(try PlanChoice.block(.block(acme.id), in: timeline.day())?.id == acme.id)
@@ -181,12 +193,14 @@ private func isIgnored(_ outcome: PlanChoice.Outcome) -> Bool {
 }
 
 @MainActor
-@Test func `with nothing on the plan and no gap the keys are ignored`() throws {
+@Test func `with nothing on the plan and less than 15 minutes left of the day the keys are ignored`() throws {
     let timeline = try Timeline()
-    let late = try timeline.desk.planningDay(choiceMeetings, at: monday(18))
+    let now = monday(23, 50)
+    let late = try timeline.desk.planningDay(choiceMeetings, at: now)
 
+    #expect(late.openings.isEmpty)
     for intent in [PlanChoice.Intent.previous, .next, .open, .remove, .dismiss] {
-        #expect(try isIgnored(timeline.choice.press(intent, on: late, planner: timeline.desk.planner, now: monday(18))))
+        #expect(try isIgnored(timeline.choice.press(intent, on: late, planner: timeline.desk.planner, now: now)))
     }
     #expect(timeline.choice.item == nil)
 }
@@ -216,59 +230,15 @@ private func isIgnored(_ outcome: PlanChoice.Outcome) -> Bool {
 }
 
 @MainActor
-@Test func `in the popover the arrows choose a workspace, Escape closes it, and other keys are ignored`() throws {
+@Test func `clearing chooses nothing and drops the selection`() throws {
     let timeline = try Timeline()
     try timeline.press(.next)
-    try timeline.press(.open)
-
-    #expect(timeline.choice.asking == monday(10))
-    try timeline.press(.previous)
-    #expect(timeline.choice.offer == 0)
-    try timeline.press(.next)
-    try timeline.press(.next)
-    try timeline.press(.next)
-    #expect(timeline.choice.offer == 2)
-    for intent in [PlanChoice.Intent.moveEarlier, .moveLater, .shorter, .longer, .remove] {
-        #expect(try isIgnored(timeline.press(intent)))
-    }
-    #expect(timeline.choice.asking == monday(10))
-    #expect(try isChosen(timeline.press(.dismiss)))
-    #expect(timeline.choice.asking == nil)
-    #expect(timeline.choice.item == .opening(monday(10)))
-    // Asking again starts at the first workspace, and closing another gap's popover leaves this one open.
-    try timeline.press(.open)
-    #expect(timeline.choice.offer == 0)
-    timeline.choice.closeOffer(of: monday(14))
-    #expect(timeline.choice.asking == monday(10))
-    try timeline.press(.open)
-    #expect(try timeline.lines() == ["Acme 9:00+60"])
-}
-
-@MainActor
-@Test func `a popover whose gap is gone stops holding the keys`() throws {
-    let timeline = try Timeline()
-    try timeline.press(.next)
-    try timeline.press(.open)
-    try timeline.desk.add(timeline.desk.personal, monday(9), 60)
-
-    #expect(try isChosen(timeline.press(.next)))
-
-    #expect(timeline.choice.asking == nil)
-    #expect(try timeline.choice.item == .block(timeline.block(at: monday(9)).id))
-}
-
-@MainActor
-@Test func `clearing chooses nothing and closes the popover`() throws {
-    let timeline = try Timeline()
-    try timeline.press(.next)
-    try timeline.press(.open)
-    try timeline.press(.next)
+    #expect(timeline.choice.selection != nil)
 
     timeline.choice.clear()
 
     #expect(timeline.choice.item == nil)
-    #expect(timeline.choice.asking == nil)
-    #expect(timeline.choice.offer == 0)
+    #expect(timeline.choice.selection == nil)
 }
 
 @MainActor

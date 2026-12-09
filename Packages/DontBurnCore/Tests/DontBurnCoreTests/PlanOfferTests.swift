@@ -15,21 +15,24 @@ private func plan(_ desk: Desk, _ events: [CalendarEvent] = [], at now: Date) th
 }
 
 /// What the footer names: `meeting Acme weekly`, `due Acme 10:15+60`,
-/// `next Globex 11:30+30`, or `tracked` when it shows the tracked time.
+/// `next Globex 11:30+30`, `next break 30`, or `tracked` when it shows the
+/// tracked time.
 private func footerLine(_ next: FooterNext?) -> String {
     switch next {
     case let .meeting(meeting): "meeting \(meeting.title)"
     case let .planned(block, isDue: true): "due \(blockLine(block))"
     case let .planned(block, isDue: false): "next \(blockLine(block))"
+    case let .plannedBreak(plannedBreak, isDue): "\(isDue ? "due" : "next") break \(plannedBreak.plannedMinutes)"
     case nil: "tracked"
     }
 }
 
 /// A row of the expanded panel's "Today": `meeting Acme weekly`, `block Acme`
-/// for the running block, or `planned Globex 11:30+30`.
+/// for the running block, `planned Globex 11:30+30`, or `planned break 30`.
 private func rowLine(_ row: DayTimeline.Row) -> String {
     switch row {
     case let .planned(block): "planned \(blockLine(block))"
+    case let .plannedBreak(plannedBreak): "planned break \(plannedBreak.plannedMinutes)"
     case let .item(item):
         switch item.kind {
         case let .meeting(meeting): "meeting \(meeting.title)"
@@ -49,7 +52,7 @@ func `while a block runs the footer names the meeting or planned block that come
     let later = try desk.stored(desk.globex, monday(11, 30), 30)
 
     func footer(_ planned: TimeBlock?, meetings: MeetingDay? = mondayMeetings, at moment: Date = monday(9)) -> String {
-        footerLine(FooterNext(at: moment, while: state, meetings: meetings, planned: planned))
+        footerLine(FooterNext(at: moment, while: state, meetings: meetings, planned: planned.map(PlannedItem.block)))
     }
 
     #expect(footer(early) == "next Globex 9:30+30")
@@ -71,8 +74,8 @@ func `with no block running the footer shows the tracked time, whatever is plann
     let desk = try Desk()
     let block = try desk.stored(desk.globex, monday(9, 30), 30)
 
-    #expect(FooterNext(at: monday(9), while: state, meetings: mondayMeetings, planned: block) == nil)
-    #expect(FooterNext(at: monday(9, 45), while: state, meetings: nil, planned: block) == nil)
+    #expect(FooterNext(at: monday(9), while: state, meetings: mondayMeetings, planned: .block(block)) == nil)
+    #expect(FooterNext(at: monday(9, 45), while: state, meetings: nil, planned: .block(block)) == nil)
 }
 
 // MARK: - The expanded panel's "Today"
