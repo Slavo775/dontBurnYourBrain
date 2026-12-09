@@ -384,10 +384,26 @@ button.m-check{border:0;padding:0;background:transparent}
 .m-phone+.m-cap{max-width:268px}
 .m-land+.m-cap{max-width:440px}
 .m-sync{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted)}
-.m-sync .ic,.m-quiet .ic,.m-reason .ic{width:16px;height:16px}
+.m-sync .ic,.m-quiet .ic{width:16px;height:16px}
 .m-quiet{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--sunken);color:var(--muted);font-size:12px;line-height:1.35}
 .m-quiet.warn{background:var(--warn-soft);color:var(--warn)}
-.m-reason{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.35;color:var(--muted)}
+.m-reason{font-size:12px;line-height:1.35;color:var(--muted)}
+.stage-in.pairs{max-width:720px;margin:0 auto}
+.stage-in.pairs>.m-fig{flex:0 0 calc(50% - 17px)}
+@media (max-width:640px){.stage-in.pairs>.m-fig{flex-basis:100%}}
+/* iOS's own question, drawn over the app as iOS dims it */
+:root{--ios-alert:rgba(242,242,242,.96);--ios-blue:#007aff}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--ios-alert:rgba(44,44,46,.96);--ios-blue:#0a84ff}
+}
+:root[data-theme="dark"]{--ios-alert:rgba(44,44,46,.96);--ios-blue:#0a84ff}
+.m-asking{position:relative}
+.m-ask{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.34)}
+.m-alertbox{width:196px;border-radius:14px;background:var(--ios-alert);color:var(--ink);text-align:center;display:flex;flex-direction:column;gap:4px;padding:14px 12px 0;font-size:11px;line-height:1.3}
+.m-alertbox>b{font-size:12.5px;line-height:1.25}
+.m-alertbtns{display:grid;grid-template-columns:1fr 1fr;margin:10px -12px 0;border-top:1px solid rgba(127,127,127,.35);font-size:12.5px;color:var(--ios-blue)}
+.m-alertbtns>*{padding:10px 0}
+.m-alertbtns>*+*{border-left:1px solid rgba(127,127,127,.35)}
 .m-due{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border-left:4px solid var(--ws);background:color-mix(in srgb,var(--ws) 13%,var(--surface))}
 .m-pg .m-starts{gap:6px}
 .m-pg .m-start{min-height:40px;padding:8px 12px;gap:10px}

@@ -37,7 +37,6 @@
     <symbol id="i-cloud" viewBox="0 0 20 20"><path d="M6.5 15.5h7.8a3.3 3.3 0 0 0 .2-6.6 4.6 4.6 0 0 0-8.8 1.4 2.6 2.6 0 0 0 .8 5.2z"/></symbol>
     <symbol id="i-cloud-off" viewBox="0 0 20 20"><path d="M6.5 15.5h7.8a3.3 3.3 0 0 0 .2-6.6 4.6 4.6 0 0 0-8.8 1.4 2.6 2.6 0 0 0 .8 5.2z"/><path d="M3.5 3.5l13 13"/></symbol>
     <symbol id="i-sync" viewBox="0 0 20 20"><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9"/><path d="M14.2 3.2v3h-3"/></symbol>
-    <symbol id="i-bell" viewBox="0 0 20 20"><path d="M5.5 13.5V9a4.5 4.5 0 0 1 9 0v4.5l1.5 1.5H4z"/><path d="M8.5 17.5h3"/></symbol>
     <symbol id="i-mac" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="9.5" rx="1.5"/><path d="M7.5 16.5h5M10 13.5v3"/></symbol>
     <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></symbol>
     <symbol id="i-stop" viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></symbol>
@@ -607,7 +606,7 @@
       <p class="d-lead">The phone uses the pages of option B. A bar at the bottom switches between Now, Today, History and Log, and Settings is a sheet behind the icon at the top right. Sessions are not on the phone, because the terminals live on the Mac.</p>
     </div>
     <div class="d-opthead"><h4>Now</h4><p>The running block with its four actions, or, with nothing running, the planned block that is due and a quick start for each workspace.</p></div>
-    <div class="stage"><div class="stage-in">
+    <div class="stage"><div class="stage-in pairs">
       <figure class="m-fig">
         <div class="mk m-phone"><span class="m-island"></span><div class="m-screen">
           <div class="m-head"><i class="m-dot"></i><div class="m-grow"><b class="m-ws">Acme</b><small>ACM-412 Checkout redirect</small></div><span class="m-icon"><svg class="ic"><use href="#i-set"/></svg></span></div>
@@ -626,6 +625,31 @@
           <div class="m-tabs"><span class="m-tab on"><svg class="ic"><use href="#i-clock"/></svg>Now</span><span class="m-tab"><svg class="ic"><use href="#i-day"/></svg>Today</span><span class="m-tab"><svg class="ic"><use href="#i-bars"/></svg>History</span><span class="m-tab"><svg class="ic"><use href="#i-check"/></svg>Log</span></div>
         </div></div>
         <figcaption class="m-cap">A block running, synced</figcaption>
+      </figure>
+      <figure class="m-fig">
+        <div class="mk m-phone m-asking"><span class="m-island"></span><div class="m-screen">
+          <div class="m-head"><i class="m-dot"></i><div class="m-grow"><b class="m-ws">Acme</b><small>ACM-412 Checkout redirect</small></div><span class="m-icon"><svg class="ic"><use href="#i-set"/></svg></span></div>
+          <div class="m-clock">
+            <div class="m-digits"><span>2:00</span><span class="ss">:00</span></div>
+            <div class="m-sub">left of 2:00, break in 25 min</div>
+            <div class="m-track"><i class="fill" style="width:0%"></i><span class="nt"><i style="left:20.83%;width:4.17%"></i><i style="left:45.83%;width:4.17%"></i><i style="left:70.83%;width:4.17%"></i></span></div>
+          </div>
+          <div class="m-quick two">
+            <span class="m-q"><svg class="ic"><use href="#i-pause"/></svg><span>Pause</span></span>
+            <span class="m-q"><svg class="ic"><use href="#i-cup"/></svg><span>Break</span></span>
+            <span class="m-q"><span class="m-q-big">+15</span><span>min</span></span>
+            <span class="m-q"><svg class="ic"><use href="#i-swap"/></svg><span>Switch</span></span>
+          </div>
+          <div class="m-reason">Allow notifications for blocks and breaks</div>
+          <div class="m-tabs"><span class="m-tab on"><svg class="ic"><use href="#i-clock"/></svg>Now</span><span class="m-tab"><svg class="ic"><use href="#i-day"/></svg>Today</span><span class="m-tab"><svg class="ic"><use href="#i-bars"/></svg>History</span><span class="m-tab"><svg class="ic"><use href="#i-check"/></svg>Log</span></div>
+        </div>
+          <div class="m-ask"><div class="m-alertbox">
+            <b>“Don’t Burn Your Brain” Would Like to Send You Notifications</b>
+            <span>Notifications may include alerts, sounds, and icon badges. These can be configured in Settings.</span>
+            <div class="m-alertbtns"><span>Don’t Allow</span><b>Allow</b></div>
+          </div></div>
+        </div>
+        <figcaption class="m-cap">The first start on this iPhone: iOS asks, and the line says why</figcaption>
       </figure>
       <figure class="m-fig">
         <div class="mk m-phone"><span class="m-island"></span><div class="m-screen m-pg">
@@ -651,10 +675,9 @@
         <div class="mk m-phone"><span class="m-island"></span><div class="m-screen m-pg">
           <div class="m-head"><div class="m-grow"><b class="m-ws">Nothing running</b></div><span class="m-icon"><svg class="ic"><use href="#i-set"/></svg></span></div>
           <div class="m-quiet"><svg class="ic"><use href="#i-sync"/></svg><span>Loading your data from iCloud</span></div>
-          <div class="m-reason"><svg class="ic"><use href="#i-bell"/></svg><span>The app asks for notifications at your first start, to tell you when a block or a break ends.</span></div>
           <div class="m-tabs"><span class="m-tab on"><svg class="ic"><use href="#i-clock"/></svg>Now</span><span class="m-tab"><svg class="ic"><use href="#i-day"/></svg>Today</span><span class="m-tab"><svg class="ic"><use href="#i-bars"/></svg>History</span><span class="m-tab"><svg class="ic"><use href="#i-check"/></svg>Log</span></div>
         </div></div>
-        <figcaption class="m-cap">A new iPhone: its data is still on the way, and no block was started here yet</figcaption>
+        <figcaption class="m-cap">A new iPhone: its data is still on the way</figcaption>
       </figure>
     </div></div>
 
@@ -778,7 +801,7 @@
     </div></div>
     <div class="d-notes">
       <p><b>Quiet about sync.</b> Offline and loading are a quiet line on Now. A signed-out or full iCloud is told only in Settings.</p>
-      <p><b>The permission, with a reason.</b> It is asked at the first block started in the app, and the line on Now says why. Switching Alerts to Always asks too. With Never the app never asks.</p>
+      <p><b>The permission, with a reason.</b> It is asked at the first block started in the app. While iOS asks, a line under the actions says why, as on the Mac. Switching Alerts to Always asks too. With Never the app never asks.</p>
       <p><b>Which device rings.</b> By default this iPhone alerts only for blocks started here, so a block started on the Mac rings only the Mac.</p>
     </div>
   </div>
