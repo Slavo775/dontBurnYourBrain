@@ -23,8 +23,8 @@ public struct PlanningDay {
         /// From its start, ``DayPlan/now`` or later, to the next thing in the way.
         public let interval: DateInterval
         /// What a click offers: one block per workspace that is not off at
-        /// its start. First those whose hours hold the start, then the
-        /// others, each group in the workspaces' order.
+        /// its start and not off all day. First those whose hours hold the
+        /// start, then the others, each group in the workspaces' order.
         public let offers: [BlockOffer]
 
         /// Its end, which stays while ``DayPlan/now`` moves its start on.
@@ -35,7 +35,7 @@ public struct PlanningDay {
 
     /// The block a click on an opening adds for one workspace.
     public struct BlockOffer: Identifiable {
-        /// The workspace, active and not off at ``start``.
+        /// The workspace, active, not off at ``start`` and not off all day.
         public let workspace: Workspace
         /// Where the block starts.
         public let start: Date
@@ -59,11 +59,8 @@ public struct PlanningDay {
     /// The working time, see ``TimeOffDay/workingTime(during:)``: the
     /// stretches of the day, in order and apart, when some active workspace
     /// whose hours hold them is not off. With no own hours anywhere, the
-    /// day's hours without ``everyoneOff``.
+    /// day's hours without the times every active workspace is off.
     public let workingStretches: [DateInterval]
-    /// The stretches of the day when every active workspace is off, in
-    /// order. None without an active workspace.
-    public let everyoneOff: [DateInterval]
     /// The active workspaces, in their order.
     public let workspaces: [Workspace]
     /// The day's time off, without what he worked anyway.
@@ -77,16 +74,12 @@ public struct PlanningDay {
     public init(_ day: MeetingDay, workingHours: WorkingHours, in context: ModelContext, now: Date) throws {
         let timeOff = try TimeOffDay(day, in: context).withoutWorkedAnyway
         let plan = try DayPlan(timeOff.countedDay, in: context, now: now)
-        let workspaces = try WorkspaceRoster(context: context).activeWorkspaces()
-        // Each workspace's free time; what none of them has free is off for everyone.
-        let free = workspaces.flatMap { DayPlan.stretches(of: day.bounds, outside: timeOff.offTimes(of: $0.id)) }
         self.plan = plan
         self.timeOff = timeOff
         self.workingHours = workingHours
-        self.workspaces = workspaces
+        workspaces = try WorkspaceRoster(context: context).activeWorkspaces()
         workingStretches = timeOff.workingTime(during: workingHours)
         workingDay = plan.clipped(workingHours.span(of: timeOff.workingDay(of: nil, during: workingHours), on: day))
-        everyoneOff = workspaces.isEmpty ? [] : DayPlan.stretches(of: day.bounds, outside: free)
     }
 
     /// Where a click adds a block: the plan's gaps in the working time, see
@@ -118,12 +111,16 @@ public struct PlanningDay {
     }
 
     /// The blocks a click on `opening` offers, one per active workspace not
-    /// off at its start: first those whose hours hold the start, then the
-    /// others, each group in the workspaces' order.
+    /// off at its start and not off all day, see
+    /// ``TimeOffDay/isOffAllDay(_:during:)``: first those whose hours hold
+    /// the start, then the others, each group in the workspaces' order.
     func offers(in opening: DateInterval) -> [BlockOffer] {
         let start = Self.start(in: opening)
         let offers = workspaces.compactMap { workspace -> BlockOffer? in
-            guard !timeOff.isOff(workspace.id, at: start) else { return nil }
+            // Off all day is off for the whole day, also outside its own
+            // hours, as a due block and a start read it.
+            guard !timeOff.isOff(workspace.id, at: start), !timeOff.isOffAllDay(workspace.id, during: workingHours)
+            else { return nil }
             let off = timeOff.offTimes(of: workspace.id).first { $0.start > start }?.start
             let end = min(opening.end, off ?? opening.end)
             let minutes = min(workspace.defaultBlockMinutes, Int(end.timeIntervalSince(start) / 60))

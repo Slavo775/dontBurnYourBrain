@@ -212,7 +212,8 @@ struct OpeningItem: View {
             .accessibilityAction { plan.choice.ask(opening) }
             .accessibilityActions {
                 // SwiftUI hands these actions to the accessibility API last first,
-                // so the reversed list reads in the workspaces' order from Settings.
+                // so the reversed list reads in the popover's order: the
+                // workspaces whose hours hold the start first, then the others.
                 ForEach(opening.offers.reversed()) { offer in
                     Button("Add \(offer.workspace.name.shownName) block") { plan.add(offer) }
                 }
@@ -221,7 +222,7 @@ struct OpeningItem: View {
 }
 
 /// The popover of a free gap, after the compact panel's quick start rows:
-/// one row per workspace that is not off then, with its dot, its name and
+/// one row per offer, see ``PlanningDay/Opening/offers``, with its dot, its name and
 /// the block's length, and the times the block takes. The arrow keys choose
 /// a row, outlined with ↵ as the panel's default row, and Return adds it:
 /// the timeline's ``TodayPlan`` handles the keys, here or where they arrive.
