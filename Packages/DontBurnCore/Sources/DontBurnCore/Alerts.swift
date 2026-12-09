@@ -119,7 +119,8 @@ public struct PlannedAlert: Equatable, Sendable {
     /// Whether the block waits for Resume after the break that ends, for ``AlertKind/breakEnd``.
     public let waitsForResume: Bool
 
-    init(
+    /// An alert of `kind` shown at `date`, naming `workspace`.
+    public init(
         kind: AlertKind, date: Date, workspace: String?, breakMinutes: Int? = nil, waitsForResume: Bool = false,
     ) {
         self.kind = kind

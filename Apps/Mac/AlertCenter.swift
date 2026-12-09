@@ -29,10 +29,12 @@ final class AlertCenter {
     /// The notification center's delegate, which it does not keep itself.
     @ObservationIgnored private var presenter: ForegroundPresenter?
     /// The plan last asked for, which the next one is compared to.
-    @ObservationIgnored private var wanted: [PlannedAlert] = []
+    /// `nil` until the first plan, so the first one always replaces, and sweeps what an earlier launch left.
+    @ObservationIgnored private var wanted: [PlannedAlert]?
     /// The plan last handed to the notification center, with the alerts on their way that it spared.
-    /// Only the changes in the queue read and write it.
-    @ObservationIgnored private var pending: [PlannedAlert] = []
+    /// Only the changes in the queue read and write it. `nil` until the first replace, which reads
+    /// the requests an earlier launch left in its place.
+    @ObservationIgnored private var pending: [PlannedAlert]?
     /// The planned blocks' notifications last asked for, and last handed on, as ``wanted`` and ``pending``.
     /// `nil` until the first plan, so the first one always replaces, and sweeps what an earlier launch left.
     @ObservationIgnored var wantedDue: [DueBlockAlert]?
@@ -109,18 +111,20 @@ final class AlertCenter {
             canAskPermission = await center.notificationSettings().authorizationStatus == .notDetermined
             isAskingPermission = false
             // Both plans, since each adds its requests only while notifications are allowed.
-            await replacePending(with: wanted)
+            // `wanted` stays as it is, so a first plan still to come still replaces.
+            await replacePending(with: wanted ?? [])
             await replacePendingDue(with: wantedDue ?? [])
         }
     }
 
     /// Replaces the app's pending notifications with `plan`, the one for `now`,
-    /// when it changed, as ``PlannedAlert/isChange(from:to:at:)`` says.
+    /// when it changed, as ``PlannedAlert/isChange(from:to:at:)`` says, and
+    /// always the first time after a launch, even with an empty plan.
     ///
     /// ponytail: a permission given later in System Settings takes effect at
     /// the next change of the plan, such as the next start or pause.
     func schedule(_ plan: [PlannedAlert], at now: Date) {
-        guard PlannedAlert.isChange(from: wanted, to: plan, at: now) else { return }
+        guard wanted.map({ PlannedAlert.isChange(from: $0, to: plan, at: now) }) ?? true else { return }
         wanted = plan
         enqueue { [self] in await replacePending(with: plan) }
     }
@@ -249,13 +253,20 @@ final class AlertCenter {
     }
 
     /// Replaces the pending notifications with `plan`, but leaves those that
-    /// may be on their way to the screen, as ``PlannedAlert/replacing(_:with:at:)`` says.
+    /// may be on their way to the screen, as ``PlannedAlert/replacing(_:with:at:)`` says,
+    /// also those an earlier launch left.
     private func replacePending(with plan: [PlannedAlert]) async {
+        // Before the first replace, the requests an earlier launch left stand in for the plan handed on.
+        let known = if let pending {
+            pending
+        } else {
+            await requestsLeft()
+        }
         // The clock is read as the removal runs, which an earlier change in the queue can make later than the tick.
-        let spared: Set<AlertKind>
-        (pending, spared) = PlannedAlert.replacing(pending, with: plan, at: .now)
+        let replaced = PlannedAlert.replacing(known, with: plan, at: .now)
+        pending = replaced.pending
         center.removePendingNotificationRequests(
-            withIdentifiers: AlertKind.allCases.filter { !spared.contains($0) }.map(\.identifier),
+            withIdentifiers: AlertKind.allCases.filter { !replaced.spared.contains($0) }.map(\.identifier),
         )
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else { return }
@@ -276,6 +287,19 @@ final class AlertCenter {
             } catch {
                 log.error("Could not schedule a notification: \(error.localizedDescription)")
             }
+        }
+    }
+
+    /// The timer's pending requests, which an earlier launch left, each as an
+    /// alert with its kind and its second alone, which is all
+    /// ``PlannedAlert/replacing(_:with:at:)`` reads. So one on its way is spared.
+    private func requestsLeft() async -> [PlannedAlert] {
+        await center.pendingNotificationRequests().compactMap { request in
+            guard let kind = AlertKind.allCases.first(where: { $0.identifier == request.identifier }),
+                  let trigger = request.trigger as? UNCalendarNotificationTrigger,
+                  let date = Calendar.current.date(from: trigger.dateComponents)
+            else { return nil }
+            return PlannedAlert(kind: kind, date: date, workspace: nil)
         }
     }
 }
