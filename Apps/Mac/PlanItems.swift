@@ -211,7 +211,9 @@ struct OpeningItem: View {
             .accessibilityLabel(text)
             .accessibilityAction { plan.choice.ask(opening) }
             .accessibilityActions {
-                ForEach(opening.offers) { offer in
+                // SwiftUI hands these actions to the accessibility API last first,
+                // so the reversed list reads in the workspaces' order from Settings.
+                ForEach(opening.offers.reversed()) { offer in
                     Button("Add \(offer.workspace.name.shownName) block") { plan.add(offer) }
                 }
             }

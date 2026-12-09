@@ -184,8 +184,9 @@ public struct EntryEditor {
     ///
     /// An entry on whole minutes is cut at the chosen minute itself.
     ///
-    /// Both keep the workspace, project, issue, kind, note, source and block, so each
-    /// can then be changed on its own. Refused for an entry that runs or whose
+    /// Both keep the workspace, project, issue, kind, note, source, block and
+    /// meeting's key, so each can then be changed on its own, and the meeting
+    /// stays taken while either is left. Refused for an entry that runs or whose
     /// block runs, for a minute outside ``splitTimes(for:calendar:)``, and for
     /// anything ``check(_:replacing:at:)`` refuses in either half.
     @discardableResult
@@ -209,6 +210,7 @@ public struct EntryEditor {
         rest.project = entry.project
         // Nor through `link(_:from:)`: a half keeps the issue as it was linked.
         rest.issueLink = entry.issueLink?.copied()
+        rest.calendarEventKey = entry.calendarEventKey
         entry.end = cut
         context.insert(rest)
         try context.save()
