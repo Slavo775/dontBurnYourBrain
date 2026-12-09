@@ -526,7 +526,7 @@ Built on card #133, in `Apps/Mac/TodayPlan.swift`, `PlanItems.swift`, `PlannedBl
   - Return or Space opens the block's form or the gap's popover. Escape clears the choice.
   - In the popover, ↑/↓ choose a workspace, Return or Space adds the block, and Escape closes it.
   - After an add the new block is chosen. After a move or a length change the block stays chosen.
-- **VoiceOver** has the actions Move earlier, Move later, Shorter, Longer and Remove on a block, and "Add … block" on a gap, with the same 15-minute step. The chosen gap or block reads as selected.
+- **VoiceOver** has the actions Move earlier, Move later, Shorter, Longer and Remove on a block, and "Add … block" on a gap, one per workspace in the order of Settings, with the same 15-minute step. The chosen gap or block reads as selected.
 - **Days.** "Plan tomorrow" goes to the next weekday, and reads "Plan Monday" on Friday, Saturday and Sunday. › steps one day at a time, so a weekend day can be planned. "Today" goes back. Every day has the same target. On a day other than today the title reads "Tomorrow" or the weekday, with the date below, and the weekday is named only once.
 - **Window shortcuts:** ⇧⌘→ "Plan tomorrow" or "Plan Monday", only while today shows. ⌘→ the next day. ⌘T "Today", while a later day shows.
 - **The toolbar.** Below 560 pt of content, "Plan tomorrow"/"Plan Monday" and "Today" show as icons, with their words as the tooltip and the VoiceOver label. Nothing goes into the toolbar's overflow down to the smallest window, 601 pt.
@@ -554,7 +554,7 @@ What card 129 builds, in `Apps/Mac/MeetingQuestionView.swift`, with the rules in
 - **No keys.** The rows take no keys. A click answers.
 - **Answers.** "Meeting" takes the whole meeting, see [features.md](features.md#rules-worth-fixing-early). "Not a meeting" changes nothing and the meeting is not asked about again.
 - **Time away.** When a time away overlaps such a meeting, that question's line reads "<title> was in your calendar" and lists Meeting first.
-- **Known limit.** VoiceOver lists the "Add as meeting in ..." workspaces in reverse order.
+- **VoiceOver order.** For a calendar with no workspace, the "Add as meeting in ..." actions read in the order of Settings, Workspaces, and so do a gap's "Add … block" actions. SwiftUI hands named accessibility actions to the accessibility API last first, so the code writes these lists in reverse. A known gap: a planned block's own actions still read in reverse.
 - **Sample data.** `-DontBurnTimerState meeting`, see [dev-setup.md](dev-setup.md).
 
 ### The timeline in Today
