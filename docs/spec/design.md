@@ -667,7 +667,7 @@ What card #147 builds. The agents' time on an issue, offered for logging. The ru
 - **Which projects.** Only projects that are tracked and whose tracker keeps time (`keepTime`). Trello and untracked projects never are.
 - **The sidebar item** is "Proposed", with the `sparkles` icon, after Time review. Its count is grey, not amber, because amber means only tracked time a tracker has not received yet. It shows only when the switch in Settings, Sessions is on and some stretch could still be proposed: inside the window, in a project that is tracked and keeps time.
 - **The page** has day headings, project headings as in Time review, and one row per issue: Agent, You, To log, Block (or "-"), a "cut" mark, then Accept and Dismiss.
-- **Accept** stores the minutes as an accepted proposal (day, project, issue, minutes, start) and creates no time entry. History and Today show only timer time. Time review shows it as [above](#time-review-the-hours-are-yours-to-change). Accepting again, or accepting onto minutes a relink moved there, adds. Nothing is sent by accepting. Sending stays in Time review, through its sheet.
+- **Accept** stores the minutes as an accepted proposal (day, project, issue, minutes, start) and creates no time entry. History and Today show only timer time. Time review shows it as [above](#time-review-the-hours-are-yours-to-change). Accepting again, or accepting onto minutes a relink moved there, adds. Accept also clears the hours typed on that day's row and switches the row back on if it was left out. The row's comment stays. Nothing is sent by accepting. Sending stays in Time review, through its sheet.
 - **Dismiss.** A dismissed or accepted proposal does not come back for that day. Later agent work on that issue that day is not proposed again. The owner has an open question on this.
 - **Without the hook,** with the switch off, or with no project that keeps time, there is no item and no page, and nothing else changes. Nothing is recorded while the switch is off.
 - **Known limits:**
@@ -675,6 +675,7 @@ What card #147 builds. The agents' time on an issue, offered for logging. The ru
   - An issue chosen by the owner while the agent works takes effect at the session's next event.
   - The shown agent time can trail the last tool event by up to a minute.
   - With no hook events, a stretch can stay in the file up to a day past 14 days. It is never shown.
+  - While the app is not running, `AgentTime.json` keeps old stretches until the next launch drops them.
 - **The sample data** has stretches for ACM-412 (two sessions), ACM-436 (cut) and ACM-415 (yesterday). The mobile app's ACM-413 is not proposed, because that project keeps no time. The `none` and `no-hook` scenarios have none.
 
 ### What phase 1 builds
@@ -874,7 +875,7 @@ What card 49 builds: the tab after Rhythm, with the profiles and Codex. Cards 51
 
 The prototype draws no Uninstall, no shared settings file and no sheets. The rows follow the owner's answer to question 14 in [phase-0.md](../spikes/phase-0.md#open-questions-for-the-owner). How a file is changed is in [../spikes/claude-hook.md](../spikes/claude-hook.md#rules-for-phase-3s-installer). The rules live in `HookSettings`, `HookInstaller`, `ClaudeProfile` and `ProfileReach` in `DontBurnCore`.
 
-- **Proposed time**, since card #147, last in the tab, after Terminals. A section with a switch, on by default, "Propose time from agent work". Off, nothing is recorded and the Proposed page is gone. Beside it, his time per issue, a stepper in 5-minute steps from 0 to 120, 15 by default, one value for all workspaces.
+- **Proposed time**, since card #147, after Issue reports and before Other agents, in the tab. A section with a switch, on by default, "Propose the time agents worked on". Off, nothing is recorded and the Proposed page is gone. Beside it, his time per issue, a stepper in 5-minute steps from 0 to 120, 15 by default, one value for all workspaces.
 
 ### Trackers
 
@@ -914,7 +915,7 @@ What card 127 builds: the tab between Trackers and Shortcuts, with the `calendar
 - **The footer** reads "Only calendars switched on count." and "macOS fetches each account on its own schedule, which Calendar's settings set, so a change made on another device can take a few minutes to show here." Each time the tab appears with access allowed, the app asks macOS for a fresh fetch, which macOS may skip.
 - **Allowed, with no calendars.** "No calendars on this Mac." and "Add an account in System Settings → Internet Accounts, with Calendars on."
 - **The list follows** changes of the calendar store, with a burst of changes as one reload, and reads the permission again when the app becomes active. Since card 128 the app follows them for its whole run, not only while the tab shows. It also reloads at midnight and when the time zone changes, and it uses the Mac's current calendar settings. A reading that fails is logged with the error's description only, and following goes on. The tab reloads when it appears and after each choice, so Today and the panels follow a switch at once.
-- **Known limits.** A calendar whose identifier a full sync changed shows up switched off, and one switch fixes it.
+- **Known limits.** A calendar whose identifier a full sync changed shows up switched off with no workspace, and the fix is to switch it on and choose its workspace again.
 - **Without a calendar** or without the permission, nothing else changes: the timer and everything else work as before, and nothing nags.
 - **The sample data** shows "Acme team" in account Acme and "Globex projects" in account Globex, both counted, in Acme and Globex. See `-DontBurnCalendarAccess` in [dev-setup.md](dev-setup.md).
 

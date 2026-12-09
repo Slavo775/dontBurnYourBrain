@@ -3,10 +3,11 @@ import Foundation
 import SwiftData
 import Testing
 
-// Card #129: a store of schema version 5 opens in version 6 with its data
-// intact and no entry made from a meeting, and the meeting an entry was made
-// from survives closing and reopening the store. Each store lives in a
-// temporary folder that is removed afterwards.
+// Card #129: a store of schema version 5, as 0.4.0 writes it, opens in the
+// current version with its data intact and nothing the later versions added,
+// and the meeting an entry was made from survives closing and reopening the
+// store. Card #136 rests the 0.5.0 migration claim on it. Each store lives in
+// a temporary folder that is removed afterwards.
 
 /// The migration plan up to version 5, as the Dev builds before card #129 knew it.
 private enum V5MigrationPlan: SchemaMigrationPlan {
@@ -96,7 +97,7 @@ private func writeV5Store(in folder: URL, now: Date) throws -> [String] {
     return try storeContents(sample)
 }
 
-@Test func `a store of version 5 opens in version 6 with its data intact and no entry made from a meeting`() throws {
+@Test func `a 0.4.0 store opens in the current version with its data intact and nothing later versions added`() throws {
     let now = local(12, 4, 14)
     try withTemporaryFolder { folder in
         let written = try writeV5Store(in: folder.url, now: now)
@@ -105,10 +106,13 @@ private func writeV5Store(in folder: URL, now: Date) throws -> [String] {
         #expect(written.contains { $0.hasPrefix("entry ") && $0.contains(" meeting calendar ") })
 
         for _ in 1 ... 2 {
-            // Opened twice: the second time, the store is already at version 6.
+            // Opened twice: the second time, the store is already at the current version.
             let context = try ModelContext(ModelStore.onDisk(in: folder.url))
             #expect(try storeContents(context) == written)
             #expect(try entries(context).allSatisfy { $0.calendarEventKey == nil })
+            #expect(try context.fetchCount(FetchDescriptor<TimeOff>()) == 0)
+            #expect(try context.fetchCount(FetchDescriptor<AcceptedProposal>()) == 0)
+            #expect(try blocks(context).allSatisfy { $0.keptPlannedStart == nil && $0.keptPlannedMinutes == nil })
         }
     }
 }
