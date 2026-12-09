@@ -2638,13 +2638,13 @@
     "When a focus interval ends, sound" : {
 
     },
-    "When a planned block is due" : {
+    "When a planned block or break is due" : {
 
     },
-    "When a planned block is due, notification" : {
+    "When a planned block or break is due, notification" : {
 
     },
-    "When a planned block is due, sound" : {
+    "When a planned block or break is due, sound" : {
 
     },
     "When a session finishes" : {

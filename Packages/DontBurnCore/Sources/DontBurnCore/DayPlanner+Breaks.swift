@@ -59,19 +59,19 @@ public extension DayPlanner {
 
     /// Removes `plannedBreak` from the store, wherever it lies. A break with
     /// nothing running that it started goes on. Throws
-    /// ``DayPlanError/notPlanned`` for one already removed.
+    /// ``DayPlanError/breakNotPlanned`` for one already removed.
     func remove(_ plannedBreak: PlannedBreak) throws {
         try context.delete(Self.stored(plannedBreak, in: context))
         try context.save()
     }
 
     /// `plannedBreak` as `context` holds it, read again from the store.
-    /// Throws ``DayPlanError/notPlanned`` when it was removed meanwhile, here
+    /// Throws ``DayPlanError/breakNotPlanned`` when it was removed meanwhile, here
     /// or in another context on this store.
     internal static func stored(_ plannedBreak: PlannedBreak, in context: ModelContext) throws -> PlannedBreak {
         let id = plannedBreak.id
         guard let fresh = try context.fetch(FetchDescriptor<PlannedBreak>(predicate: #Predicate { $0.id == id })).first
-        else { throw DayPlanError.notPlanned }
+        else { throw DayPlanError.breakNotPlanned }
         return fresh
     }
 }
@@ -85,12 +85,12 @@ public extension TimerEngine {
     /// and stays on the plan. The returned break is the caller's to keep: it
     /// is never stored as time. Read again from the store first, so one
     /// removed or started meanwhile, here or in another context on this
-    /// store, is refused with ``DayPlanError/notPlanned``, and one of zero
+    /// store, is refused with ``DayPlanError/breakNotPlanned``, and one of zero
     /// minutes or less, or longer than ``IdleBreak/maximumLength``, with
     /// ``TimerEngineError/invalidMinutes``, both before anything changes.
     func start(planned plannedBreak: PlannedBreak, at now: Date) throws -> IdleBreak {
         let plannedBreak = try DayPlanner.stored(plannedBreak, in: context)
-        guard !plannedBreak.isStarted else { throw DayPlanError.notPlanned }
+        guard !plannedBreak.isStarted else { throw DayPlanError.breakNotPlanned }
         let end = now.addingTimeInterval(TimeInterval(plannedBreak.plannedMinutes) * 60)
         guard plannedBreak.plannedMinutes > 0, let started = IdleBreak(start: now, end: end) else {
             throw TimerEngineError.invalidMinutes

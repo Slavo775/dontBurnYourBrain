@@ -319,6 +319,8 @@ extension DayPlanError {
             String(localized: "A planned break from \(timeOfDay(time.start)) to \(timeOfDay(time.end)) is in the way.")
         case .notPlanned:
             String(localized: "This block is no longer planned.")
+        case .breakNotPlanned:
+            String(localized: "This break is no longer planned.")
         case .noWorkspace:
             String(localized: "A block needs a workspace. Add one in Settings, or plan a break.")
         }

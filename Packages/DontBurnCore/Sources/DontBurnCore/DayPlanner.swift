@@ -14,9 +14,11 @@ public enum DayPlanError: Error, Equatable, Sendable {
     case outsideDay
     /// Something takes part of the block's time.
     case inTheWay(DayPlan.Obstacle)
-    /// The block is not planned any longer: it was started, or removed. A
-    /// planned break is not planned any longer once removed.
+    /// The block is not planned any longer: it was started, or removed.
     case notPlanned
+    /// The planned break is not planned any longer: it was removed, or, for
+    /// a start, started already.
+    case breakNotPlanned
     /// A block was asked for with no workspace to plan it in.
     case noWorkspace
 }

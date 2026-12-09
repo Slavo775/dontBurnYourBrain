@@ -247,9 +247,6 @@ struct PlannedBlockForm: View {
                 try planner.change(plannedBreak, to: draft, on: day, now: now)
             }
             return true
-        } catch DayPlanError.notPlanned where draft.isBreak {
-            refusal = String(localized: "This break is no longer planned.")
-            return false
         } catch {
             refusal = planRefusal(error)
             return false
@@ -279,8 +276,7 @@ struct PlannedBlockForm: View {
         }
         onChange()
         if countdown.lastStepFailed {
-            refusal = item.isBreak
-                ? String(localized: "This break is no longer planned.") : DayPlanError.notPlanned.sentence
+            refusal = (item.isBreak ? DayPlanError.breakNotPlanned : .notPlanned).sentence
         } else {
             dismiss()
         }
@@ -296,7 +292,7 @@ struct PlannedBlockForm: View {
             onChange()
             dismiss()
         } catch {
-            refusal = item.isBreak ? String(localized: "This break is no longer planned.") : planRefusal(error)
+            refusal = planRefusal(error)
         }
     }
 }
