@@ -11,7 +11,8 @@ import SwiftUI
 /// meeting", which asks for a workspace when its calendar has none.
 ///
 /// VoiceOver reads the items alone, in time order. With a plan, the day's
-/// planned blocks and its free gaps show too, see ``TimelinePlan``.
+/// planned blocks and its free gaps show too, see ``TimelinePlan``. History
+/// shows a past day's plan read-only, behind what was tracked, see ``past``.
 struct TodayTimeline: View {
     let timeline: DayTimeline
     let now: Date
@@ -21,6 +22,9 @@ struct TodayTimeline: View {
     let addMeeting: (CalendarEvent, UUID) -> Void
     /// The day's plan, or `nil` for none.
     var plan: TimelinePlan?
+    /// A past day's plan, which History draws behind what was tracked and
+    /// never changes, or `nil`. With it, "Add as meeting" never shows.
+    var past: PastPlan?
 
     static let hourHeight: CGFloat = 44
     /// The hours' column, left of the first line: a 38 pt label and its gap.
@@ -29,6 +33,9 @@ struct TodayTimeline: View {
     private static let itemInset: CGFloat = 8
     /// The room above the first line and below the last, for their labels.
     private static let edgeRoom: CGFloat = 16
+    /// The room the tracked items leave at their right for the words of a
+    /// past day's plan behind them.
+    static let pastStrip: CGFloat = 120
     /// The least time a meeting that offers "Add as meeting" is drawn over,
     /// so its line and its button show however short it is, as Calendar
     /// draws a short event: the height of a half-hour item.
@@ -73,7 +80,8 @@ struct TodayTimeline: View {
     /// above it, so what comes next is in view. On another day, an hour
     /// before its working day.
     private func scrollToStart() {
-        let from = timeline.bounds.contains(now) ? now : plan?.workingDay.start ?? timeline.bounds.start
+        let workingDay = plan?.workingDay ?? past?.workingDay
+        let from = timeline.bounds.contains(now) ? now : workingDay?.start ?? timeline.bounds.start
         let hour = max(Int(from.timeIntervalSince(timeline.bounds.start) / 3600) - 1, 0)
         position.scrollTo(y: Self.edgeRoom + CGFloat(hour) * Self.hourHeight - 12)
     }
@@ -89,17 +97,24 @@ struct TodayTimeline: View {
     /// Each item in its lane, right of the hours' gutter, and the line at now
     /// over them. Items that overlap share the width, and the others take all
     /// of it. Time off of part of the day takes a lane as an item does. `width`
-    /// runs from the first line to the right edge.
+    /// runs from the first line to the right edge. A past day's plan lies
+    /// behind them in lanes of its own, and they leave ``pastStrip`` free at
+    /// their right for its words.
     private func items(width: CGFloat) -> some View {
         let items = timeline.items
         let ends = items.map(drawnEnd)
-        let places = Self.places(
-            ofUnsorted: zip(items, ends).map { ($0.start, $1) } + timeline.offHours.map { ($0.start, $0.end) }
-                + (plan?.spans(in: timeline.bounds) ?? []),
-        )
+        let spans = zip(items, ends).map { ($0.start, $1) } + timeline.offHours.map { ($0.start, $0.end) }
+        let places = Self.places(ofUnsorted: spans + (plan?.spans(in: timeline.bounds) ?? []))
+        let pastSpans = past?.blocks.map { span(of: $0) } ?? []
+        // VoiceOver reads a past plan's blocks among the items, in time order too.
+        let order = pastSpans.isEmpty ? places : Self.places(ofUnsorted: spans + pastSpans)
+        let itemWidth = past == nil ? width : max(width - Self.pastStrip, 0)
         return ZStack(alignment: .topLeading) {
+            if let past {
+                pastLayer(past, priorities: order.dropFirst(spans.count).map(\.priority), width: width)
+            }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                let slot = slot(from: item.start, to: ends[index], in: places[index], width: width)
+                let slot = slot(from: item.start, to: ends[index], in: places[index], width: itemWidth)
                 let elapsed = elapsed(of: item)
                 TimelineItemView(
                     item: item, status: status(of: item), elapsed: elapsed, height: slot.height, adding: adding(item),
@@ -110,15 +125,15 @@ struct TodayTimeline: View {
                 // so the line never crosses its text. The edge of its part that is over shows now.
                 .zIndex(TimelineItemView.coversNow(height: slot.height, elapsed: elapsed) ? 2 : 0)
                 // In time order, whatever their places.
-                .accessibilitySortPriority(places[index].priority)
+                .accessibilitySortPriority(order[index].priority)
             }
             ForEach(Array(timeline.offHours.enumerated()), id: \.element.id) { index, off in
                 let place = places[items.count + index]
-                let slot = slot(from: off.start, to: off.end, in: place, width: width)
+                let slot = slot(from: off.start, to: off.end, in: place, width: itemWidth)
                 OffHoursView(off: off, day: timeline.bounds, height: slot.height)
                     .frame(width: slot.width, height: slot.height)
                     .offset(x: slot.minX, y: slot.minY)
-                    .accessibilitySortPriority(place.priority)
+                    .accessibilitySortPriority(order[items.count + index].priority)
             }
             if let plan {
                 planLayer(plan, places: places.dropFirst(items.count + timeline.offHours.count), width: width)
@@ -169,9 +184,10 @@ struct TodayTimeline: View {
         }
     }
 
-    /// "Add as meeting" for a meeting that is not tracked, or `nil`.
+    /// "Add as meeting" for a meeting that is not tracked, or `nil`, as on a
+    /// past day's plan, which History shows read-only.
     private func adding(_ item: DayTimeline.Item) -> AddMeeting? {
-        guard item.isNotTracked, case let .meeting(meeting) = item.kind else { return nil }
+        guard past == nil, item.isNotTracked, case let .meeting(meeting) = item.kind else { return nil }
         return AddMeeting(workspace: item.workspace, workspaces: workspaces) { addMeeting(meeting, $0) }
     }
 

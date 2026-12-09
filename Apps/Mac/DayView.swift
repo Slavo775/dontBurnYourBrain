@@ -10,11 +10,16 @@ import SwiftUI
 /// goes to the list and back.
 /// It opens on the timeline while a calendar counts or the day has a planned
 /// block, otherwise on the list, as before the plan. Its title names the
-/// shown day, see ``dayTitle(of:now:)``.
+/// shown day, see ``dayTitle(of:now:)``. In History, a day whose plan
+/// compares, see ``PastPlan/compares``, opens on its timeline, read-only, see
+/// ``HistoryPlanView``, with a switch of its own at its top, ``PastDaySwitch``.
+/// Any other day shows as before the plan. History draws a past day once, and again after each save.
 struct DayView: View {
     let context: ModelContext
     let fixedTime: Date?
     let isHistory: Bool
+    /// The days History read, with their meetings and Out of office entries.
+    let historyMeetings: [MeetingDay]
     let onChange: () -> Void
 
     /// The day shown in History. Today ignores it.
@@ -34,15 +39,22 @@ struct DayView: View {
     @State private var planChanges = 0
     /// Whether the day is too narrow for the header's words, see ``TimelineListSwitch``.
     @State private var isNarrow = false
+    /// When the store last saved, so History, which does not tick, shows each change.
+    @State private var savedAt = Date.distantPast
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     @Environment(Countdown.self) private var countdown: Countdown?
 
-    /// Today with no `historyDay`, otherwise History on that day.
-    init(context: ModelContext, fixedTime: Date?, historyDay: Binding<Date>?, onChange: @escaping () -> Void) {
+    /// Today with no `historyDay`, otherwise History on that day, with the
+    /// days it read in `historyMeetings`.
+    init(
+        context: ModelContext, fixedTime: Date?, historyDay: Binding<Date>?, historyMeetings: [MeetingDay] = [],
+        onChange: @escaping () -> Void,
+    ) {
         self.context = context
         self.fixedTime = fixedTime
         isHistory = historyDay != nil
+        self.historyMeetings = historyMeetings
         self.onChange = onChange
         _historyDay = historyDay ?? .constant(DayLog.day(before: fixedTime ?? .now, calendar: .current))
     }
@@ -52,9 +64,11 @@ struct DayView: View {
     }
 
     var body: some View {
-        // Every second, so the running entry and the totals count up.
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            let now = fixedTime ?? timeline.date
+        // Every second, so the running entry and the totals count up. A day in
+        // History is over, so it is drawn once, and again after each save.
+        TimelineView(SteppedSchedule { isHistory ? nil : $0.addingTimeInterval(1) }) { timeline in
+            // History reads the clock when it draws, after a save too.
+            let now = fixedTime ?? (isHistory ? max(.now, savedAt) : timeline.date)
             let day = isHistory ? historyDay : shownDay(at: now)
             content(day: day, now: now)
                 .navigationTitle(isHistory ? Text("History") : dayTitle(of: day, now: now))
@@ -66,11 +80,18 @@ struct DayView: View {
                             leading: showsTimeline(hasPlan: hasPlan(on: day, at: now)) ? 66 : 20,
                             laterDay: shown.laterDay(at: now, in: .current).map(meetings(on:)),
                         )
+                    } else if comparesHistoryDay(at: now) {
+                        PastDaySwitch(showsList: Binding(get: { picksList == true }, set: { picksList = $0 }))
                     }
                 }
         }
         // A change of the plan moves its blocks at once, and smoothly.
         .animation(.snappy, value: planChanges)
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
+            savedAt = .now
+        }
+        // Each day of History opens on its timeline when its plan compares.
+        .onChange(of: historyDay) { picksList = nil }
         .onGeometryChange(for: Bool.self) { $0.size.width < 560 } action: { isNarrow = $0 }
         .modifier(LaterMeetings(day: shown.laterDay(at: now, in: .current), meetings: $laterMeetings))
         .toolbar {
@@ -160,6 +181,8 @@ struct DayView: View {
             Group {
                 if let plan = todayPlan(of: log, at: now) {
                     plan
+                } else if isHistory, picksList != true, let plan = pastDay.view(of: log, at: now) {
+                    plan
                 } else if log.items.isEmpty {
                     // As in Week and Month, an empty day shows the note alone.
                     ContentUnavailableView(
@@ -184,16 +207,7 @@ struct DayView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .listRowSeparatorTint(Color.line)
-                                .contextMenu {
-                                    Button("Edit…") { form = .edit(item.entry) }
-                                    Button("Split…") { splitting = item.entry }
-                                        .disabled(
-                                            EntryEditor.isNoteOnly(item.entry)
-                                                || EntryEditor.splitTimes(for: item.entry, calendar: .current) == nil,
-                                        )
-                                    Button("Delete…", role: .destructive) { deleting = item.entry }
-                                        .disabled(EntryEditor.isNoteOnly(item.entry))
-                                }
+                                .contextMenu { entryMenu(item.entry) }
                             }
                         } header: {
                             EntryColumns.header
@@ -239,34 +253,6 @@ struct DayView: View {
         }
     }
 
-    /// The meetings of the day that holds `day`, see ``MeetingDay/shown(on:today:later:in:)``.
-    private func meetings(on day: Date) -> MeetingDay {
-        .shown(on: day, today: calendars?.today, later: laterMeetings, in: .current)
-    }
-
-    /// The log of `day` at `now`, or `nil` once the reason it could not be read is logged.
-    private func log(of day: Date, at now: Date) -> DayLog? {
-        do {
-            return try DayLog(day: day, in: context, now: now, calendar: .current)
-        } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read a day's entries: \(error.localizedDescription)")
-            return nil
-        }
-    }
-
-    /// The active workspaces, in their order, that "Add as meeting" offers for
-    /// a calendar with none, or none once the reason they could not be read is logged.
-    private var workspaces: [Workspace] {
-        do {
-            return try WorkspaceRoster(context: context).activeWorkspaces()
-        } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read the workspaces: \(error.localizedDescription)")
-            return []
-        }
-    }
-
     /// Takes `meeting` as meeting entries now, in the workspace `workspaceID`.
     private func add(_ meeting: CalendarEvent, in workspaceID: UUID) {
         do {
@@ -293,6 +279,56 @@ struct DayView: View {
 }
 
 private extension DayView {
+    /// The meetings of the day that holds `day`, see ``MeetingDay/shown(on:today:later:in:)``.
+    func meetings(on day: Date) -> MeetingDay {
+        .shown(on: day, today: calendars?.today, later: laterMeetings, in: .current)
+    }
+
+    /// The log of `day` at `now`, or `nil` once the reason it could not be read is logged.
+    func log(of day: Date, at now: Date) -> DayLog? {
+        do {
+            return try DayLog(day: day, in: context, now: now, calendar: .current)
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                .error("Could not read a day's entries: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// The active workspaces, in their order, that "Add as meeting" offers for
+    /// a calendar with none, or none once the reason they could not be read is logged.
+    var workspaces: [Workspace] {
+        do {
+            return try WorkspaceRoster(context: context).activeWorkspaces()
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                .error("Could not read the workspaces: \(error.localizedDescription)")
+            return []
+        }
+    }
+
+    /// An entry's context menu: Edit…, Split… and Delete….
+    @ViewBuilder
+    func entryMenu(_ entry: TimeEntry) -> some View {
+        Button("Edit…") { form = .edit(entry) }
+        Button("Split…") { splitting = entry }
+            .disabled(EntryEditor.isNoteOnly(entry) || EntryEditor.splitTimes(for: entry, calendar: .current) == nil)
+        Button("Delete…", role: .destructive) { deleting = entry }
+            .disabled(EntryEditor.isNoteOnly(entry))
+    }
+
+    /// History's day, whose plan History compares with what happened.
+    var pastDay: PastDay {
+        PastDay(context: context, meetings: historyMeetings, workingHours: countdown?.workingHours.hours ?? .standard)
+    }
+
+    /// Whether History's day at `now` has a plan that compares, so its
+    /// header has the Timeline/List switch.
+    func comparesHistoryDay(at now: Date) -> Bool {
+        guard isHistory, let log = log(of: historyDay, at: now) else { return false }
+        return pastDay.compares(log, at: now)
+    }
+
     /// The day Today shows at `now`: the later day it plans, or today.
     func shownDay(at now: Date) -> Date {
         shown.day(at: now, in: .current)
@@ -308,76 +344,6 @@ private extension DayView {
     /// while a calendar counts or the shown day `hasPlan`.
     func showsTimeline(hasPlan: Bool) -> Bool {
         picksList.map(!) ?? (calendars?.today != nil || hasPlan)
-    }
-}
-
-/// One entry's part of the day: time range, workspace, kind, length and note.
-private struct EntryRow: View {
-    let item: DayLog.Item
-
-    var body: some View {
-        HStack(spacing: EntryColumns.spacing) {
-            (item.isRunning ? Text("\(timeOfDay(item.start))–now") : Text(verbatim: timeRange(item.start, item.end)))
-                .monospacedDigit()
-                .frame(width: EntryColumns.time, alignment: .leading)
-            Group {
-                if let workspace = item.entry.workspace {
-                    WorkspaceName(workspace: workspace)
-                }
-            }
-            .frame(width: EntryColumns.workspace, alignment: .leading)
-            Text(item.entry.kind.name)
-                .foregroundStyle(Color.muted)
-                .frame(width: EntryColumns.kind, alignment: .leading)
-            Text(MenuBarLabel.hoursAndMinutes(item.length))
-                .fontWeight(.semibold)
-                .monospacedDigit()
-                .foregroundStyle(item.counts ? Color.ink : Color.muted)
-                .frame(width: EntryColumns.length, alignment: .trailing)
-            Text(item.entry.note)
-                .lineLimit(1)
-                .foregroundStyle(Color.muted)
-            Spacer(minLength: 0)
-        }
-        .frame(minHeight: 30)
-    }
-}
-
-/// The list's column widths and its header, after the prototype's History table.
-private enum EntryColumns {
-    static let spacing: CGFloat = 16
-    static let time: CGFloat = 130
-    static let workspace: CGFloat = 130
-    static let kind: CGFloat = 70
-    static let length: CGFloat = 50
-
-    static var header: some View {
-        HStack(spacing: spacing) {
-            Text("Time").frame(width: time, alignment: .leading)
-            Text("Workspace").frame(width: workspace, alignment: .leading)
-            Text("Kind").frame(width: kind, alignment: .leading)
-            Text("Length").frame(width: length, alignment: .trailing)
-            Text("Note")
-            Spacer(minLength: 0)
-        }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(Color.muted)
-    }
-}
-
-/// A workspace's dot and name.
-struct WorkspaceName: View {
-    let workspace: Workspace
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(workspace.color.color)
-                .frame(width: 8, height: 8)
-                .accessibilityHidden(true)
-            Text(workspace.name.shownName)
-                .lineLimit(1)
-        }
     }
 }
 

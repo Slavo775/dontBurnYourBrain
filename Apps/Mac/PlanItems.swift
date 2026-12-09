@@ -125,21 +125,13 @@ struct PlannedBlockItem: View {
             .foregroundStyle(Color.muted)
     }
 
-    /// The issue's key and title, or the project's name, or `nil` for neither.
     private var detail: String? {
-        if let issue = block.issueLink?.issue {
-            return issue.title.isEmpty ? issue.key : "\(issue.key) \(issue.title)"
-        }
-        return block.project?.name.shownName
+        plannedDetail(of: block)
     }
 
     private var spokenLabel: Text {
-        let name = block.workspace?.name.shownName ?? ""
         let end = block.plannedStart.addingTimeInterval(TimeInterval(block.plannedMinutes * 60))
-        let from = timeOfDay(block.plannedStart), until = timeOfDay(end)
-        let state = isMissed ? Text("missed") : Text("planned")
-        guard let detail else { return Text("\(name) from \(from) to \(until), \(state)") }
-        return Text("\(name) from \(from) to \(until), \(detail), \(state)")
+        return plannedSpokenLabel(block, from: block.plannedStart, to: end, isMissed: isMissed)
     }
 
     /// The whole steps a drag of `distance` points covers, in minutes.
@@ -153,6 +145,24 @@ struct PlannedBlockItem: View {
             action(block, minutes)
         }
     }
+}
+
+/// A planned block's issue key and title, or its project's name, or `nil` for neither.
+func plannedDetail(of block: TimeBlock) -> String? {
+    if let issue = block.issueLink?.issue {
+        return issue.title.isEmpty ? issue.key : "\(issue.key) \(issue.title)"
+    }
+    return block.project?.name.shownName
+}
+
+/// What VoiceOver reads of a block planned from `start` to `end`, such as
+/// "Acme from 11:30 to 13:00, Web shop, planned", or "missed".
+func plannedSpokenLabel(_ block: TimeBlock, from start: Date, to end: Date, isMissed: Bool) -> Text {
+    let name = block.workspace?.name.shownName ?? ""
+    let from = timeOfDay(start), until = timeOfDay(end)
+    let state = isMissed ? Text("missed") : Text("planned")
+    guard let detail = plannedDetail(of: block) else { return Text("\(name) from \(from) to \(until), \(state)") }
+    return Text("\(name) from \(from) to \(until), \(detail), \(state)")
 }
 
 /// A free gap of the working day: "30 min free, click to add a block". A

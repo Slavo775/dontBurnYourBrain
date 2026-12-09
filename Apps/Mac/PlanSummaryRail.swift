@@ -16,7 +16,7 @@ struct PlanSummaryRail: View {
     /// The prototype's width of the rail, and of the table when compact.
     static let width: CGFloat = 236
     /// The width of the done and the plan column.
-    private static let column: CGFloat = 44
+    static let column: CGFloat = 44
 
     var body: some View {
         Group {
@@ -81,38 +81,19 @@ struct PlanSummaryRail: View {
             .frame(minHeight: 22)
             .accessibilityHidden(true)
             ForEach(summary.workspaces) { time in
-                row(time.workspace.name.shownName, color: time.workspace.color.color, done: time.done,
-                    planned: time.planned)
+                PlanTimeRow(
+                    name: time.workspace.name.shownName, color: time.workspace.color.color, done: time.done,
+                    planned: time.planned, isCompact: isCompact,
+                )
             }
             if summary.meetings > 0 {
-                row(String(localized: "Meetings"), color: Color.muted, done: nil, planned: summary.meetings)
+                PlanTimeRow(
+                    name: String(localized: "Meetings"), color: Color.muted, done: nil, planned: summary.meetings,
+                    isCompact: isCompact,
+                )
             }
         }
         .monospacedDigit()
-    }
-
-    /// One row: the dot and what it is, its done time or a dash, and its planned time.
-    private func row(_ name: String, color: Color, done: TimeInterval?, planned: TimeInterval) -> some View {
-        HStack(spacing: 10) {
-            Circle()
-                .fill(color)
-                .frame(width: 8, height: 8)
-            Text(verbatim: name)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: done.map(Self.clock) ?? "–")
-                .frame(width: Self.column, alignment: .trailing)
-            Text(verbatim: Self.clock(planned))
-                .fontWeight(.semibold)
-                .frame(width: Self.column, alignment: .trailing)
-        }
-        .frame(minHeight: isCompact ? 28 : 34)
-        .overlay(alignment: .top) {
-            Color.line.frame(height: 1)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(done.map { Text("\(name), done \(spokenTime($0)), planned \(spokenTime(planned))") }
-            ?? Text("\(name), planned \(spokenTime(planned))"))
     }
 
     /// "No plan yet for 2 hours of the day.", from now to the working day's end,
@@ -133,8 +114,50 @@ struct PlanSummaryRail: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private static func clock(_ seconds: TimeInterval) -> String {
+    static func clock(_ seconds: TimeInterval) -> String {
         MenuBarLabel.hoursAndMinutes(seconds)
+    }
+}
+
+/// One row of the plan's summary: the dot and what it is, its done time or
+/// a dash, and its planned time or a dash, under a hairline.
+struct PlanTimeRow: View {
+    let name: String
+    let color: Color
+    let done: TimeInterval?
+    let planned: TimeInterval?
+    let isCompact: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+            Text(verbatim: name)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(verbatim: done.map(PlanSummaryRail.clock) ?? "–")
+                .frame(width: PlanSummaryRail.column, alignment: .trailing)
+            Text(verbatim: planned.map(PlanSummaryRail.clock) ?? "–")
+                .fontWeight(.semibold)
+                .frame(width: PlanSummaryRail.column, alignment: .trailing)
+        }
+        .frame(minHeight: isCompact ? 28 : 34)
+        .overlay(alignment: .top) {
+            Color.line.frame(height: 1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel)
+    }
+
+    /// "Acme, done 2 hours, planned 1 hour, 30 minutes", or the one it has.
+    private var spokenLabel: Text {
+        switch (done, planned) {
+        case let (done?, planned?): Text("\(name), done \(spokenTime(done)), planned \(spokenTime(planned))")
+        case let (done?, nil): Text("\(name), done \(spokenTime(done))")
+        case let (nil, planned?): Text("\(name), planned \(spokenTime(planned))")
+        case (nil, nil): Text(verbatim: name)
+        }
     }
 }
 
