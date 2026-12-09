@@ -60,7 +60,8 @@ struct DayTimeOff: Identifiable {
 }
 
 /// Reads History's time off in `interval` and hands `content` one
-/// ``DayTimeOff`` per day that has any, in day order.
+/// ``DayTimeOff`` per day that has any, in day order, and each day of
+/// `interval` with its meetings and Out of office entries as read.
 ///
 /// The Out of office entries of the range are read from the calendars once
 /// for it and never kept, see ``CalendarConnection/days(in:calendar:)``, and
@@ -69,7 +70,7 @@ struct DayTimeOff: Identifiable {
 struct TimeOffReader<Content: View>: View {
     let context: ModelContext
     let interval: DateInterval
-    @ViewBuilder let content: ([DayTimeOff]) -> Content
+    @ViewBuilder let content: ([DayTimeOff], [MeetingDay]) -> Content
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     /// Whose working hours say what is off all day, or `nil` for the standard ones.
@@ -78,7 +79,7 @@ struct TimeOffReader<Content: View>: View {
     @State private var days: [MeetingDay] = []
 
     var body: some View {
-        content(timeOff)
+        content(timeOff, days)
             .task(id: interval) {
                 await read()
             }

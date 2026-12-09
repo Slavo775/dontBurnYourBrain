@@ -11,7 +11,8 @@ import SwiftUI
 /// meeting", which asks for a workspace when its calendar has none.
 ///
 /// VoiceOver reads the items alone, in time order. With a plan, the day's
-/// planned blocks and its free gaps show too, see ``TimelinePlan``.
+/// planned blocks and its free gaps show too, see ``TimelinePlan``. History
+/// shows a past day's plan read-only, behind what was tracked, see ``past``.
 struct TodayTimeline: View {
     let timeline: DayTimeline
     let now: Date
@@ -21,6 +22,9 @@ struct TodayTimeline: View {
     let addMeeting: (CalendarEvent, UUID) -> Void
     /// The day's plan, or `nil` for none.
     var plan: TimelinePlan?
+    /// A past day's plan, which History draws behind what was tracked and
+    /// never changes, or `nil`. With it, "Add as meeting" never shows.
+    var past: PastPlan?
 
     static let hourHeight: CGFloat = 44
     /// The hours' column, left of the first line: a 38 pt label and its gap.
@@ -73,7 +77,8 @@ struct TodayTimeline: View {
     /// above it, so what comes next is in view. On another day, an hour
     /// before its working day.
     private func scrollToStart() {
-        let from = timeline.bounds.contains(now) ? now : plan?.workingDay.start ?? timeline.bounds.start
+        let workingDay = plan?.workingDay ?? past?.workingDay
+        let from = timeline.bounds.contains(now) ? now : workingDay?.start ?? timeline.bounds.start
         let hour = max(Int(from.timeIntervalSince(timeline.bounds.start) / 3600) - 1, 0)
         position.scrollTo(y: Self.edgeRoom + CGFloat(hour) * Self.hourHeight - 12)
     }
@@ -89,17 +94,25 @@ struct TodayTimeline: View {
     /// Each item in its lane, right of the hours' gutter, and the line at now
     /// over them. Items that overlap share the width, and the others take all
     /// of it. Time off of part of the day takes a lane as an item does. `width`
-    /// runs from the first line to the right edge.
+    /// runs from the first line to the right edge. A past day's plan lies
+    /// behind them in lanes of its own, and those that meet it leave
+    /// ``pastStrip`` free at their right for its words.
     private func items(width: CGFloat) -> some View {
         let items = timeline.items
         let ends = items.map(drawnEnd)
-        let places = Self.places(
-            ofUnsorted: zip(items, ends).map { ($0.start, $1) } + timeline.offHours.map { ($0.start, $0.end) }
-                + (plan?.spans(in: timeline.bounds) ?? []),
-        )
+        let spans = zip(items, ends).map { ($0.start, $1) } + timeline.offHours.map { ($0.start, $0.end) }
+        let places = Self.places(ofUnsorted: spans + (plan?.spans(in: timeline.bounds) ?? []))
+        let pastSpans = past?.blocks.map { span(of: $0) } ?? []
+        // VoiceOver reads a past plan's blocks among the items, in time order too.
+        let order = pastSpans.isEmpty ? places : Self.places(ofUnsorted: spans + pastSpans)
+        let meetsPlan = Self.meetsPlan(spans, plan: pastSpans)
+        let itemWidth = { (index: Int) in meetsPlan[index] ? max(width - Self.pastStrip, 0) : width }
         return ZStack(alignment: .topLeading) {
+            if let past {
+                pastLayer(past, priorities: order.dropFirst(spans.count).map(\.priority), width: width)
+            }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                let slot = slot(from: item.start, to: ends[index], in: places[index], width: width)
+                let slot = slot(from: item.start, to: ends[index], in: places[index], width: itemWidth(index))
                 let elapsed = elapsed(of: item)
                 TimelineItemView(
                     item: item, status: status(of: item), elapsed: elapsed, height: slot.height, adding: adding(item),
@@ -110,15 +123,15 @@ struct TodayTimeline: View {
                 // so the line never crosses its text. The edge of its part that is over shows now.
                 .zIndex(TimelineItemView.coversNow(height: slot.height, elapsed: elapsed) ? 2 : 0)
                 // In time order, whatever their places.
-                .accessibilitySortPriority(places[index].priority)
+                .accessibilitySortPriority(order[index].priority)
             }
             ForEach(Array(timeline.offHours.enumerated()), id: \.element.id) { index, off in
                 let place = places[items.count + index]
-                let slot = slot(from: off.start, to: off.end, in: place, width: width)
+                let slot = slot(from: off.start, to: off.end, in: place, width: itemWidth(items.count + index))
                 OffHoursView(off: off, day: timeline.bounds, height: slot.height)
                     .frame(width: slot.width, height: slot.height)
                     .offset(x: slot.minX, y: slot.minY)
-                    .accessibilitySortPriority(place.priority)
+                    .accessibilitySortPriority(order[items.count + index].priority)
             }
             if let plan {
                 planLayer(plan, places: places.dropFirst(items.count + timeline.offHours.count), width: width)
@@ -169,9 +182,10 @@ struct TodayTimeline: View {
         }
     }
 
-    /// "Add as meeting" for a meeting that is not tracked, or `nil`.
+    /// "Add as meeting" for a meeting that is not tracked, or `nil`, as on a
+    /// past day's plan, which History shows read-only.
     private func adding(_ item: DayTimeline.Item) -> AddMeeting? {
-        guard item.isNotTracked, case let .meeting(meeting) = item.kind else { return nil }
+        guard past == nil, item.isNotTracked, case let .meeting(meeting) = item.kind else { return nil }
         return AddMeeting(workspace: item.workspace, workspaces: workspaces) { addMeeting(meeting, $0) }
     }
 
@@ -243,6 +257,8 @@ private struct TimelineItemView: View {
     private static let lineHeight: CGFloat = 15
     /// The least room between the text and the line at now, or the item's edge.
     private static let margin: CGFloat = 3
+    /// The least height whose title may wrap: two lines and a top-aligned item's room, about 55 minutes.
+    private static let twoLines: CGFloat = 40
 
     /// Where the running item's text starts, so the line at now never
     /// crosses it: below the part that is over, as the prototype puts it, or
@@ -291,6 +307,8 @@ private struct TimelineItemView: View {
                     Text(verbatim: item.title)
                         .fontWeight(item.isCounted ? .semibold : .medium)
                         .foregroundStyle(item.isCounted ? Color.ink : Color.muted)
+                        // Too long for its lane, it wraps where two lines fit, but not in the running item.
+                        .lineLimit(elapsed == 0 && height >= Self.twoLines ? 2 : 1)
                         .layoutPriority(2)
                     if item.isMeeting {
                         // A meeting's source is a short label, so it shows whole or not at all. One
@@ -320,6 +338,13 @@ private struct TimelineItemView: View {
                             }
                             adding
                             adding.compact
+                        }
+                        .layoutPriority(1)
+                    } else if item.isNotTracked {
+                        // A past day has no "Add as meeting", and "not tracked" still goes whole.
+                        ViewThatFits(in: .horizontal) {
+                            status?.foregroundStyle(Color.muted)
+                            Color.clear.frame(width: 0, height: 0)
                         }
                         .layoutPriority(1)
                     } else {

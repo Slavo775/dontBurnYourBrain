@@ -166,6 +166,16 @@
     "%@, Dev build" : {
 
     },
+    "%@, done %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, done %2$@"
+          }
+        }
+      }
+    },
     "%@, done %@, planned %@" : {
       "localizations" : {
         "en" : {
@@ -1584,6 +1594,9 @@
     "Plan %@" : {
 
     },
+    "Plan against what happened" : {
+
+    },
     "Plan tomorrow" : {
 
     },
@@ -2345,6 +2358,9 @@
     "Timeline" : {
 
     },
+    "Timeline or list" : {
+
+    },
     "To %@" : {
 
     },
@@ -2445,6 +2461,9 @@
 
     },
     "Unnamed" : {
+
+    },
+    "Unplanned" : {
 
     },
     "Update %@" : {

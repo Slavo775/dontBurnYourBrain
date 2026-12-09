@@ -5,17 +5,22 @@ import SwiftData
 import SwiftUI
 
 /// A week or a month: a bar chart and the totals per workspace and project,
-/// with previous and next, and the range's time off on the chart and in words.
+/// with previous and next, the range's time off on the chart and in words,
+/// and its past days' plans against what happened, when any day compares.
 struct RangeView: View {
     let context: ModelContext
     let fixedTime: Date?
     @Binding var range: HistoryRange
     /// The days of the range with time off.
     var timeOff: [DayTimeOff] = []
+    /// The days of the range with their meetings and Out of office entries, as read.
+    var meetings: [MeetingDay] = []
     let open: (RangeTotals.Bar) -> Void
 
     /// When the store last saved, so a range that no longer ticks shows each change.
     @State private var savedAt = Date.distantPast
+    /// Whose working hours say what is off all day, or `nil` for the standard ones.
+    @Environment(Countdown.self) private var countdown: Countdown?
 
     var body: some View {
         // Every second while the range holds now, so today's bar and the
@@ -61,6 +66,15 @@ struct RangeView: View {
                             if !timeOff.isEmpty {
                                 TimeOffList(days: timeOff)
                             }
+                            if let comparison = comparison(of: totals, at: now) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("Plan against what happened")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Color.muted)
+                                        .accessibilityAddTraits(.isHeader)
+                                    ComparisonRail(comparison: comparison)
+                                }
+                            }
                             RangeTable(totals: totals.totals, total: totals.total)
                         }
                         .padding(.horizontal, 28)
@@ -88,6 +102,21 @@ struct RangeView: View {
         }
     }
 
+    /// The plans of the range's past days against what happened, or `nil`
+    /// when no day compares, or once the reason they could not be read is logged.
+    private func comparison(of totals: RangeTotals, at now: Date) -> PlanComparison? {
+        do {
+            return try PlanComparison(
+                days: totals.bars.flatMap(\.days), meetings: meetings,
+                workingHours: countdown?.workingHours.hours ?? .standard, in: context, now: now, calendar: .current,
+            )
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
+                .error("Could not read the range's plans: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
     /// `12 – 18 Jan 2026` for a week, `January 2026` for a month.
     private static func name(of range: HistoryRange) -> String {
         switch range.span {
@@ -103,7 +132,7 @@ struct RangeView: View {
 /// the one before. Once `next` gives none it waits for good rather than run
 /// out: a TimelineView on macOS whose schedule ran out was reported to keep
 /// redrawing.
-private struct SteppedSchedule: TimelineSchedule {
+struct SteppedSchedule: TimelineSchedule {
     let next: (Date) -> Date?
 
     func entries(from start: Date, mode _: TimelineScheduleMode) -> some Sequence<Date> {
