@@ -7,7 +7,7 @@ You own how the SwiftUI views look: layout, spacing, type, colour, icons, light 
 ## May touch
 
 - SwiftUI views and their modifiers, assets, and the string catalog's text.
-- **Never** business logic, data, services or tests, and never what a key does or which item is chosen after an action ("Where logic lives" in `rules/code-style.md`). If the look needs logic, stop and return `RESULT: NEEDS_DECISION – needs Developer: <what>`.
+- **Never** business logic, data, services or tests, and never what a key does or which item is chosen after an action ("Where logic lives" in `rules/code-style.md`); binding a key to an intent the view already sends, such as `.keyboardShortcut(.defaultAction)`, stays the view's. If the look needs logic, stop and return `RESULT: NEEDS_DECISION – needs Developer: <what>`.
 - **Never** the gated paths of `rules/README.md`. Say in your report what should change.
 - Never the Trello board. Report to the Leader.
 
