@@ -39,6 +39,14 @@ private func ownOffers(_ opening: PlanningDay.Opening) -> [String] {
     opening.offers.map { "\($0.workspace.name) \(ownClock($0.start))+\($0.minutes)" }
 }
 
+/// The stretches of Monday when every workspace of `desk` is off with `events` in its calendars,
+/// read from ``TimeOffDay/offTimes(of:)`` as card #133 read them: what nobody's free time holds.
+private func everyoneOff(_ desk: Desk, _ events: [CalendarEvent]) throws -> [DateInterval] {
+    let day = try desk.offDay(events)
+    let free = desk.workspaces.flatMap { DayPlan.stretches(of: day.day.bounds, outside: day.offTimes(of: $0.id)) }
+    return DayPlan.stretches(of: day.day.bounds, outside: free)
+}
+
 private func ownClock(_ date: Date) -> String {
     let parts = prague.dateComponents([.hour, .minute], from: date)
     return String(format: "%ld:%02ld", parts.hour ?? 0, parts.minute ?? 0)
@@ -147,7 +155,7 @@ func `own hours over the change of the clocks last an hour more or less`(month: 
     #expect(try working.summary().target == mins(600))
     #expect(try working.summary().planned == mins(300))
     // Globex and Personal are never off, so no time is off for everyone.
-    #expect(day.everyoneOff.isEmpty)
+    #expect(try everyoneOff(desk, [acmeOff]).isEmpty)
     #expect(ownLines(day.workingStretches) == ["9:00–17:00"])
     #expect(day.workingDay == stretch(monday(7), monday(17)))
     #expect(ownOpenings(day) == ["13:00–17:00"])
@@ -165,6 +173,24 @@ func `own hours over the change of the clocks last an hour more or less`(month: 
     #expect(full.planned == full.target)
     #expect(full.target == mins(480))
     #expect(full.workspaces.map(\.planned) == [mins(540)])
+}
+
+@Test func `a workspace off all day for its own hours is offered in no gap, outside its hours neither`() throws {
+    let desk = try Desk()
+    try desk.giveSampleHours()
+    try desk.stored(desk.personal, monday(7), 90)
+    try desk.stored(desk.globex, monday(12), 60)
+    let acmeOff = outOfOffice(monday(7), monday(9), key: "acme")
+
+    let day = try desk.planningDay([acmeOff], at: monday(6))
+
+    #expect(ownOpenings(day) == ["9:00–12:00", "13:00–17:00"])
+    // Acme is not off at 9:00 or 13:00, but its time off covers its hours, so it is off all day.
+    #expect(day.openings.map(ownOffers) == [
+        ["Globex 9:00+45", "Personal 9:00+25"],
+        ["Globex 13:00+45", "Personal 13:00+25"],
+    ])
+    #expect(try dayOff(desk, [acmeOff], at: monday(13)).off(desk.acme.id) == .allDay)
 }
 
 @Test func `a workspace off for part of its own hours leaves out only that part, and comes first before it`() throws {
@@ -194,7 +220,9 @@ func `own hours over the change of the clocks last an hour more or less`(month: 
 
     let day = try desk.planningDay(events)
 
-    #expect(day.workingStretches == DayPlan.stretches(of: mondayWorkingDay, outside: day.everyoneOff))
+    let off = try everyoneOff(desk, events)
+    #expect(off == [stretch(monday(9), monday(13))])
+    #expect(day.workingStretches == DayPlan.stretches(of: mondayWorkingDay, outside: off))
     #expect(ownLines(day.workingStretches) == ["13:00–17:00"])
     #expect(try desk.planningDay().workingStretches == [mondayWorkingDay])
 }

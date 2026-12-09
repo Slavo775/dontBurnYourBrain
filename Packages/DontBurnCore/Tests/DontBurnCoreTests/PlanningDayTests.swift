@@ -122,7 +122,8 @@ private func clock(_ date: Date) -> String {
         ["Acme 11:00+60", "Personal 11:00+25"],
         ["Acme 14:30+60", "Globex 14:30+45", "Personal 14:30+25"],
     ])
-    #expect(day.everyoneOff.isEmpty)
+    // Acme and Personal work all morning, so no time is left out.
+    #expect(day.workingStretches == [mondayWorkingDay])
     #expect(try day.summary().target == mins(480))
 }
 
@@ -143,7 +144,8 @@ private func clock(_ date: Date) -> String {
 
     let day = try desk.planningDay([weekly, sync, acmeMorning, globexLonger])
 
-    #expect(day.everyoneOff == [stretch(monday(9), monday(13))])
+    // 9:00–13:00, when every workspace is off, is no working time.
+    #expect(day.workingStretches == [stretch(monday(13), monday(17))])
     #expect(openingLines(day) == ["13:00–14:00", "14:30–17:00"])
     #expect(day.openings.map(offerLines) == [["Acme 13:00+60"], ["Acme 14:30+60", "Globex 14:30+45"]])
     #expect(!day.isDayOff)
