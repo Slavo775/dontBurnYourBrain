@@ -121,7 +121,7 @@ struct RhythmPane: View {
     /// The names of the workspaces that keep `preset` from being removed.
     private func names(using preset: FocusPreset) -> [String] {
         PresetRoster.workspaces(naming: preset, among: workspaces).map { workspace in
-            let name = workspace.name.isEmpty ? String(localized: "Unnamed") : workspace.name
+            let name = workspace.name.shownName
             return workspace.isArchived ? String(localized: "\(name) (archived)") : name
         }
     }
@@ -181,7 +181,10 @@ private struct PresetForm: View {
                         .focused($isNameFocused)
                 }
                 GridRow {
-                    label("Focus")
+                    label(LocalizedStringResource(
+                        "Focus",
+                        comment: "Label: a rhythm's focus interval, the minutes of work before a break. A noun.",
+                    ))
                     HStack {
                         NumberField("Focus minutes", value: value(\.focusMinutes), in: PresetRoster.minuteRange)
                         unit("min")
@@ -272,7 +275,7 @@ private struct PresetForm: View {
         }
     }
 
-    private func label(_ title: LocalizedStringKey) -> some View {
+    private func label(_ title: LocalizedStringResource) -> some View {
         Text(title)
             .foregroundStyle(.secondary)
             .frame(width: 130, alignment: .trailing)

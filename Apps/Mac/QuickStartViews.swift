@@ -1,88 +1,13 @@
 import DontBurnCore
 import SwiftUI
 
-/// Which view the panel shows, and the custom block form's choices. The
-/// panel's keys change it too, so it lives outside the view.
-@MainActor
-@Observable
-final class PanelNavigation {
-    enum Page {
-        /// The running block, or the quick start list when nothing runs.
-        case main
-        /// "Switch to", while a block runs.
-        case switching
-        /// The custom block form, while nothing runs.
-        case customBlock
-        /// "Break for", the break's lengths, while working or with nothing running.
-        case breakLength
-    }
-
-    var page = Page.main
-
-    /// Whether the panel is wide, with the sessions beside the block. It stays
-    /// so until it is collapsed, also while the panel is closed.
-    var isExpanded = false {
-        didSet { onExpandedChange?() }
-    }
-
-    /// Called when ``isExpanded`` was set.
-    @ObservationIgnored var onExpandedChange: (() -> Void)?
-
-    /// The custom block's workspace. Choosing one preselects its default length and rhythm.
-    var customWorkspace: Workspace? {
-        didSet {
-            if let customWorkspace, customWorkspace != oldValue {
-                customMinutes = customWorkspace.defaultBlockMinutes
-                customPreset = customWorkspace.focusPreset?.id
-            }
-        }
-    }
-
-    /// The custom block's length in minutes.
-    var customMinutes = WorkspaceRoster.defaultBlockMinutes
-
-    /// The preset the custom block follows, or `nil` for none.
-    var customPreset: FocusPreset.ID?
-
-    /// Opens the custom block form with the first of `workspaces` chosen.
-    func openCustomBlock(_ workspaces: [Workspace]) {
-        customWorkspace = workspaces.first
-        customMinutes = workspaces.first?.defaultBlockMinutes ?? WorkspaceRoster.defaultBlockMinutes
-        customPreset = workspaces.first?.focusPreset?.id
-        page = .customBlock
-    }
-
-    /// Starts the custom block on `countdown` and returns to the main page.
-    func startCustomBlock(with countdown: Countdown) {
-        guard let customWorkspace else { return }
-        page = .main
-        countdown.start(customWorkspace, minutes: customMinutes, presetID: customPreset)
-    }
-
-    /// Break, on its button or on B: starts the planned break that is due,
-    /// opens "Break for" where a break can start, and ends the running break.
-    func takeBreak(with countdown: Countdown) {
-        let state = countdown.state
-        if let minutes = countdown.panel?.dueBreakMinutes {
-            countdown.startPlannedBreak(minutes: minutes)
-        } else if QuickAction.canStartBreak(in: state) {
-            page = .breakLength
-        } else if QuickAction.breakOrEndBreak.isAvailable(in: state) {
-            countdown.perform(.breakOrEndBreak)
-        }
-    }
-
-    /// Starts a break of `minutes` on `countdown` and returns to the main page.
-    func startBreak(minutes: Int, with countdown: Countdown) {
-        page = .main
-        countdown.startBreak(minutes: minutes)
-    }
-}
-
 /// One row per active workspace, with its number key, to start a block for it.
+/// A workspace with time off today says so in place of its length, and a
+/// start for one that is off asks once first.
 ///
 /// Titled "Switch to", with Back, while a block or a break runs, and "Nothing
-/// running", with "Custom block" and "Take a break", while nothing runs. With
+/// running", with the planned block above, and "Custom block" and "Take a
+/// break" below, while nothing runs. With
 /// nothing running and more than nine workspaces the rows scroll; the first nine fit.
 struct WorkspaceList: View {
     let title: LocalizedStringKey
@@ -92,6 +17,10 @@ struct WorkspaceList: View {
     var body: some View {
         let isSwitching = countdown.panel != nil
         PanelTitle(title) {
+            if !isSwitching {
+                FreeTimeLine(now: countdown.now, dayOff: countdown.dayOff)
+            }
+        } trailing: {
             if isSwitching {
                 PanelBackButton { navigation.page = .main }
             } else {
@@ -99,22 +28,40 @@ struct WorkspaceList: View {
             }
         }
 
+        // The planned block, above the rows and outside their scrolling. Only while nothing runs.
+        PanelPlanLine(countdown: countdown, navigation: navigation)
+
         let workspaces = countdown.workspaces
         let rows = VStack(spacing: 8) {
             ForEach(Array(workspaces.enumerated()), id: \.element.id) { position, workspace in
+                let off = countdown.dayOff.off(workspace.id)
+                // Hatched while a start asks first. Time off later today only says so.
+                let isOff = off?.asksBeforeStart == true
                 Button {
-                    navigation.page = .main
-                    countdown.start(workspace)
+                    navigation.start(workspace, with: countdown)
                 } label: {
-                    StartRow(key: WorkspaceRoster.quickStartKey(at: position).map { "\($0)" }) {
-                        WorkspaceDot(color: workspace.color)
-                        HStack(spacing: 4) {
-                            Text(workspace.name)
-                                .fontWeight(.semibold)
-                                .lineLimit(1)
-                            Text(blockLength(workspace.defaultBlockMinutes))
-                                .foregroundStyle(Color.muted)
-                                .fixedSize()
+                    StartRow(
+                        key: WorkspaceRoster.quickStartKey(at: position).map { "\($0)" },
+                        hatching: isOff ? workspace.color : nil,
+                    ) {
+                        WorkspaceDot(color: workspace.color, isOutlined: isOff)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 4) {
+                                Text(workspace.name.shownName)
+                                    .fontWeight(.semibold)
+                                    .lineLimit(1)
+                                if !isOff {
+                                    Text(blockLength(workspace.defaultBlockMinutes))
+                                        .foregroundStyle(Color.muted)
+                                        .fixedSize()
+                                }
+                            }
+                            if let off {
+                                Text(outOfOfficeText(off))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Color.muted)
+                                    .lineLimit(1)
+                            }
                         }
                     }
                 }
@@ -200,11 +147,13 @@ struct BreakLengthList: View {
 /// A sunken row: its content on the left and a key on the right. A ghost row
 /// is outlined instead of filled, for a quieter, secondary action. The default
 /// row, the one Return starts, gets a 2 pt ink outline and the Return key
-/// beside its own, so it stands out by shape, not by colour alone.
+/// beside its own, so it stands out by shape, not by colour alone. A row of a
+/// workspace that is off is hatched in its colour, and its words say so.
 struct StartRow<Content: View>: View {
     let key: String?
     var isGhost = false
     var isDefault = false
+    var hatching: WorkspaceColor?
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -227,7 +176,12 @@ struct StartRow<Content: View>: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: isGhost ? 44 : 56)
-        .background(isGhost ? Color.clear : Color.sunken, in: .rect(cornerRadius: 12))
+        .background(isGhost || hatching != nil ? Color.clear : Color.sunken, in: .rect(cornerRadius: 12))
+        .background {
+            if let hatching {
+                Hatching(color: hatching.color).clipShape(.rect(cornerRadius: 12))
+            }
+        }
         .overlay {
             if isDefault {
                 RoundedRectangle(cornerRadius: 12).strokeBorder(Color.ink, lineWidth: 2)
@@ -264,12 +218,15 @@ struct KeyCap: View {
     }
 }
 
-/// The custom block form: a workspace, a length and a rhythm, then Start.
-/// Without any preset there is no rhythm to choose. Return starts, Escape goes
-/// back to the list; the panel's keys handle both.
+/// The custom block form: a workspace, a project, an issue, a length and a rhythm, then Start.
+/// Without a tracked project in the workspace, or without any preset, that row is left out. The
+/// issue opens on the one of the project's session that waits or works, and a click on it opens
+/// the picker. Return starts, Escape goes back to the list; the panel's keys handle both.
 struct CustomBlockForm: View {
     let countdown: Countdown
     @Bindable var navigation: PanelNavigation
+    /// The sessions, whose issues and trackers the issue picker offers.
+    let sessions: SessionColumn
 
     var body: some View {
         PanelTitle("Custom block") {
@@ -283,13 +240,46 @@ struct CustomBlockForm: View {
                 Spacer(minLength: 0)
                 Picker("Workspace", selection: $navigation.customWorkspace) {
                     ForEach(countdown.workspaces) { workspace in
-                        Text(workspace.name).tag(Optional(workspace))
+                        Text(workspace.name.shownName).tag(Optional(workspace))
                     }
                 }
                 .labelsHidden()
                 .buttonStyle(.borderless)
                 // As wide as the name, and cut off rather than wider than the panel.
                 .buttonSizing(.fitted)
+            }
+            let projects = navigation.customWorkspace.map(ProjectRoster.offered(in:)) ?? []
+            if !projects.isEmpty {
+                StartRow(key: nil) {
+                    Text("Project")
+                        .foregroundStyle(Color.muted)
+                    Spacer(minLength: 0)
+                    Picker("Project", selection: projectChoice) {
+                        Text("None").tag(Project?.none)
+                        ForEach(projects) { project in
+                            Text(verbatim: project.name.shownName).tag(Optional(project))
+                        }
+                    }
+                    .labelsHidden()
+                    .buttonStyle(.borderless)
+                    .buttonSizing(.fitted)
+                }
+            }
+            // Gone for a project untracked in Settings since it was chosen, which Start then drops.
+            if Issue.isOffered(for: navigation.customProject) {
+                Button {
+                    navigation.openCustomIssuePicker(sessions: sessions)
+                } label: {
+                    StartRow(key: nil) {
+                        Text("Issue")
+                            .foregroundStyle(Color.muted)
+                        Spacer(minLength: 0)
+                        IssueKeyAndTitle(issue: navigation.customIssue, none: "None")
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Issue")
+                .accessibilityValue(navigation.customIssue.map { Text(verbatim: $0.key) } ?? Text("None"))
             }
             StartRow(key: nil) {
                 Text("Length")
@@ -320,6 +310,7 @@ struct CustomBlockForm: View {
                     .buttonSizing(.fitted)
                 }
             }
+            MeetingNote(now: countdown.now, minutes: navigation.customMinutes, dayOff: countdown.dayOff)
         }
 
         Button("Start") {
@@ -327,6 +318,11 @@ struct CustomBlockForm: View {
         }
         .buttonStyle(PanelWideButtonStyle())
         .disabled(navigation.customWorkspace == nil)
+    }
+
+    /// The project, whose choice also chooses the issue the form opens on.
+    private var projectChoice: Binding<Project?> {
+        Binding(get: { navigation.customProject }, set: { navigation.chooseCustomProject($0, sessions: sessions) })
     }
 }
 

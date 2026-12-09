@@ -235,6 +235,28 @@ func `any other event the app uses adds a session it has not seen`(
     #expect(session.profile == "~/.claude-acme")
 }
 
+@Test func `whether a session runs inside tmux or screen comes from the first event of each claude process`() throws {
+    var replay = SessionReplay()
+    let inside: [String: Any] = ["__CFBundleIdentifier": "com.apple.Terminal", "inside_multiplexer": true]
+    let outside: [String: Any] = ["__CFBundleIdentifier": "com.apple.Terminal"]
+    try replay.send(0, "SessionStart", ["env": inside])
+    try replay.send(1, "UserPromptSubmit", ["env": outside])
+    try replay.send(2, "Stop", without: ["env"])
+    #expect(replay.session()?.isInsideMultiplexer == true)
+
+    try replay.send(600, "SessionStart", ["source": "resume", "claude_pid": 31007, "env": outside])
+    #expect(replay.session()?.isInsideMultiplexer == nil)
+
+    try replay.send(1200, "SessionStart", ["source": "resume", "claude_pid": 31008, "env": inside])
+    #expect(replay.session()?.isInsideMultiplexer == true)
+
+    // A process whose event has no env at all names no terminal either, so
+    // dropping the flag gives it no Focus.
+    try replay.send(1800, "SessionStart", ["source": "resume", "claude_pid": 31009], without: ["env"])
+    #expect(replay.session()?.isInsideMultiplexer == nil)
+    #expect(replay.session()?.focusHandle == nil)
+}
+
 @Test func `the tab handle is the tty with the claude process ID, plus iTerm2's UUID after the colon`() throws {
     var replay = SessionReplay()
     try replay.send(0, "SessionStart")

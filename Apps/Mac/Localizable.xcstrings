@@ -1,16 +1,44 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
     "%@ %@ is removed for good." : {
 
     },
     "%@ (archived)" : {
 
     },
+    "%@ are out of office" : {
+
+    },
     "%@ block finished" : {
 
     },
+    "%@ block is due" : {
+
+    },
+    "%@ calendar" : {
+
+    },
+    "%@ calendar, not counted" : {
+
+    },
+    "%@ can't read your calendars." : {
+
+    },
     "%@ could not be brought forward." : {
+
+    },
+    "%@ counts" : {
 
     },
     "%@ didn't answer. A dialog may be open." : {
@@ -19,7 +47,45 @@
     "%@ finished" : {
 
     },
+    "%@ free, click to add a block" : {
+
+    },
+    "%@ from %@ to %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@ to %3$@, %4$@"
+          }
+        }
+      }
+    },
+    "%@ from %@ to %@, %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@ to %3$@, %4$@, %5$@"
+          }
+        }
+      }
+    },
+    "%@ in breaks" : {
+
+    },
     "%@ is not running." : {
+
+    },
+    "%@ is out of office" : {
+
+    },
+    "%@ is out of office now. Start it in the panel to work anyway." : {
+
+    },
+    "%@ less than tracked" : {
+
+    },
+    "%@ more than tracked" : {
 
     },
     "%@ needs you" : {
@@ -35,12 +101,44 @@
         }
       }
     },
+    "%@ off" : {
+
+    },
+    "%@ out of office" : {
+
+    },
+    "%@ proposed" : {
+
+    },
+    "%@ was in your calendar" : {
+
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
     "%@, %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@, %@ from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@ from %3$@ to %4$@"
           }
         }
       }
@@ -68,7 +166,85 @@
     "%@, Dev build" : {
 
     },
+    "%@, done %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, done %2$@"
+          }
+        }
+      }
+    },
+    "%@, done %@, planned %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, done %2$@, planned %3$@"
+          }
+        }
+      }
+    },
+    "%@, due now" : {
+
+    },
+    "%@, due now, since %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, due now, since %2$@"
+          }
+        }
+      }
+    },
+    "%@, not tracked" : {
+
+    },
+    "%@, on a break" : {
+
+    },
     "%@, paused" : {
+
+    },
+    "%@, planned" : {
+
+    },
+    "%@, planned %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, planned %2$@"
+          }
+        }
+      }
+    },
+    "%@, planned at %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, planned at %2$@"
+          }
+        }
+      }
+    },
+    "%@, running" : {
+
+    },
+    "%@, you %@, to log %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, you %2$@, to log %3$@, %4$@"
+          }
+        }
+      }
+    },
+    "%@." : {
 
     },
     "%@. %@ In all, %@." : {
@@ -81,7 +257,20 @@
         }
       }
     },
+    "%@. In your calendar from %@ to %@. Was it a meeting?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@. In your calendar from %2$@ to %3$@. Was it a meeting?"
+          }
+        }
+      }
+    },
     "%@. Nothing tracked." : {
+
+    },
+    "%@. Press Return again to start anyway." : {
 
     },
     "%@. Work, %@. Breaks, %@. Total, %@." : {
@@ -90,6 +279,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@. Work, %2$@. Breaks, %3$@. Total, %4$@."
+          }
+        }
+      }
+    },
+    "%@: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@."
           }
         }
       }
@@ -170,6 +369,53 @@
         }
       }
     },
+    "%lld minutes less" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minute less"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutes less"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld minutes more" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minute more"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutes more"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld proposed" : {
+
+    },
     "%lld sessions need you" : {
       "localizations" : {
         "en" : {
@@ -192,6 +438,64 @@
         }
       }
     },
+    "%lld waiting" : {
+
+    },
+    "**%@ is out of office** all day" : {
+
+    },
+    "**%@ is out of office** for the rest of the day" : {
+
+    },
+    "**%@ is out of office** from %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "**%1$@ is out of office** from %2$@"
+          }
+        }
+      }
+    },
+    "**%@ is out of office** until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "**%1$@ is out of office** until %2$@"
+          }
+        }
+      }
+    },
+    "**%@ out of office** %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "**%1$@ out of office** %2$@"
+          }
+        }
+      }
+    },
+    "**%@ out of office** %@, worked anyway" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "**%1$@ out of office** %2$@, worked anyway"
+          }
+        }
+      }
+    },
+    "**%@ out of office** all day" : {
+
+    },
+    "**%@ out of office** all day, worked anyway" : {
+
+    },
+    "+%@ proposed" : {
+
+    },
     "5 minutes before a block ends" : {
 
     },
@@ -207,14 +511,49 @@
     "A block can't be longer than a day." : {
 
     },
+    "A block can't end in the past." : {
+
+    },
+    "A block can't start in the past." : {
+
+    },
+    "A block has to stay inside its day." : {
+
+    },
     "A break can't be longer than a day." : {
 
     },
     "A break is already running." : {
 
     },
+    "A command from outside the app did this." : {
+
+    },
     "A file could not be written. settings.json is unchanged." : {
 
+    },
+    "A meeting from %@ to %@ is in the way." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A meeting from %1$@ to %2$@ is in the way."
+          }
+        }
+      }
+    },
+    "A meeting starts at %@" : {
+
+    },
+    "A planned block from %@ to %@ is in the way." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A planned block from %1$@ to %2$@ is in the way."
+          }
+        }
+      }
     },
     "A preset splits a block into focus intervals and breaks." : {
 
@@ -222,10 +561,44 @@
     "A workspace is one area of work, such as one client." : {
 
     },
+    "API key" : {
+
+    },
+    "API token" : {
+
+    },
+    "Accept" : {
+
+    },
+    "Accept %@" : {
+
+    },
     "Add" : {
 
     },
+    "Add %@" : {
+
+    },
+    "Add %@ block" : {
+
+    },
+    "Add %@ block, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Add %1$@ block, %2$@"
+          }
+        }
+      }
+    },
     "Add 15 minutes" : {
+
+    },
+    "Add a block" : {
+
+    },
+    "Add a comment" : {
 
     },
     "Add a note" : {
@@ -246,7 +619,25 @@
     "Add a workspace in Settings to start a block." : {
 
     },
+    "Add account" : {
+
+    },
+    "Add an account" : {
+
+    },
+    "Add an account in System Settings → Internet Accounts, with Calendars on." : {
+
+    },
     "Add an entry by hand with the + button." : {
+
+    },
+    "Add an issue" : {
+
+    },
+    "Add as meeting" : {
+
+    },
+    "Add as meeting in %@" : {
 
     },
     "Add entry" : {
@@ -261,7 +652,13 @@
     "Add these entries to the file by hand:" : {
 
     },
+    "Added 15 minutes" : {
+
+    },
     "Added outside this app, so it is removed by hand." : {
+
+    },
+    "Adding" : {
 
     },
     "After %lld min without input" : {
@@ -270,10 +667,25 @@
     "After a break" : {
 
     },
+    "After each update, macOS asks once for your login password so the app can read the token. Choose Always Allow." : {
+
+    },
+    "After you move or rename the app, install the hook again." : {
+
+    },
+    "After you move the app, copy this again." : {
+
+    },
+    "Agent" : {
+
+    },
     "All %lld" : {
 
     },
     "Allow" : {
+
+    },
+    "Allow Full Access in System Settings → Privacy & Security → Calendars." : {
 
     },
     "Allow notifications for blocks, breaks and agents" : {
@@ -289,6 +701,9 @@
 
     },
     "Another file stands at this path since the install, so another app may have written it." : {
+
+    },
+    "Anywhere in the tracker" : {
 
     },
     "Apps use ⌘ with this key. Add ⌃ or ⌥" : {
@@ -312,11 +727,21 @@
     "Ask what the time away was" : {
 
     },
+    "Assigned to me" : {
+
+    },
     "Away for %@" : {
 
     },
-    "Away for %@. Was it work?" : {
-
+    "Away for %@. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Away for %1$@. %2$@"
+          }
+        }
+      }
     },
     "Back" : {
 
@@ -325,6 +750,9 @@
 
     },
     "Back to work." : {
+
+    },
+    "Block" : {
 
     },
     "Block finished" : {
@@ -382,10 +810,34 @@
     "Breaks" : {
 
     },
+    "Breaks count as working time" : {
+
+    },
     "Brings the window forward" : {
 
     },
+    "Calendars" : {
+
+    },
+    "Calendars can't be shown or changed right now." : {
+
+    },
     "Cancel" : {
+
+    },
+    "Cancel the new account" : {
+
+    },
+    "Change the issue" : {
+
+    },
+    "Changes the block's issue" : {
+
+    },
+    "Checking the tracker…" : {
+
+    },
+    "Choose a Jira project for %@ under Tracker in Settings." : {
 
     },
     "Choose a preset" : {
@@ -401,6 +853,12 @@
 
     },
     "Choose a workspace." : {
+
+    },
+    "Choose an account" : {
+
+    },
+    "Choose an issue" : {
 
     },
     "Claude" : {
@@ -425,6 +883,12 @@
     "Claude in %@" : {
 
     },
+    "Clear proposed time" : {
+
+    },
+    "Clear proposed time for %@" : {
+
+    },
     "Collapse the panel" : {
 
     },
@@ -440,6 +904,36 @@
     "Command bar shortcut" : {
 
     },
+    "Commands from outside" : {
+
+    },
+    "Comment" : {
+
+    },
+    "Comment for %@" : {
+
+    },
+    "Comment for the tracker" : {
+
+    },
+    "Connect calendars" : {
+
+    },
+    "Connected" : {
+
+    },
+    "Copy" : {
+
+    },
+    "Copy the instruction" : {
+
+    },
+    "Copy the permission entry" : {
+
+    },
+    "Copy the text for your assistant" : {
+
+    },
     "Create a preset" : {
 
     },
@@ -449,6 +943,12 @@
     "Create a workspace" : {
 
     },
+    "Create an API token" : {
+
+    },
+    "Current issue" : {
+
+    },
     "Custom block" : {
 
     },
@@ -456,6 +956,12 @@
 
     },
     "Day" : {
+
+    },
+    "Day off" : {
+
+    },
+    "Day off, no reminders today" : {
 
     },
     "Default block" : {
@@ -479,10 +985,28 @@
     "Discard" : {
 
     },
+    "Dismiss" : {
+
+    },
+    "Dismiss %@" : {
+
+    },
+    "Drag to move, drag the bottom edge to change the length. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, Delete removes it." : {
+
+    },
+    "Due now: %@ block" : {
+
+    },
+    "Earlier in this session" : {
+
+    },
     "Edit entry" : {
 
     },
     "Edit…" : {
+
+    },
+    "Email" : {
 
     },
     "End" : {
@@ -494,10 +1018,46 @@
     "End break" : {
 
     },
+    "Ended the block" : {
+
+    },
+    "Ended the break" : {
+
+    },
+    "Ends at" : {
+
+    },
+    "Enter the API key, with letters and digits only." : {
+
+    },
+    "Enter the API token, with no spaces." : {
+
+    },
+    "Enter the email you sign in to the site with." : {
+
+    },
+    "Enter the site's address, such as https://acme.atlassian.net." : {
+
+    },
+    "Enter the token, with letters and digits only." : {
+
+    },
     "Entries can't be shown or changed right now." : {
 
     },
     "Entry" : {
+
+    },
+    "Every workspace" : {
+
+    },
+    "Every workspace has today off. Type off alone to take it back." : {
+
+    },
+    "Every workspace is off then." : {
+
+    },
+    "Everything is in the tracker" : {
 
     },
     "Expand the panel" : {
@@ -513,7 +1073,7 @@
 
     },
     "Focus" : {
-
+      "comment" : "Label: a rhythm's focus interval, the minutes of work before a break. A noun."
     },
     "Focus minutes" : {
 
@@ -524,13 +1084,34 @@
     "Folders" : {
 
     },
+    "For projects whose tracker keeps time. The window lists what agents worked on, plus your time." : {
+
+    },
+    "Found in %@" : {
+
+    },
+    "Free for the rest of the day" : {
+
+    },
+    "Free until %@" : {
+
+    },
     "General" : {
+
+    },
+    "Get a token" : {
+
+    },
+    "Goes to the tracker" : {
 
     },
     "History" : {
 
     },
     "Hours" : {
+
+    },
+    "Hours for %@" : {
 
     },
     "Idle" : {
@@ -542,10 +1123,19 @@
     "If the shortcut doesn't open the switcher, another app may use it." : {
 
     },
+    "In your calendar %@. Was it a meeting?" : {
+
+    },
+    "Include %@" : {
+
+    },
     "Indigo" : {
 
     },
     "Install" : {
+
+    },
+    "Install again" : {
 
     },
     "Install hook" : {
@@ -555,6 +1145,34 @@
 
     },
     "Installed by an older version. Uninstall it, then install it again." : {
+
+    },
+    "Installed for a copy of the app at another place. Install again to use this copy." : {
+
+    },
+    "Issue" : {
+
+    },
+    "Issue %@" : {
+
+    },
+    "Issue %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Issue %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Issue for %@" : {
+
+    },
+    "Issue reports" : {
+
+    },
+    "Issues from" : {
 
     },
     "It leaves every menu, and its history stays. You can restore it from the Archived list." : {
@@ -569,7 +1187,19 @@
     "Its history and its folders stay. You can restore it from the Archived list." : {
 
     },
+    "Its issue comes from another account than the project's, so it is not sent." : {
+
+    },
+    "Its sign-in is deleted from the Keychain. Its projects lose their tracker, and linked issues keep their key and title." : {
+
+    },
+    "Jira asks for an API token so the app can read your issues. The email and the token are kept in the Keychain on this Mac, never in the app's data." : {
+
+    },
     "Jumps to the exact tab" : {
+
+    },
+    "Kept in the Keychain on this Mac." : {
 
     },
     "Key %lld" : {
@@ -587,13 +1217,74 @@
     "Length" : {
 
     },
+    "Lets an assistant start a block or a break with a terminal command. Each command shows a notification of what it did." : {
+
+    },
+    "List" : {
+
+    },
+    "Loading" : {
+
+    },
+    "Loading…" : {
+
+    },
     "Long break" : {
 
     },
     "Long break minutes" : {
 
     },
+    "Longer" : {
+
+    },
     "Meeting" : {
+
+    },
+    "Meeting from %@ to %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Meeting from %1$@ to %2$@, %3$@"
+          }
+        }
+      }
+    },
+    "Meeting from %@ to %@, %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Meeting from %1$@ to %2$@, %3$@, %4$@"
+          }
+        }
+      }
+    },
+    "Meeting from %@ to %@, %@, %@, not counted" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Meeting from %1$@ to %2$@, %3$@, %4$@, not counted"
+          }
+        }
+      }
+    },
+    "Meeting from %@ to %@, %@, not counted" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Meeting from %1$@ to %2$@, %3$@, not counted"
+          }
+        }
+      }
+    },
+    "Meeting, not counted" : {
+
+    },
+    "Meetings" : {
 
     },
     "Minutes without input before it asks" : {
@@ -602,10 +1293,32 @@
     "Month" : {
 
     },
+    "More than one project of %@ uses %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "More than one project of %1$@ uses %2$@."
+          }
+        }
+      }
+    },
+    "More than one project of %@ uses Jira. Type the whole key." : {
+
+    },
+    "Move earlier" : {
+
+    },
+    "Move later" : {
+
+    },
     "Name" : {
 
     },
     "Needs you" : {
+
+    },
+    "New %@ account" : {
 
     },
     "New preset" : {
@@ -626,7 +1339,30 @@
     "Next week" : {
 
     },
+    "Next: %@ at %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Next: %1$@ at %2$@"
+          }
+        }
+      }
+    },
+    "Next: %@ block at %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Next: %1$@ block at %2$@"
+          }
+        }
+      }
+    },
     "No Claude Code profile found." : {
+
+    },
+    "No answer came, so the tracker may have it. Trying again looks for it first." : {
 
     },
     "No block is running." : {
@@ -635,19 +1371,65 @@
     "No block running" : {
 
     },
+    "No calendars on this Mac." : {
+
+    },
+    "No event came for a while, so the agent may have stopped earlier." : {
+
+    },
     "No install of the hook into this file is on record." : {
+
+    },
+    "No issue" : {
+
+    },
+    "No issues in this session yet." : {
+
+    },
+    "No issues yet." : {
 
     },
     "No match" : {
 
     },
+    "No more meetings today" : {
+
+    },
     "No number key" : {
+
+    },
+    "No plan yet for %@ of the day." : {
 
     },
     "No presets yet" : {
 
     },
+    "No reminders today" : {
+
+    },
     "No sessions on this Mac." : {
+
+    },
+    "No time on this day went to a project whose tracker keeps time." : {
+
+    },
+    "No tracked project of %@ uses %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No tracked project of %1$@ uses %2$@."
+          }
+        }
+      }
+    },
+    "No tracked project of %@ uses Jira." : {
+
+    },
+    "No tracker answered at this address. Check the site address." : {
+
+    },
+    "No tracker connected" : {
 
     },
     "No workspaces yet" : {
@@ -656,7 +1438,25 @@
     "None" : {
 
     },
+    "Not a meeting" : {
+
+    },
     "Note" : {
+
+    },
+    "Nothing else is planned, so untracked time is not counted." : {
+
+    },
+    "Nothing goes out until you press Send. Worklogs are seen by everyone who sees the issue." : {
+
+    },
+    "Nothing has been sent yet." : {
+
+    },
+    "Nothing is left without a plan." : {
+
+    },
+    "Nothing is logged until you accept it and send it from Time review." : {
 
     },
     "Nothing is paused." : {
@@ -665,10 +1465,22 @@
     "Nothing is running." : {
 
     },
+    "Nothing proposed" : {
+
+    },
     "Nothing running" : {
 
     },
     "Nothing running, %@ untracked" : {
+
+    },
+    "Nothing selected" : {
+
+    },
+    "Nothing started" : {
+
+    },
+    "Nothing to review" : {
 
     },
     "Nothing tracked" : {
@@ -686,6 +1498,9 @@
     "Ochre" : {
 
     },
+    "Off" : {
+
+    },
     "On a break" : {
 
     },
@@ -695,10 +1510,22 @@
     "On a break, then back to %@" : {
 
     },
+    "On a break, then back to work" : {
+
+    },
+    "Only calendars switched on count." : {
+
+    },
     "Open" : {
 
     },
+    "Open %@ in the browser" : {
+
+    },
     "Open Settings, Sessions" : {
+
+    },
+    "Open System Settings" : {
 
     },
     "Open the command bar" : {
@@ -731,13 +1558,75 @@
     "Other agents" : {
 
     },
+    "Out of office all day" : {
+
+    },
+    "Out of office for the rest of the day" : {
+
+    },
+    "Out of office from %@" : {
+
+    },
+    "Out of office until %@" : {
+
+    },
     "Page" : {
+
+    },
+    "Paste the token" : {
+
+    },
+    "Paste this into your assistant's instructions, so it knows which command to use for which request. It holds this Mac's path, so keep it out of shared files." : {
+
+    },
+    "Paste this into your own instructions, such as CLAUDE.md in your profile folder, so agents report their issue. It holds this Mac's path, so keep it out of shared files." : {
+
+    },
+    "Paste your API key" : {
 
     },
     "Pause" : {
 
     },
     "Paused" : {
+
+    },
+    "Paused the block" : {
+
+    },
+    "Plan %@" : {
+
+    },
+    "Plan against what happened" : {
+
+    },
+    "Plan tomorrow" : {
+
+    },
+    "Planned %@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Planned %1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "Planned %@ to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Planned %1$@ to %2$@."
+          }
+        }
+      }
+    },
+    "Planned block" : {
+
+    },
+    "Planned block is due" : {
 
     },
     "Presets can't be shown or changed right now." : {
@@ -761,7 +1650,19 @@
     "Profiles" : {
 
     },
+    "Project" : {
+
+    },
     "Projects" : {
+
+    },
+    "Propose the time agents worked on" : {
+
+    },
+    "Proposed" : {
+
+    },
+    "Proposed time" : {
 
     },
     "Quick start" : {
@@ -776,6 +1677,9 @@
     "Read-only while the workspace is archived." : {
 
     },
+    "Recent" : {
+
+    },
     "Release" : {
 
     },
@@ -783,6 +1687,34 @@
 
     },
     "Remove %@" : {
+
+    },
+    "Remove %lld worklogs from the tracker" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove %lld worklog from the tracker"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Remove %lld worklogs from the tracker"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Remove block" : {
+
+    },
+    "Remove this account" : {
 
     },
     "Remove this preset" : {
@@ -800,7 +1732,16 @@
     "Resume by itself" : {
 
     },
+    "Resumed the block" : {
+
+    },
     "Rhythm" : {
+
+    },
+    "Round to" : {
+
+    },
+    "Rounding and breaks follow each workspace" : {
 
     },
     "Rounds before the long break" : {
@@ -821,7 +1762,119 @@
     "Save this week's entries as a CSV file" : {
 
     },
+    "Search, or type a key or an address" : {
+
+    },
+    "Searching %@…" : {
+
+    },
     "Second part" : {
+
+    },
+    "Send" : {
+
+    },
+    "Send %lld and remove %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send %1$lld and remove %2$lld"
+          }
+        }
+      }
+    },
+    "Send %lld and update %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send %1$lld and update %2$lld"
+          }
+        }
+      }
+    },
+    "Send %lld worklogs (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send %#@worklogs@ (%2$@)"
+          },
+          "substitutions" : {
+            "worklogs" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg worklog"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg worklogs"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Send %lld worklogs, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send %#@worklogs@, %2$@"
+          },
+          "substitutions" : {
+            "worklogs" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg worklog"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg worklogs"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Send %lld, update %lld and remove %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send %1$lld, update %2$lld and remove %3$lld"
+          }
+        }
+      }
+    },
+    "Send to the tracker?" : {
+
+    },
+    "Sending…" : {
+
+    },
+    "Sent. Change a number or untick a row, then send again." : {
 
     },
     "Session switcher" : {
@@ -848,6 +1901,9 @@
     "Shortcuts" : {
 
     },
+    "Shorter" : {
+
+    },
     "Show" : {
 
     },
@@ -857,7 +1913,22 @@
     "Shown on key %lld" : {
 
     },
+    "Shows the meetings of the calendars you choose here, and how long you are free between them. Nothing is ever written to a calendar." : {
+
+    },
+    "Sign-in" : {
+
+    },
+    "Site" : {
+
+    },
+    "Site address" : {
+
+    },
     "Slate" : {
+
+    },
+    "Something went wrong. Try again." : {
 
     },
     "Sound (%@)" : {
@@ -881,16 +1952,90 @@
     "Start" : {
 
     },
+    "Start %@ anyway?" : {
+
+    },
     "Start %@ for %@" : {
+
+    },
+    "Start %@ for %@ without an issue" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start %1$@ for %2$@ without an issue"
+          }
+        }
+      }
+    },
+    "Start a block anyway" : {
 
     },
     "Start a block when you're ready." : {
 
     },
+    "Start anyway" : {
+
+    },
     "Start at login" : {
 
     },
+    "Start now" : {
+
+    },
+    "Start the planned %@ block for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start the planned %1$@ block for %2$@"
+          }
+        }
+      }
+    },
+    "Start the planned %@ block, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start the planned %1$@ block, %2$@"
+          }
+        }
+      }
+    },
+    "Started %@ for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Started %1$@ for %2$@"
+          }
+        }
+      }
+    },
+    "Started %@ for %@ on %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Started %1$@ for %2$@ on %3$@"
+          }
+        }
+      }
+    },
+    "Started a %@ break" : {
+
+    },
+    "Started the planned block" : {
+
+    },
     "Starting at login is off for %@. Allow it in System Settings → Login Items." : {
+
+    },
+    "Starts at" : {
+
+    },
+    "Stays out until you choose an issue." : {
 
     },
     "Switch" : {
@@ -902,16 +2047,46 @@
     "Switch to" : {
 
     },
+    "Take %@ off" : {
+
+    },
     "Take a break" : {
 
     },
+    "Take back today off" : {
+
+    },
+    "Take back today off for %@" : {
+
+    },
     "Take each group with this command out of the file by hand:" : {
+
+    },
+    "Take today off" : {
+
+    },
+    "Take today off for %@" : {
+
+    },
+    "Task" : {
 
     },
     "Teal" : {
 
     },
     "Terminals" : {
+
+    },
+    "Test" : {
+
+    },
+    "Testing" : {
+
+    },
+    "That leaves the block no time." : {
+
+    },
+    "That planned block is no longer due." : {
 
     },
     "The %@ block ends soon." : {
@@ -926,6 +2101,24 @@
     "The Dev build never starts at login." : {
 
     },
+    "The Keychain did not give this account's sign-in. Send again to be asked again." : {
+
+    },
+    "The Keychain refused (error %lld). Try again." : {
+
+    },
+    "The account could not be removed" : {
+
+    },
+    "The account may not log time on this issue." : {
+
+    },
+    "The account this worklog went to is gone, so it can't be changed or removed here." : {
+
+    },
+    "The account's sign-in is missing. Remove the account in Settings and add it again." : {
+
+    },
     "The app's path can't go into a hook command safely. Move the app to another folder." : {
 
     },
@@ -938,6 +2131,9 @@
     "The block is paused. Resume first." : {
 
     },
+    "The chosen part of the tracker" : {
+
+    },
     "The command bar can't be used right now." : {
 
     },
@@ -945,6 +2141,9 @@
 
     },
     "The data could not be opened" : {
+
+    },
+    "The day off comes from an Out of office entry. Change it in the calendar." : {
 
     },
     "The end must be after the start." : {
@@ -998,25 +2197,150 @@
     "The hooks in settings.json are not in the form Claude Code writes." : {
 
     },
+    "The issue could not be changed." : {
+
+    },
+    "The key comes from the Power-Up you registered in Trello's admin portal." : {
+
+    },
+    "The last %lld days" : {
+
+    },
+    "The plan could not be changed." : {
+
+    },
     "The profile has no settings.json." : {
+
+    },
+    "The proposals could not be read" : {
+
+    },
+    "The review could not be read" : {
+
+    },
+    "The running block is in the way until %@." : {
+
+    },
+    "The same on every day. The day plan's target is their length." : {
 
     },
     "The session switcher uses this shortcut." : {
 
     },
+    "The sign-in of this account is not in the Keychain. Remove it and add it again." : {
+
+    },
+    "The site could not be reached. Check the network and the site address, then try again." : {
+
+    },
+    "The site did not answer, so it may have taken the change. Check it there, then try again." : {
+
+    },
+    "The site is busy. Try again in a few minutes." : {
+
+    },
+    "The site refused the email or the API token. Check both, or create a new token." : {
+
+    },
+    "The site sent an answer the app can't read. Check the site address, or try again later." : {
+
+    },
+    "The site's name if left empty" : {
+
+    },
     "The stand-in refuses every registration." : {
+
+    },
+    "The time off stays in History, marked as worked anyway." : {
+
+    },
+    "The tracker asked to wait. Try again in a few minutes." : {
+
+    },
+    "The tracker could not be reached. Nothing went out. Try again." : {
+
+    },
+    "The tracker doesn't know this issue, so it was not sent." : {
+
+    },
+    "The tracker has %@ and “%@” now, changed there since it was sent." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The tracker has %1$@ and “%2$@” now, changed there since it was sent."
+          }
+        }
+      }
+    },
+    "The tracker has %@ and “%@” now, changed there since it was sent. Yours replaces it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The tracker has %1$@ and “%2$@” now, changed there since it was sent. Yours replaces it."
+          }
+        }
+      }
+    },
+    "The tracker has %@ now, changed there since it was sent." : {
+
+    },
+    "The tracker has %@ now, changed there since it was sent. Yours replaces it." : {
+
+    },
+    "The tracker refused the sign-in. Check the account in Settings." : {
+
+    },
+    "The tracker's answer could not be read. Try again later." : {
 
     },
     "These lines change. Nothing else in the file does." : {
 
     },
+    "This account can't see the project chosen for it, or it is gone. Choose another one." : {
+
+    },
+    "This account has no permission for that. Ask the site's admin for access." : {
+
+    },
+    "This account's Trello address can't be used. Remove the account and add it again." : {
+
+    },
+    "This block has no workspace" : {
+
+    },
+    "This block is no longer planned." : {
+
+    },
     "This can't be done right now." : {
+
+    },
+    "This entry lets the agent run the command without asking each time. Add it under permissions.allow in the profile's settings.json." : {
 
     },
     "This entry's block is still running. Only its note can change until the block ends." : {
 
     },
+    "This issue doesn't fit the block's project." : {
+
+    },
+    "This project belongs to another workspace." : {
+
+    },
+    "This project's time is not tracked, so a block can't name it." : {
+
+    },
     "This session's tab is gone." : {
+
+    },
+    "This time includes a block that is still running. Change its issue after the block ends." : {
+
+    },
+    "This time is in the tracker. Untick the row and send to remove it, then change the issue." : {
+
+    },
+    "This tracker can't do that." : {
 
     },
     "This workspace has no projects." : {
@@ -1025,10 +2349,31 @@
     "Time" : {
 
     },
+    "Time an agent works on an issue of a project whose tracker keeps time shows here." : {
+
+    },
     "Time for a break" : {
 
     },
+    "Time off" : {
+
+    },
+    "Time review" : {
+
+    },
     "Time to stop or start the next one." : {
+
+    },
+    "Timeline" : {
+
+    },
+    "Timeline or list" : {
+
+    },
+    "To %@" : {
+
+    },
+    "To log" : {
 
     },
     "To try the hook in a scratch project, add these lines to its .claude/settings.json." : {
@@ -1040,10 +2385,63 @@
     "Today: %@ tracked" : {
 
     },
+    "Token" : {
+
+    },
+    "Tomorrow" : {
+
+    },
     "Total" : {
 
     },
     "Track time" : {
+
+    },
+    "Tracked" : {
+
+    },
+    "Tracked %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tracked %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Tracked %@, going to the tracker %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tracked %1$@, going to the tracker %2$@"
+          }
+        }
+      }
+    },
+    "Tracker" : {
+
+    },
+    "Trackers" : {
+
+    },
+    "Trackers can't be shown or changed right now." : {
+
+    },
+    "Trello could not be reached. Check the network, then try again." : {
+
+    },
+    "Trello refused the API key or the token. Check both, or get a new token." : {
+
+    },
+    "Trello sent an answer the app can't read. Try again later." : {
+
+    },
+    "Trello shows a token once you allow read-only access. The key and the token are kept in the Keychain on this Mac, never in the app's data." : {
+
+    },
+    "Try again" : {
 
     },
     "Turn on %@ for %@ in System Settings → Privacy & Security → Automation." : {
@@ -1055,6 +2453,9 @@
           }
         }
       }
+    },
+    "Type a key or paste an address" : {
+
     },
     "Type a workspace or a command" : {
 
@@ -1069,6 +2470,47 @@
 
     },
     "Unnamed" : {
+
+    },
+    "Unplanned" : {
+
+    },
+    "Update %@" : {
+
+    },
+    "Update %lld and remove %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Update %1$lld and remove %2$lld"
+          }
+        }
+      }
+    },
+    "Update %lld worklogs in the tracker" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Update %lld worklog in the tracker"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Update %lld worklogs in the tracker"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Use %@" : {
 
     },
     "Use ⌘, ⌃ or ⌥ with the key" : {
@@ -1122,6 +2564,15 @@
     "When a focus interval ends, sound" : {
 
     },
+    "When a planned block is due" : {
+
+    },
+    "When a planned block is due, notification" : {
+
+    },
+    "When a planned block is due, sound" : {
+
+    },
     "When a session finishes" : {
 
     },
@@ -1146,10 +2597,25 @@
     "Work" : {
 
     },
+    "Work anyway" : {
+
+    },
     "Working" : {
 
     },
+    "Working day ends at" : {
+
+    },
+    "Working day starts at" : {
+
+    },
+    "Working hours" : {
+
+    },
     "Workspace" : {
+
+    },
+    "Workspace of %@" : {
 
     },
     "Workspaces" : {
@@ -1158,13 +2624,37 @@
     "Workspaces can't be shown or changed right now." : {
 
     },
+    "You" : {
+
+    },
     "You can also type" : {
+
+    },
+    "You took the day off" : {
+
+    },
+    "Your own time per issue, in minutes" : {
+
+    },
+    "Your own time per issue: %lld min" : {
+
+    },
+    "a block tracked %@" : {
+
+    },
+    "account gone" : {
 
     },
     "added later" : {
 
     },
     "after" : {
+
+    },
+    "agent %@" : {
+
+    },
+    "agent %@, cut" : {
 
     },
     "allowed" : {
@@ -1179,10 +2669,44 @@
     "becomes a meeting" : {
 
     },
+    "changed, tracker has %@" : {
+
+    },
+    "cut" : {
+
+    },
     "cut out like a pause" : {
 
     },
+    "done" : {
+
+    },
+    "due now" : {
+
+    },
+    "due now, since %@" : {
+
+    },
+    "failed" : {
+
+    },
+    "from %@" : {
+
+    },
+    "from %@ until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "from %1$@ until %2$@"
+          }
+        }
+      }
+    },
     "hook installed" : {
+
+    },
+    "in the tracker" : {
 
     },
     "left of %@" : {
@@ -1211,25 +2735,97 @@
     "left of %@, break in less than 1 min" : {
 
     },
+    "left out" : {
+
+    },
     "less than 1 min" : {
+
+    },
+    "macOS asks once. Nothing counts until you switch a calendar on." : {
 
     },
     "macOS doesn't allow this shortcut." : {
 
     },
+    "macOS fetches each account on its own schedule, which Calendar's settings set, so a change made on another device can take a few minutes to show here." : {
+
+    },
     "macOS refused the change: %@" : {
+
+    },
+    "macOS runs this copy from a temporary place, so a hook would stop working. Move the app to Applications, then open it again." : {
+
+    },
+    "midnight" : {
 
     },
     "min" : {
 
     },
+    "missed" : {
+
+    },
+    "missed, %@" : {
+
+    },
+    "no block" : {
+
+    },
+    "no breaks" : {
+
+    },
+    "not counted" : {
+
+    },
+    "not found" : {
+
+    },
+    "not installed" : {
+
+    },
     "not running" : {
+
+    },
+    "not sent" : {
+
+    },
+    "not tracked" : {
 
     },
     "nothing changes" : {
 
     },
+    "nothing to send" : {
+
+    },
+    "now" : {
+
+    },
+    "on a break" : {
+
+    },
+    "on a break, %@ left" : {
+
+    },
     "paused" : {
+
+    },
+    "paused, %@ left" : {
+
+    },
+    "plan" : {
+
+    },
+    "planned" : {
+
+    },
+    "planned at %@" : {
+
+    },
+    "planned, %@" : {
+
+    },
+    "proposed" : {
 
     },
     "rounds" : {
@@ -1238,7 +2834,28 @@
     "running" : {
 
     },
+    "running, %@ left" : {
+
+    },
     "scratch project only" : {
+
+    },
+    "session.focus" : {
+      "comment" : "Button: brings an agent session's terminal tab or editor window to the front. A verb.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Focus"
+          }
+        }
+      }
+    },
+    "set by the agent" : {
+
+    },
+    "set by you" : {
 
     },
     "settings.json could not be read." : {
@@ -1260,6 +2877,15 @@
 
     },
     "start a workspace" : {
+
+    },
+    "to remove" : {
+
+    },
+    "to send" : {
+
+    },
+    "until %@" : {
 
     },
     "“%@” already belongs to %@." : {

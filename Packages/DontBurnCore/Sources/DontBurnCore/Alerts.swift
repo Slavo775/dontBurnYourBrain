@@ -1,8 +1,8 @@
 import Foundation
 
 /// One of the moments the app announces with a sound and a notification:
-/// four of the timer's, and two of the agent sessions', which
-/// ``SessionChange`` finds.
+/// four of the timer's, one of the day plan's, which ``DuePlan`` finds, and
+/// two of the agent sessions', which ``SessionChange`` finds.
 public enum AlertKind: String, CaseIterable, Sendable {
     /// A block ran to its planned end.
     case blockEnd
@@ -13,6 +13,9 @@ public enum AlertKind: String, CaseIterable, Sendable {
     case focusEnd
     /// A block has ``warningLead`` left.
     case warning
+    /// A planned block became due, see ``DuePlan/announcements``. Planned
+    /// with one notification per block, see ``DueBlockAlert``.
+    case plannedBlockDue
     /// An agent session started waiting for the user. Never planned: it shows at once.
     case sessionWaiting
     /// An agent session's turn finished. Never planned: it shows at once.
@@ -80,17 +83,25 @@ public struct AlertSettings: Equatable, Sendable {
     public var sounds: Set<AlertKind>
 
     /// The settings before the user changes any: the block's, the break's and
-    /// the focus interval's end and both session alerts give both, the
-    /// warning gives neither.
+    /// the focus interval's end, a planned block that is due and both session
+    /// alerts give both, the warning gives neither.
     public static let standard = AlertSettings(
-        notifications: [.blockEnd, .breakEnd, .focusEnd, .sessionWaiting, .sessionFinished],
-        sounds: [.blockEnd, .breakEnd, .focusEnd, .sessionWaiting, .sessionFinished],
+        notifications: [.blockEnd, .breakEnd, .focusEnd, .plannedBlockDue, .sessionWaiting, .sessionFinished],
+        sounds: [.blockEnd, .breakEnd, .focusEnd, .plannedBlockDue, .sessionWaiting, .sessionFinished],
     )
 
     /// Settings with `notifications` and `sounds` switched on.
     public init(notifications: Set<AlertKind>, sounds: Set<AlertKind>) {
         self.notifications = notifications
         self.sounds = sounds
+    }
+
+    /// The one sound that plays when the moments of `kinds` passed between
+    /// the same two settles: the first whose sound is on, so the timer's own
+    /// alert, as ``AlertKind/due(from:rhythm:at:to:at:)`` picks it, before a
+    /// planned block's. `nil` entries are skipped.
+    public func sound(among kinds: [AlertKind?]) -> AlertKind? {
+        kinds.compactMap(\.self).first { sounds.contains($0) }
     }
 }
 
@@ -108,7 +119,8 @@ public struct PlannedAlert: Equatable, Sendable {
     /// Whether the block waits for Resume after the break that ends, for ``AlertKind/breakEnd``.
     public let waitsForResume: Bool
 
-    init(
+    /// An alert of `kind` shown at `date`, naming `workspace`.
+    public init(
         kind: AlertKind, date: Date, workspace: String?, breakMinutes: Int? = nil, waitsForResume: Bool = false,
     ) {
         self.kind = kind
@@ -168,4 +180,79 @@ public struct PlannedAlert: Equatable, Sendable {
             )
         }
     }
+
+    /// Whether `plan`, made for `now`, needs other notifications than
+    /// `previous`, the plan asked for before it.
+    ///
+    /// One of `previous` whose moment came less than a second before `now` is
+    /// left out: the plan for `now` no longer holds it, but its notification
+    /// may still be on its way to the screen. So when nothing else changed,
+    /// its removal waits for a later change. Two alerts give the same
+    /// notification when they have the same kind, the same text, which the
+    /// workspace, the break's minutes and the wait for Resume make, and the
+    /// same rounded second, which is all a notification keeps.
+    public static func isChange(from previous: [Self], to plan: [Self], at now: Date) -> Bool {
+        isRequestChange(from: previous, to: plan, at: now, date: \.date) { $0.showsSame(as: $1) }
+    }
+
+    /// What replacing the requests of `pending` with those of `plan` at `now`
+    /// leaves pending, and the kinds whose requests the removal must spare.
+    ///
+    /// A notification shows as its whole second begins, and the app counts it
+    /// as on its way from then until a second after its moment. Removing its
+    /// request then could take it away before it shows, so its kind is spared,
+    /// and it stays in the pending plan while it is on its way, unless `plan`
+    /// holds its kind, whose new request replaces it. Once shown, it is no
+    /// longer pending, so sparing it costs nothing.
+    ///
+    /// A kind that `plan` holds at the same whole second as `pending` is
+    /// spared too, whatever its text. Its add, which waits for the
+    /// notification center, either replaces the request in time, or comes
+    /// once that second has begun and is skipped, and the old request then
+    /// shows it, with its old text rather than none.
+    public static func replacing(
+        _ pending: [Self], with plan: [Self], at now: Date,
+    ) -> (pending: [Self], spared: Set<AlertKind>) {
+        replacingRequests(pending, with: plan, at: now, date: \.date, request: \.kind)
+    }
+
+    private func showsSame(as other: Self) -> Bool {
+        // Rounded, not cut to the second, as the plans were always compared.
+        kind == other.kind && workspace == other.workspace && breakMinutes == other.breakMinutes
+            && waitsForResume == other.waitsForResume
+            && date.timeIntervalSinceReferenceDate.rounded() == other.date.timeIntervalSinceReferenceDate.rounded()
+    }
+}
+
+/// Whether `plan`, made for `now`, needs other notifications than `previous`,
+/// as ``PlannedAlert/isChange(from:to:at:)`` says, each alert's moment read
+/// at `date`, and two alerts compared by `showsSame`.
+func isRequestChange<Alert>(
+    from previous: [Alert], to plan: [Alert], at now: Date, date: KeyPath<Alert, Date>,
+    showsSame: (Alert, Alert) -> Bool,
+) -> Bool {
+    let left = previous.filter { !(0 ..< 1).contains(now.timeIntervalSince($0[keyPath: date])) }
+    return !left.elementsEqual(plan, by: showsSame)
+}
+
+/// What replacing the requests of `pending` with those of `plan` at `now`
+/// leaves pending, and the requests the removal must spare, as
+/// ``PlannedAlert/replacing(_:with:at:)`` says, each alert's moment read at
+/// `date`, and the request it replaces at `request`.
+func replacingRequests<Alert, Request: Hashable>(
+    _ pending: [Alert], with plan: [Alert], at now: Date, date: KeyPath<Alert, Date>,
+    request: KeyPath<Alert, Request>,
+) -> (pending: [Alert], spared: Set<Request>) {
+    /// The second its notification shows in, as the trigger keeps it, in seconds since the reference date.
+    func wholeSecond(_ alert: Alert) -> TimeInterval {
+        alert[keyPath: date].timeIntervalSinceReferenceDate.rounded(.down)
+    }
+    let onTheirWay = pending.filter { alert in
+        wholeSecond(alert) <= now.timeIntervalSinceReferenceDate && now.timeIntervalSince(alert[keyPath: date]) < 1
+    }
+    let unmoved = pending.filter { alert in
+        plan.contains { $0[keyPath: request] == alert[keyPath: request] && wholeSecond($0) == wholeSecond(alert) }
+    }
+    let kept = onTheirWay.filter { alert in !plan.contains { $0[keyPath: request] == alert[keyPath: request] } }
+    return (kept + plan, Set((onTheirWay + unmoved).map { $0[keyPath: request] }))
 }

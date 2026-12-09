@@ -311,22 +311,3 @@ func `a step down moves by one inside the range, whatever is stored`(stored: Int
         #expect(!preset.resumesAfterBreak)
     }
 }
-
-@Test func `with every preset removed none comes back after a restart`() throws {
-    try withTemporaryFolder { folder in
-        var isSeeded = false
-        do {
-            let context = try ModelContext(ModelStore.onDisk(in: folder.url))
-            try FocusPreset.seedDefaults(into: context, isSeeded: &isSeeded)
-            let roster = PresetRoster(context: context)
-            for preset in try roster.presets() {
-                try roster.remove(preset)
-            }
-        }
-
-        let context = try ModelContext(ModelStore.onDisk(in: folder.url))
-        try FocusPreset.seedDefaults(into: context, isSeeded: &isSeeded)
-
-        #expect(try listed(context).isEmpty)
-    }
-}

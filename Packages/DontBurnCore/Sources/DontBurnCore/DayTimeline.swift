@@ -1,0 +1,213 @@
+import Foundation
+import SwiftData
+
+/// One day as a timeline: its meetings, its entries and the running block,
+/// in time order, as the window's Today and the expanded panel's Today list
+/// show them.
+///
+/// A snapshot, like ``DayLog``: read it again after a change. The running
+/// block shows whole, from its start to its planned end, in place of its own
+/// entries. Each item's times are clipped to the day, and a meeting and the
+/// running block keep their whole times in their ``Kind``. With no meetings,
+/// such as when no calendar counts, it holds the entries and the running
+/// block alone.
+public struct DayTimeline {
+    /// What an item is.
+    public enum Kind {
+        /// A meeting that counts, with its whole times.
+        case meeting(CalendarEvent)
+        /// An entry's part of the day, not one of the running block's.
+        case entry(DayLog.Item)
+        /// The running block, with the timer's report at the timeline's
+        /// moment: whether it works, is paused or on a break, its whole
+        /// planned end, past midnight too, and the time its countdown shows.
+        case runningBlock(TimeBlock, TimerStatus)
+    }
+
+    /// One item on the timeline.
+    public struct Item: Identifiable {
+        /// What it is.
+        public let kind: Kind
+        /// Where it starts on the day.
+        public let start: Date
+        /// Where it ends on the day: an entry's end, `now` for a running
+        /// entry, the running block's planned end, or a meeting's end, but
+        /// never past the day's end.
+        public let end: Date
+        /// The entry's or the block's workspace, or the one the meeting's
+        /// calendar belongs to, or `nil` for none.
+        public let workspace: Workspace?
+        /// Unique on the day: a meeting's occurrence, an entry or the block.
+        public let id: String
+        /// Whether it is a meeting that counts, see ``TimeOffDay/counts(_:)``,
+        /// is over and can become meeting entries, see
+        /// ``TimerEngine/offers(_:at:)``: Today marks it "not tracked".
+        /// Always `false` for an entry and the running block.
+        public let isNotTracked: Bool
+        /// Whether it counts: `false` for a meeting of a workspace that is
+        /// off at the time, see ``TimeOffDay/counts(_:)``, which Today marks
+        /// "not counted". Always `true` for an entry and the running block.
+        public var isCounted = true
+
+        /// The meeting's or the running block's whole length, past the day's
+        /// ends too, or an entry's length on the day.
+        public var length: TimeInterval {
+            switch kind {
+            case let .meeting(meeting): meeting.end.timeIntervalSince(meeting.start)
+            case let .runningBlock(block, status): (status.plannedEnd ?? end).timeIntervalSince(block.plannedStart)
+            case .entry: end.timeIntervalSince(start)
+            }
+        }
+    }
+
+    /// A workspace's time off inside the day that does not take its whole
+    /// working day, as Today hatches it. Never a meeting, never time worked,
+    /// never added as a meeting, and in no total. Time off he worked anyway
+    /// is left out, as it is off no longer, and time off all day has its band alone.
+    public struct OffHours: Identifiable {
+        /// The workspace, or `nil` for every workspace.
+        public let workspace: Workspace?
+        /// Where it starts on the day.
+        public let start: Date
+        /// Where it ends on the day.
+        public let end: Date
+
+        /// Unique on the day.
+        public var id: String {
+            "off \(workspace?.id.uuidString ?? "every") \(start.timeIntervalSinceReferenceDate)"
+        }
+    }
+
+    /// The day, from its midnight to the next.
+    public let bounds: DateInterval
+    /// The items, by start, then by end.
+    public let items: [Item]
+    /// The day's time off of part of a day, by workspace in the order of its
+    /// first mark, then by start. Empty without the day's meetings.
+    public let offHours: [OffHours]
+
+    /// The timeline of the day that holds `day` in `calendar`, with `entries`
+    /// of that day, the meetings of `meetings` when it is that day, each in
+    /// the workspace `choices` give its calendar, and the running block read
+    /// from `context` at `now`. Call it after ``TimerEngine/settle(at:)``.
+    /// Time off that covers the working day of `workingHours` has its band
+    /// alone, see ``offHours``.
+    ///
+    /// Pass no entries for meetings and the running block alone.
+    public init(
+        day: Date,
+        entries: [DayLog.Item],
+        meetings: MeetingDay?,
+        choices: CalendarChoices,
+        in context: ModelContext,
+        now: Date,
+        calendar: Calendar,
+        workingHours: WorkingHours = .standard,
+    ) throws {
+        let bounds = MeetingDay.bounds(ofDayContaining: day, in: calendar)
+        let engine = TimerEngine(context: context)
+        let running = try engine.runningBlock()
+        let workspaces = try Dictionary(
+            context.fetch(FetchDescriptor<Workspace>()).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first },
+        )
+        var items: [Item] = []
+        // A day's meetings read before midnight are not the next day's.
+        let thisDay = meetings?.bounds == bounds ? meetings : nil
+        // A meeting he worked anyway during counts.
+        let timeOff = try thisDay.map { try TimeOffDay($0, in: context).withoutWorkedAnyway }
+        for meeting in thisDay?.meetings ?? [] {
+            try items.append(Item(
+                kind: .meeting(meeting),
+                start: max(meeting.start, bounds.start),
+                end: min(meeting.end, bounds.end),
+                workspace: choices.workspaceID(of: meeting).flatMap { workspaces[$0] },
+                id: "meeting \(meeting.id) \(meeting.start.timeIntervalSinceReferenceDate)",
+                isNotTracked: (timeOff?.counts(meeting) ?? true) && engine.offers(meeting, at: now),
+                isCounted: timeOff?.counts(meeting) ?? true,
+            ))
+        }
+        let runningID = running?.persistentModelID
+        for entry in entries where runningID == nil || entry.entry.block?.persistentModelID != runningID {
+            items.append(Item(
+                kind: .entry(entry), start: entry.start, end: entry.end, workspace: entry.entry.workspace,
+                id: "entry \(entry.entry.id)", isNotTracked: false,
+            ))
+        }
+        if let running {
+            let status = engine.status(of: running, at: now)
+            let start = max(running.plannedStart, bounds.start)
+            let end = min(max(running.plannedStart, status.plannedEnd ?? now), bounds.end)
+            if start < end {
+                items.append(Item(
+                    kind: .runningBlock(running, status), start: start, end: end, workspace: running.workspace,
+                    id: "block \(running.id)", isNotTracked: false,
+                ))
+            }
+        }
+        self.bounds = bounds
+        self.items = items.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+        offHours = timeOff.map { timeOff in
+            timeOff.markedWorkspaceIDs.filter { !timeOff.isOffAllDay($0, during: workingHours) }.flatMap { id in
+                timeOff.offTimes(of: id).map {
+                    OffHours(workspace: id.flatMap { workspaces[$0] }, start: $0.start, end: $0.end)
+                }
+            }
+        } ?? []
+    }
+
+    /// The meetings and the running block that are not over at `moment`, in
+    /// time order: the expanded panel's short list of what is still ahead.
+    /// Entries are left out, since they are past.
+    public func ahead(of moment: Date) -> [Item] {
+        items.filter { item in
+            if case .entry = item.kind {
+                return false
+            }
+            return item.end > moment
+        }
+    }
+}
+
+public extension DayTimeline {
+    /// One row of the expanded panel's "Today": an item of the timeline, or
+    /// a planned block, which a click starts.
+    enum Row: Identifiable {
+        /// A meeting or the running block, as ``DayTimeline/ahead(of:)`` gives it.
+        case item(Item)
+        /// A planned block of the day, due or still ahead.
+        case planned(TimeBlock)
+
+        /// Where it starts: the item's start, or the block's planned start.
+        public var start: Date {
+            switch self {
+            case let .item(item): item.start
+            case let .planned(block): block.plannedStart
+            }
+        }
+
+        /// Where it ends: the item's end, or the block's planned end.
+        public var end: Date {
+            switch self {
+            case let .item(item): item.end
+            case let .planned(block): block.plannedInterval.end
+            }
+        }
+
+        /// Unique on the day.
+        public var id: String {
+            switch self {
+            case let .item(item): item.id
+            case let .planned(block): "planned \(block.id)"
+            }
+        }
+    }
+
+    /// The expanded panel's "Today" at `moment`: the meetings and the running
+    /// block of ``ahead(of:)``, and the blocks of `planned` that are still
+    /// planned and not over at `moment`, in time order. With no planned block
+    /// it is ``ahead(of:)`` alone.
+    func rows(ahead moment: Date, planned: [TimeBlock]) -> [Row] {
+        let blocks = planned.filter { $0.isPlanned && $0.plannedInterval.end > moment }.map(Row.planned)
+        return (ahead(of: moment).map(Row.item) + blocks).sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+    }
+}

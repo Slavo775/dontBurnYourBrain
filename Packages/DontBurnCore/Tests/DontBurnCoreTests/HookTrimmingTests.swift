@@ -50,7 +50,7 @@ private final class TerminalLookup {
 
 @Test func `the tool sends only the allowed fields and variables, whatever Claude Code's event carries`() throws {
     let allowed: Set = [
-        "hook_event_name", "session_id", "cwd", "transcript_path", "source", "notification_type",
+        "hook_event_name", "session_id", "cwd", "transcript_path", "source", "reason", "notification_type",
         "agent_type", "background_tasks", "env", "claude_pid", "tty",
     ]
     for name in ["UserPromptSubmit", "PermissionRequest", "Notification", "Stop", "StopFailure", "SessionEnd"] {

@@ -9,6 +9,8 @@ enum SettingsTab: String {
     case workspaces
     case rhythm
     case sessions
+    case trackers
+    case calendars
     case shortcuts
 }
 
@@ -26,12 +28,14 @@ final class SettingsNavigation {
     }
 }
 
-/// The Settings window: General, Workspaces, Rhythm, Sessions and Shortcuts for now.
+/// The Settings window: General, Workspaces, Rhythm, Sessions, Trackers, Calendars and Shortcuts for now.
 struct SettingsView: View {
     /// The open store, or `nil` when it could not be opened.
     let container: ModelContainer?
     /// The open local store, this Mac's own, or `nil` when it could not be opened.
     let localContainer: ModelContainer?
+    /// The Mac's calendars and the choices for them, or `nil` without a local store.
+    let calendars: CalendarConnection?
     /// The Claude Code profiles and their hook.
     let hookSetup: HookSetup
     /// Whether macOS lets the app control each terminal.
@@ -44,12 +48,24 @@ struct SettingsView: View {
     let switcherShortcut: ShortcutSetting
     /// The notifications, which installing the hook asks to allow, or `nil` when the time is fixed.
     let alerts: AlertCenter?
+    /// The issue trackers' sign-ins and adapters, or `nil` without a bundle identifier.
+    let trackers: TrackerConnections?
+    /// Commands from outside, whose switch General shows.
+    let outsideCommands: OutsideCommands
+    /// Whether the window proposes the agents' time, whose switch Sessions
+    /// shows, or `nil` without sessions.
+    let proposals: ProposalSettings?
     @Bindable var navigation: SettingsNavigation
+    /// The working day's hours, which General sets.
+    var workingHours = WorkingHoursSetting(defaults: nil)
 
     var body: some View {
         TabView(selection: $navigation.tab) {
             Tab("General", systemImage: "gearshape", value: .general) {
-                GeneralPane(awaySettings: awaySettings)
+                GeneralPane(
+                    awaySettings: awaySettings, outsideCommands: outsideCommands,
+                    instruction: hookSetup.commandInstruction, alerts: alerts, workingHours: workingHours,
+                )
             }
             Tab("Workspaces", systemImage: "square.grid.2x2", value: .workspaces) {
                 if let container {
@@ -76,36 +92,72 @@ struct SettingsView: View {
                 }
             }
             Tab("Sessions", systemImage: "terminal", value: .sessions) {
-                SessionsPane(setup: hookSetup, terminalFocus: terminalFocus, alerts: alerts)
+                SessionsPane(setup: hookSetup, terminalFocus: terminalFocus, alerts: alerts, proposals: proposals)
+            }
+            // The prototype's check mark, as a list of issues.
+            Tab("Trackers", systemImage: "checklist", value: .trackers) {
+                if let container, let trackers {
+                    TrackersPane(connections: trackers)
+                        .modelContainer(container)
+                } else {
+                    ContentUnavailableView(
+                        "The data could not be opened",
+                        systemImage: "exclamationmark.triangle",
+                        description: Text("Trackers can't be shown or changed right now."),
+                    )
+                }
+            }
+            // Not the prototype's day icon, whose lines read as Trackers' list.
+            Tab("Calendars", systemImage: "calendar", value: .calendars) {
+                if let container, let calendars {
+                    CalendarsPane(calendars: calendars)
+                        .modelContainer(container)
+                } else {
+                    ContentUnavailableView(
+                        "The data could not be opened",
+                        systemImage: "exclamationmark.triangle",
+                        description: Text("Calendars can't be shown or changed right now."),
+                    )
+                }
             }
             Tab("Shortcuts", systemImage: "keyboard", value: .shortcuts) {
                 ShortcutsPane(commandBar: commandBarShortcut, switcher: switcherShortcut)
             }
         }
+        // The project form's Tracker row reads it too, under Workspaces.
+        .environment(trackers)
         // One fixed size for every tab, the prototype's 760 pt, so the window
         // neither jumps between launches nor between tabs.
         .frame(width: 760, height: 470)
     }
 }
 
-/// The General tab: the alerts' switches, the question about time away, the
-/// Start at login switch, and the app's version at the bottom.
+/// The General tab: the working hours, the alerts' switches, the question
+/// about time away, the Start at login switch, commands from outside, and the
+/// app's version at the bottom.
 private struct GeneralPane: View {
     let awaySettings: AwaySettings
+    let outsideCommands: OutsideCommands
+    let instruction: OutsideCommandInstruction?
+    let alerts: AlertCenter?
+    let workingHours: WorkingHoursSetting
     @State private var isNotificationRefused = false
 
     var body: some View {
         Form {
+            WorkingHoursSection(setting: workingHours)
             AlertSection("When a block ends", kind: .blockEnd)
             AlertSection("When a break ends", kind: .breakEnd)
             AlertSection("When a focus interval ends", kind: .focusEnd)
             AlertSection("5 minutes before a block ends", kind: .warning)
+            AlertSection("When a planned block is due", kind: .plannedBlockDue)
             AlertSection("When a session waits for you", kind: .sessionWaiting)
             AlertSection("When a session finishes", kind: .sessionFinished)
             AwaySection(settings: awaySettings)
             if let loginItem = LoginItem.current {
                 LoginItemSection(item: loginItem)
             }
+            OutsideCommandsSection(commands: outsideCommands, instruction: instruction, alerts: alerts)
             if isNotificationRefused {
                 Section {
                     HStack {
@@ -189,6 +241,7 @@ private struct AlertSection: View {
         case .breakEnd: ("When a break ends, notification", "When a break ends, sound")
         case .focusEnd: ("When a focus interval ends, notification", "When a focus interval ends, sound")
         case .warning: ("5 minutes before a block ends, notification", "5 minutes before a block ends, sound")
+        case .plannedBlockDue: ("When a planned block is due, notification", "When a planned block is due, sound")
         case .sessionWaiting: ("When a session waits for you, notification", "When a session waits for you, sound")
         case .sessionFinished: ("When a session finishes, notification", "When a session finishes, sound")
         }
@@ -216,179 +269,77 @@ private struct AwaySection: View {
     }
 }
 
-/// A button that opens the Settings window and brings it in front of other apps,
-/// on the display that was clicked, also over an app in full screen.
-///
-/// The app has no Dock icon, so its windows open behind the active app unless
-/// the app is activated and the window is ordered front by hand. When Settings
-/// closes, the app the user was in right before this app became active gets
-/// the front back.
-struct OpenSettingsButton: View {
-    /// The window's navigation, to open it on the Sessions tab, or `nil` to
-    /// open it as it was left.
-    var sessionsTab: SettingsNavigation?
-
-    @Environment(\.openSettings) private var openSettings
-
-    /// The app the user was in last before this one, while Settings is open,
-    /// to hand the front back to when it closes.
-    private static var appBefore: NSRunningApplication?
-    /// The one task that waits for Settings to close, while it is open.
-    private static var waitingForClose: Task<Void, Never>?
+/// Settings, General: when the working day starts and ends, in steps of a
+/// quarter hour. The end never comes at or before the start.
+struct WorkingHoursSection: View {
+    let setting: WorkingHoursSetting
 
     var body: some View {
-        Button(sessionsTab == nil ? "Settings…" : "Open Settings, Sessions") {
-            sessionsTab?.tab = .sessions
-            let previous = NSWorkspace.shared.frontmostApplication
-                .flatMap { $0.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : $0 }
-            openSettings()
-            let window = Self.window
-            // SwiftUI makes the window `.fullScreenNone`, which keeps it off
-            // another app's full-screen Space: the system then moves it to
-            // another display. Only an auxiliary window may join that Space, as
-            // the panels do. `.moveToActiveSpace` brings it to the Space in
-            // front, not back to the one it was first opened on.
-            window?.collectionBehavior.remove(.fullScreenNone)
-            window?.collectionBehavior.formUnion([.moveToActiveSpace, .fullScreenAuxiliary])
-            if let window {
-                Self.place(window)
-            }
-            // `activate()` alone is declined while another app is active, even
-            // after a click on the menu bar item, so the app asks with the
-            // active app as the source.
-            if let previous {
-                NSRunningApplication.current.activate(from: previous)
-            } else {
-                NSApplication.shared.activate()
-            }
-            window?.makeKeyAndOrderFront(nil)
-            if let window {
-                // The last opening wins: the app in front now is the one to go back to.
-                if let previous {
-                    Self.appBefore = previous
-                }
-                if Self.waitingForClose == nil {
-                    Self.giveFrontBack(when: window)
-                }
-            }
-        }
-        // A link to one tab takes no key, so ⌘ and comma keep their one meaning.
-        .keyboardShortcut(sessionsTab == nil ? KeyboardShortcut(",") : nil)
-    }
-
-    private static var window: NSWindow? {
-        NSApplication.shared.windows.first { $0.identifier?.rawValue == "com_apple_SwiftUI_Settings_window" }
-    }
-
-    /// Moves the window, at its size, into the visible frame of the display the
-    /// pointer is on, which is the one that was clicked, unless it lies there
-    /// already. A saved frame can be on another display, or partly off it.
-    private static func place(_ window: NSWindow) {
-        let pointer = NSEvent.mouseLocation
-        guard let area = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) })?.visibleFrame,
-              !area.contains(window.frame)
-        else { return }
-        let size = window.frame.size
-        // Centred, and when the display is too small, its top left corner stays on it.
-        window.setFrameOrigin(NSPoint(
-            x: max(area.minX, min(area.midX - size.width / 2, area.maxX - size.width)),
-            y: min(area.maxY - size.height, max(area.minY, area.midY - size.height / 2)),
-        ))
-    }
-
-    /// Keeps `appBefore` up to date while `window` is open, and when it closes,
-    /// hands the front back to that app if this app still has the front and
-    /// no other window of it is open to work in.
-    ///
-    /// The user can leave for another app and come back, by choosing Settings
-    /// again or by clicking its window, so the app before is the one that was
-    /// active last before this one, not the one in front at the first opening.
-    private static func giveFrontBack(when window: NSWindow) {
-        let ownProcess = ProcessInfo.processInfo.processIdentifier
-        // Tasks of their own, because they wait for the window to close, long
-        // after the button's action has returned.
-        waitingForClose = Task {
-            let activations = Task {
-                for await notification in NSWorkspace.shared.notificationCenter.notifications(
-                    named: NSWorkspace.didActivateApplicationNotification,
-                ) {
-                    let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                    // Both tasks run on the main actor, so once the window has
-                    // closed, a late activation no longer changes the app before.
-                    guard !Task.isCancelled, let app, app.processIdentifier != ownProcess else { continue }
-                    appBefore = app
-                }
-            }
-            for await _ in NotificationCenter.default.notifications(
-                named: NSWindow.willCloseNotification, object: window,
-            ) {
-                break
-            }
-            activations.cancel()
-            // Another window the user works in, such as the main window, keeps
-            // the front. Panels never become main, and the menu bar item's
-            // window has no title bar, so neither counts.
-            let otherWindowOpen = NSApplication.shared.windows.contains {
-                $0 !== window && $0.isVisible && $0.canBecomeMain
-            }
-            if NSApplication.shared.isActive, !otherWindowOpen {
-                appBefore?.activate(from: .current)
-            }
-            appBefore = nil
-            waitingForClose = nil
-        }
-    }
-}
-
-@MainActor
-extension ModelContainer {
-    /// The sample data in memory, for previews, or `nil` when it could not be made.
-    static var sample: ModelContainer? {
-        do {
-            let container = try ModelStore.inMemory()
-            // 2026-01-15 08:41:30 UTC, as in the clock's preview.
-            let now = Date(timeIntervalSince1970: 1_768_466_490)
-            try SampleData.seed(into: container.mainContext, now: now)
-            try SampleData.seedHistory(into: container.mainContext, now: now, calendar: .current)
-            return container
-        } catch {
-            return nil
+        let hours = setting.hours
+        let step = DayPlanner.step
+        // As the other sections of General: a titled group, the explanation in its last row.
+        Section("Working hours") {
+            row("Starts at", spoken: "Working day starts at", in: 0 ... hours.end - step, minutes: Binding(
+                get: { hours.start }, set: { setting.set(WorkingHours(start: $0, end: hours.end)) },
+            ))
+            row("Ends at", spoken: "Working day ends at", in: hours.start + step ... 24 * 60, minutes: Binding(
+                get: { hours.end }, set: { setting.set(WorkingHours(start: hours.start, end: $0)) },
+            ))
+            Text("The same on every day. The day plan's target is their length.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    /// A local store in memory with the sample folders of the projects in
-    /// `projects`, for previews, or `nil` when it could not be made.
-    ///
-    /// The folders are made in a temporary folder named after the bundle
-    /// identifier, as the app's own sample folders are. Without a bundle
-    /// identifier there is none to name it after, so nothing is made.
-    static func sampleFolders(for projects: ModelContainer?) -> ModelContainer? {
-        guard let projects, let root = Bundle.main.sampleRoot else { return nil }
-        do {
-            let container = try ModelStore.localInMemory()
-            try SampleData.seedFolders(into: container.mainContext, projects: projects.mainContext, root: root)
-            return container
-        } catch {
-            return nil
+    /// One time: its name at the left, its value at the right by the stepper's
+    /// arrows, as the planned block's Start, in quarter hours.
+    private func row(
+        _ title: LocalizedStringKey, spoken: LocalizedStringKey, in range: ClosedRange<Int>, minutes: Binding<Int>,
+    ) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 6) {
+                Text(verbatim: Self.clock(minutes.wrappedValue))
+                    .monospacedDigit()
+                Stepper(title, value: minutes, in: range, step: DayPlanner.step)
+                    .labelsHidden()
+                    .accessibilityLabel(spoken)
+                    .accessibilityValue(Text(verbatim: Self.clock(minutes.wrappedValue)))
+            }
         }
+    }
+
+    /// `minutes` after midnight as the clock shows them, such as 9:00, or
+    /// "midnight" for the next one.
+    private static func clock(_ minutes: Int) -> String {
+        guard minutes < 24 * 60 else { return String(localized: "midnight") }
+        let start = Calendar.current.startOfDay(for: .now)
+        let time = Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: start)
+        return timeOfDay(time ?? start)
     }
 }
 
 #Preview("Sample data") {
     let container = ModelContainer.sample
+    let local = ModelContainer.sampleFolders(for: container)
     SettingsView(
-        container: container, localContainer: .sampleFolders(for: container), hookSetup: .sample,
+        container: container, localContainer: local,
+        calendars: local.map {
+            SampleData.calendarConnection(access: .allowed, context: $0.mainContext, calendar: .current)
+        },
+        hookSetup: .sample,
         terminalFocus: TerminalFocus(isSample: true), awaySettings: AwaySettings(defaults: nil),
         commandBarShortcut: .preview(.commandBar), switcherShortcut: .preview(.sessionSwitcher), alerts: nil,
+        trackers: .sample, outsideCommands: .preview, proposals: ProposalSettings(defaults: nil),
         navigation: SettingsNavigation(),
     )
 }
 
 #Preview("No store") {
     SettingsView(
-        container: nil, localContainer: nil, hookSetup: .sample, terminalFocus: TerminalFocus(isSample: true),
+        container: nil, localContainer: nil, calendars: nil, hookSetup: .sample,
+        terminalFocus: TerminalFocus(isSample: true),
         awaySettings: AwaySettings(defaults: nil), commandBarShortcut: nil,
-        switcherShortcut: .preview(.sessionSwitcher), alerts: nil,
-        navigation: SettingsNavigation(),
+        switcherShortcut: .preview(.sessionSwitcher), alerts: nil, trackers: nil, outsideCommands: .preview,
+        proposals: ProposalSettings(defaults: nil), navigation: SettingsNavigation(),
     )
 }

@@ -4,7 +4,7 @@ import Foundation
 public enum SessionFilter: Hashable, Sendable {
     /// Every session.
     case all
-    /// The sessions in the projects of the workspace with this ``SchemaV2/Workspace/id``.
+    /// The sessions in the projects of the workspace with this ``SchemaV3/Workspace/id``.
     case workspace(UUID)
     /// The sessions in no project's folder.
     case other
@@ -60,7 +60,8 @@ public struct SessionList: Equatable, Sendable {
         /// The group the row is listed in, which says the session's state.
         public let group: SessionGroup
         /// The project's name, or the folder's name for a session in no
-        /// project and for a project without a name. Empty when neither has one.
+        /// project and for a project without a name, see ``Swift/String/isBlank``.
+        /// Empty when neither has one.
         public let title: String
         /// The color of the project's workspace, or `nil` for a session in no project.
         public let color: WorkspaceColor?
@@ -76,6 +77,11 @@ public struct SessionList: Equatable, Sendable {
         /// has a ``AgentSession/focusHandle``, and macOS has not refused the
         /// app control of its terminal.
         public let canFocus: Bool
+        /// The issue the session works on: its key, title and address, who
+        /// set it, and whether the tracker knows no such key. `nil` for none.
+        public let issue: SessionIssue?
+        /// The issues the session worked on before, newest first.
+        public let earlierIssues: [SessionIssue]
 
         /// ``idleMinutes`` in the largest unit that fits.
         public var idleTime: IdleTime? {
@@ -243,12 +249,14 @@ public struct SessionList: Equatable, Sendable {
             return Row(
                 id: session.id,
                 group: group,
-                title: name.isEmpty ? session.folderName : name,
+                title: name.isBlank ? session.folderName : name,
                 color: project?.workspace?.color,
                 profile: Self.shortName(ofProfile: session.profileName),
                 terminal: session.terminalBundleIdentifier.flatMap(TerminalApp.init(rawValue:)),
                 idleMinutes: group == .idle ? idle : nil,
                 canFocus: session.focusHandle.map { !automationDenied.contains($0.terminal) } ?? false,
+                issue: session.issues?.current,
+                earlierIssues: session.issues?.earlier ?? [],
             )
         }
 
@@ -269,7 +277,8 @@ public enum NoSessions: Equatable, Sendable {
     case hookNotInstalled
 
     /// The reason while no session runs, from the hook of each profile:
-    /// ``hookNotInstalled`` when none of `hooks` is an installed one.
+    /// ``hookNotInstalled`` when none of `hooks` is an installed one. A
+    /// stale one runs a command that may be gone, so it counts as not installed.
     public init(hooks: some Sequence<HookStatus>) {
         let isInstalled = hooks.contains { $0 == .installed || $0 == .outdated || $0 == .foundWithoutRecord }
         self = isInstalled ? .noneRunning : .hookNotInstalled

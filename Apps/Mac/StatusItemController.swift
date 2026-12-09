@@ -12,16 +12,21 @@ import SwiftUI
 @MainActor
 final class StatusItemController: NSObject, NSWindowDelegate {
     private let countdown: Countdown
-    private let sessions: SessionColumn
+    let sessions: SessionColumn
     private let needsYou: NeedsYou
     private let mainWindow: MainWindowController
     private let settings: SettingsNavigation
     /// The command bar, whose shortcut Settings shares, or `nil` without a store.
     let commandBar: CommandBarController?
+    /// The Mac's calendars and today's meetings, which the panel shows and
+    /// Settings shares, or `nil` without a local store.
+    let calendars: CalendarConnection?
     private let navigation = PanelNavigation()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     /// What the item's image shows: the label and the number of waiting sessions.
     private var shown: (label: MenuBarLabel, needsYou: Int)?
+    /// Whether the next resize, the one that widens or collapses the panel, fits it to its content.
+    private var fitsOnResize = false
     /// Whether the panel opened since the last Focus started.
     private var openedSinceFocusStart = false
 
@@ -40,9 +45,16 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
         panel.contentView = NSHostingView(rootView: PanelView(
             countdown: countdown, sessions: sessions, needsYou: needsYou, navigation: navigation, settings: settings,
+            calendars: calendars,
         ) { [weak self] in self?.openWindow() })
         panel.delegate = self
-        panel.onKey = { [weak self] event in self?.handleKey(event) ?? false }
+        // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open. Then every key while
+        // the block's or the custom block's issue picker shows or the question before a start, and the plan's Return.
+        panel.onKey = { [weak self] event in
+            guard let self else { return false }
+            return sessions.handleIssueKey(event) ?? navigation.handleIssueKey(event)
+                ?? navigation.handleStartKey(event, with: countdown) ?? handleKey(event)
+        }
         return panel
     }()
 
@@ -54,7 +66,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
 
     init(
         countdown: Countdown, sessions: SessionColumn, mainWindow: MainWindowController, settings: SettingsNavigation,
-        commandBar: CommandBarController?,
+        commandBar: CommandBarController?, calendars: CalendarConnection?,
     ) {
         self.countdown = countdown
         self.sessions = sessions
@@ -62,8 +74,12 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         self.mainWindow = mainWindow
         self.settings = settings
         self.commandBar = commandBar
+        self.calendars = calendars
         super.init()
-        navigation.onExpandedChange = { [weak self] in self?.updateSessions() }
+        navigation.onExpandedChange = { [weak self] in
+            self?.updateSessions()
+            self?.fitsOnResize = true
+        }
         closePanelAfterFocus()
         if let button = statusItem.button {
             button.target = self
@@ -79,6 +95,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         // At once, not on the item's next tick.
         needsYou.onCountChange = { [weak self] in self?.show() }
         countdown.onTick = { [weak self] in self?.needsYou.lookWhileWaiting() }
+        // The browser is in front now, and the panel would cover it.
+        sessions.onOpenedAddress = { [weak self] in self?.closePanel() }
     }
 
     @objc private func clicked() {
@@ -127,9 +145,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         // The strip names the projects as Settings has them now.
         needsYou.look(lookingUp: true)
         updateSessions()
-        if let content = panel.contentView {
-            panel.setContentSize(content.fittingSize)
-        }
+        fitPanel()
         placePanel()
         panel.makeKeyAndOrderFront(nil)
         statusItem.button?.highlight(true)
@@ -141,11 +157,6 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         statusItem.button?.highlight(false)
         countdown.isPanelOpen = false
         updateSessions()
-    }
-
-    /// The sessions are looked at only while the panel shows them.
-    private func updateSessions() {
-        sessions.isShown = countdown.isPanelOpen && navigation.isExpanded
     }
 
     private func openWindow() {
@@ -164,7 +175,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     /// Escape closes. ⌘O closes the panel and opens the window, and ⌘E widens
     /// and collapses the panel, on every page. In the wide panel, ⌘1 to ⌘9
     /// focus the sessions in the order they are listed under the chosen chip.
-    /// Returns whether the key was used.
+    /// ⌥⌘1 to ⌥⌘9 and the keys of an open issue picker come first, see
+    /// ``SessionColumn/handleIssueKey(_:)``. Returns whether the key was used.
     ///
     /// A held key acts once. Repeats would extend again and again, pause and
     /// resume into near-empty entries, or start block after block.
@@ -225,13 +237,14 @@ final class StatusItemController: NSObject, NSWindowDelegate {
 
     /// ⌘N, only with nothing running, outside "Break for", and a workspace to start.
     private func openCustomBlock(_ event: NSEvent) -> Bool {
-        guard countdown.panel == nil, navigation.page != .customBlock, navigation.page != .breakLength,
+        guard countdown.panel == nil, ![.customBlock, .breakLength, .issue].contains(navigation.page),
               !countdown.workspaces.isEmpty
         else {
             return false
         }
         if !event.isARepeat {
-            navigation.openCustomBlock(countdown.workspaces)
+            // On a day off it is "Start a block anyway".
+            navigation.openCustomBlock(countdown.workspaces, anyway: countdown.dayOff.isQuiet)
         }
         return true
     }
@@ -268,8 +281,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
               countdown.workspaces.indices.contains(position)
         else { return false }
         if !event.isARepeat {
-            navigation.page = .main
-            countdown.start(countdown.workspaces[position])
+            navigation.start(countdown.workspaces[position], with: countdown)
         }
         return true
     }
@@ -306,9 +318,11 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             countdown.perform(action)
         }
     }
+}
 
-    // MARK: - NSWindowDelegate
+// MARK: - NSWindowDelegate
 
+extension StatusItemController {
     /// A click anywhere else, in this app or another, takes the key and closes the panel.
     func windowDidResignKey(_: Notification) {
         closePanel()
@@ -318,6 +332,11 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         // The panel grows downwards when its view changes, such as to "Switch
         // to", and keeps its place under the item when it widens.
         guard panel.isVisible else { return }
+        // Once only, after the new width is laid out, so it cannot loop.
+        if fitsOnResize {
+            fitsOnResize = false
+            fitPanel()
+        }
         placePanel()
         panel.invalidateShadow()
     }
@@ -331,6 +350,20 @@ extension StatusItemController {
 }
 
 private extension StatusItemController {
+    /// The sessions are looked at only while the panel shows them.
+    func updateSessions() {
+        sessions.isShown = countdown.isPanelOpen && navigation.isExpanded
+    }
+
+    /// Sizes the panel to its content. Widening only raises it to the wide
+    /// panel's least height, so a taller left column, such as one with
+    /// today's meetings, would run under the footer.
+    func fitPanel() {
+        if let content = panel.contentView {
+            panel.setContentSize(content.fittingSize)
+        }
+    }
+
     /// Puts the panel's top edge just under the item, inside the screen.
     func placePanel() {
         guard let itemFrame = statusItem.button?.window?.frame else { return }
@@ -354,20 +387,6 @@ private extension StatusItemController {
         }
     }
 
-    /// ⌘1 to ⌘9, with ⌘ alone, in the wide panel: focuses the session listed
-    /// at that place under the chosen chip. A row without Focus does nothing,
-    /// and the column ignores it while another Focus runs. Returns whether
-    /// the key was one of them.
-    func focusSession(_ event: NSEvent) -> Bool {
-        guard !event.modifierFlags.contains(.shift), let number = event.charactersIgnoringModifiers.flatMap(Int.init),
-              (1 ... SessionList.keyedRowCount).contains(number)
-        else { return false }
-        if !event.isARepeat, let row = sessions.list.focusableRow(onKey: number) {
-            sessions.focus(row.id)
-        }
-        return true
-    }
-
     /// Sets the item's image, only when the label or the number of waiting sessions changed.
     func show() {
         let label = countdown.label
@@ -377,21 +396,5 @@ private extension StatusItemController {
         let image = MenuBarImage.image(for: label, needsYou: count)
         statusItem.button?.image = image
         statusItem.button?.setAccessibilityTitle(image.accessibilityDescription)
-    }
-}
-
-/// A borderless panel that can become key and hands key presses to `onKey` first.
-final class KeyPanel: NSPanel {
-    var onKey: ((NSEvent) -> Bool)?
-
-    override var canBecomeKey: Bool {
-        true
-    }
-
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, onKey?(event) == true {
-            return
-        }
-        super.sendEvent(event)
     }
 }

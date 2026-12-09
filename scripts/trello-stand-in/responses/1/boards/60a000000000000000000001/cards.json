@@ -1,0 +1,5 @@
+[
+  {"idShort": 44, "name": "Checkout redirect loops", "shortLink": "AcmeWb44", "idBoard": "60a000000000000000000001", "closed": false},
+  {"idShort": 45, "name": "Order history shows the wrong currency", "shortLink": "AcmeWb45", "idBoard": "60a000000000000000000001", "closed": false},
+  {"idShort": 46, "name": "Release checklist for the web shop", "shortLink": "AcmeWb46", "idBoard": "60a000000000000000000001", "closed": false}
+]

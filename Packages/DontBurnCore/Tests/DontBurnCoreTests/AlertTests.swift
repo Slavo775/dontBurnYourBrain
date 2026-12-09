@@ -162,8 +162,10 @@ struct AlertPlanTests {
         #expect(plan == [PlannedAlert(kind: .blockEnd, date: at(60), workspace: "Acme")])
     }
 
-    @Test func `the standard settings switch the warning off, and every end and both session alerts on`() {
-        let standard: Set<AlertKind> = [.blockEnd, .breakEnd, .focusEnd, .sessionWaiting, .sessionFinished]
+    @Test func `the standard settings switch every alert on but the warning, a due planned block too`() {
+        let standard: Set<AlertKind> = [
+            .blockEnd, .breakEnd, .focusEnd, .plannedBlockDue, .sessionWaiting, .sessionFinished,
+        ]
         #expect(AlertSettings.standard.notifications == standard)
         #expect(AlertSettings.standard.sounds == standard)
     }
@@ -260,9 +262,11 @@ struct AlertPlanTests {
     }
 
     @Test func `a break with nothing running plans the moved end after +15`() throws {
-        var resting = try #require(IdleBreak(start: nine, end: at(5)))
-        resting.extend(by: 15)
-        let plan = PlannedAlert.plan(for: resting.status(at: at(3)), workspace: "", settings: .standard, at: at(3))
+        let desk = try Desk()
+        var resting = IdleBreak(start: nine, end: at(5))
+        try QuickAction.extend.perform(with: desk.engine, idleBreak: &resting, at: at(3))
+        let status = try #require(resting).status(at: at(3))
+        let plan = PlannedAlert.plan(for: status, workspace: "", settings: .standard, at: at(3))
         #expect(plan.map(\.date) == [at(20)])
     }
 

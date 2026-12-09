@@ -5,7 +5,7 @@ import SwiftData
 ///
 /// A project is never deleted: its blocks and entries name it. Removing one
 /// archives it instead. The active projects of each workspace keep a dense
-/// ``SchemaV2/Project/sortOrder`` from 0. A project is renamed and its time
+/// ``SchemaV3/Project/sortOrder`` from 0. A project is renamed and its time
 /// tracking switched through its properties and a save of the context, which
 /// changes nothing on the blocks and entries that already name it. Every
 /// operation here saves the context.
@@ -22,6 +22,13 @@ public struct ProjectRoster {
         projects
             .filter { !$0.isArchived && $0.workspace?.id == workspace.id }
             .sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    /// The projects a block of `workspace` may be started with: its active
+    /// projects whose time is tracked, in their order.
+    public static func offered(in workspace: Workspace) -> [Project] {
+        // `try?` turns the refusal into "not offered", which is all a refusal means here.
+        active(workspace.projects ?? [], in: workspace).filter { (try? $0.checkAssignable(to: workspace)) != nil }
     }
 
     /// The archived projects of `workspace` among `projects`, by name.

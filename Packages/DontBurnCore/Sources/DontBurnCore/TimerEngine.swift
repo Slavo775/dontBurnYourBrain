@@ -140,39 +140,30 @@ public struct TimerEngine {
     /// Whatever runs ends first, at the same instant. The new block starts at
     /// `now`, or after the latest timer entry when the clock moved back. The length is
     /// `minutes`, or the workspace's default length when `nil`. The block copies
-    /// the `rhythm` it is given, when there is one, and keeps it. Throws
-    /// ``TimerEngineError/invalidMinutes`` or a ``ProjectAssignmentError``
-    /// before changing anything.
+    /// the `rhythm` it is given, when there is one, and keeps it. The block
+    /// and its entries name `issue` as `project` takes it, see
+    /// ``Issue/linkable(for:)``. Throws ``TimerEngineError/invalidMinutes``,
+    /// a ``ProjectAssignmentError`` or an ``IssueLinkError`` before changing
+    /// anything.
     public func start(
         _ workspace: Workspace,
         minutes: Int? = nil,
         project: Project? = nil,
+        issue: Issue? = nil,
         rhythm: BlockRhythm = .workspaceDefault,
         at now: Date,
     ) throws {
         let minutes = minutes ?? workspace.defaultBlockMinutes
         guard minutes > 0 else { throw TimerEngineError.invalidMinutes }
         try project?.checkAssignable(to: workspace)
+        try issue?.checkLinkable(for: project)
         try settle(at: now)
-
-        var start = now
-        for entry in try openEntries() {
-            start = max(start, close(entry, at: now))
-        }
-        for block in try runningBlocks() {
-            start = max(start, latestEnd(of: block) ?? start)
-            block.state = .done
-        }
-        start = try max(start, latestTimerEnd() ?? start)
+        let start = try endRunning(at: now)
         let block = TimeBlock(workspace: workspace, plannedStart: start, plannedMinutes: minutes, state: .running)
         context.insert(block)
         block.project = project
-        let preset: FocusPreset? = switch rhythm {
-        case .workspaceDefault: workspace.focusPreset
-        case .none: nil
-        case let .preset(preset): preset
-        }
-        if let preset {
+        try block.link(fitting: issue)
+        if let preset = rhythm.preset(for: workspace) {
             block.follow(preset)
         }
         begin(.work, in: block, at: start)
@@ -270,7 +261,7 @@ public struct TimerEngine {
     // MARK: - Reading the store
 
     /// Settles, then returns the current block when its state is in `allowed`.
-    private func current(at now: Date, allowed: Set<TimerState>) throws -> (TimeBlock, TimerState) {
+    func current(at now: Date, allowed: Set<TimerState>) throws -> (TimeBlock, TimerState) {
         let status = try settle(at: now)
         guard allowed.contains(status.state), let block = try runningBlocks().last else {
             throw TimerEngineError.notAllowed(status.state)
@@ -292,7 +283,7 @@ public struct TimerEngine {
         try context.fetch(FetchDescriptor<TimeEntry>(predicate: #Predicate { $0.end == nil }))
     }
 
-    private func openEntry(of block: TimeBlock) -> TimeEntry? {
+    func openEntry(of block: TimeBlock) -> TimeEntry? {
         block.entries?.first { $0.end == nil }
     }
 
@@ -300,15 +291,14 @@ public struct TimerEngine {
         block.entries?.compactMap(\.end).max()
     }
 
-    /// The latest end among finished timer entries, in any block or none.
+    /// The latest end among finished entries of the timer or of a block.
     ///
-    /// Only the timer's own entries count: a manual or calendar entry may lie
-    /// in the future, such as a meeting later today, and must not push the
-    /// timer's start past it.
+    /// A manual or calendar entry with no block may lie in the future, such
+    /// as a meeting later today, and must not push the timer's start past it.
     private func latestTimerEnd() throws -> Date? {
         let timer = TimeEntrySource.timer.rawValue
         var descriptor = FetchDescriptor<TimeEntry>(
-            predicate: #Predicate { $0.sourceRaw == timer && $0.end != nil },
+            predicate: #Predicate { ($0.sourceRaw == timer || $0.block != nil) && $0.end != nil },
             sortBy: [SortDescriptor(\.end, order: .reverse)],
         )
         descriptor.fetchLimit = 1
@@ -319,7 +309,7 @@ public struct TimerEngine {
 
     /// The block's planned start and length plus every gap between its
     /// entries, and while paused the open gap up to `now`.
-    private func plannedEnd(of block: TimeBlock, at now: Date) -> Date {
+    func plannedEnd(of block: TimeBlock, at now: Date) -> Date {
         let planned = block.plannedStart.addingTimeInterval(TimeInterval(block.plannedMinutes) * 60)
         var paused: TimeInterval = 0
         var lastEnd = block.plannedStart
@@ -336,7 +326,7 @@ public struct TimerEngine {
         return entry.start.addingTimeInterval(TimeInterval(minutes) * 60)
     }
 
-    private func status(of block: TimeBlock, at now: Date) -> TimerStatus {
+    func status(of block: TimeBlock, at now: Date) -> TimerStatus {
         let end = plannedEnd(of: block, at: now)
         let open = openEntry(of: block)
         let state: TimerState = switch open?.kind {
@@ -354,6 +344,21 @@ public struct TimerEngine {
     }
 
     // MARK: - Changing the store
+
+    /// Ends whatever runs at `now`, its entries and blocks, and returns where
+    /// the next block starts: `now`, or after the latest timer entry when the
+    /// clock moved back. Call it after ``settle(at:)``.
+    func endRunning(at now: Date) throws -> Date {
+        var start = now
+        for entry in try openEntries() {
+            start = max(start, close(entry, at: now))
+        }
+        for block in try runningBlocks() {
+            start = max(start, latestEnd(of: block) ?? start)
+            block.state = .done
+        }
+        return try max(start, latestTimerEnd() ?? start)
+    }
 
     private func settle(_ block: TimeBlock, at now: Date) {
         while let open = openEntry(of: block) {
@@ -375,18 +380,20 @@ public struct TimerEngine {
 
     /// Ends `entry` at `time`, or at its start when `time` is earlier, and returns the end.
     @discardableResult
-    private func close(_ entry: TimeEntry, at time: Date) -> Date {
+    func close(_ entry: TimeEntry, at time: Date) -> Date {
         let end = max(time, entry.start)
         entry.end = end
         return end
     }
 
-    /// A running entry in `block`, with the block's workspace and project.
+    /// A running entry in `block`, with its workspace and project, and the
+    /// issue of `other` or else the block's, so a break belongs to it too.
     @discardableResult
-    func begin(_ kind: TimeEntryKind, in block: TimeBlock, at start: Date) -> TimeEntry {
+    func begin(_ kind: TimeEntryKind, in block: TimeBlock, at start: Date, like other: TimeEntry? = nil) -> TimeEntry {
         let entry = TimeEntry(workspace: block.workspace, start: start, end: nil, kind: kind, block: block)
         context.insert(entry)
         entry.project = block.project
+        entry.issueLink = (other == nil ? block.issueLink : other?.issueLink)?.copied()
         return entry
     }
 }

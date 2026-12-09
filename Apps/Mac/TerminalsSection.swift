@@ -2,8 +2,8 @@ import DontBurnCore
 import SwiftUI
 
 /// The Terminals section of the Sessions tab: Terminal and iTerm2, each with
-/// whether macOS lets the app control it, then VS Code and Cursor, each only
-/// when it is installed, with whether it runs.
+/// whether it is installed and macOS lets the app control it, then VS Code
+/// and Cursor, each only when it is installed, with whether it runs.
 struct TerminalsSection: View {
     let terminalFocus: TerminalFocus
 
@@ -52,7 +52,8 @@ private struct EditorRow: View {
     }
 }
 
-/// One terminal Focus brings forward, and whether macOS lets the app control it.
+/// One terminal Focus brings forward, and whether it is installed and macOS
+/// lets the app control it.
 ///
 /// The app never asks from here: macOS asks the first time Focus is used for
 /// the terminal. Once the user refused, only System Settings can allow it.
@@ -94,6 +95,8 @@ private struct TerminalRow: View {
                 StatusChip(text: "asked at the first Focus", isPositive: false)
             case .notRunning:
                 StatusChip(text: "not running", isPositive: false)
+            case .notInstalled:
+                StatusChip(text: "not installed", isPositive: false)
             case .unknown:
                 EmptyView()
             }
@@ -110,7 +113,7 @@ private struct TerminalRow: View {
 }
 
 #Preview("Every state") {
-    let states: [AutomationPermission] = [.allowed, .denied, .notAsked, .notRunning, .unknown]
+    let states: [AutomationPermission] = [.allowed, .denied, .notAsked, .notRunning, .notInstalled, .unknown]
     Form {
         ForEach(states.indices, id: \.self) { index in
             TerminalRow(terminal: .iTerm2, permission: states[index])

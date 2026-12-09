@@ -18,6 +18,9 @@ public enum MenuBarLabel: Equatable, Sendable {
     /// Nothing runs: the outline dot, and after 15 minutes the untracked time
     /// in hours and minutes.
     case idle(untracked: String?)
+    /// Nothing runs and the whole day is off, see ``DayOff/isQuiet``: the
+    /// day off's icon and "Off". Untracked time is not counted.
+    case dayOff
 
     /// Below this much time left, a running block shows minutes and seconds.
     public static let secondsThreshold: TimeInterval = 5 * 60
@@ -38,16 +41,21 @@ public enum MenuBarLabel: Equatable, Sendable {
     ///
     /// `workspace` is the running block's workspace, ignored when nothing
     /// runs. `untrackedSince` is where the untracked time starts, see
-    /// ``untrackedStart(in:appStart:now:calendar:idleBreak:)``.
+    /// ``untrackedStart(in:appStart:now:calendar:idleBreak:)``. With nothing
+    /// running and `isDayOff`, the whole day off, it is ``dayOff``.
     ///
     /// Every time is rounded down to the whole minute or second, as in the
     /// panel: a two-hour block shows `2:00` only at its first instant, then
     /// `1:59`, and 5:00 left still shows `0:05`. A block or a break shows
     /// `0:00` in its last second, until the next redraw settles it.
-    public init(status: TimerStatus, workspace: Workspace?, untrackedSince: Date, at now: Date) {
+    public init(
+        status: TimerStatus, workspace: Workspace?, untrackedSince: Date, at now: Date, isDayOff: Bool = false,
+    ) {
         let name = Self.shortened(workspace?.name ?? "")
         let color = workspace?.color ?? .teal
         switch status.state {
+        case .idle where isDayOff:
+            self = .dayOff
         case .idle:
             let untracked = now.timeIntervalSince(untrackedSince)
             self = .idle(untracked: untracked >= Self.untrackedThreshold ? Self.hoursAndMinutes(untracked) : nil)

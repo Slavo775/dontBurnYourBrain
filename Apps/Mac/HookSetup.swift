@@ -100,11 +100,45 @@ final class HookSetup {
         installer.map { HookSettings.manualLines(command: $0.command.text) }
     }
 
+    /// The lines of the stale install on record for the settings file `file`,
+    /// with the command of the copy that made it, to take out by hand, or
+    /// `nil` when the install there is not stale.
+    func staleLines(forSettingsFile file: String) -> String? {
+        guard let installer, let command = installer.recordedCommand(ofSettingsFile: file),
+              command != installer.command.text
+        else { return nil }
+        return HookSettings.manualLines(command: command)
+    }
+
     /// The lines for a scratch project, in the Dev build when it has no
     /// stand-in folder or a profile lies outside it, otherwise `nil`.
     var scratchLines: String? {
         guard isDev, allowedFolder == nil || statuses.values.contains(.outOfReach) else { return nil }
         return manualLines
+    }
+
+    /// What tells an agent to report its issue with this copy's hook tool,
+    /// while a profile's row reads hook installed and is neither outdated nor
+    /// stale, otherwise `nil`. Without an installer, as for a translocated
+    /// copy or a missing tool, it is `nil` too.
+    var issueInstruction: IssueInstruction? {
+        guard let installer,
+              statuses.values.contains(where: { $0 == .installed || $0 == .foundWithoutRecord })
+        else { return nil }
+        return IssueInstruction(
+            toolPath: installer.command.toolPath, target: isDev ? .dev : .release, appName: Bundle.main.displayName,
+        )
+    }
+
+    /// What tells the owner's assistants to start blocks and breaks with
+    /// this copy's hook tool, in the Dev build with `--target dev`, or `nil`
+    /// without an installer, as for a translocated copy or a missing tool.
+    var commandInstruction: OutsideCommandInstruction? {
+        installer.flatMap {
+            OutsideCommandInstruction(
+                toolPath: $0.command.toolPath, target: isDev ? .dev : .release, appName: Bundle.main.displayName,
+            )
+        }
     }
 
     /// The folder the profile folder picker opens in: `nil`, the system's

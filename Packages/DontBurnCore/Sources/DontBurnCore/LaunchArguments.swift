@@ -113,6 +113,40 @@ public enum AwayStandIn {
     }
 }
 
+/// Whether the Dev build opens the hook channel, which a launch with the
+/// sample data opens only to try commands from outside on it.
+///
+/// A sample-data launch that held the Dev build's socket would take the
+/// events of session and focus trials, which need a Dev build with its own
+/// data, so it opens the channel only when `-DontBurnOutsideCommands YES`
+/// comes with `-DontBurnSampleData YES`. The value is input from outside the
+/// app, read as ``SampleData/isRequested(by:)`` reads it.
+public enum OutsideCommandsStandIn {
+    /// Whether the channel opens: always without the sample data, and with
+    /// it only when `raw`, the value of `-DontBurnOutsideCommands`, turns it on.
+    public static func opensChannel(sampleData: Bool, outsideCommands raw: String?) -> Bool {
+        !sampleData || SampleData.isRequested(by: raw)
+    }
+}
+
+/// The Dev build's stand-in for terminals and editors that are not installed,
+/// so a check needs no app removed from the Mac.
+///
+/// The value comes from a launch argument, which is input from outside the
+/// app, so its size is checked before it is read.
+public enum InstalledStandIn {
+    /// The longest value that is read at all: every app's bundle identifier, with commas.
+    static let maximumLength = 128
+
+    /// The apps `raw` names by bundle identifier, separated by commas, such as
+    /// `com.apple.Terminal,com.googlecode.iterm2`. A name of no app the app
+    /// knows is skipped, and a value that is too long names none.
+    public static func notInstalled(from raw: String) -> Set<TerminalApp> {
+        guard raw.utf8.count <= maximumLength else { return [] }
+        return Set(raw.split(separator: ",").compactMap { TerminalApp(rawValue: String($0)) })
+    }
+}
+
 /// Where one build looks for Claude Code profiles, and the folder it may read
 /// and write settings files in.
 public struct ProfileReach: Equatable, Sendable {
@@ -136,5 +170,53 @@ public struct ProfileReach: Equatable, Sendable {
             self.home = home
             allowedFolder = "/"
         }
+    }
+}
+
+/// What the sample trackers do with every request, in the Dev build with the
+/// sample data, so a check needs no tracker that is down or slow.
+///
+/// The raw values are the values `-DontBurnTrackerState` takes, so
+/// `SampleTrackerState(rawValue:)` reads it: any other value is `nil`, and
+/// the sample trackers answer as usual.
+public enum SampleTrackerState: String, Sendable {
+    /// Every request fails as if the tracker could not be reached.
+    case failing
+    /// No request is ever answered.
+    case loading
+}
+
+public extension CalendarAccess {
+    /// The permission `-DontBurnCalendarAccess notAsked`, `allowed` or
+    /// `refused` stands in for, in the Dev build with the sample data, so a
+    /// check never meets the real prompt. `nil` for any other value, or one
+    /// longer than 16 characters, which is not read at all.
+    init?(launchArgument raw: String?) {
+        guard let raw, raw.utf8.count <= 16 else { return nil }
+        self.init(rawValue: raw)
+    }
+}
+
+/// The Dev build's stand-in for Trello's API, served on this Mac, so a check
+/// needs no real Trello account.
+///
+/// The value comes from a launch argument, which is input from outside the
+/// app, so its size and shape are checked before it is used.
+public enum TrelloStandIn {
+    /// The longest value that is read at all.
+    static let maximumLength = 64
+    /// The host names of this Mac that a plain `http` address may have.
+    static let loopbackHosts: Set<String> = ["127.0.0.1", "localhost"]
+
+    /// The address `raw` names, such as `http://127.0.0.1:8123`, or `nil`
+    /// unless it is plain `http` to this Mac, with an optional port and
+    /// nothing else: no user, path, query or fragment.
+    public static func address(from raw: String) -> String? {
+        guard raw.utf8.count <= maximumLength, let components = URLComponents(string: raw),
+              components.scheme == "http", let host = components.host, loopbackHosts.contains(host),
+              components.user == nil, components.password == nil, ["", "/"].contains(components.path),
+              components.query == nil, components.fragment == nil
+        else { return nil }
+        return "http://\(host)" + (components.port.map { ":\($0)" } ?? "")
     }
 }

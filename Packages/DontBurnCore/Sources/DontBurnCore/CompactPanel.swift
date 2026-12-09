@@ -28,7 +28,8 @@ public struct CompactPanel: Equatable, Sendable {
         case idleBreak
     }
 
-    /// The running block's workspace name, in full, or empty on a break with no block.
+    /// The running block's workspace name, in full, or empty when it is
+    /// blank, see ``Swift/String/isBlank``, and on a break with no block.
     public let name: String
     /// The running block's workspace color, or teal, unused, on a break with no block.
     public let color: WorkspaceColor
@@ -54,6 +55,15 @@ public struct CompactPanel: Equatable, Sendable {
     public let dueBreakMinutes: Int?
     /// Today's tracked time in hours and minutes, such as `0:10`.
     public let trackedToday: String
+    /// The running block's issue, or `nil` when it names none and on a break
+    /// with no block.
+    public let issue: Issue?
+    /// Whether the running block may be given an issue: not when its project's
+    /// time is not tracked, see ``Issue/isOffered(for:)``, nor on a break with no block.
+    public let offersIssue: Bool
+    /// Whether the panel shows the issue line, see ``Issue/isShown(_:for:)``.
+    /// Never on a break with no block.
+    public let showsIssue: Bool
 
     /// What the panel shows for `status`, or `nil` when nothing runs.
     ///
@@ -65,17 +75,20 @@ public struct CompactPanel: Equatable, Sendable {
     public init?(status: TimerStatus, block: TimeBlock?, rhythm: FocusRhythm? = nil, tracked: TimeInterval) {
         guard status.state != .idle, let block, let blockLeft = status.blockTimeLeft else { return nil }
         let workspace = block.workspace
-        name = workspace?.name ?? ""
+        let typed = workspace?.name ?? ""
+        name = typed.isBlank ? "" : typed
         color = workspace?.color ?? .teal
         state = status.state
-        let shown = status.state == .onBreak ? status.breakTimeLeft ?? blockLeft : blockLeft
-        (clock, seconds) = Self.split(shown)
+        (clock, seconds) = Self.split(status.countdownLeft ?? blockLeft)
         let planned = TimeInterval(max(0, block.plannedMinutes)) * 60
         dueBreakMinutes = status.state == .working && rhythm?.isBreakDue == true ? rhythm?.nextBreakMinutes : nil
         line = Self.line(status: status, rhythm: rhythm, planned: planned, name: name)
         progress = planned > 0 ? min(1, max(0, 1 - blockLeft / planned)) : 1
         gaps = status.plannedEnd.flatMap { rhythm?.breakFractions(of: block, plannedEnd: $0) } ?? []
         trackedToday = MenuBarLabel.hoursAndMinutes(tracked)
+        issue = block.issueLink?.issue
+        offersIssue = Issue.isOffered(for: block.project)
+        showsIssue = Issue.isShown(issue, for: block.project)
     }
 
     /// What the panel shows for `idleBreak`, the break with nothing running, at `now`.
@@ -92,6 +105,9 @@ public struct CompactPanel: Equatable, Sendable {
         gaps = []
         dueBreakMinutes = nil
         trackedToday = MenuBarLabel.hoursAndMinutes(tracked)
+        issue = nil
+        offersIssue = false
+        showsIssue = false
     }
 
     /// The line under the countdown for a block of `planned` seconds in the
@@ -248,5 +264,13 @@ public enum QuickAction: CaseIterable, Sendable {
         case (.breakOrEndBreak, _): try engine.startBreak(at: now)
         case (.extend, _): try engine.extend(at: now)
         }
+    }
+}
+
+public extension TimerStatus {
+    /// The time the countdown shows: the break's on a break with a planned
+    /// length, otherwise the block's. `nil` when no block runs.
+    var countdownLeft: TimeInterval? {
+        state == .onBreak ? breakTimeLeft ?? blockTimeLeft : blockTimeLeft
     }
 }

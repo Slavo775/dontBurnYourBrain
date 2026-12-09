@@ -1,10 +1,14 @@
+import AppKit
 import DontBurnCore
 import os
 import SwiftData
 import SwiftUI
 
 /// The sheet that corrects an entry or adds one by hand: start, end,
-/// workspace, kind and note. A refused change shows the sentence that says why.
+/// workspace, kind, issue and note. A refused change shows the sentence that
+/// says why. The issue's picker shows in place of the form, with the
+/// tracker of the entry's project when it has one. For a project whose time
+/// is not tracked, the issue shows only when the entry has one, to take off.
 struct EntryForm: View {
     /// What the form does.
     enum Mode: Identifiable {
@@ -27,8 +31,11 @@ struct EntryForm: View {
     let onChange: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.trackers) private var trackers
     @State private var draft: EntryDraft
     @State private var refusal: String?
+    /// The open issue picker, shown in place of the form, or `nil`.
+    @State private var picker: IssuePicker?
 
     init(mode: Mode, context: ModelContext, fixedTime: Date?, onChange: @escaping () -> Void) {
         self.mode = mode
@@ -57,44 +64,73 @@ struct EntryForm: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Form {
-                if isNoteOnly {
-                    Label(
-                        "This entry's block is still running. Only its note can change until the block ends.",
-                        systemImage: "lock",
-                    )
-                    .foregroundStyle(Color.muted)
+        if let picker {
+            IssuePickerView(picker: picker, close: closePicker, take: take, isForSession: false)
+                .issuePickerKeys(picker, close: closePicker, take: take)
+                .padding(22)
+                .frame(width: 440, height: 420)
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
+        Form {
+            if isNoteOnly {
+                Label(
+                    "This entry's block is still running. Only its note can change until the block ends.",
+                    systemImage: "lock",
+                )
+                .foregroundStyle(Color.muted)
+            }
+            Group {
+                DatePicker("Start", selection: $draft.start, displayedComponents: [.date, .hourAndMinute])
+                if entry?.end == nil, entry != nil {
+                    LabeledContent("End", value: String(localized: "Running"))
+                } else {
+                    DatePicker("End", selection: $draft.end, displayedComponents: [.date, .hourAndMinute])
                 }
-                Group {
-                    DatePicker("Start", selection: $draft.start, displayedComponents: [.date, .hourAndMinute])
-                    if entry?.end == nil, entry != nil {
-                        LabeledContent("End", value: String(localized: "Running"))
-                    } else {
-                        DatePicker("End", selection: $draft.end, displayedComponents: [.date, .hourAndMinute])
-                    }
-                    Picker("Workspace", selection: $draft.workspace) {
-                        ForEach(workspaceChoices) { workspace in
-                            let name = workspace.name
-                            (workspace.isArchived ? Text("\(name) (archived)") : Text(verbatim: name))
-                                .tag(Optional(workspace))
-                        }
-                    }
-                    Picker("Kind", selection: $draft.kind) {
-                        ForEach(EntryEditor.kindChoices(keeping: entry?.kind), id: \.self) { kind in
-                            Text(kind.name).tag(kind)
-                        }
+                Picker("Workspace", selection: $draft.workspace) {
+                    ForEach(workspaceChoices) { workspace in
+                        let name = workspace.name.shownName
+                        (workspace.isArchived ? Text("\(name) (archived)") : Text(verbatim: name))
+                            .tag(Optional(workspace))
                     }
                 }
-                .disabled(isNoteOnly)
-                // A prompt, so the one field a running entry keeps reads as editable when empty.
-                TextField("Note", text: $draft.note, prompt: Text("Add a note"))
-                if let refusal {
-                    Text(refusal)
-                        .foregroundStyle(Color.bad)
+                Picker("Kind", selection: $draft.kind) {
+                    ForEach(EntryEditor.kindChoices(keeping: entry?.kind), id: \.self) { kind in
+                        Text(kind.name).tag(kind)
+                    }
+                }
+                if Issue.isShown(draft.issue, for: project) {
+                    LabeledContent("Issue") {
+                        Button(action: openPicker) {
+                            if let issue = draft.issue {
+                                Text(verbatim: issue.title.isEmpty ? issue.key : "\(issue.key)  \(issue.title)")
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                            } else {
+                                Text("None")
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Issue")
+                        .accessibilityValue(draft.issue.map { Text(verbatim: $0.key) } ?? Text("None"))
+                    }
                 }
             }
-            .formStyle(.grouped)
+            .disabled(isNoteOnly)
+            // A prompt, so the one field a running entry keeps reads as editable when empty.
+            TextField("Note", text: $draft.note, prompt: Text("Add a note"))
+            if let refusal {
+                Text(refusal)
+                    .foregroundStyle(Color.bad)
+            }
+        }
+        .formStyle(.grouped)
+        // An inset rather than a row under the form, so the form's background
+        // runs on under the buttons, with no seam in dark.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) {
@@ -110,6 +146,50 @@ struct EntryForm: View {
         }
         .frame(width: 440)
         .navigationTitle(entry == nil ? "Add entry" : "Edit entry")
+    }
+
+    /// The project the entry names once saved, see ``DontBurnCore/EntryDraft/project(savedOver:)``.
+    private var project: Project? {
+        draft.project(savedOver: entry)
+    }
+
+    /// Opens the issue picker, with the project's tracker, made afresh
+    /// because the owner asked, and the issues its entries named lately. For
+    /// a project whose time is not tracked, it offers only to take the issue off.
+    private func openPicker() {
+        let project = project
+        let offers = Issue.isOffered(for: project)
+        let tracker = offers ? project?.trackerAccount.flatMap { account in
+            trackers?.pickerTracker(for: account, scope: project?.trackerScope, in: context)
+        } : nil
+        picker = IssuePicker(
+            title: project?.name.shownName ?? draft.workspace?.name.shownName ?? "", current: draft.issue,
+            earlier: project?.recentIssues() ?? [], tracker: tracker, clock: ContinuousClock(),
+            offersIssues: offers,
+        )
+    }
+
+    private func closePicker() {
+        picker = nil
+    }
+
+    /// Does what `row` of the picker offers: opens the current issue's
+    /// address, takes it off, or takes the chosen or typed issue. Saving the
+    /// form stores it.
+    private func take(_ row: IssuePicker.Row) {
+        switch row {
+        case let .open(_, address):
+            // Only an `https` address, and only because the owner asked.
+            NSWorkspace.shared.open(address)
+        case .takeOff:
+            draft.issue = nil
+            picker = nil
+        case let .use(issue), let .issue(issue):
+            draft.issue = issue
+            picker = nil
+        case .heading, .loading, .failed, .noMatch, .noIssues:
+            break
+        }
     }
 
     /// The active workspaces, and the entry's own when it is archived.
@@ -158,9 +238,55 @@ struct EntryForm: View {
     }
 }
 
+extension EntryChangeError {
+    /// The sentence that tells the user why the change was refused.
+    var sentence: String {
+        switch self {
+        case .noWorkspace:
+            return String(localized: "Choose a workspace.")
+        case .endNotAfterStart:
+            return String(localized: "The end must be after the start.")
+        case .inFuture:
+            return String(localized: "An entry can't reach into the future.")
+        case let .overlaps(start, end):
+            // With seconds, since the timer's entries end on any second.
+            let range = (start ..< max(start, end)).formatted(.interval.hour().minute().second())
+            return String(localized: "It would overlap another entry, \(range).")
+        case .runningBlock:
+            return String(
+                localized: "This entry's block is still running. Only its note can change until the block ends.",
+            )
+        case .splitNotInside:
+            return String(localized: "Choose a time that leaves at least a minute on each side.")
+        }
+    }
+}
+
 #Preview {
     if let container = ModelContainer.sample {
         let now = Date(timeIntervalSince1970: 1_768_466_490)
         EntryForm(mode: .add(day: now), context: container.mainContext, fixedTime: now, onChange: {})
+    }
+}
+
+/// `9:00–10:30` in the user's own format, times of day only. A part
+/// clipped at midnight reads `23:30–00:00`.
+func timeRange(_ start: Date, _ end: Date) -> String {
+    "\(timeOfDay(start))–\(timeOfDay(end))"
+}
+
+/// `9:00` in the user's own format.
+func timeOfDay(_ date: Date) -> String {
+    date.formatted(date: .omitted, time: .shortened)
+}
+
+extension TimeEntryKind {
+    /// The kind's name in the interface.
+    var name: LocalizedStringKey {
+        switch self {
+        case .work: "Work"
+        case .break: "Break"
+        case .meeting: "Meeting"
+        }
     }
 }

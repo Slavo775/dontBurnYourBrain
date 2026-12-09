@@ -106,6 +106,78 @@ func `the sample data stays off without the argument or with any other value`(ra
     #expect(second == first.map { $0.addingTimeInterval(86400) })
 }
 
+// MARK: - The sample tracker
+
+@Test func `the sample set has two tracker accounts, Jira on Web shop and Trello on Side project`() throws {
+    let context = try seeded()
+    let accounts = try context.fetch(FetchDescriptor<TrackerAccount>(sortBy: [SortDescriptor(\.displayName)]))
+    let projects = try context.fetch(FetchDescriptor<Project>(sortBy: [SortDescriptor(\.name)]))
+
+    #expect(accounts.map(\.displayName) == ["Acme Jira", "Personal Trello"])
+    let acme = try #require(accounts.first)
+    let trello = try #require(accounts.last)
+    #expect(acme.kind == .jira)
+    #expect(acme.baseAddress == "https://acme.example")
+    #expect(acme.projects?.map(\.name) == ["Web shop"])
+    #expect(trello.kind == .trello)
+    #expect(trello.baseAddress == TrelloTracker.defaultAddress)
+    #expect(trello.projects?.map(\.name) == ["Side project"])
+    // Each keeps its own Keychain item name, as any account does, though the sample data writes none.
+    #expect(Set(accounts.map(\.keychainItemID)).count == 2)
+    // Each is served by its kind's sample tracker: only the Jira one keeps time.
+    #expect(accounts.map { SampleData.tracker(for: $0.kind).capabilities.contains(.keepTime) } == [true, false])
+    #expect(projects.map(\.name) == ["Data platform", "Mobile app", "Reading", "Side project", "Web shop"])
+    #expect(projects.map { $0.trackerAccount?.id } == [nil, nil, nil, trello.id, acme.id])
+    #expect(projects.map(\.trackerScope) == [nil, nil, nil, "5a0000000000000000000b01", "ACM"])
+    #expect(SampleData.trelloBoards.first { $0.id == "5a0000000000000000000b01" }?.name == "Side project")
+    #expect(projects.map { $0.trackerAccount == nil ? nil : $0.workspace?.name } == [
+        nil, nil, nil, "Personal", "Acme",
+    ])
+}
+
+@Test func `the sample links are on the done Acme block and its two work entries, from the Acme account`() throws {
+    let context = try seeded()
+    let account = try #require(context.fetch(FetchDescriptor<TrackerAccount>()).first { $0.displayName == "Acme Jira" })
+    let sampleBlocks = try context.fetch(FetchDescriptor<TimeBlock>(sortBy: [SortDescriptor(\.plannedStart)]))
+    let sampleEntries = try context.fetch(FetchDescriptor<TimeEntry>(sortBy: [SortDescriptor(\.start)]))
+
+    #expect(try context.fetchCount(FetchDescriptor<IssueLink>()) == 3)
+    #expect(sampleBlocks.map { $0.issueLink?.key } == ["ACM-412", nil, nil])
+    #expect(sampleBlocks[0].state == .done)
+    #expect(sampleBlocks[0].workspace?.name == "Acme")
+    // Earliest first: the manual entry a day before, work, the break, more work, the meeting.
+    #expect(sampleEntries.map { $0.issueLink?.key } == [nil, "ACM-412", nil, "ACM-415", nil])
+    #expect(sampleEntries[1].block === sampleBlocks[0])
+    #expect(sampleEntries[3].block === sampleBlocks[0])
+    let links = try context.fetch(FetchDescriptor<IssueLink>())
+    #expect(links.allSatisfy { $0.trackerAccount === account })
+    #expect(Set(links.map(\.issue)) == Set(SampleData.issues.prefix(2)))
+    for link in links {
+        let owner = link.block?.project ?? link.entry?.project
+        #expect(owner?.name == "Web shop")
+        #expect(throws: Never.self) { try IssueLink.checkLinkable(link.issue, from: link.trackerAccount, for: owner) }
+    }
+}
+
+@Test func `the sample history links each Web shop, Mobile app and Data platform entry, and adds no account`() throws {
+    let context = try seeded()
+    let sample = try context.fetch(FetchDescriptor<TimeEntry>())
+
+    try SampleData.seedHistory(into: context, now: now, calendar: prague)
+
+    let history = try context.fetch(FetchDescriptor<TimeEntry>()).filter { entry in !sample.contains { $0 === entry } }
+    let keys = ["Web shop": "ACM-412", "Mobile app": "ACM-413", "Data platform": "GLX-88"]
+    let linked = history.filter { $0.issueLink != nil }
+    try #require(Set(linked.compactMap(\.project?.name)) == Set(keys.keys))
+    for entry in history {
+        #expect(entry.issueLink?.key == entry.project.flatMap { keys[$0.name] })
+    }
+    // Web shop's from Acme's Jira, the others typed by hand.
+    #expect(linked.allSatisfy { $0.issueLink?.trackerAccount === $0.project?.trackerAccount })
+    #expect(try context.fetchCount(FetchDescriptor<IssueLink>()) == 3 + linked.count)
+    #expect(try context.fetchCount(FetchDescriptor<TrackerAccount>()) == 2)
+}
+
 // MARK: - The sample folders
 
 /// The sample set in memory with its folders below `root`, in a local store in memory.

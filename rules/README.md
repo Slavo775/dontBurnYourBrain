@@ -16,8 +16,8 @@ Which text wins when two disagree:
 | [roles/tester.md](roles/tester.md) | Checking the card in the running Dev build, and all tests | Tester |
 | [roles/reviewer.md](roles/reviewer.md) | Reading code and tests, privacy and safety first | Reviewer |
 | [roles/documenter.md](roles/documenter.md) | Keeping `docs/` in step | Documenter |
-| [code-style.md](code-style.md) | Swift 6, SwiftUI and SwiftData as this project writes them | Developer, Designer, Tester, Reviewer |
-| [testing.md](testing.md) | Who writes tests, what is worth testing, running the Dev build, checking a screen | Tester, Reviewer. Designer for "Running the Dev build" and "Checking a screen". Developer for "Running the Dev build", and for the points of "Checking a screen" below its note for the Developer, when it starts the app |
+| [code-style.md](code-style.md) | Swift 6, SwiftUI and SwiftData as this project writes them | Developer, Designer, Reviewer. Tester when it starts the Dev build or writes or changes a test |
+| [testing.md](testing.md) | Who writes tests, what is worth testing, running the Dev build, checking a screen | Tester: every section except "Running the Dev build" and "Checking a screen", and those two before any step that runs more than reading files, writing files in the worktree or in a temporary folder you made, building, the tests, the check, git and `gh`. Reviewer. Designer for "Running the Dev build" and "Checking a screen". Developer for "Who writes tests", for "Running the Dev build" under the Tester's condition, and, when it starts the app, for the points of "Checking a screen" below its note for the Developer |
 | [git.md](git.md) | Branches, worktrees, commits, pushing, pull requests, verdicts | Everyone |
 | [safety-and-privacy.md](safety-and-privacy.md) | The maintainer's Mac, the public repository, what the app itself may do | Everyone. The Reviewer reads it in full for every task |
 | [releases.md](releases.md) | What agents may do with versions and the Dev and Release builds | Everyone |
@@ -51,6 +51,13 @@ Subagents report to the Leader, and the Leader posts the comment for their step 
 - Each card gets its own branch and its own git worktree at `.worktrees/<branch>`. All roles work in that worktree. The main checkout, where the session started, stays as it is. See [git.md](git.md).
 - The rules are read from the main checkout: this `rules/` folder in the directory the session started in.
 - Build, run and test only the Dev variant. See [releases.md](releases.md).
+
+## How every role works
+
+- **Read before you answer.** Read each file, path, pull request or link that a message or a brief names, with your tools, before you answer or propose a change. Three are left out: the card's Trello link in a brief, which is there for reference only; a file you are asked to create; and a path that [safety-and-privacy.md](safety-and-privacy.md) or [releases.md](releases.md) keeps off limits, which is read only as those files allow. When one cannot be read, say so. A subagent then returns `NEEDS_DECISION`.
+- **When access or a tool fails,** run the diagnostics you are allowed to run yourself, and work from their output. Name a missing tool in one sentence, with the steps to install it. Do not retry it, and do not ask the owner to run diagnostics. A part the rules make optional, such as the board or the AI Session Lab brief, is handled as its own rule says. An Apple event timeout (−1712) is still retried once, as "Permissions and the system" in [safety-and-privacy.md](safety-and-privacy.md) says.
+- **Keep long output out of your context.** Pipe a command through `tail` or `grep`, write a long log to a file and search it, and read a file with an offset and a limit.
+- **A subagent never waits for the owner.** A delete of anything it did not make itself, or a bulk change to files or branches, that neither its brief nor its role's rules ask for is `NEEDS_DECISION`, returned before anything changes. The Leader asks the owner, as section 2 of [roles/leader.md](roles/leader.md) says.
 
 ## Who changes the rules
 

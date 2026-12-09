@@ -342,6 +342,7 @@ func `a tool path that is not absolute or holds a control character is refused`(
     ]
     let others: [HookInstallError] = [
         .alreadyInstalled, .notInstalled, .outsideAllowedFolder, .changedMeanwhile, .unsafeToolPath, .toolMissing,
+        .translocated,
     ]
 
     #expect(offers.allSatisfy { $0.offersManualLines })

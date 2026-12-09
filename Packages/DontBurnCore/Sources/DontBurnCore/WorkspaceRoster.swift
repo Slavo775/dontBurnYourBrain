@@ -5,7 +5,7 @@ import SwiftData
 ///
 /// A workspace is never deleted: its blocks and entries would go with it.
 /// Removing one archives it instead. The active workspaces keep a dense
-/// ``SchemaV2/Workspace/sortOrder`` from 0, which is also the order of quick
+/// ``SchemaV3/Workspace/sortOrder`` from 0, which is also the order of quick
 /// start and its number keys. Every operation saves the context.
 public struct WorkspaceRoster {
     /// The default block length of a new workspace, in minutes.
@@ -13,6 +13,9 @@ public struct WorkspaceRoster {
 
     /// The block lengths offered for a workspace, in minutes, shortest first.
     public static let blockLengthChoices = [25, 30, 45, 60, 90, 120, 180, 240]
+
+    /// The rounding steps offered for a workspace's time review, in minutes, shortest first.
+    public static let roundingStepChoices = [1, 5, 10, 15, 30, 60]
 
     /// How many workspaces get a quick start number key, 1 to 9.
     public static let quickStartKeyCount = 9
@@ -124,6 +127,13 @@ public struct WorkspaceRoster {
         blockLengthChoices.contains(minutes) ? blockLengthChoices : (blockLengthChoices + [minutes]).sorted()
     }
 
+    /// The rounding steps to offer when `minutes` is stored: the usual
+    /// ``roundingStepChoices``, with `minutes` added in its place when it is
+    /// not one of them, so a stored value is always shown and never lost.
+    public static func roundingStepChoices(including minutes: Int) -> [Int] {
+        roundingStepChoices.contains(minutes) ? roundingStepChoices : (roundingStepChoices + [minutes]).sorted()
+    }
+
     /// `items` with the elements at `offsets` moved to before `destination`.
     ///
     /// Offsets outside `items` are ignored, and `destination` is clamped to
@@ -139,5 +149,16 @@ public struct WorkspaceRoster {
         let destination = min(max(destination, 0), items.count)
         rest.insert(contentsOf: moving, at: destination - offsets.count(in: 0 ..< destination))
         return rest
+    }
+}
+
+public extension String {
+    /// Whether this name counts as none: it is empty or holds only whitespace,
+    /// such as spaces, tabs and line breaks.
+    ///
+    /// The name of a workspace, a project or a preset is stored as typed.
+    /// Only where it is shown does a blank one read as a name that is missing.
+    var isBlank: Bool {
+        allSatisfy(\.isWhitespace)
     }
 }

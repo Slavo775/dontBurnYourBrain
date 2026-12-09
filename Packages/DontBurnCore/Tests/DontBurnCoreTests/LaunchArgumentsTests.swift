@@ -107,3 +107,91 @@ func `appearance reads light and dark`(raw: String, appearance: Appearance) {
 func `appearance ignores any other value, so the app follows the system`(raw: String) {
     #expect(Appearance(rawValue: raw) == nil)
 }
+
+// MARK: - The stand-in for apps that are not installed
+
+@Test(arguments: [
+    ("com.googlecode.iterm2", [TerminalApp.iTerm2]),
+    ("com.apple.Terminal", [.terminal]),
+    ("com.microsoft.VSCode", [.visualStudioCode]),
+    ("com.todesktop.230313mzl4w4u92", [.cursor]),
+    ("com.apple.Terminal,com.googlecode.iterm2", [.terminal, .iTerm2]),
+    ("com.googlecode.iterm2,com.apple.Terminal", [.terminal, .iTerm2]),
+] as [(String, [TerminalApp])])
+func `the not-installed stand-in names each app by its bundle identifier, separated by commas`(
+    raw: String, apps: [TerminalApp],
+) {
+    #expect(InstalledStandIn.notInstalled(from: raw) == Set(apps))
+}
+
+@Test func `the not-installed stand-in can name every app at once, within its length limit`() {
+    let every = TerminalApp.allCases.map(\.rawValue).joined(separator: ",")
+
+    #expect(every.utf8.count <= InstalledStandIn.maximumLength)
+    #expect(InstalledStandIn.notInstalled(from: every) == Set(TerminalApp.allCases))
+}
+
+@Test(arguments: [
+    ("com.apple.Terminal,,com.googlecode.iterm2", [TerminalApp.terminal, .iTerm2]),
+    (",com.apple.Terminal,", [.terminal]),
+    ("com.apple.Terminal,com.apple.Terminal", [.terminal]),
+    ("com.apple.Terminal,com.example.unknown", [.terminal]),
+    ("com.example.unknown,com.googlecode.iterm2,Terminal", [.iTerm2]),
+] as [(String, [TerminalApp])])
+func `the not-installed stand-in skips empty and unknown names, and names an app once`(
+    raw: String, apps: [TerminalApp],
+) {
+    #expect(InstalledStandIn.notInstalled(from: raw) == Set(apps))
+}
+
+@Test(arguments: [
+    "",
+    ",",
+    ",,,",
+    "Terminal",
+    "iTerm2",
+    "com.apple.terminal",
+    "COM.GOOGLECODE.ITERM2",
+    " com.apple.Terminal",
+    "com.apple.Terminal ",
+    "com.apple.Terminal\n",
+    "com.apple.Terminal , com.googlecode.iterm2",
+    "com.apple.Terminal;com.googlecode.iterm2",
+    "com.apple.Terminal com.googlecode.iterm2",
+    "com.apple.Terminal.app",
+    "xcom.apple.Terminal",
+    "com.apple",
+    "com.apple.Terminal\u{0}",
+    "com.apple.Termin\u{430}l",
+])
+func `the not-installed stand-in matches a bundle identifier only exactly`(raw: String) {
+    #expect(InstalledStandIn.notInstalled(from: raw).isEmpty)
+}
+
+@Test func `the not-installed stand-in reads a value of exactly its length limit`() {
+    let terminal = TerminalApp.terminal.rawValue
+    let padded = String(repeating: ",", count: InstalledStandIn.maximumLength - terminal.utf8.count) + terminal
+
+    #expect(padded.utf8.count == InstalledStandIn.maximumLength)
+    #expect(InstalledStandIn.notInstalled(from: padded) == [.terminal])
+}
+
+@Test func `the not-installed stand-in names nothing when its value is longer than the limit`() {
+    let terminal = TerminalApp.terminal.rawValue
+    let oneOver = String(repeating: ",", count: InstalledStandIn.maximumLength + 1 - terminal.utf8.count) + terminal
+    let huge = String(repeating: "com.apple.Terminal,", count: 100_000)
+
+    #expect(oneOver.utf8.count == InstalledStandIn.maximumLength + 1)
+    #expect(InstalledStandIn.notInstalled(from: oneOver).isEmpty)
+    #expect(InstalledStandIn.notInstalled(from: huge).isEmpty)
+}
+
+@Test func `the not-installed stand-in counts the limit in bytes, not characters`() {
+    // Three bytes each, so the value is over the limit in bytes and under it in characters.
+    let wide = String(repeating: "\u{2026}", count: 43) + ","
+    let raw = wide + TerminalApp.iTerm2.rawValue
+
+    #expect(raw.count < InstalledStandIn.maximumLength)
+    #expect(raw.utf8.count > InstalledStandIn.maximumLength)
+    #expect(InstalledStandIn.notInstalled(from: raw).isEmpty)
+}

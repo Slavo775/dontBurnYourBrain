@@ -24,14 +24,6 @@ private func plan(_ desk: Desk, at now: Date, settings: AlertSettings = .standar
     )
 }
 
-/// A desk whose Acme follows a waiting 25/5 and runs a block of `minutes` from nine.
-private func runningOnWaiting(minutes: Int = 60) throws -> Desk {
-    let desk = try Desk()
-    try desk.acmeFollows(waitingPreset())
-    try desk.engine.start(desk.acme, minutes: minutes, at: nine)
-    return desk
-}
-
 // MARK: - The sound
 
 struct AlertDueInARhythmTests {
@@ -201,6 +193,19 @@ struct AlertPlanInARhythmTests {
         // Three minutes of the break's window are left.
         #expect(try plan(desk, at: at(42.9)).map(\.date) == [at(88)])
         #expect(try plan(desk, at: at(43)).map(\.date) == [at(88), at(68)])
+    }
+
+    @Test func `with the clock moved back while a break is due no focus end is planned`() throws {
+        let desk = try runningOn25()
+        try desk.engine.pause(at: at(27))
+        try desk.engine.resume(at: at(27.5))
+
+        // The break is still due, and its start lies ahead of the clock, so
+        // only the due break keeps that start out of the plan.
+        let rhythm = try #require(try desk.engine.rhythm(at: at(24)))
+        #expect(rhythm.isBreakDue)
+        #expect(try #require(rhythm.nextBreak).start > at(24))
+        #expect(try plan(desk, at: at(24)).map(\.kind) == [.blockEnd])
     }
 
     @Test func `while a break that waits is due only the block's end is planned`() throws {

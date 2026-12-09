@@ -38,7 +38,15 @@ public enum HookInstallError: Error, Equatable, Sendable {
     case unsafeToolPath
     /// The hook tool is missing from this copy of the app.
     case toolMissing
-    /// A file could not be written. The settings file is unchanged.
+    /// macOS runs this copy of the app from a temporary place, as it does for
+    /// an app opened where it was downloaded, so a hook's command would be gone
+    /// once the app quits.
+    case translocated
+    /// A file could not be written. The settings file is unchanged, except in
+    /// one case: when installing again over a stale install, the new record
+    /// could not be renamed over the old one after the settings file was
+    /// written, which only a disk error causes. The file then already runs
+    /// this copy's command, while the record still names the old one.
     case writeFailed
 
     /// Whether the user is shown the lines to change by hand.
@@ -47,7 +55,7 @@ public enum HookInstallError: Error, Equatable, Sendable {
         case .missing, .notAFile, .unreadable, .tooLarge, .notJSONObject, .unusualFormatting,
              .hooksNotObjectOfLists, .hardLinked, .writeFailed: true
         case .alreadyInstalled, .notInstalled, .outsideAllowedFolder, .changedMeanwhile, .unsafeToolPath,
-             .toolMissing: false
+             .toolMissing, .translocated: false
         }
     }
 }
@@ -59,6 +67,8 @@ public struct HookCommand: Equatable, Sendable {
     public let text: String
     /// The tool's absolute path.
     public let toolPath: String
+    /// The tool's absolute path in single quotes, as the command starts.
+    public let quotedPath: String
     /// The tool's file name, which marks a hook of this app in any settings file.
     public let toolName: String
 
@@ -66,16 +76,23 @@ public struct HookCommand: Equatable, Sendable {
     ///
     /// Release names no target, so the hook reaches the daily copy. Throws
     /// ``HookInstallError/unsafeToolPath`` when `toolPath` is not absolute,
-    /// has no file name, or holds a control character such as a newline.
+    /// has no file name, or holds a control character such as a newline, and
+    /// ``HookInstallError/translocated`` when a folder on it is named
+    /// `AppTranslocation`, as in every path macOS runs a translocated app from.
     public init(toolPath: String, target: HookTarget) throws {
         let name = (toolPath as NSString).lastPathComponent
         guard toolPath.hasPrefix("/"), !name.isEmpty, name != "/",
               !toolPath.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F })
         else { throw HookInstallError.unsafeToolPath }
+        // No public API tells a translocated app, but every path it runs from
+        // passes through a folder of this name.
+        guard !toolPath.split(separator: "/").contains("AppTranslocation") else {
+            throw HookInstallError.translocated
+        }
         // Inside single quotes only a single quote is special. It closes the
         // quotes, adds an escaped quote, and opens them again.
-        let quoted = "'" + toolPath.replacing("'", with: #"'\''"#) + "'"
-        text = target == .dev ? quoted + " --target dev" : quoted
+        quotedPath = "'" + toolPath.replacing("'", with: #"'\''"#) + "'"
+        text = target == .dev ? quotedPath + " --target dev" : quotedPath
         self.toolPath = toolPath
         toolName = name
     }
@@ -151,10 +168,11 @@ public enum HookSettings {
     /// the containers that install created once they are empty.
     ///
     /// A group is removed only from the list of an event in
-    /// ``HookEvent/handledNames``, the lists the install writes to, and only
-    /// when every hook in it runs exactly `command`.
+    /// ``HookEvent/handledNames`` or `createdEvents`, the lists the install
+    /// writes to, and only when every hook in it runs exactly `command`.
     /// An event list is removed only when it is in `createdEvents` and is
-    /// empty, and `hooks` only when `createdHooks` and it is empty. When
+    /// empty, and `hooks` only when `createdHooks` and it is empty. A name in
+    /// `createdEvents` without a list is passed over. When
     /// `wasEmpty` and nothing else is left, the result has zero bytes. Every
     /// other key, list and group is kept as it is. When no group runs
     /// `command`, `data` comes back unchanged. Throws the errors of ``checked(_:)``.
@@ -168,9 +186,12 @@ public enum HookSettings {
         var text = try SettingsText(data)
         guard var hooks = text.members["hooks"]?.members else { return data }
         var removed = 0
-        // Only the lists the install writes to. ponytail: an event dropped
-        // from the list later keeps an older install's group there.
-        let events = Set(HookEvent.handledNames.map { Array($0.utf8) })
+        // Only the lists the install writes to. A list it created counts too,
+        // for an install by a version that handled an event this one does not.
+        // ponytail: such a version's group in a list it did not create stays,
+        // and installing again then refuses the file. Recording every event an
+        // install writes to would lift it.
+        let events = Set((HookEvent.handledNames + createdEvents).map { Array($0.utf8) })
         for index in hooks.indices where events.contains(Array(hooks[index].key.utf8)) {
             if let groups = hooks[index].value.values {
                 let kept = groups.filter { !isOwn($0, command: command) }
@@ -197,15 +218,6 @@ public enum HookSettings {
     @discardableResult
     public static func checked(_ data: Data) throws -> Data {
         try SettingsText(data).data
-    }
-
-    /// Whether the list of an event in ``HookEvent/handledNames`` in the
-    /// settings `data` has no group that runs exactly `command`, as after an
-    /// install by a version that handled fewer events. `false` when `data` is
-    /// not a JSON object, since nothing can be told then.
-    public static func lacksAnEvent(command: String, in data: Data) -> Bool {
-        // Text that cannot be read tells nothing either way.
-        events(runningOnly: command, in: data).map { $0.count < HookEvent.handledNames.count } ?? false
     }
 
     /// The events in ``HookEvent/handledNames`` whose list in the settings

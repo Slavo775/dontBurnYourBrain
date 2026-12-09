@@ -24,12 +24,13 @@
 ## The pull request
 
 - Opened with `gh pr create`. The title is a Conventional Commit. The body has the card's link, what changed, and how it was checked.
+- **A body or a comment, a verdict included, goes through a file.** Write it to a file outside the repository, such as one made with `mktemp`, and pass its path: `gh pr create --body-file <path>`, `gh pr edit <n> --body-file <path>`, `gh pr comment <n> --body-file <path>`. Never `-` or stdin, even where a tool's own guide shows it. Then read it back, with `gh pr view <n> --json body` or `gh pr view <n> --json comments`, and check that it holds the text you wrote.
 - Docs go into the same pull request.
 - Nobody merges but the Release master, after the owner's yes.
 
 ## Verdicts
 
-The Tester and the Reviewer post their verdict as a comment on the pull request, because all agents share one GitHub account and cannot approve. The first line names the commit it was given on:
+The Tester and the Reviewer post their verdict as a comment on the pull request, because all agents share one GitHub account and cannot approve. It goes through a file, as "The pull request" above says. The first line names the commit it was given on:
 
 ```
 APPROVE: <short reason> (on <short sha>)

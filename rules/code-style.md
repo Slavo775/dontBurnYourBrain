@@ -39,6 +39,7 @@ The compiler runs in Swift 6 mode with warnings as errors, SwiftFormat owns the 
 - Never block to wait for async work: no `DispatchSemaphore`, no `DispatchGroup.wait()`, no sleeping.
 - Global and static state is a `let` constant or belongs to an actor.
 - `@unchecked Sendable`, `nonisolated(unsafe)` and `@preconcurrency` each need a comment that says why it is safe. The Reviewer checks every one.
+- State that guards a write to another service, such as "in flight" or "maybe made", lives in `DontBurnCore` or in one object per store, never in a view's `@State`, because the work can outlive the view. It is read again right before the write. A failure counts as "nothing was written" only when it proves it. Otherwise, such as after a timeout once the request went out, an answer that cannot be read, or a 5xx, the next try looks for the write first.
 
 ## SwiftUI
 
@@ -67,3 +68,4 @@ The compiler runs in Swift 6 mode with warnings as errors, SwiftFormat owns the 
 - **A `TimelineView` in a `MenuBarExtra` label hangs the app at launch.** Drive the label from a `Timer` scheduled in the `.common` run loop modes. See "Limits" under "Menu bar item" in `docs/spec/design.md`.
 - **`MenuBarExtra` drops a `Text` label's font, `.monospacedDigit()` and `.accessibilityLabel`.** Draw the label as one image, and not as a template image: a template image is drawn in one color and would lose the workspace's dot. Make it with `NSImage(size:flipped:drawingHandler:)`, whose handler runs each time the menu bar draws the item, in the menu bar's own appearance, with `NSColor.labelColor` ink and the workspace color for the dot. Set its `accessibilityDescription`, and give the item's button the same accessibility title. See the same "Limits".
 - **`JSONEncoder` with `.iso8601` dates drops fractions of a second.** Anything that compares times written that way needs a strategy that keeps them.
+- **A `TextField` or `SecureField` in a `.formStyle(.grouped)` form cannot be seen while empty unless it has a prompt.** It is drawn borderless and right-aligned. Give every text field there a `prompt:` from the string catalog, as `EntryForm` does, and check the form while it is empty, before any field has focus.

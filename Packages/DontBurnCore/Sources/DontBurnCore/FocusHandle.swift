@@ -41,11 +41,18 @@ public extension AgentSession {
     /// by, or `nil` when the session gets no Focus button: it names no
     /// terminal or editor the app knows, as a remote or container session
     /// does, or the hook sent no handle of the right shape for Terminal or
-    /// iTerm2. A session in VS Code or Cursor always has one.
+    /// iTerm2, or it runs inside tmux or GNU screen. Otherwise a session in
+    /// VS Code or Cursor always has one.
+    ///
+    /// Inside a multiplexer the tty is the multiplexer's own, which no tab
+    /// holds, and the terminal's bundle identifier and `ITERM_SESSION_ID`
+    /// are those its server started with, so they can name another tab, or
+    /// even another terminal or editor.
     ///
     /// Checked here, where it is used, so a session read back from the file is checked too.
     var focusHandle: FocusHandle? {
-        switch terminalBundleIdentifier.flatMap(TerminalApp.init(rawValue:)) {
+        guard isInsideMultiplexer != true else { return nil }
+        return switch terminalBundleIdentifier.flatMap(TerminalApp.init(rawValue:)) {
         case .iTerm2: tabID.flatMap { UUID(uuidString: $0) == nil ? nil : .iTerm2(sessionID: $0) }
         case .terminal: tty.flatMap { FocusHandle.isTTYName($0) ? .terminal(tty: $0) : nil }
         case .visualStudioCode: .editor(.visualStudioCode)
@@ -128,6 +135,9 @@ public enum AutomationPermission: Equatable, Sendable {
     case notAsked
     /// The terminal is not running, so macOS cannot tell.
     case notRunning
+    /// The terminal is not installed. macOS answers as for ``notRunning``,
+    /// so the app reads this from whether an app has the bundle identifier.
+    case notInstalled
     /// Not read yet, or an answer the app does not know.
     case unknown
 

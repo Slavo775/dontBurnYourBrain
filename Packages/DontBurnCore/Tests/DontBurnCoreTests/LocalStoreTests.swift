@@ -23,14 +23,14 @@ private func neverSynced(_ configuration: ModelConfiguration) -> Bool {
     #expect(neverSynced(local))
 }
 
-@Test func `the local store in memory keeps only folders and is never synced`() throws {
+@Test func `the local store in memory keeps only folders and calendar choices, and is never synced`() throws {
     let container = try ModelStore.localInMemory()
     let configuration = try #require(container.configurations.first)
 
     #expect(container.configurations.count == 1)
     #expect(configuration.isStoredInMemoryOnly)
     #expect(neverSynced(configuration))
-    #expect(Set(container.schema.entities.map(\.name)) == ["ProjectFolder"])
+    #expect(Set(container.schema.entities.map(\.name)) == ["ProjectFolder", "CalendarChoice"])
 }
 
 @Test func `the local store on disk is Local.store beside the synced store, and is never synced`() throws {
@@ -58,17 +58,29 @@ private func neverSynced(_ configuration: ModelConfiguration) -> Bool {
     #expect(try ModelContext(ModelStore.localInMemory()).fetchCount(FetchDescriptor<ProjectFolder>()) == 0)
 }
 
-@Test func `the local schema is its own first version and follows the sync-ready model rules`() {
+@Test func `the local schema moves lightly from version 1 to 2 and follows the sync-ready model rules`() throws {
     let schema = ModelStore.localSchema
     let folder = schema.entities.first { $0.name == "ProjectFolder" }
 
     #expect(LocalSchemaV1.versionIdentifier == Schema.Version(1, 0, 0))
-    #expect(LocalMigrationPlan.schemas.count == 1)
-    #expect(LocalMigrationPlan.stages.isEmpty)
+    #expect(LocalSchemaV2.versionIdentifier == Schema.Version(2, 0, 0))
+    let expected: [any VersionedSchema.Type] = [LocalSchemaV1.self, LocalSchemaV2.self]
+    #expect(LocalMigrationPlan.schemas.map { ObjectIdentifier($0) } == expected.map { ObjectIdentifier($0) })
+    #expect(LocalMigrationPlan.stages.count == 1)
+    let stage = try #require(LocalMigrationPlan.stages.first)
+    if case let .lightweight(fromVersion: source, toVersion: destination) = stage {
+        #expect(ObjectIdentifier(source) == ObjectIdentifier(LocalSchemaV1.self))
+        #expect(ObjectIdentifier(destination) == ObjectIdentifier(LocalSchemaV2.self))
+    } else {
+        Issue.record("The stage from version 1 to version 2 is not lightweight")
+    }
     #expect(Set(folder?.attributes.map(\.name) ?? []) == ["id", "projectID", "path"])
     #expect(folder?.relationships.isEmpty == true)
-    #expect(folder?.attributes.allSatisfy { $0.defaultValue != nil || $0.isOptional } == true)
-    #expect(folder?.uniquenessConstraints.isEmpty == true)
+    #expect(schema.entities.allSatisfy { entity in
+        entity.attributes.allSatisfy { ($0.defaultValue != nil || $0.isOptional) && !$0.isUnique }
+            && entity.relationships.allSatisfy { $0.isOptional && ($0.inverseName != nil || $0.inverseKeyPath != nil) }
+            && entity.uniquenessConstraints.isEmpty
+    })
 }
 
 // MARK: - After a restart
@@ -143,10 +155,12 @@ private func pathAttributes(in schema: Schema) -> [String] {
     #expect(!ModelStore.schema.entities.contains { $0.name == "ProjectFolder" })
 }
 
-@Test func `the synced project keeps only its name, order and two switches`() throws {
+@Test func `the synced project keeps only its name, order, two switches and tracker scope`() throws {
     let project = try #require(ModelStore.schema.entities.first { $0.name == "Project" })
 
-    #expect(Set(project.attributes.map(\.name)) == ["id", "name", "sortOrder", "isArchived", "isTimeTracked"])
+    #expect(Set(project.attributes.map(\.name)) == [
+        "id", "name", "sortOrder", "isArchived", "isTimeTracked", "trackerScope",
+    ])
 }
 
 @Test func `the path walk finds the local store's path`() {
@@ -173,16 +187,22 @@ private func rows(of query: String, in database: OpaquePointer?) throws -> [[Str
     var statement: OpaquePointer?
     defer { sqlite3_finalize(statement) }
     guard sqlite3_prepare_v2(database, query, -1, &statement, nil) == SQLITE_OK else {
-        throw StoreReadError(message: "Could not read \(query)")
+        throw StoreReadError(message: "Could not read \(query): \(String(cString: sqlite3_errmsg(database)))")
     }
     var found: [[String]] = []
-    while sqlite3_step(statement) == SQLITE_ROW {
+    var step = sqlite3_step(statement)
+    while step == SQLITE_ROW {
         let columns = 0 ..< sqlite3_column_count(statement)
         found.append(columns.compactMap { column in
             guard sqlite3_column_type(statement, column) == SQLITE_TEXT,
                   let text = sqlite3_column_text(statement, column) else { return nil }
             return String(cString: text)
         })
+        step = sqlite3_step(statement)
+    }
+    // A read that stops early, such as on a locked file, must not pass as a shorter table.
+    guard step == SQLITE_DONE else {
+        throw StoreReadError(message: "Could not read all of \(query): \(String(cString: sqlite3_errmsg(database)))")
     }
     return found
 }
@@ -199,23 +219,155 @@ private func storeBytes(_ name: String, in directory: String) throws -> [Data] {
         let directory = temporary.path("Store")
         let directoryURL = URL(filePath: directory, directoryHint: .isDirectory)
         let root = temporary.url.appending(path: "sample", directoryHint: .isDirectory)
-        do {
-            let synced = try ModelContext(ModelStore.onDisk(in: directoryURL))
-            let local = try ModelContext(ModelStore.localOnDisk(in: directoryURL))
-            try SampleData.seed(into: synced, now: sampleNow)
-            try SampleData.seedFolders(into: local, projects: synced, root: root)
-            #expect(try local.fetchCount(FetchDescriptor<ProjectFolder>()) == 5)
-        }
+        let synced = try ModelContext(ModelStore.onDisk(in: directoryURL))
+        let local = try ModelContext(ModelStore.localOnDisk(in: directoryURL))
+        try SampleData.seed(into: synced, now: sampleNow)
+        try SampleData.seedFolders(into: local, projects: synced, root: root)
+        #expect(try local.fetchCount(FetchDescriptor<ProjectFolder>()) == 5)
         let marker = Data((temporary.path as NSString).lastPathComponent.utf8)
+        let syncedPath = (directory as NSString).appendingPathComponent(ModelStore.fileName)
+        let localPath = (directory as NSString).appendingPathComponent(ModelStore.localFileName)
 
-        let syncedTexts = try storedTexts(at: (directory as NSString).appendingPathComponent(ModelStore.fileName))
-        #expect(syncedTexts.contains("Web shop"))
-        #expect(syncedTexts.filter { $0.hasPrefix("/") || $0.hasPrefix("~") } == [])
-        #expect(try storeBytes(ModelStore.fileName, in: directory).allSatisfy { $0.range(of: marker) == nil })
+        // Both stores stay open, every change saved, until their files are read.
+        // A store whose container is let go can be closed later, on another
+        // thread, and a read during that close finds the database locked.
+        try withExtendedLifetime((synced, local)) {
+            let syncedTexts = try storedTexts(at: syncedPath)
+            #expect(syncedTexts.contains("Web shop"))
+            #expect(syncedTexts.filter { $0.hasPrefix("/") || $0.hasPrefix("~") } == [])
+            #expect(try storeBytes(ModelStore.fileName, in: directory).allSatisfy { $0.range(of: marker) == nil })
 
-        // The same reading finds the paths where they belong, in the local store.
-        let localTexts = try storedTexts(at: (directory as NSString).appendingPathComponent(ModelStore.localFileName))
-        #expect(localTexts.count { $0.hasPrefix("/private/var/") } == 5)
-        #expect(try storeBytes(ModelStore.localFileName, in: directory).contains { $0.range(of: marker) != nil })
+            // The same reading finds the paths where they belong, in the local store.
+            let localTexts = try storedTexts(at: localPath)
+            #expect(localTexts.count { $0.hasPrefix("/private/var/") } == 5)
+            #expect(try storeBytes(ModelStore.localFileName, in: directory).contains { $0.range(of: marker) != nil })
+        }
+    }
+}
+
+// MARK: - No meeting reaches the synced store
+
+/// Every attribute of `schema` whose name speaks of a title, a subject, a
+/// meeting, an event or someone invited to one.
+private func meetingAttributes(in schema: Schema) -> [String] {
+    let words = ["title", "subject", "summary", "meeting", "event", "attendee", "invite", "participant", "organizer"]
+    return schema.entities.flatMap { entity in
+        entity.attributes
+            .filter { attribute in words.contains { attribute.name.lowercased().contains($0) } }
+            .map { "\(entity.name).\($0.name)" }
+    }
+}
+
+@Test func `no attribute of either store could hold a meeting's title or attendees`() {
+    // The one title the synced store keeps is a linked issue's, from its tracker.
+    // The two event attributes hold only an event's key: EventKit's identifier
+    // and the occurrence's original start. One links a meeting entry to the
+    // event it was made from, so the meeting counts as taken. The other links
+    // a "worked anyway" mark to its Out of office entry. Neither holds a title
+    // or attendee: the only title a meeting entry keeps is its note, as the
+    // owner chose, and time off keeps none.
+    #expect(meetingAttributes(in: ModelStore.schema).sorted() == [
+        "IssueLink.title", "TimeEntry.calendarEventKey", "TimeOff.calendarEventKey",
+    ])
+    #expect(meetingAttributes(in: ModelStore.localSchema) == [])
+    #expect(!ModelStore.schema.entities.contains { entity in
+        ["calendar", "meeting", "event", "attendee"].contains { entity.name.lowercased().contains($0) }
+    })
+}
+
+@Test func `the local store keeps for a calendar only its identifier, whether it counts, and its workspace`() throws {
+    let choice = try #require(ModelStore.localSchema.entities.first { $0.name == "CalendarChoice" })
+
+    #expect(Set(choice.attributes.map(\.name)) == ["id", "calendarID", "isCounted", "workspaceID"])
+    #expect(choice.relationships.isEmpty)
+}
+
+@Test func `with the sample data, folders and calendar choices seeded, no meeting title is in either store`() throws {
+    try withTemporaryFolder { temporary in
+        let directory = temporary.path("Store")
+        let directoryURL = URL(filePath: directory, directoryHint: .isDirectory)
+        let synced = try ModelContext(ModelStore.onDisk(in: directoryURL))
+        let local = try ModelContext(ModelStore.localOnDisk(in: directoryURL))
+        try SampleData.seed(into: synced, now: sampleNow)
+        let root = temporary.url.appending(path: "sample", directoryHint: .isDirectory)
+        try SampleData.seedFolders(into: local, projects: synced, root: root)
+        let workspace = try #require(synced.fetch(FetchDescriptor<Workspace>()).first)
+        for calendar in SampleData.calendars {
+            local.insert(CalendarChoice(calendarID: calendar.id, isCounted: true, workspaceID: workspace.id))
+        }
+        try local.save()
+        let titles = SampleData.meetings(on: sampleNow, in: prague).map(\.title)
+        #expect(titles.count == 6)
+
+        // Both stores stay open, every change saved, until their files are read.
+        try withExtendedLifetime((synced, local)) {
+            for name in [ModelStore.fileName, ModelStore.localFileName] {
+                let texts = try storedTexts(at: (directory as NSString).appendingPathComponent(name))
+                #expect(texts.filter { titles.contains($0) } == [], "\(name)")
+                #expect(try storeBytes(name, in: directory).allSatisfy { bytes in
+                    titles.allSatisfy { bytes.range(of: Data($0.utf8)) == nil }
+                }, "\(name)")
+            }
+            // The same reading finds what the local store keeps: each calendar's identifier.
+            let localPath = (directory as NSString).appendingPathComponent(ModelStore.localFileName)
+            #expect(try Set(storedTexts(at: localPath)).isSuperset(of: SampleData.calendars.map(\.id)))
+        }
+    }
+}
+
+// MARK: - A local store from 0.4.0
+
+/// The local migration plan of v0.2.0 to v0.4.0, which knew only version 1.
+private enum ReleasedLocalPlan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] {
+        [LocalSchemaV1.self]
+    }
+
+    static var stages: [MigrationStage] {
+        []
+    }
+}
+
+@Test func `a local store from 0.4.0 opens in version 2 with its folders intact, and keeps calendar choices`() throws {
+    try withTemporaryFolder { temporary in
+        let directory = temporary.url.appending(path: "Store", directoryHint: .isDirectory)
+        let webShop = UUID()
+        let dataPlatform = UUID()
+        let written = [
+            ProjectFolder(projectID: dataPlatform, path: "~/code/globex-data"),
+            ProjectFolder(projectID: webShop, path: "~/code/acme-web"),
+            ProjectFolder(projectID: webShop, path: "~/code/acme-web-admin"),
+        ]
+        let writtenIDs = written.map(\.id)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let schema = Schema(versionedSchema: LocalSchemaV1.self)
+            let url = directory.appending(path: ModelStore.localFileName)
+            let configuration = ModelConfiguration("Local", schema: schema, url: url, cloudKitDatabase: .none)
+            let released = try ModelContext(
+                ModelContainer(for: schema, migrationPlan: ReleasedLocalPlan.self, configurations: configuration),
+            )
+            written.forEach(released.insert)
+            try released.save()
+        }
+
+        do {
+            let local = try ModelContext(ModelStore.localOnDisk(in: directory))
+            let folders = try local.fetch(FetchDescriptor<ProjectFolder>(sortBy: [SortDescriptor(\.path)]))
+            #expect(folders.map(\.id) == [writtenIDs[1], writtenIDs[2], writtenIDs[0]])
+            #expect(folders.map(\.path) == ["~/code/acme-web", "~/code/acme-web-admin", "~/code/globex-data"])
+            #expect(folders.map(\.projectID) == [webShop, webShop, dataPlatform])
+            #expect(try local.fetchCount(FetchDescriptor<CalendarChoice>()) == 0)
+            local.insert(CalendarChoice(calendarID: "sample-acme-team", isCounted: true, workspaceID: acmeWorkspace))
+            local.insert(CalendarChoice(calendarID: "sample-globex-projects", isCounted: false, workspaceID: nil))
+            try local.save()
+        }
+
+        let local = try ModelContext(ModelStore.localOnDisk(in: directory))
+        let choices = try local.fetch(FetchDescriptor<CalendarChoice>(sortBy: [SortDescriptor(\.calendarID)]))
+        #expect(choices.map(\.calendarID) == ["sample-acme-team", "sample-globex-projects"])
+        #expect(choices.map(\.isCounted) == [true, false])
+        #expect(choices.map(\.workspaceID) == [acmeWorkspace, nil])
+        #expect(try local.fetchCount(FetchDescriptor<ProjectFolder>()) == 3)
     }
 }

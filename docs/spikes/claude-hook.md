@@ -211,12 +211,92 @@ The product rules behind these, that hooks are reversible and are installed only
 
 How the hook tool chooses between the two builds is set in [docs/process/releases.md](../process/releases.md), and the rule for agents is in [rules/releases.md](../../rules/releases.md). The spike adds these points for phase 3:
 
-- Real profiles get `dontburn-hook` with no target, which reaches the Release app. Scratch projects get `dontburn-hook --target dev` or `DONTBURN_TARGET=dev`. *24 Nov 2026:* card #48 takes a target only from no arguments or exactly `--target dev` or `--target release`. Any other form, such as `--target=dev`, sends nothing. *24 Nov 2026:* card #49 puts the tool inside the app, at `Contents/Helpers/dontburn-hook`, and writes that absolute path in single quotes. The Release build writes no target. The Dev build writes `--target dev`, and installs only into a stand-in folder, never into a real profile ([dev-setup.md](../spec/dev-setup.md#launch-arguments)).
+- Real profiles get `dontburn-hook` with no target, which reaches the Release app. Scratch projects get `dontburn-hook --target dev` or `DONTBURN_TARGET=dev`. *24 Nov 2026:* card #48 takes a target only from no arguments or exactly `--target dev` or `--target release`. Any other form, such as `--target=dev`, sends nothing. *24 Nov 2026:* card #49 puts the tool inside the app, at `Contents/Helpers/dontburn-hook`, and writes that absolute path in single quotes. The Release build writes no target. The Dev build writes `--target dev`, and installs only into a stand-in folder, never into a real profile ([dev-setup.md](../spec/dev-setup.md#launch-arguments)). *7 Dec 2026:* card #139 adds the `run` and `status` commands, which follow the same target rule as `issue` and print the app's answer ([design.md](../spec/design.md#command-bar)).
 - The tool derives its channel from the bundle identifier, such as a socket under `~/Library/Application Support/<bundle id>/`. *24 Nov 2026:* card #48 made it `Hook.socket`, a Unix datagram socket in that folder, and the tool sends each event as one datagram ([tech-stack.md](../spec/tech-stack.md#architecture)).
 - When the channel is missing or refuses the connection, the tool exits 0 at once. The app may not be running, and a session must never wait for it. *24 Nov 2026:* card #48 sends without waiting. With no app, a socket left behind or a full queue, the event is lost.
-- It prints nothing. Anything a `SessionStart` or `UserPromptSubmit` hook prints goes into Claude's context.
+- It prints nothing for a hook event. Anything a `SessionStart` or `UserPromptSubmit` hook prints goes into Claude's context. *2 Dec 2026:* card #106 adds the `issue` command, which reads no stdin and prints one line on stderr only when it refuses its arguments, then exits 64. It never names the title or the address, and a refusal is not a hook event.
 - It finishes well under 100 ms. All `SessionEnd` hooks share a budget of 1.5 seconds. *24 Nov 2026:* card #48 measured the Debug build, 50 calls at a time with an event of 300 to 371 bytes: median 11 to 14 ms, p90 about 16 ms, at most 30 ms, whether the app ran or not. An empty command took 5 to 8 ms in the same harness. A 3 MB event took 26 ms.
-- It sends only the fields listed in the next section. *24 Nov 2026:* card #48 sends fewer, the fields of `HookEvent` from card #47. From the event: `hook_event_name`, `session_id`, `cwd`, `transcript_path`, `source`, `notification_type`, `agent_type`, and the `type` of each entry in `background_tasks`. From the environment: `CLAUDE_CONFIG_DIR`, `__CFBundleIdentifier` and `ITERM_SESSION_ID`. From the process: the `claude` pid from `CLAUDE_PID`, and its tty. *30 Nov 2026:* card #53 adds `agent_id`, which the app only compares and never shows or logs.
+- It sends only the fields listed in the next section. *24 Nov 2026:* card #48 sends fewer, the fields of `HookEvent` from card #47. From the event: `hook_event_name`, `session_id`, `cwd`, `transcript_path`, `source`, `notification_type`, `agent_type`, and the `type` of each entry in `background_tasks`. From the environment: `CLAUDE_CONFIG_DIR`, `__CFBundleIdentifier` and `ITERM_SESSION_ID`. From the process: the `claude` pid from `CLAUDE_PID`, and its tty. *30 Nov 2026:* card #53 adds `agent_id`, which the app only compares and never shows or logs. *1 Dec 2026:* card #89 adds `inside_multiplexer` to the environment it sends: `true` when `TMUX` or `STY` is set, even to an empty value, and absent otherwise. Their values are never sent ([terminal-focus.md](terminal-focus.md#card-89-sessions-inside-tmux-or-screen)). *2 Dec 2026:* card #106 adds `reason` from the event ([card #106](#card-106-clear-compact-and-a-resume)).
+
+## Card #106: `/clear`, `/compact` and a resume
+
+*2 Dec 2026.* Tested with Claude Code 2.1.334 on macOS 27.2.1, in a scratch project in a new temporary folder, with the default profile and `CLAUDE_CONFIG_DIR` unset. `/compact`, `/clear` and `/resume` ran in an interactive `claude` in an iTerm2 window the test opened. The resumes from the shell ran with `claude -p`. A logging hook kept only each event's name, `source`, `reason` and `session_id`, with `CLAUDE_PID` and `CLAUDE_CODE_SESSION_ID` from its environment. A script that the agent ran through its Bash tool logged `CLAUDE_PID` and `CLAUDE_CODE_SESSION_ID` as the Bash tool sees them.
+
+| What | Events, in order | Session id | `claude` process |
+|---|---|---|---|
+| `/compact` | `SessionStart` with `source` `compact` | Unchanged | Unchanged |
+| `/clear` | `SessionEnd` with `reason` `clear` under the old id, then `SessionStart` with `source` `clear` under the new id, in the same second | New | Unchanged |
+| `/resume <id>` in a running `claude` | `SessionEnd` with `reason` `resume` under the id it leaves, then `SessionStart` with `source` `resume` under the resumed id | The resumed session's own id | Unchanged |
+| `claude --resume <id> -p` from the shell | `SessionStart` with `source` `resume` | The resumed id, unchanged | New |
+| `claude --continue -p` from the shell | `SessionStart` with `source` `resume` | The last session's id, unchanged | New |
+| `/exit` | `SessionEnd` with `reason` `prompt_input_exit` | | |
+
+- **`CLAUDE_PID` stays** through `/compact`, `/clear` and `/resume`, so one `claude` process can carry several session ids, one after another.
+- **`CLAUDE_CODE_SESSION_ID` follows.** As the Bash tool sees it, it held the new id after a `/clear` and the resumed id after a `/resume`, from the next command on. In the hook's environment it always equals the event's `session_id`, so the `SessionEnd` of a `/clear` still names the old id.
+- **A resume keeps the session id**, from the shell and inside a running `claude`. So the app can give a resumed session back what it kept by that id.
+- `claude` started with `env -i` found no login until `USER` was passed through as well.
+- Not tried: an interactive `claude --resume` from the shell, `--fork-session` and the `fork` source, and "Move to background and exit".
+
+What card #106 does with it:
+
+- The hook tool sends `reason` too. A `SessionEnd` with `reason` `clear` or `resume` no longer ends the session. The `SessionStart` with `source` `clear` or `resume` that follows from the same `claude` process gives that process's row the new id, in its place, so one tab keeps one row. Before, the row ended and a new one was added at the end of the list. `compact` still changes nothing.
+- The hook tool's `issue` command finds the session by `CLAUDE_PID` and `CLAUDE_CODE_SESSION_ID`, which the agent's Bash tool sees. In the Dev build a report reached `Sessions.json` 0.06 s after the command started, and the command itself took 0.03 s.
+
+## Card #107: how an agent learns to report its issue
+
+*3 Dec 2026.* Three ways to tell an agent about `dontburn-hook issue` were tried: a text to paste into `CLAUDE.md`, a skill, and the hook printing the text at `SessionStart`. A control had no instruction.
+
+**Method.** Sonnet, `claude -p` 2.1.335, the default profile. One fresh scratch project per conversation, outside the repository, with the Dev hook lines. Invented keys only. Everything was counted from each run's own stream-json.
+
+| Way | First prompt | Silent, no ticket | Named later | Task change | Done, then clear | Nags / denials / wrong keys |
+|---|---|---|---|---|---|---|
+| Text to paste (`CLAUDE.md`) | 10/10 | 10/10 | 3/3 | 3/3 | 3/3 | 0 |
+| Skill | 10/10 | 10/10 | 3/3 | 3/3 | 3/3 | 0 |
+| Hook prints at `SessionStart` | 10/10 | 10/10 | 3/3 | 3/3 | 3/3 | 0 |
+| Control, no instruction | 0/3 | | | | | |
+
+- **Length.** The text is 715 characters with the Release path, about 265 extra input tokens per conversation where it applies. A skill costs 92 tokens per conversation, for its name and description, and its body loaded only when a ticket came up: 19 of 19 ticket turns and 0 others.
+- **The first wording** said "clear when the work is done". Agents then cleared right after their fix, 3 of 3 in a pilot. The shipped wording clears only when the user says the issue is done or dropped.
+- **The permission entry.** `Bash('<path>' issue *)` let all 75 calls through. Without it the call was denied. `claude -p` ignores allow entries in an untrusted project's `.claude/settings.json`, so the trial put it in `.claude/settings.local.json`.
+- **The command form.** `issue` must come right after the quoted path. `HookCommand.text` with `issue` appended is read as a hook event and sends nothing. So `HookCommand` gains `quotedPath`, and the installed hook lines are unchanged.
+- **The owner chose the text to paste**, because it ties on reliability, has the least reach, the app writes nothing, and it is the least code. The skill needs an install, and the printing hook would change what the hook tool does for hook events.
+- **The hook tool still prints nothing for hook events**, so the rule in [Release and Dev](#release-and-dev) holds.
+- **The shipped text, checked live** in the Dev build with `Sessions.json` counted: 10 of 10 sessions got the named ticket, 10 of 10 stayed silent with no ticket and no question, and 3 of 3 control sessions without the text got no issue.
+
+What the app does with it is in [design.md](../spec/design.md#sessions), under "Issue reports".
+
+## Card #141: Trello cards
+
+*7 Dec 2026.* The owner saw a `/lead` session on a Trello card show no issue in the Release build. The card's guesses: a card number such as `#124` does not read as a key to agents, and an unquoted `--key #124` loses its value to the shell, which reads `#` as a comment, so the tool refuses it with exit 64. Card #107's trial used Jira keys only.
+
+**Method.** Card #107's, with Sonnet and `claude -p` 2.1.337. One fresh scratch project per conversation in a new temporary folder, with a small `src/login.js`, the Dev hook lines and the permission entry in `.claude/settings.local.json`, and the text under test in the project's `CLAUDE.md`. `--setting-sources project,local` and `--strict-mcp-config` kept every user-level setting, hook, plugin and instruction out. Turns went in as stream-json, each after the previous turn's result, so a conversation was one live `claude` process. Invented keys only: `#44`, `https://trello.com/c/AbCd1234/44-fix-login`, `ACM-412` and `GLX-88`. Each report was counted from the run's stream-json, and the Dev side from the Dev build's `Sessions.json` after each turn. These runs sent no `SessionEnd`, with or without session persistence, so the app dropped each session once its process ended and kept none of its issues. That is why `Sessions.json` was read while the session lived.
+
+**Isolation, proven before any counted run.** Asked to quote every instruction that mentions `dontburn-hook` and to run nothing, a project without `CLAUDE.md` answered "None", 2 of 2, and a project with the text quoted only its own `CLAUDE.md`, 2 of 2. The hooks debug log showed that only the scratch project's `--target dev` lines ran. The init event listed no MCP server and only built-in plugins. Each run also had `DONTBURN_TARGET=dev`, so a call without a target would have reached Dev too. None came: all 80 hook-tool calls of the counted runs carried `--target dev`, and so did the 2 calls of two earlier debug runs. The 4 isolation runs made no calls.
+
+The ten Trello prompts named the card as `card #44`, `Trello card 44`, `card 44 of the board`, `Lead card 44 from the board`, `#44 from the board` and the link, alone or in a sentence.
+
+| Text | Trello prompts reported | Key | Silent, no ticket | Named later | Task change | Done, then clear | Nags / denials / wrong keys |
+|---|---|---|---|---|---|---|---|
+| Card #107's | 25/30 | `#44` 12, `44` 10, `AbCd1234` 3 | | | | | 0 |
+| New | 30/30 | `#44` 30 | 10/10 | 3/3 | 3/3 | 3/3 | 0 |
+| New, Jira prompts | 10/10 | `ACM-412` 10 | | | | | 0 |
+
+- **The old text** ran three batches of the ten Trello prompts: 7, 10 and 8 reports. The misses were the link, 3 times, and `Lead card 44 from the board`, twice. Only 15 of 30 used the card's key, `#44` or the short link. The others sent `44`, which the app finds only in a project with a board, and shows bare otherwise. Every reported run reached its Dev session. The first batch's Dev side was not read, so its 7 are counted from the stream-json alone.
+- **Neither guess showed.** No agent wrote `#44` unquoted: it was in single quotes 12 of 12 times, and no call ended with exit 64. So the trial does not explain the owner's session. A `/lead` session holds far more context than a scratch project, and its card may come from the board instead of the prompt. Neither was tried.
+- **The new text** names a Trello card's key and quotes the key in the template. All 30 Trello runs reported `#44` in double quotes, the link included, and all 30 Dev sessions got `#44`. Card #107's cells held: the named Jira ticket 10 of 10, silent with no ticket 10 of 10 with no question about a ticket, and the multi-turn cells 3 of 3 each. Named later stayed silent in its first turn. Done, then clear kept the key after the fix and cleared it only after "done". One wording was enough.
+- **Titles.** Some reports passed a title taken from the prompt's sentence rather than one the user gave as a title: 4 of 25 with the old text, 5 of 52 key reports with the new. The wording on titles did not change.
+- **Length.** The new text is 28 characters longer than card #107's.
+
+The shipped text, with `<path>` for the tool's path:
+
+```
+Don't Burn Your Brain shows which issue this session works on. Tell it with these commands:
+'<path>' issue --key "<KEY>" [--title "<title>"] [--url <https address>]
+'<path>' issue --clear
+Report right away when the user names an issue key, such as ACM-412 or #44 for Trello card 44, or the task makes one clear. Add --title and --url only when the user gave them; never invent them. Report again when the work moves to another issue. Clear only when the user says the issue is done or dropped, never just because you finished a task. Never guess a key and never ask for one: with no key, run nothing. Both commands print nothing on success.
+```
+
+A profile that holds the earlier text keeps it until the owner pastes the new one.
 
 ## The event format and the fields the app uses
 
@@ -270,7 +350,7 @@ Claude Code also exports `CLAUDE_CODE_SESSION_ID`, equal to `session_id`, and `C
 ## What was not done
 
 - A session in the default profile through a terminal the spike drove. It was only seen in the owner's Cursor run.
-- The `resume`, `clear` and `compact` sources of `SessionStart`.
+- The `resume`, `clear` and `compact` sources of `SessionStart`. *2 Dec 2026:* card #106 tried them ([card #106](#card-106-clear-compact-and-a-resume)).
 - "Move to background and exit" in the exit dialog.
 - Whether running sessions pick up a change to the settings file. *24 Nov 2026:* they do, for a project's settings ([on a real profile](#on-a-real-profile)).
 - A look at whether a profile folder already describes its live sessions. The owner left it out, because it would mean reading other files in the profile folder.
@@ -323,5 +403,5 @@ Card #8 writes `docs/spikes/phase-0.md` across all the spikes and corrects the s
 - What the installer does with a settings file that doesn't survive the round trip, such as a hand-formatted one. *24 Nov 2026:* card #49 refuses it and shows the lines to add by hand ([phase-0.md, question 2](phase-0.md#open-questions-for-the-owner)).
 - Whether running sessions pick up the installed hook without a restart. *24 Nov 2026:* yes for a project's settings, at the next prompt ([phase-0.md, question 3](phase-0.md#open-questions-for-the-owner)).
 - Selecting the tab in Terminal and iTerm2, and the window in VS Code and Cursor.
-- The events of "Move to background and exit", and the `resume`, `clear` and `compact` sources.
+- The events of "Move to background and exit", and the `resume`, `clear` and `compact` sources. *2 Dec 2026:* card #106 tried the three sources. "Move to background and exit" is still open ([card #106](#card-106-clear-compact-and-a-resume)).
 - Whether `workflow` and `teammate` entries look as the documentation says.

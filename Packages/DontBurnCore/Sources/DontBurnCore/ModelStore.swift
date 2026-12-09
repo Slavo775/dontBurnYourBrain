@@ -4,32 +4,49 @@ import SwiftData
 /// How the store moves from one schema version to the next.
 ///
 /// A later version adds its schema and a stage here. Version 1 is what the
-/// stores of v0.1.0 hold, so it never changes.
+/// stores of v0.1.0 hold and version 2 what those of v0.3.0 hold, so neither
+/// ever changes. Dev stores already hold versions 3 to 8, so they do not
+/// change either.
 public enum DontBurnMigrationPlan: SchemaMigrationPlan {
     /// Every schema version, oldest first.
     public static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self]
+        [
+            SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
+            SchemaV8.self, SchemaV9.self,
+        ]
     }
 
     /// The steps between versions.
     public static var stages: [MigrationStage] {
         // Only added models and fields, each with a default or optional, so
         // SwiftData fills them in by itself.
-        [.lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self)]
+        [
+            .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
+            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
+            .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
+            .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
+            .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
+            .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
+            .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
+            .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self),
+        ]
     }
 }
 
 /// How the local store, the one this Mac keeps for itself, moves from one
 /// schema version to the next.
+///
+/// Version 1 is what the local stores of v0.2.0 to v0.4.0 hold, so it never changes.
 public enum LocalMigrationPlan: SchemaMigrationPlan {
     /// Every local schema version, oldest first.
     public static var schemas: [any VersionedSchema.Type] {
-        [LocalSchemaV1.self]
+        [LocalSchemaV1.self, LocalSchemaV2.self]
     }
 
     /// The steps between versions.
     public static var stages: [MigrationStage] {
-        []
+        // Version 2 only adds a model, so SwiftData moves the folders by itself.
+        [.lightweight(fromVersion: LocalSchemaV1.self, toVersion: LocalSchemaV2.self)]
     }
 }
 
@@ -48,12 +65,12 @@ public enum ModelStore {
 
     /// The current schema.
     public static var schema: Schema {
-        Schema(versionedSchema: SchemaV2.self)
+        Schema(versionedSchema: SchemaV9.self)
     }
 
     /// The current local schema.
     public static var localSchema: Schema {
-        Schema(versionedSchema: LocalSchemaV1.self)
+        Schema(versionedSchema: LocalSchemaV2.self)
     }
 
     /// A container kept only in memory, for tests, previews and the sample data.

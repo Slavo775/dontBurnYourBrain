@@ -42,12 +42,22 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        Group {
+        TimeOffReader(context: context, interval: shownInterval) { timeOff, meetings in
             switch mode {
             case .day:
-                DayView(context: context, fixedTime: fixedTime, historyDay: $day, onChange: onChange)
+                DayView(
+                    context: context, fixedTime: fixedTime, historyDay: $day, historyMeetings: meetings,
+                    onChange: onChange,
+                )
+                // Above the day, so its own parts keep their places.
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    DayTimeOffBands(notes: timeOff.first?.notes ?? [])
+                }
             case .week, .month:
-                RangeView(context: context, fixedTime: fixedTime, range: $range, open: open)
+                RangeView(
+                    context: context, fixedTime: fixedTime, range: $range, timeOff: timeOff, meetings: meetings,
+                    open: open,
+                )
             }
         }
         .toolbar {
@@ -114,12 +124,17 @@ struct HistoryView: View {
         }
     }
 
+    /// The day, the week or the month shown.
+    private var shownInterval: DateInterval {
+        mode == .day
+            ? Calendar.current.dateInterval(of: .day, for: day) ?? DateInterval(start: day, duration: 86400)
+            : DateInterval(start: range.start, end: range.end)
+    }
+
     /// Asks where to save the shown range's entries as CSV, then writes them there once.
     private func export() {
         let calendar = Calendar.current
-        let interval = mode == .day
-            ? calendar.dateInterval(of: .day, for: day) ?? DateInterval(start: day, duration: 86400)
-            : DateInterval(start: range.start, end: range.end)
+        let interval = shownInterval
         let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "export")
         let text: String
         do {

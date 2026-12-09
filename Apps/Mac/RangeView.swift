@@ -5,15 +5,22 @@ import SwiftData
 import SwiftUI
 
 /// A week or a month: a bar chart and the totals per workspace and project,
-/// with previous and next.
+/// with previous and next, the range's time off on the chart and in words,
+/// and its past days' plans against what happened, when any day compares.
 struct RangeView: View {
     let context: ModelContext
     let fixedTime: Date?
     @Binding var range: HistoryRange
+    /// The days of the range with time off.
+    var timeOff: [DayTimeOff] = []
+    /// The days of the range with their meetings and Out of office entries, as read.
+    var meetings: [MeetingDay] = []
     let open: (RangeTotals.Bar) -> Void
 
     /// When the store last saved, so a range that no longer ticks shows each change.
     @State private var savedAt = Date.distantPast
+    /// Whose working hours say what is off all day, or `nil` for the standard ones.
+    @Environment(Countdown.self) private var countdown: Countdown?
 
     var body: some View {
         // Every second while the range holds now, so today's bar and the
@@ -48,14 +55,26 @@ struct RangeView: View {
         // A failed read shows a note instead of the chart; the log has the reason.
         if let totals = totals(at: now) {
             Group {
-                if totals.isEmpty {
+                // A range of time off alone keeps its chart, so it shows as time off, not as forgotten.
+                if totals.isEmpty, timeOff.isEmpty {
                     ContentUnavailableView("Nothing tracked", systemImage: "chart.bar")
                 } else {
                     // The prototype's main area: 24 pt above, 28 pt at the sides, 26 pt between.
                     ScrollView {
                         VStack(alignment: .leading, spacing: 26) {
-                            RangeChart(totals: totals, now: now, open: open)
-                                .frame(height: 250)
+                            RangeChart(totals: totals, now: now, timeOff: timeOff, open: open)
+                            if !timeOff.isEmpty {
+                                TimeOffList(days: timeOff)
+                            }
+                            if let comparison = comparison(of: totals, at: now) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("Plan against what happened")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Color.muted)
+                                        .accessibilityAddTraits(.isHeader)
+                                    ComparisonRail(comparison: comparison)
+                                }
+                            }
                             RangeTable(totals: totals.totals, total: totals.total)
                         }
                         .padding(.horizontal, 28)
@@ -83,6 +102,21 @@ struct RangeView: View {
         }
     }
 
+    /// The plans of the range's past days against what happened, or `nil`
+    /// when no day compares, or once the reason they could not be read is logged.
+    private func comparison(of totals: RangeTotals, at now: Date) -> PlanComparison? {
+        do {
+            return try PlanComparison(
+                days: totals.bars.flatMap(\.days), meetings: meetings,
+                workingHours: countdown?.workingHours.hours ?? .standard, in: context, now: now, calendar: .current,
+            )
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
+                .error("Could not read the range's plans: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
     /// `12 – 18 Jan 2026` for a week, `January 2026` for a month.
     private static func name(of range: HistoryRange) -> String {
         switch range.span {
@@ -98,7 +132,7 @@ struct RangeView: View {
 /// the one before. Once `next` gives none it waits for good rather than run
 /// out: a TimelineView on macOS whose schedule ran out was reported to keep
 /// redrawing.
-private struct SteppedSchedule: TimelineSchedule {
+struct SteppedSchedule: TimelineSchedule {
     let next: (Date) -> Date?
 
     func entries(from start: Date, mode _: TimelineScheduleMode) -> some Sequence<Date> {
@@ -106,152 +140,11 @@ private struct SteppedSchedule: TimelineSchedule {
     }
 }
 
-/// One bar per day or week, stacked by workspace in the workspace colors,
-/// with its total above it, as the prototype draws History. A click on a bar,
-/// or VoiceOver's press, opens it.
-private struct RangeChart: View {
-    let totals: RangeTotals
-    let now: Date
-    let open: (RangeTotals.Bar) -> Void
-
-    /// The bar's share of its column, about the prototype's 52 pt in a week.
-    private static let width = MarkDimension.ratio(0.55)
-
-    var body: some View {
-        Chart {
-            ForEach(totals.bars) { bar in
-                let name = label(bar)
-                let shown = bar.totals.filter { $0.time.tracked > 0 }
-                ForEach(shown) { total in
-                    let corner: CGFloat = total.id == shown.last?.id ? 6 : 0
-                    BarMark(x: .value("Day", name), y: .value("Hours", total.time.tracked / 3600), width: Self.width)
-                        .foregroundStyle(total.workspace.color.color)
-                        // A 2 pt gap above each part but the top one, whose corners are rounded.
-                        .offset(yEnd: corner > 0 ? 0 : 2)
-                        .clipShape(UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner))
-                        .accessibilityHidden(true)
-                }
-            }
-        }
-        // Every day or week, empty ones included, so a quiet day never hides.
-        .chartXScale(domain: totals.bars.map(label))
-        .chartYScale(domain: 0 ... top)
-        .chartXAxis {
-            AxisMarks { value in
-                AxisValueLabel {
-                    if let name = value.as(String.self) {
-                        Text(verbatim: name)
-                    }
-                }
-                .font(.callout)
-                .foregroundStyle(Color.muted)
-            }
-        }
-        .chartYAxis {
-            AxisMarks(position: .leading, values: [0, top / 2, top]) { value in
-                let hours = value.as(Double.self) ?? 0
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: hours == 0 ? [] : [3, 3]))
-                    .foregroundStyle(Color.line)
-                AxisValueLabel {
-                    if hours == 0 {
-                        Text(verbatim: "0")
-                    } else {
-                        Text("\(Int(hours)) h")
-                    }
-                }
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(Color.muted)
-            }
-        }
-        .chartOverlay { proxy in
-            GeometryReader { geometry in
-                if let frame = proxy.plotFrame {
-                    let plot = geometry[frame]
-                    let column = plot.width / CGFloat(max(totals.bars.count, 1))
-                    ForEach(totals.bars) { bar in
-                        let height = bar.total.tracked / 3600
-                        if let center = proxy.position(forX: label(bar)), let barTop = proxy.position(forY: height) {
-                            // The total 6 pt above the bar. The bar's button reads it to VoiceOver.
-                            Text(verbatim: MenuBarLabel.hoursAndMinutes(bar.total.tracked))
-                                .font(.callout.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(bar.total.tracked > 0 ? Color.ink : Color.muted)
-                                .fixedSize()
-                                .position(x: plot.minX + center, y: plot.minY + barTop - 14)
-                                .accessibilityHidden(true)
-                            BarButton(bar: bar, span: totals.range.span, name: spokenName(bar)) {
-                                open(bar)
-                            }
-                            // A day or week still to come has nothing to open.
-                            .disabled(bar.start > now)
-                            .frame(width: column, height: plot.height)
-                            .position(x: plot.minX + center, y: plot.midY)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// The top of the hours axis: the first round number at or above the
-    /// tallest bar, so the axis reads 0, half of it and all of it.
-    private var top: Double {
-        let tallest = (totals.bars.map(\.total.tracked).max() ?? 0) / 3600
-        return [2, 4, 6, 8, 10, 12, 16, 20, 24, 30, 40, 50, 60, 80, 100, 120, 160, 200].first { $0 >= tallest } ?? 200
-    }
-
-    /// `Mon 12` for a day, `12–18` for the days of a week.
-    private func label(_ bar: RangeTotals.Bar) -> String {
-        guard totals.range.span == .month else {
-            return bar.start.formatted(.dateTime.weekday(.abbreviated).day())
-        }
-        let last = bar.days.last?.day ?? bar.start
-        return last == bar.start
-            ? bar.start.formatted(.dateTime.day())
-            : (bar.start ..< last).formatted(.interval.day())
-    }
-
-    /// The bar's days in full, for VoiceOver.
-    private func spokenName(_ bar: RangeTotals.Bar) -> String {
-        let last = bar.days.last?.day ?? bar.start
-        return last == bar.start
-            ? bar.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
-            : (bar.start ..< last).formatted(.interval.day().month(.wide))
-    }
-}
-
-/// The clear button over one bar's column. A click opens the bar, and
-/// VoiceOver reads the bar as one element with its time per workspace.
-private struct BarButton: View {
-    let bar: RangeTotals.Bar
-    let span: HistoryRange.Span
-    /// The bar's days in full.
-    let name: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Color.clear.contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .pointerStyle(.link)
-        .help(span == .week ? Text("Open this day") : Text("Open this week"))
-        .accessibilityLabel(label)
-    }
-
-    /// `Monday 12 January. Acme, 3 hours. Globex, 2 hours, 30 minutes. In all, 5 hours, 30 minutes.`
-    /// One sentence per workspace, because a spoken time holds commas itself.
-    private var label: Text {
-        let parts = bar.totals.filter { $0.time.tracked > 0 }
-            .map { String(localized: "\($0.workspace.name), \(spokenTime($0.time.tracked)).") }
-        guard !parts.isEmpty else { return Text("\(name). Nothing tracked.") }
-        return Text("\(name). \(parts.joined(separator: " ")) In all, \(spokenTime(bar.total.tracked)).")
-    }
-}
-
-/// The totals per workspace and, below each, per project: work, breaks and
-/// their sum. Entries without a project count under the workspace alone. In
-/// Week and Month it names every number the chart shows in color, and the Day
-/// view shows it for one day.
+/// The totals per workspace and, below each, per project, and per issue
+/// under its project, or under the workspace for entries without a project:
+/// work, breaks and their sum. Entries without a project count under the
+/// workspace alone. In Week and Month it names every number the chart shows
+/// in color, and the Day view shows it for one day.
 struct RangeTable: View {
     let totals: [RangeTotals.WorkspaceTotal]
     let total: Tally
@@ -272,19 +165,21 @@ struct RangeTable: View {
             .accessibilityHidden(true)
             ForEach(totals) { total in
                 Color.line.frame(height: 1)
-                TallyLine(time: total.time, name: total.workspace.name) {
+                TallyLine(time: total.time, name: total.workspace.name.shownName) {
                     WorkspaceName(workspace: total.workspace)
                 }
                 .fontWeight(.semibold)
                 .frame(minHeight: 34)
+                // Under the workspace's name, past its dot.
+                IssueLines(issues: total.issues, indent: 14)
                 ForEach(total.projects) { project in
-                    TallyLine(time: project.time, name: project.project.name) {
-                        // Under the workspace's name, past its dot.
-                        Text(project.project.name)
+                    TallyLine(time: project.time, name: project.project.name.shownName) {
+                        Text(project.project.name.shownName)
                             .lineLimit(1)
                             .padding(.leading, 14)
                     }
                     .frame(minHeight: 26)
+                    IssueLines(issues: project.issues, indent: 28)
                 }
                 Spacer().frame(height: 4)
             }
@@ -295,6 +190,37 @@ struct RangeTable: View {
             .fontWeight(.semibold)
             .frame(minHeight: 34)
         }
+    }
+}
+
+/// One row per issue, indented by `indent`: its key and its title, muted.
+private struct IssueLines: View {
+    let issues: [RangeTotals.IssueTotal]
+    let indent: CGFloat
+
+    var body: some View {
+        ForEach(issues) { issue in
+            TallyLine(time: issue.time, name: name(of: issue)) {
+                HStack(spacing: 6) {
+                    Text(verbatim: issue.key)
+                        .monospacedDigit()
+                        .fixedSize()
+                    Text(verbatim: issue.title)
+                        .foregroundStyle(Color.muted)
+                        .truncationMode(.tail)
+                }
+                .lineLimit(1)
+                .padding(.leading, indent)
+            }
+            .frame(minHeight: 26)
+        }
+    }
+
+    /// `Issue ACM-412, Checkout redirect loops`, for VoiceOver.
+    private func name(of issue: RangeTotals.IssueTotal) -> String {
+        issue.title.isEmpty
+            ? String(localized: "Issue \(issue.key)")
+            : String(localized: "Issue \(issue.key), \(issue.title)")
     }
 }
 

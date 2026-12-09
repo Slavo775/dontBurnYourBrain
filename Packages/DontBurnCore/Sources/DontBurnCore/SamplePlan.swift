@@ -1,0 +1,173 @@
+import Foundation
+import SwiftData
+
+/// The day plan the Dev build gives the sample data with
+/// `-DontBurnSamplePlan`, so a planned block can be seen becoming due within
+/// a minute of launch, during a meeting too, and the panel without a plan,
+/// or History can compare past plans with what happened.
+/// `-DontBurnFixedTime` stops the clock, so nothing else ever becomes due.
+/// Without the argument the sample plan is as it was.
+///
+/// The raw values are the values the argument takes.
+public enum SamplePlan: String, Sendable {
+    /// No planned block at all.
+    case empty = "none"
+    /// One more planned block, Acme on Web shop and `ACM-412`, following the
+    /// first preset, for 30 minutes from a minute after launch.
+    case soon
+    /// The same block, from 10 minutes before launch, so it is due at once.
+    case due
+    /// The same block, from 30 seconds after launch, inside the meeting
+    /// "Acme standup" of the Acme team calendar, from launch to 90 seconds
+    /// after it, so it is announced when the meeting ends.
+    case meeting
+    /// Today's plan as it was, and two past days for History, see
+    /// ``seedHistory(into:now:calendar:)``.
+    case history
+
+    /// The case `raw` names, or `nil` for any other value, or one longer
+    /// than 16 characters, which is not read at all.
+    public init?(launchArgument raw: String?) {
+        guard let raw, raw.utf8.count <= 16 else { return nil }
+        self.init(rawValue: raw)
+    }
+
+    /// Changes the sample set in `context`, seeded at `now`, and saves it:
+    /// removes every planned block for ``empty``, changes nothing for
+    /// ``history``, otherwise adds the block. The block is added as it is,
+    /// so it may overlap the running block of a ``TimerScenario`` or a
+    /// meeting, as a block planned before them does.
+    public func apply(to context: ModelContext, now: Date) throws {
+        let planned = TimeBlockState.planned.rawValue
+        guard self != .history else { return }
+        guard self != .empty else {
+            let blocks = FetchDescriptor<TimeBlock>(predicate: #Predicate { $0.stateRaw == planned })
+            for block in try context.fetch(blocks) {
+                context.delete(block)
+            }
+            return try context.save()
+        }
+        guard let acme = try WorkspaceRoster(context: context).activeWorkspaces().first(where: { $0.name == "Acme" })
+        else { return }
+        let block = TimeBlock(workspace: acme, plannedStart: start(at: now), plannedMinutes: 30)
+        context.insert(block)
+        try block.assign(acme.projects?.first { $0.name == "Web shop" })
+        try block.link(fitting: SampleData.issues[0])
+        if let preset = try PresetRoster(context: context).presets().first {
+            block.follow(preset)
+        }
+        try context.save()
+    }
+
+    /// The meetings it adds to the sample calendars at `now`: "Acme standup"
+    /// for ``meeting``, otherwise none.
+    public func meetings(at now: Date) -> [CalendarEvent] {
+        guard self == .meeting else { return [] }
+        return [CalendarEvent(
+            id: "sample-acme-standup-\(Int(now.timeIntervalSince1970))", calendarID: SampleData.calendars[0].id,
+            title: "Acme standup", start: Self.wholeSecond(now), end: Self.wholeSecond(now.addingTimeInterval(90)),
+        )]
+    }
+
+    /// Where the block starts, at a whole second, as a notification keeps it.
+    private func start(at now: Date) -> Date {
+        switch self {
+        case .empty, .soon, .history: Self.wholeSecond(now.addingTimeInterval(60))
+        case .due: Self.wholeSecond(now.addingTimeInterval(-10 * 60))
+        case .meeting: Self.wholeSecond(now.addingTimeInterval(30))
+        }
+    }
+
+    /// `date` moved on to the next whole second.
+    private static func wholeSecond(_ date: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.rounded(.up))
+    }
+}
+
+public extension SamplePlan {
+    /// For ``history``, gives the sample set in `context`, seeded at `now`,
+    /// two past days for History, with hours read in `calendar`, and saves
+    /// it. Every other case changes nothing. Call it after
+    /// ``SampleData/seedHistory(into:now:calendar:)``, whose entries on
+    /// those two days it replaces.
+    ///
+    /// Seven days before the day of `now`, a planned day: Acme work from
+    /// 9:00 to 9:30 with no block; Acme on Web shop and `ACM-412`, planned
+    /// from 11:30 for 1:30 and started late, at 11:45, so it ran to 13:15;
+    /// Globex on Data platform, planned from 13:30 for 1:30, started on time
+    /// and made 30 minutes longer, so it ran to 15:30; Personal on Side
+    /// project, planned from 16:00 for 0:45 and missed; and Globex on Data
+    /// platform started by hand at 16:00 for 30 minutes. History compares
+    /// Acme 1:30 planned against 2:00 done, Globex 1:30 against 2:30,
+    /// Personal 0:45 against 0:00, and 1:00 unplanned. Eight days before, a
+    /// day off for every workspace by hand, with nothing tracked and an Acme
+    /// block from 14:00 for an hour still planned, so it is missed, and the
+    /// day is left out of the comparison.
+    func seedHistory(into context: ModelContext, now: Date, calendar: Calendar) throws {
+        guard self == .history else { return }
+        let workspaces = try Dictionary(
+            context.fetch(FetchDescriptor<Workspace>()).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first },
+        )
+        let projects = try Dictionary(
+            context.fetch(FetchDescriptor<Project>()).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first },
+        )
+        let today = calendar.startOfDay(for: now)
+        guard let acme = workspaces["Acme"], let globex = workspaces["Globex"], let personal = workspaces["Personal"],
+              let webShop = projects["Web shop"], let dataPlatform = projects["Data platform"],
+              let planned = calendar.date(byAdding: .day, value: -7, to: today),
+              let off = calendar.date(byAdding: .day, value: -8, to: today)
+        else { return }
+        for day in [planned, off] {
+            let next = MeetingDay.bounds(ofDayContaining: day, in: calendar).end
+            for entry in try context.fetch(FetchDescriptor<TimeEntry>(
+                predicate: #Predicate { $0.start >= day && $0.start < next },
+            )) {
+                context.delete(entry)
+            }
+        }
+        // The moment `hour`:`minute` on `day`.
+        func at(_ day: Date, _ hour: Int, _ minute: Int) -> Date {
+            calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
+        }
+        func block(_ workspace: Workspace, _ project: Project?, plan: (Date, Int)?, start: Date, ran: Int) throws {
+            let (block, entry) = try Self.block(workspace, project, plan: plan, start: start, ran: ran)
+            context.insert(block)
+            context.insert(entry)
+        }
+        let early = TimeEntry(workspace: acme, start: at(planned, 9, 0), end: at(planned, 9, 30))
+        context.insert(early)
+        try early.assign(projects["Mobile app"])
+        try block(acme, webShop, plan: (at(planned, 11, 30), 90), start: at(planned, 11, 45), ran: 90)
+        try block(globex, dataPlatform, plan: (at(planned, 13, 30), 90), start: at(planned, 13, 30), ran: 120)
+        try block(globex, dataPlatform, plan: nil, start: at(planned, 16, 0), ran: 30)
+        let missed = TimeBlock(workspace: personal, plannedStart: at(planned, 16, 0), plannedMinutes: 45)
+        context.insert(missed)
+        try missed.assign(projects["Side project"])
+        let offDay = TimeBlock(workspace: acme, plannedStart: at(off, 14, 0), plannedMinutes: 60)
+        context.insert(offDay)
+        try offDay.assign(webShop)
+        try TimeOffPlanner(context: context).takeDayOff(off, in: calendar, for: nil)
+        try context.save()
+    }
+
+    /// A block of `workspace` on `project`, planned from `plan` for its
+    /// minutes when it kept a plan, that ran from `start` for `ran` minutes,
+    /// and one work entry over that time, not yet inserted. Web shop's name
+    /// `ACM-412` from Acme's Jira.
+    private static func block(
+        _ workspace: Workspace, _ project: Project?, plan: (start: Date, minutes: Int)?, start: Date, ran: Int,
+    ) throws -> (TimeBlock, TimeEntry) {
+        let block = TimeBlock(workspace: workspace, plannedStart: start, plannedMinutes: ran, state: .done)
+        block.keptPlannedStart = plan?.start
+        block.keptPlannedMinutes = plan?.minutes
+        let end = start.addingTimeInterval(TimeInterval(ran * 60))
+        let entry = TimeEntry(workspace: workspace, start: start, end: end, block: block)
+        try block.assign(project)
+        try entry.assign(project)
+        if project?.name == "Web shop" {
+            try block.link(SampleData.issues[0], from: project?.trackerAccount)
+            try entry.link(SampleData.issues[0], from: project?.trackerAccount)
+        }
+        return (block, entry)
+    }
+}

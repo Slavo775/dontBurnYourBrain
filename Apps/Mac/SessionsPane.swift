@@ -2,13 +2,16 @@ import DontBurnCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The Sessions tab: the Claude Code profiles with their hook, the other
-/// agents, and the terminals Focus brings forward.
+/// The Sessions tab: the Claude Code profiles with their hook, the switch
+/// for the agents' proposed time, the other agents, and the terminals Focus
+/// brings forward.
 struct SessionsPane: View {
     let setup: HookSetup
     let terminalFocus: TerminalFocus
     /// The notifications, which an install asks to allow, or `nil` for none.
     let alerts: AlertCenter?
+    /// Whether the window proposes the agents' time, or `nil` for no switch.
+    var proposals: ProposalSettings?
 
     @State private var isPicking = false
     @State private var sheet: SessionsSheet?
@@ -39,6 +42,7 @@ struct SessionsPane: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Sessions that are already running pick up the hook with their next prompt.")
+                    Text("After you move or rename the app, install the hook again.")
                     if asksToNotify {
                         Text("Allow notifications to hear when an agent needs you.")
                     }
@@ -59,6 +63,12 @@ struct SessionsPane: View {
                     .fixedSize(horizontal: false, vertical: true)
                     LinesView(text: lines)
                 }
+            }
+            if let instruction = setup.issueInstruction {
+                IssueInstructionSection(instruction: instruction)
+            }
+            if let proposals {
+                ProposalSection(settings: proposals)
             }
             Section("Other agents") {
                 HStack {
@@ -101,20 +111,20 @@ struct SessionsPane: View {
             let affected = [profile] + setup.sharers(of: profile)
             sheet = SessionsSheet(.confirm(plan, affected: affected.map(\.name)))
         case let .failure(error):
-            sheet = SessionsSheet(.refused(error, file: profile.settingsFile ?? profile.folder, isUninstall: false))
+            sheet = refusal(error, file: profile.settingsFile ?? profile.folder, isUninstall: false)
         }
     }
 
     /// Whether an install would ask to allow notifications, or asks now.
     private var asksToNotify: Bool {
         guard let alerts, alerts.canAskPermission else { return false }
-        return alerts.isAskingPermission || setup.statuses.values.contains(.notInstalled)
+        return alerts.isAskingPermission || setup.statuses.values.contains { $0 == .notInstalled || $0 == .stale }
     }
 
     private func install(_ plan: HookInstallPlan) {
         sheet = nil
         if let error = setup.install(plan) {
-            sheet = SessionsSheet(.refused(error, file: plan.settingsFile, isUninstall: false))
+            sheet = refusal(error, file: plan.settingsFile, isUninstall: false)
         } else {
             // The hook brings the session alerts, so their permission is asked here, the footer saying why.
             alerts?.askPermissionIfUndetermined()
@@ -125,8 +135,16 @@ struct SessionsPane: View {
         let file = profile.settingsFile ?? profile.folder
         switch setup.uninstall(profile) {
         case let .success(result): sheet = SessionsSheet(.uninstalled(result, file: file))
-        case let .failure(error): sheet = SessionsSheet(.refused(error, file: file, isUninstall: true))
+        case let .failure(error): sheet = refusal(error, file: file, isUninstall: true)
         }
+    }
+
+    /// A refused install or uninstall, with the lines of the stale install on
+    /// record, which run the old copy's command, when the file has one.
+    private func refusal(_ error: HookInstallError, file: String, isUninstall: Bool) -> SessionsSheet {
+        SessionsSheet(.refused(
+            error, file: file, isUninstall: isUninstall, staleLines: setup.staleLines(forSettingsFile: file),
+        ))
     }
 }
 
@@ -164,6 +182,11 @@ private struct ProfileRow: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
+                if status == .stale {
+                    Text("Installed for a copy of the app at another place. Install again to use this copy.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
             .lineLimit(1)
             Spacer(minLength: 0)
@@ -173,6 +196,9 @@ private struct ProfileRow: View {
                 Button("Uninstall", action: uninstall)
             case .foundWithoutRecord:
                 StatusChip(text: "hook installed", isPositive: true)
+            case .stale:
+                Button("Install again", action: install)
+                Button("Uninstall", action: uninstall)
             case .notInstalled:
                 Button("Install hook", action: install)
             case .outOfReach:
@@ -180,6 +206,52 @@ private struct ProfileRow: View {
             case nil:
                 EmptyView()
             }
+        }
+    }
+}
+
+/// The text that tells a session's agent to report its issue, and the entry
+/// that lets it run the command, each to copy. The app writes neither anywhere.
+private struct IssueInstructionSection: View {
+    let instruction: IssueInstruction
+
+    var body: some View {
+        Section {
+            Text("""
+            Paste this into your own instructions, such as CLAUDE.md in your profile folder, \
+            so agents report their issue. It holds this Mac's path, so keep it out of shared files.
+            """)
+            .fixedSize(horizontal: false, vertical: true)
+            CopyableLines(text: instruction.text, copyLabel: "Copy the instruction")
+            Text("""
+            This entry lets the agent run the command without asking each time. \
+            Add it under permissions.allow in the profile's settings.json.
+            """)
+            .fixedSize(horizontal: false, vertical: true)
+            CopyableLines(text: instruction.allowEntry, copyLabel: "Copy the permission entry")
+        } header: {
+            Text("Issue reports")
+        } footer: {
+            Text("After you move the app, copy this again.")
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Lines in a selectable box, with a button that puts them on the general pasteboard.
+struct CopyableLines: View {
+    let text: String
+    /// What the Copy button is called for VoiceOver, as two of them share a section.
+    let copyLabel: LocalizedStringKey
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            LinesView(text: text)
+            Button("Copy") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+            .accessibilityLabel(copyLabel)
         }
     }
 }
@@ -210,7 +282,7 @@ struct StatusChip: View {
 }
 
 /// JSON lines in a monospaced, selectable block.
-private struct LinesView: View {
+struct LinesView: View {
     let text: String
 
     var body: some View {
@@ -224,130 +296,7 @@ private struct LinesView: View {
     }
 }
 
-/// What a sheet of the Sessions tab shows.
-struct SessionsSheet: Identifiable {
-    enum Content {
-        /// An install to confirm, and the names of every profile it affects.
-        case confirm(HookInstallPlan, affected: [String])
-        /// An install or uninstall that was refused, for the settings file `file`.
-        case refused(HookInstallError, file: String, isUninstall: Bool)
-        /// An uninstall that was done.
-        case uninstalled(HookUninstallResult, file: String)
-    }
-
-    let id = UUID()
-    let content: Content
-
-    init(_ content: Content) {
-        self.content = content
-    }
-}
-
-/// The confirmation before an install, a refusal with the lines to change by
-/// hand, or what an uninstall left.
-private struct SessionsSheetView: View {
-    let sheet: SessionsSheet
-    let manualLines: String?
-    let close: () -> Void
-    let install: (HookInstallPlan) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            switch sheet.content {
-            case let .confirm(plan, affected): confirmation(plan, affected: affected)
-            case let .refused(error, file, isUninstall): refusal(error, file: file, isUninstall: isUninstall)
-            case let .uninstalled(result, file): uninstalled(result, file: file)
-            }
-        }
-        .padding(20)
-        .frame(width: 600, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private func confirmation(_ plan: HookInstallPlan, affected: [String]) -> some View {
-        Text("Install the hook?")
-            .font(.headline)
-        LabeledContent("File") { Text(verbatim: displayPath(plan.settingsFile)) }
-        LabeledContent("Profiles") { Text(verbatim: affected.formatted(.list(type: .and))) }
-        Text("These lines change. Nothing else in the file does.")
-            .foregroundStyle(.secondary)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(plan.changedLines.enumerated()), id: \.offset) { _, line in
-                    Text(verbatim: "\(line.kind == .added ? "+" : "−") \(line.number)  \(line.text)")
-                        .foregroundStyle(line.kind == .added ? Color.green : Color.bad)
-                }
-            }
-            .font(.system(.callout, design: .monospaced))
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(maxHeight: 240)
-        HStack {
-            Spacer()
-            Button("Cancel", role: .cancel, action: close)
-                .keyboardShortcut(.cancelAction)
-            Button("Install") { install(plan) }
-                .keyboardShortcut(.defaultAction)
-        }
-    }
-
-    @ViewBuilder
-    private func refusal(_ error: HookInstallError, file: String, isUninstall: Bool) -> some View {
-        Group {
-            if isUninstall {
-                Text("The hook was not removed")
-            } else {
-                Text("The hook was not installed")
-            }
-        }
-        .font(.headline)
-        Text(error.message)
-        LabeledContent("File") { Text(verbatim: displayPath(file)) }
-        if error.offersManualLines, let manualLines {
-            if isUninstall {
-                Text("Take each group with this command out of the file by hand:")
-            } else {
-                Text("Add these entries to the file by hand:")
-            }
-            LinesView(text: manualLines)
-        }
-        HStack {
-            Spacer()
-            Button("OK", action: close)
-                .keyboardShortcut(.defaultAction)
-        }
-    }
-
-    @ViewBuilder
-    private func uninstalled(_ result: HookUninstallResult, file: String) -> some View {
-        Text("The hook is removed")
-            .font(.headline)
-        LabeledContent("File") { Text(verbatim: displayPath(file)) }
-        if result.isIdentical {
-            Text("The file is byte for byte what it was before the install.")
-        } else {
-            Text("The file differs from before the install. The difference was kept.")
-            if !result.differingKeys.isEmpty {
-                Text("Keys that differ: \(result.differingKeys.formatted(.list(type: .and)))")
-            }
-            if result.wasReplaced {
-                Text("Another file stands at this path since the install, so another app may have written it.")
-            }
-            if let backup = result.keptBackup {
-                Text("The backup from before the install is kept at \(displayPath(backup)).")
-                    .textSelection(.enabled)
-            }
-        }
-        HStack {
-            Spacer()
-            Button("OK", action: close)
-                .keyboardShortcut(.defaultAction)
-        }
-    }
-}
-
-private extension HookInstallError {
+extension HookInstallError {
     /// What the user reads about the error.
     var message: LocalizedStringKey {
         switch self {
@@ -365,13 +314,17 @@ private extension HookInstallError {
         case .changedMeanwhile: "The file changed while it was being edited. Nothing was written. Try again."
         case .unsafeToolPath: "The app's path can't go into a hook command safely. Move the app to another folder."
         case .toolMissing: "The hook tool is missing from this copy of the app."
+        case .translocated: """
+            macOS runs this copy from a temporary place, so a hook would stop working. \
+            Move the app to Applications, then open it again.
+            """
         case .writeFailed: "A file could not be written. settings.json is unchanged."
         }
     }
 }
 
 /// `path` with the home folder written as `~`.
-private func displayPath(_ path: String) -> String {
+func displayPath(_ path: String) -> String {
     (path as NSString).abbreviatingWithTildeInPath
 }
 

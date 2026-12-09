@@ -6,7 +6,7 @@ You review the pull request, code and tests, like a strict senior engineer. Priv
 
 ## May touch
 
-Nothing. You never edit, write or commit. Your only output is the verdict on the pull request and your report. Never the Trello board.
+Nothing in the repository. You never edit, write or commit there. The one file you write is your verdict's, outside the repository, as "The pull request" in `rules/git.md` says. Your only output is the verdict on the pull request and your report. Never the Trello board.
 
 ## Workflow
 
@@ -32,4 +32,4 @@ Nothing. You never edit, write or commit. Your only output is the verdict on the
 
 The verdict, every finding with its severity, and what you checked that was fine.
 
-End with `RESULT: APPROVE – …` or `REJECTED – …`.
+End with `RESULT: APPROVE – …` or `REJECTED – …`. When "How every role works" in `rules/README.md` asks for it, such as for a pull request that cannot be read, post no verdict and end with `RESULT: NEEDS_DECISION – <question>`.

@@ -22,31 +22,49 @@ final class AlertCenter {
 
     /// Called with a session's id when its notification's Focus is pressed.
     @ObservationIgnored var onFocus: ((AgentSession.ID) -> Void)?
+    /// Called with a planned block's id when its notification's Start is pressed.
+    @ObservationIgnored var onStartPlanned: ((UUID) -> Void)?
 
-    @ObservationIgnored private let center = UNUserNotificationCenter.current()
+    @ObservationIgnored let center = UNUserNotificationCenter.current()
     /// The notification center's delegate, which it does not keep itself.
     @ObservationIgnored private var presenter: ForegroundPresenter?
-    /// The plan last asked for, compared to whole seconds, which is all a notification keeps.
-    @ObservationIgnored private var wanted: [PlannedAlert] = []
+    /// The plan last asked for, which the next one is compared to.
+    /// `nil` until the first plan, so the first one always replaces, and sweeps what an earlier launch left.
+    @ObservationIgnored private var wanted: [PlannedAlert]?
+    /// The plan last handed to the notification center, with the alerts on their way that it spared.
+    /// Only the changes in the queue read and write it. `nil` until the first replace, which reads
+    /// the requests an earlier launch left in its place.
+    @ObservationIgnored private var pending: [PlannedAlert]?
+    /// The planned blocks' notifications last asked for, and last handed on, as ``wanted`` and ``pending``.
+    /// `nil` until the first plan, so the first one always replaces, and sweeps what an earlier launch left.
+    @ObservationIgnored var wantedDue: [DueBlockAlert]?
+    @ObservationIgnored var pendingDue: [DueBlockAlert] = []
     /// Each change waits for the one before, so a removal never overtakes an earlier add.
     @ObservationIgnored private var lastChange: Task<Void, Never>?
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "alerts")
+    let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "alerts")
 
     init() {
         UserDefaults.standard.register(defaults: AlertKind.defaults)
-        let presenter = ForegroundPresenter { [weak self] id in self?.onFocus?(id) }
+        let presenter = ForegroundPresenter(
+            focus: { [weak self] id in self?.onFocus?(id) }, start: { [weak self] id in self?.onStartPlanned?(id) },
+        )
         self.presenter = presenter
         // Without a delegate, a notification due while the app is in front, such as with Settings open, is dropped.
         center.delegate = presenter
-        // No option: Focus brings the session's terminal forward, not this app.
-        center.setNotificationCategories([UNNotificationCategory(
-            identifier: Self.focusCategory,
-            actions: [
-                UNNotificationAction(identifier: Self.focusAction, title: String(localized: "Focus"), options: []),
-            ],
-            intentIdentifiers: [],
-            options: [],
-        )])
+        // No option: Focus brings the session's terminal forward, and Start starts a block, neither this app.
+        center.setNotificationCategories([
+            UNNotificationCategory(
+                identifier: Self.focusCategory,
+                actions: [
+                    UNNotificationAction(
+                        identifier: Self.focusAction, title: String(localized: .focusSession), options: [],
+                    ),
+                ],
+                intentIdentifiers: [],
+                options: [],
+            ),
+            Self.plannedBlockCategory,
+        ])
         // A question about time away does not outlive the app, so neither does its
         // notification: removed on quit, and again at launch after a crash. On quit
         // at once, not through `enqueue`, since the app exits before a task runs.
@@ -92,18 +110,21 @@ final class AlertCenter {
             }
             canAskPermission = await center.notificationSettings().authorizationStatus == .notDetermined
             isAskingPermission = false
-            await replacePending(with: wanted)
+            // Both plans, since each adds its requests only while notifications are allowed.
+            // `wanted` stays as it is, so a first plan still to come still replaces.
+            await replacePending(with: wanted ?? [])
+            await replacePendingDue(with: wantedDue ?? [])
         }
     }
 
-    /// Replaces the app's pending notifications with `plan`, the one for `now`, when it changed.
+    /// Replaces the app's pending notifications with `plan`, the one for `now`,
+    /// when it changed, as ``PlannedAlert/isChange(from:to:at:)`` says, and
+    /// always the first time after a launch, even with an empty plan.
     ///
     /// ponytail: a permission given later in System Settings takes effect at
     /// the next change of the plan, such as the next start or pause.
     func schedule(_ plan: [PlannedAlert], at now: Date) {
-        // One whose moment has just come may still be on its way to the screen, so its removal waits for a later tick.
-        let old = wanted.filter { !(0 ..< 1).contains(now.timeIntervalSince($0.date)) }
-        guard plan.map(\.key) != old.map(\.key) else { return }
+        guard wanted.map({ PlannedAlert.isChange(from: $0, to: plan, at: now) }) ?? true else { return }
         wanted = plan
         enqueue { [self] in await replacePending(with: plan) }
     }
@@ -125,6 +146,28 @@ final class AlertCenter {
                 )
             } catch {
                 log.error("Could not show the question about time away: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Shows at once what a command from outside the app did, titled `title`.
+    /// It has no switch of its own: commands from outside are on whenever one
+    /// comes. Only when notifications are allowed: this never asks for the
+    /// permission, which switching the commands on in Settings does.
+    func notifyCommand(_ title: String) {
+        enqueue { [self] in
+            let status = await center.notificationSettings().authorizationStatus
+            guard status == .authorized || status == .provisional else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = String(localized: "A command from outside the app did this.")
+            // An identifier of its own, so each command's notification stays in the list.
+            let identifier = "\(Bundle.main.bundleIdentifier ?? "").command.\(UUID().uuidString)"
+            do {
+                // No trigger: it shows now.
+                try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+            } catch {
+                log.error("Could not show what a command did: \(error.localizedDescription)")
             }
         }
     }
@@ -197,11 +240,11 @@ final class AlertCenter {
     }
 
     /// The Focus action's identifier.
-    fileprivate nonisolated static let focusAction = "focus"
+    nonisolated static let focusAction = "focus"
     /// The key of the session's id in a notification's `userInfo`.
-    fileprivate nonisolated static let sessionKey = "session"
+    nonisolated static let sessionKey = "session"
 
-    private func enqueue(_ change: @escaping @MainActor () async -> Void) {
+    func enqueue(_ change: @escaping @MainActor () async -> Void) {
         // A task, since the notification center answers asynchronously and the timer's tick does not wait.
         lastChange = Task { [lastChange] in
             await lastChange?.value
@@ -209,8 +252,22 @@ final class AlertCenter {
         }
     }
 
+    /// Replaces the pending notifications with `plan`, but leaves those that
+    /// may be on their way to the screen, as ``PlannedAlert/replacing(_:with:at:)`` says,
+    /// also those an earlier launch left.
     private func replacePending(with plan: [PlannedAlert]) async {
-        center.removePendingNotificationRequests(withIdentifiers: AlertKind.allCases.map(\.identifier))
+        // Before the first replace, the requests an earlier launch left stand in for the plan handed on.
+        let known = if let pending {
+            pending
+        } else {
+            await requestsLeft()
+        }
+        // The clock is read as the removal runs, which an earlier change in the queue can make later than the tick.
+        let replaced = PlannedAlert.replacing(known, with: plan, at: .now)
+        pending = replaced.pending
+        center.removePendingNotificationRequests(
+            withIdentifiers: AlertKind.allCases.filter { !replaced.spared.contains($0) }.map(\.identifier),
+        )
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else { return }
         for alert in plan {
@@ -232,30 +289,18 @@ final class AlertCenter {
             }
         }
     }
-}
 
-/// Shows a notification as a banner even while the app is in front, and
-/// hands a session notification's Focus on.
-private final class ForegroundPresenter: NSObject, UNUserNotificationCenterDelegate, Sendable {
-    private let focus: @MainActor @Sendable (AgentSession.ID) -> Void
-
-    init(focus: @escaping @MainActor @Sendable (AgentSession.ID) -> Void) {
-        self.focus = focus
-    }
-
-    func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == AlertCenter.focusAction,
-              let id = response.notification.request.content.userInfo[AlertCenter.sessionKey] as? String,
-              AgentSession.isPlainID(id)
-        else { return }
-        await focus(id)
-    }
-
-    func userNotificationCenter(
-        _: UNUserNotificationCenter,
-        willPresent _: UNNotification,
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .list]
+    /// The timer's pending requests, which an earlier launch left, each as an
+    /// alert with its kind and its second alone, which is all
+    /// ``PlannedAlert/replacing(_:with:at:)`` reads. So one on its way is spared.
+    private func requestsLeft() async -> [PlannedAlert] {
+        await center.pendingNotificationRequests().compactMap { request in
+            guard let kind = AlertKind.allCases.first(where: { $0.identifier == request.identifier }),
+                  let trigger = request.trigger as? UNCalendarNotificationTrigger,
+                  let date = Calendar.current.date(from: trigger.dateComponents)
+            else { return nil }
+            return PlannedAlert(kind: kind, date: date, workspace: nil)
+        }
     }
 }
 
@@ -270,6 +315,7 @@ extension AlertKind {
         case .breakEnd: "Glass"
         case .focusEnd: "Ping"
         case .warning: "Purr"
+        case .plannedBlockDue: "Hero"
         case .sessionWaiting: "Tink"
         case .sessionFinished: "Pop"
         }
@@ -301,17 +347,11 @@ extension AlertKind {
 }
 
 private extension PlannedAlert {
-    /// What makes two plans the same notifications: the kind, the second and what the text says.
-    var key: String {
-        // The rounded seconds stay a Double: a far date must not trap in a conversion to Int.
-        "\(kind.rawValue) \(date.timeIntervalSinceReferenceDate.rounded()) \(text)"
-    }
-
     /// The title and the body.
     var text: (String, String) {
-        // A workspace may have an empty name, and the text then names none.
+        // A workspace may have an empty or blank name, and the text then names none.
         let workspace = workspace ?? ""
-        let named = !workspace.isEmpty
+        let named = !workspace.isBlank
         return switch kind {
         case .breakEnd where self.workspace == nil: (
                 String(localized: "Break is over"),
@@ -343,8 +383,8 @@ private extension PlannedAlert {
                     ? String(localized: "The \(workspace) block ends soon.")
                     : String(localized: "The block ends soon."),
             )
-        // A session's alert is never planned. ``AlertCenter/notify(_:about:)`` words it.
-        case .sessionWaiting, .sessionFinished: ("", "")
+        // A session's alert is never planned, and a planned block's has its own, see ``DueBlockAlert``.
+        case .plannedBlockDue, .sessionWaiting, .sessionFinished: ("", "")
         }
     }
 }

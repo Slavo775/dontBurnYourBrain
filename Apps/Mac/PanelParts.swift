@@ -15,24 +15,37 @@ extension View {
     }
 }
 
-/// A panel title on the left, and an optional control on the right.
-struct PanelTitle<Trailing: View>: View {
+/// A panel title on the left, an optional line under it, and an optional
+/// control on the right, centred beside both, as the prototype's `m-head`.
+struct PanelTitle<Subtitle: View, Trailing: View>: View {
     let title: LocalizedStringKey
+    @ViewBuilder let subtitle: Subtitle
     @ViewBuilder let trailing: Trailing
 
-    init(_ title: LocalizedStringKey, @ViewBuilder trailing: () -> Trailing) {
+    init(_ title: LocalizedStringKey, @ViewBuilder subtitle: () -> Subtitle, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
+        self.subtitle = subtitle()
         self.trailing = trailing()
     }
 
     var body: some View {
         HStack {
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                subtitle
+            }
             Spacer()
             trailing
         }
         .frame(minHeight: 36)
+    }
+}
+
+extension PanelTitle where Subtitle == EmptyView {
+    /// A title with no line under it.
+    init(_ title: LocalizedStringKey, @ViewBuilder trailing: () -> Trailing) {
+        self.init(title, subtitle: { EmptyView() }, trailing: trailing)
     }
 }
 
@@ -79,17 +92,28 @@ struct PanelBackButton: View {
 struct PanelButtonStyle: ButtonStyle {
     /// The dark one, ink on the surface, such as Focus.
     var isProminent = false
+    /// The prototype's `big` one, a window's main action, such as Time review's Send.
+    var isLarge = false
+    /// The surface with a hairline, for a button on a tinted or hatched band,
+    /// such as Today's "Work anyway".
+    var isOnSurface = false
 
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
+        let corner: CGFloat = isLarge ? 10 : 8
         configuration.label
-            .font(.system(size: 13, weight: .medium))
+            .font(.system(size: isLarge ? 14 : 13, weight: .medium))
             .foregroundStyle(isProminent ? Color.surface : Color.ink)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(background(isPressed: configuration.isPressed), in: .rect(cornerRadius: 8))
-            .contentShape(.rect(cornerRadius: 8))
+            .padding(.horizontal, isLarge ? 18 : 12)
+            .padding(.vertical, isLarge ? 12 : 8)
+            .background(background(isPressed: configuration.isPressed), in: .rect(cornerRadius: corner))
+            .overlay {
+                if isOnSurface {
+                    RoundedRectangle(cornerRadius: corner).strokeBorder(Color.line)
+                }
+            }
+            .contentShape(.rect(cornerRadius: corner))
             .opacity(isEnabled ? 1 : 0.45)
     }
 
@@ -97,16 +121,23 @@ struct PanelButtonStyle: ButtonStyle {
         if isProminent {
             return Color.ink.opacity(isPressed ? 0.8 : 1)
         }
+        if isOnSurface {
+            return isPressed ? Color.sunken : Color.surface
+        }
         return isPressed ? Color.line : Color.sunken
     }
 }
 
+/// A workspace's dot, or its outline for a workspace that is off, as the
+/// prototype's `m-start.away` draws it.
 struct WorkspaceDot: View {
     let color: WorkspaceColor
+    var isOutlined = false
 
     var body: some View {
         Circle()
-            .fill(color.color)
+            .fill(isOutlined ? Color.clear : color.color)
+            .strokeBorder(isOutlined ? color.color : Color.clear, lineWidth: 1.5)
             .frame(width: 10, height: 10)
     }
 }
@@ -132,7 +163,7 @@ struct NeedsYouStrip: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if row.canFocus {
-                    Button("Focus") { needsYou.focus(row.id) }
+                    Button(.focusSession) { needsYou.focus(row.id) }
                         .buttonStyle(PanelButtonStyle(isProminent: true))
                         .fixedSize()
                         .disabled(needsYou.isFocusing)
@@ -143,8 +174,9 @@ struct NeedsYouStrip: View {
             .modifier(StripSurface())
             .accessibilityElement(children: .combine)
             .accessibilityActions {
-                if row.canFocus {
-                    Button("Focus") { needsYou.focus(row.id) }
+                // Only while the button works, as on a session row.
+                if row.canFocus, !needsYou.isFocusing {
+                    Button(.focusSession) { needsYou.focus(row.id) }
                 }
             }
         } else if needsYou.rows.count > 1 {
@@ -176,5 +208,21 @@ private struct StripSurface: ViewModifier {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.warnSoft, in: .rect(cornerRadius: 12))
+    }
+}
+
+/// A borderless panel that can become key and hands key presses to `onKey` first.
+final class KeyPanel: NSPanel {
+    var onKey: ((NSEvent) -> Bool)?
+
+    override var canBecomeKey: Bool {
+        true
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, onKey?(event) == true {
+            return
+        }
+        super.sendEvent(event)
     }
 }

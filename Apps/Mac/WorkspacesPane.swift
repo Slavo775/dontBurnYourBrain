@@ -32,7 +32,7 @@ struct WorkspacesPane: View {
 
     private var archiveCandidateName: String {
         guard let archiveCandidate else { return "" }
-        return archiveCandidate.name.isEmpty ? String(localized: "Unnamed") : archiveCandidate.name
+        return archiveCandidate.name.shownName
     }
 
     var body: some View {
@@ -195,143 +195,12 @@ private struct WorkspaceRow: View {
 
     var body: some View {
         Label {
-            if workspace.name.isEmpty {
-                Text("Unnamed")
-            } else {
-                Text(verbatim: workspace.name)
-            }
+            Text(verbatim: workspace.name.shownName)
         } icon: {
             Circle()
                 .fill(workspace.color.color)
                 .frame(width: 10, height: 10)
         }
-    }
-}
-
-/// The chosen workspace's settings. Read-only while it is archived.
-private struct WorkspaceForm: View {
-    @Bindable var workspace: Workspace
-    let quickStartKey: Int?
-    @Binding var nameFocusRequest: Workspace.ID?
-    let save: () -> Void
-    let restore: () -> Void
-
-    @FocusState private var isNameFocused: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            if workspace.isArchived {
-                HStack {
-                    Label("Archived", systemImage: "archivebox")
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Restore", action: restore)
-                }
-            }
-            // The prototype's form: a 130 pt column of muted, right-aligned
-            // labels and 16 pt between rows. Later phases add Folders, Jira,
-            // Round to, Breaks and Calendar between Rhythm and Quick start.
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 16) {
-                GridRow {
-                    label("Name")
-                    TextField("Name", text: $workspace.name)
-                        .labelsHidden()
-                        .focused($isNameFocused)
-                }
-                GridRow {
-                    label("Color")
-                    ColorSwatches(selection: $workspace.color)
-                }
-                GridRow {
-                    label("Default block")
-                    Picker("Default block", selection: $workspace.defaultBlockMinutes) {
-                        ForEach(
-                            WorkspaceRoster.blockLengthChoices(including: workspace.defaultBlockMinutes),
-                            id: \.self,
-                        ) {
-                            Text(blockLength($0)).tag($0)
-                        }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                }
-                GridRow {
-                    label("Rhythm")
-                    WorkspaceRhythmPicker(workspace: workspace)
-                }
-                if !workspace.isArchived {
-                    GridRow {
-                        label("Quick start")
-                        Group {
-                            if let quickStartKey {
-                                Text("Shown on key \(quickStartKey)")
-                            } else {
-                                Text("No number key")
-                            }
-                        }
-                        .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .controlSize(.large)
-            .disabled(workspace.isArchived)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 26)
-        .onChange(of: workspace.name) { save() }
-        .onChange(of: workspace.colorKey) { save() }
-        .onChange(of: workspace.defaultBlockMinutes) { save() }
-        .onChange(of: workspace.focusPreset?.id) { save() }
-        .onChange(of: nameFocusRequest, initial: true) {
-            guard nameFocusRequest == workspace.id else { return }
-            nameFocusRequest = nil
-            // Not in this update: the form is being swapped in and the list's
-            // selection is changing, and focus set now ends on the sidebar
-            // outline. A turn later the field is in the window, takes focus
-            // and selects its text, so typing replaces the name.
-            Task { isNameFocused = true }
-        }
-    }
-
-    private func label(_ title: LocalizedStringKey) -> some View {
-        Text(title)
-            .foregroundStyle(.secondary)
-            .frame(width: 130, alignment: .trailing)
-    }
-}
-
-/// The six palette colors as round buttons, the chosen one ringed.
-private struct ColorSwatches: View {
-    @Binding var selection: WorkspaceColor
-
-    var body: some View {
-        // 22 pt swatches 12 pt apart. The chosen one gets a 2 pt ring in its
-        // own color, 2 pt out, as in the prototype.
-        HStack(spacing: 8) {
-            ForEach(WorkspaceColor.allCases, id: \.self) { color in
-                Button {
-                    selection = color
-                } label: {
-                    Circle()
-                        .fill(color.color)
-                        .frame(width: 22, height: 22)
-                        .padding(2)
-                        .overlay {
-                            if color == selection {
-                                Circle().strokeBorder(color.color, lineWidth: 2)
-                                    .padding(-2)
-                            }
-                        }
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(color.name)
-                .accessibilityAddTraits(color == selection ? .isSelected : [])
-            }
-        }
-        // Line the row label up with the middle of the swatches.
-        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
     }
 }
 
@@ -375,6 +244,7 @@ private struct NoWorkspacesView: View {
     if let container = ModelContainer.sample {
         WorkspacesPane(localContainer: .sampleFolders(for: container))
             .modelContainer(container)
+            .environment(TrackerConnections.sample)
             .frame(width: 760, height: 470)
     }
 }

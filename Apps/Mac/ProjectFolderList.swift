@@ -93,8 +93,7 @@ struct ProjectFolderList: View {
             do {
                 try store.add(path, to: project, among: projects)
             } catch let ProjectFolderError.taken(name) {
-                let holder = name.isEmpty ? String(localized: "Unnamed") : name
-                refusals.append(Refusal(path: displayPath(path), holder: holder))
+                refusals.append(Refusal(path: displayPath(path), holder: name.shownName))
             } catch {
                 logFailure(to: "add a folder", error)
             }
@@ -116,11 +115,6 @@ struct ProjectFolderList: View {
         Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "projects")
             .error("Could not \(action.description, privacy: .public): \(error.localizedDescription)")
     }
-}
-
-/// `path` with the home folder written as `~`.
-private func displayPath(_ path: String) -> String {
-    (path as NSString).abbreviatingWithTildeInPath
 }
 
 /// The last part of `path`, the folder's own name.

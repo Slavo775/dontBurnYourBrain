@@ -11,13 +11,13 @@ struct CompactPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            TimerPart(countdown: countdown, navigation: navigation)
+            TimerPart(countdown: countdown, navigation: navigation, sessions: needsYou.column)
             // Under the actions, so they keep their places. The expanded panel lists the sessions instead.
             if navigation.page == .main, !needsYou.rows.isEmpty {
                 NeedsYouStrip(needsYou: needsYou, navigation: navigation)
             }
             if let tracked = countdown.panel?.trackedToday ?? countdown.trackedToday {
-                Footer(tracked: tracked)
+                PanelFooter(tracked: tracked, countdown: countdown)
             }
         }
         .padding(20)
@@ -27,31 +27,48 @@ struct CompactPanelView: View {
 }
 
 /// The running block or break, its four quick actions and End block, the list
-/// of workspaces to switch to, the break's lengths, or, when nothing runs, the
-/// quick start list and the custom block form. A question about time away
-/// waits above the main page. The compact panel's content, and the expanded
-/// panel's left column.
+/// of workspaces to switch to, the break's lengths, the issue picker, the
+/// question before a start for a workspace that is off, or, when nothing
+/// runs, the quick start list, or the day off, and the custom block form. A
+/// question about time away, or else one about a meeting, waits above the
+/// main page. The compact panel's content, and the expanded panel's left column.
 struct TimerPart: View {
     let countdown: Countdown
     let navigation: PanelNavigation
+    /// The sessions, whose issues and trackers the issue picker offers.
+    let sessions: SessionColumn
 
     var body: some View {
         if navigation.page == .main, let away = countdown.away?.timeAway {
             // At the top, where he looks first when he opens the panel.
             AwayQuestionView(away: away, countdown: countdown)
+        } else if navigation.page == .main {
+            // One question at a time, so the panel never grows by two.
+            MeetingQuestionView(countdown: countdown)
         }
-        if navigation.page == .breakLength {
+        if navigation.page == .issue, let picker = navigation.issuePicker {
+            IssuePickerView(
+                picker: picker, close: navigation.closeIssuePicker, take: navigation.takeIssueRow,
+                isForSession: false,
+            )
+            // The list scrolls inside a fixed height, so the panel does not grow with it.
+            .frame(height: 360)
+        } else if navigation.page == .breakLength {
             BreakLengthList(countdown: countdown, navigation: navigation)
+        } else if navigation.page == .confirmStart, let pending = navigation.pendingStart {
+            ConfirmStartView(pending: pending, countdown: countdown, navigation: navigation)
         } else if let panel = countdown.panel {
             if navigation.page == .switching {
                 WorkspaceList(title: "Switch to", countdown: countdown, navigation: navigation)
             } else {
-                RunningBlock(panel: panel, countdown: countdown, navigation: navigation)
+                RunningBlock(panel: panel, countdown: countdown, navigation: navigation, sessions: sessions)
             }
         } else if navigation.page == .customBlock {
-            CustomBlockForm(countdown: countdown, navigation: navigation)
+            CustomBlockForm(countdown: countdown, navigation: navigation, sessions: sessions)
         } else if countdown.hasStore, countdown.workspaces.isEmpty {
             NoWorkspaces(navigation: navigation)
+        } else if countdown.dayOff.isQuiet {
+            DayOffPart(countdown: countdown, navigation: navigation)
         } else {
             WorkspaceList(title: "Nothing running", countdown: countdown, navigation: navigation)
         }
@@ -71,6 +88,7 @@ private struct RunningBlock: View {
     let panel: CompactPanel
     let countdown: Countdown
     let navigation: PanelNavigation
+    let sessions: SessionColumn
 
     var body: some View {
         HStack(spacing: 10) {
@@ -83,9 +101,18 @@ private struct RunningBlock: View {
                     .font(.system(size: 15, weight: .semibold))
             } else {
                 WorkspaceDot(color: panel.color)
-                Text(panel.name)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(panel.name)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                    // There while a block runs, unless its project's time is not tracked and it
+                    // names no issue. The header's height keeps the actions below in place either way.
+                    if panel.showsIssue {
+                        BlockIssueLine(issue: panel.issue) {
+                            navigation.openBlockIssuePicker(countdown: countdown, sessions: sessions)
+                        }
+                    }
+                }
             }
             Spacer(minLength: 0)
             ExpandButton(navigation: navigation)
@@ -195,7 +222,7 @@ private struct RunningBlock: View {
         case let .breakIn(length, minutes): "left of \(length), break in \(minutes) min"
         case let .breakDue(length, minutes): "left of \(length), \(minutes) min break due"
         case .paused: "Paused"
-        case let .onBreak(name): "On a break, then back to \(name)"
+        case let .onBreak(name): name.isEmpty ? "On a break, then back to work" : "On a break, then back to \(name)"
         case let .rhythmBreak(minutes, name): Self.breakLine(minutes, returnTo: name)
         case let .rhythmBreakThenPaused(minutes): "\(minutes) min break, then paused"
         case .idleBreak: "No block running"
@@ -259,20 +286,6 @@ private struct QuickButtonStyle: ButtonStyle {
             .background(configuration.isPressed ? Color.line : Color.sunken, in: .rect(cornerRadius: 12))
             .contentShape(.rect(cornerRadius: 12))
             .opacity(isEnabled ? 1 : 0.45)
-    }
-}
-
-private struct Footer: View {
-    let tracked: String
-
-    var body: some View {
-        Text("Today: \(tracked) tracked")
-            .foregroundStyle(Color.muted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 16)
-            .overlay(alignment: .top) {
-                Color.line.frame(height: 1)
-            }
     }
 }
 

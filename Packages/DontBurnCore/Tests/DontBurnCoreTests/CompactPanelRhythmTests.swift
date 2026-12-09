@@ -20,14 +20,6 @@ private func line(_ desk: Desk, at now: Date) throws -> CompactPanel.Line {
     try panel(desk, at: now).line
 }
 
-/// A desk whose Acme follows a waiting 25/5 and runs a block of `minutes` from nine.
-private func runningOnWaiting(minutes: Int = 60) throws -> Desk {
-    let desk = try Desk()
-    try desk.acmeFollows(waitingPreset())
-    try desk.engine.start(desk.acme, minutes: minutes, at: nine)
-    return desk
-}
-
 // MARK: - While working
 
 @Test(arguments: [
@@ -134,6 +126,14 @@ func `while a break is due the line names its planned length, and Break starts t
     #expect(try line(waiting, at: at(26)) == .rhythmBreakThenPaused(minutes: 5))
 }
 
+@Test func `on a planned break in a workspace with a blank name the line names no workspace`() throws {
+    let desk = try runningOn25()
+    desk.acme.name = "   "
+    try desk.engine.startBreak(minutes: 5, at: at(25))
+
+    #expect(try line(desk, at: at(26)) == .rhythmBreak(minutes: 5, returnTo: ""))
+}
+
 @Test func `a break taken by hand says the length it was given, and +15 the longer one`() throws {
     let desk = try runningOn25(minutes: 120)
     try desk.engine.startBreak(minutes: 30, at: at(10))
@@ -159,6 +159,14 @@ func `while a break is due the line names its planned length, and Break starts t
     try desk.engine.startBreak(minutes: 5, at: at(59.5))
 
     #expect(try line(desk, at: at(59.6)) == .onBreak(returnTo: "Acme"))
+}
+
+@Test func `a break cut off below a minute in a workspace with a blank name names no workspace`() throws {
+    let desk = try runningOn25()
+    desk.acme.name = "   "
+    try desk.engine.startBreak(minutes: 5, at: at(59.5))
+
+    #expect(try line(desk, at: at(59.6)) == .onBreak(returnTo: ""))
 }
 
 @Test func `a break of exactly one minute names it`() throws {

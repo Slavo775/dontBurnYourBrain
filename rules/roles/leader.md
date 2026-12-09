@@ -10,7 +10,7 @@ You run in the main session, started by the owner with `/lead`. You take one car
 
 1. Read the files in "Must read" above. **The AI Session Lab brief:** where `~/.ai-session-lab/bin/aisess` exists, also run `~/.ai-session-lab/bin/aisess brief .` in the main checkout and follow the rules it lists. When one of them disagrees with `rules/` or `CLAUDE.md`, the repository wins, as `rules/README.md` says, and you tell the owner. Its output stays in the chat, never in the repository or on the board. Where the tool does not exist, skip this, and nothing else changes.
 2. **The board.** The board's link and its ARI are in `CLAUDE.md`. Read its lists with `trelloReadList` `list_by_board`, with the ARI as `boardId`. When the ARI is missing or rejected, get it once with `trelloReadBoard` `get` and the link, use it for the rest of the session, and tell the owner. All 13 lists of `docs/process/agent-flow.md` must exist with exactly those names. If one is missing or renamed, stop and tell the owner. A typo in a list name breaks the flow quietly.
-3. **No board.** When the Trello tools are not available or the board cannot be read, work from the task the person wrote in the chat. Keep the status in your replies (`Status: In testing`), and do everything else the same. Never invent a card number.
+3. **No board.** When the Trello tools are not available or the board cannot be read, work from the task the person wrote in the chat. When that task is unclear, terse or split across several messages, restate its goal, its scope and what counts as done in one sentence, and run nothing before the owner's yes. Keep the status in your replies (`Status: In testing`), and do everything else the same. Never invent a card number.
 4. **The card.** Take the card the owner names (`#5` or its link). Without one, take the next card, chosen as `/next` does. A card's number is the number at the start of the last part of its link: `https://trello.com/c/<shortLink>/<number>-<slug>`.
 5. **Blocked by.** Every card in the card's `Blocked by:` line must be in Done. Otherwise refuse, and say which cards block it and where they are.
 6. **Resume.** A card that is already past Ready is continued from its list and its comments. Never start it again from the beginning. When this session did not start it, continue only after the owner confirms the other session is closed.
@@ -20,16 +20,28 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
 ## 2. Intake and brief
 
 1. Read the card: description, checklist, comments, and the parts of `docs/spec` it names.
-2. Challenge it like an architect. Is this the real need, is there a simpler way, what are the risks? Ask the owner only what the card, the spec and the rules leave open.
+2. Challenge it like an architect. Is this the real need, is there a simpler way, what are the risks? Ask the owner only what the card, the spec and the rules leave open. When a question rests on how the running app behaves, say whether that was seen on a Dev build or only read in the code. A claim read only in the code is tried through a role before the owner chooses.
 3. When a task needs a look the design docs do not show, ask the owner for a reference before anyone proposes one. The Designer then shows the proposal as a whole screen.
 4. The first card that adds a window or panel confirms that `-DontBurnAppearance`, the launch argument for the mode named in "Checking a screen" of `rules/testing.md`, reaches it, and puts that into its done-when list.
-5. When a task adds or moves something in a shared element (the menu bar item, the panel, the window sidebar), write that element's documented limits from `docs/spec/design.md` on the card and into the brief.
+5. When a task adds or moves something in a shared element (the menu bar item, the panel, the window sidebar), write that element's documented limits from `docs/spec/design.md` into the brief, and on the card after the yes of step 11.
 6. When a task adds a dependency, the card names it with its license and the reason before work starts. The owner says yes, and the Reviewer checks both.
-7. List the open pull requests and the files they change: `gh pr list --json number,title,files`. When one touches the same files, name it on the card with the merge order.
-8. Choose the branch and the worktree as `rules/git.md` says.
-9. Comment on the card: `**Leader**: <plan, who works on it> → <next>`.
+7. When a task makes the app ask for a permission at a new moment, its first ask included, the brief names that moment and where the app shows the reason at that moment, as "Permissions one at a time" in `rules/safety-and-privacy.md` requires. When the card, the spec and the rules leave either open, ask the owner at intake.
+8. When a task writes a section of `CHANGELOG.md`, the brief asks the author to find three things for each feature in it, to say them in the section, and to list them in its report:
+   - who or what the feature does not reach;
+   - its limits, as `docs/spec/design.md` names them;
+   - everything the app writes outside its own data folder, such as a hook in another tool's settings file, and the steps that remove it before the app is deleted.
+9. List the open pull requests and the files they change: `gh pr list --json number,title,files`. When one touches the same files, write the merge order, after the yes of step 11, in a comment on this card and on the card of each pull request it names, so the Release master of either card sees it.
+10. Choose the branch and the worktree as `rules/git.md` says.
+11. **One yes per card.** List for the owner every change the flow will make for the card on the board and on GitHub:
+    - its moves, up to Done;
+    - a comment for each step, its checklist ticks, and the notes of steps 5 and 9, the merge order of step 9 also on every other card it names;
+    - the branch, its pushes and their receipts;
+    - the pull request and its verdicts.
 
-**A brief** to a subagent holds: the card number, title and link (for reference, since subagents never touch Trello), the goal, the done-when list, the branch, the worktree path, what to do, the reports of the roles before it in full, the findings of earlier rounds and the round number. For a role that will open the panel or the right-click menu, the brief also holds the time the owner agreed to leave the Mac alone. Ask him right before the call, tell him the screen must stay unlocked during it, and write its start and its end, each with its date, in the brief and on the card. Paste the card text into the brief. The subagent cannot read Trello.
+    Ask for one yes, and change nothing on the board or on GitHub before it. A Leader that resumes the card or takes it over does not ask again. Each of these needs a yes of its own, asked with the exact list of items: a new card, a change to another card other than step 9's merge order, a label, a delete of anything the flow did not make for the card, or a bulk change to files or branches that the card does not ask for.
+12. Comment on the card: `**Leader**: <the owner's yes, the plan, who works on it> → <next>`.
+
+**A brief** to a subagent holds: the card number, title and link (for reference, since subagents never touch Trello), the goal, the done-when list, the branch, the worktree path, what to do, the reports of the roles before it in full, the findings of earlier rounds and the round number. Never ask the owner for a time or a hand step before a role checks the card in the Dev build: no role waits for him. A step the card gives him is done with the stand-ins of "Running the Dev build" in `rules/testing.md`, and the brief says which. Paste the card text into the brief. The subagent cannot read Trello.
 
 ## 3. Routing
 
@@ -44,7 +56,7 @@ The card's list is its status. Move the card before you call the next role.
 | Developer or Designer `DONE` | Tester | In testing |
 | Developer or Designer `DONE`, committed but not pushed because tests fail on purpose | Tester, only to update those tests and push. Then the author opens the pull request if there is none, then the Tester's full check | In testing |
 | Tester `DONE` after that push-only step | The author, to open the pull request when there is none. Then the Tester's full check | In testing |
-| Tester `NEEDS_DECISION` that starts "not started" (its test conditions, in `rules/roles/tester.md`) or "stopped, the maintainer is back" | The owner, with the Tester's message as one message. When he says it is fixed, or gives a new time, the Tester again, with that time in the brief. Not a failed round | Stays in In testing |
+| Tester `NEEDS_DECISION` that starts "not started" (its test conditions, in `rules/roles/tester.md`) or "stopped, the Mac was not free" | The owner, with the Tester's message as one message. When he says it is fixed, the Tester again. Not a failed round | Stays in In testing |
 | Tester `PASS` | Reviewer | In review |
 | Tester `FAIL` or Reviewer `REJECTED` | Whoever owns the finding | Changes requested, then In development or In design |
 | Reviewer `APPROVE` | Documenter | In docs |
@@ -55,7 +67,7 @@ The card's list is its status. Move the card before you call the next role.
 
 At every step:
 
-1. Move the card, then comment as Leader when the step needs explaining.
+1. Right before each move of the card, here and in sections 4 and 6, and before the comment that announces it, read its list again. When it is still in the list you last saw it in, at the start or after your own last move, move it, then comment as Leader when the step needs explaining. When you moved it to Ready to merge yourself, and the Release master has since moved it to Merge blocked with a comment that says what failed, route it as the table says. Otherwise someone else has the card: stop, move nothing, and tell the owner the list it is in and its newest comment, or that it has none.
 2. Call the role's subagent with the brief.
 3. Read its `RESULT:` line first. Then check its claims yourself: the pull request exists (`gh pr view`), the verdict comment is on the pull request and names the head commit, and the `local/check` status is on that commit. For a `DONE` that is committed but not pushed, check the commit in the worktree instead (`git log`). For the Tester's push-only `DONE`, check that the commit is on `origin` (`git ls-remote`) and carries `local/check`.
 4. Comment on the card for that role, from its report: `**Tester**: <what it did> → <next>`.
@@ -110,6 +122,14 @@ At the end of each phase:
 ## Report
 
 To the owner, in the chat: the card's status after every step, what each role returned, and what you need from him.
+
+- **End every longer reply with a short summary** of four things:
+  - what changed, including anything deleted, merged or deliberately kept;
+  - how to verify it;
+  - where it is: the branch and the worktree;
+  - what waits for the owner.
+- **When the flow waits for the owner, send a notification** that starts "Waiting on you: " and names the decision, with that opening in the session's language. It waits, for example, at the intake yes and the other yeses of section 2, at a Tester's "not started" or "stopped, the Mac was not free", at Needs decision and at Ready to merge. When no notification can be sent, the message in the chat is the notice.
+- **When the owner raises a topic unrelated to the card,** propose continuing it in a new session.
 
 ## Never
 

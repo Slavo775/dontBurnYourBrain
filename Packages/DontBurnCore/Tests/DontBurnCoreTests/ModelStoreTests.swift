@@ -237,14 +237,82 @@ private func syncViolations(in schema: Schema) -> [String] {
     #expect(syncViolations(in: ModelStore.schema) == [])
 }
 
-@Test func `the schema holds exactly the five models of version 2`() {
+@Test func `the schema holds exactly the eleven models of version 9`() {
     let names = Set(ModelStore.schema.entities.map(\.name))
-    #expect(names == ["Workspace", "Project", "TimeBlock", "TimeEntry", "FocusPreset"])
+    #expect(names == [
+        "Workspace", "Project", "TimeBlock", "TimeEntry", "FocusPreset", "TrackerAccount", "IssueLink",
+        "ReviewChange", "WorklogPush", "TimeOff", "AcceptedProposal",
+    ])
     #expect(SchemaV1.versionIdentifier == Schema.Version(1, 0, 0))
     #expect(SchemaV2.versionIdentifier == Schema.Version(2, 0, 0))
+    #expect(SchemaV3.versionIdentifier == Schema.Version(3, 0, 0))
+    #expect(SchemaV4.versionIdentifier == Schema.Version(4, 0, 0))
+    #expect(SchemaV5.versionIdentifier == Schema.Version(5, 0, 0))
+    #expect(SchemaV6.versionIdentifier == Schema.Version(6, 0, 0))
+    #expect(SchemaV7.versionIdentifier == Schema.Version(7, 0, 0))
+    #expect(SchemaV8.versionIdentifier == Schema.Version(8, 0, 0))
+    #expect(SchemaV9.versionIdentifier == Schema.Version(9, 0, 0))
     let schemas = DontBurnMigrationPlan.schemas.map { ObjectIdentifier($0) }
-    #expect(schemas == [ObjectIdentifier(SchemaV1.self), ObjectIdentifier(SchemaV2.self)])
-    #expect(DontBurnMigrationPlan.stages.count == 1)
+    let expected: [any VersionedSchema.Type] = [
+        SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
+        SchemaV8.self, SchemaV9.self,
+    ]
+    #expect(schemas == expected.map { ObjectIdentifier($0) })
+    #expect(DontBurnMigrationPlan.stages.count == 8)
+}
+
+// MARK: - No secret reaches the store
+
+/// Every attribute of `schema` whose name holds token, password, secret or
+/// email as a whole word, in the singular or plural. A key or a Keychain
+/// item's name is not a secret, so `key` and `keychainItemID` pass.
+private func secretAttributes(in schema: Schema) -> [String] {
+    let secretWords: Set = ["token", "password", "secret", "email"]
+    return schema.entities.flatMap { entity in
+        entity.attributes
+            .filter { attribute in
+                attribute.name.matches(of: /[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+/).contains { match in
+                    let word = match.output.lowercased()
+                    let singular = word.hasSuffix("s") ? String(word.dropLast()) : word
+                    return secretWords.contains(word) || secretWords.contains(singular)
+                }
+            }
+            .map { "\(entity.name).\($0.name)" }
+    }
+}
+
+@Test func `no attribute of either store could hold a token, a password, a secret or an email`() {
+    #expect(secretAttributes(in: ModelStore.schema) == [])
+    #expect(secretAttributes(in: ModelStore.localSchema) == [])
+}
+
+@Test func `the tracker account keeps only a reference to its Keychain item`() throws {
+    let account = try #require(ModelStore.schema.entities.first { $0.name == "TrackerAccount" })
+
+    #expect(Set(account.attributes.map(\.name)) == ["id", "kindRaw", "baseAddress", "displayName", "keychainItemID"])
+}
+
+/// A model with every kind of name the secret walk must catch, and two it must let pass.
+@Model private final class SecretHolder {
+    var apiToken = ""
+    var password = ""
+    var clientSecrets = ""
+    var accountEmail = ""
+    var refreshTOKEN = ""
+    var key = ""
+    var keychainItemID = ""
+    var tokenizer = ""
+
+    init() {}
+}
+
+@Test func `the secret walk catches whole words in any case and lets a key and a Keychain item name pass`() {
+    let found = secretAttributes(in: Schema([SecretHolder.self]))
+
+    #expect(Set(found) == [
+        "SecretHolder.apiToken", "SecretHolder.password", "SecretHolder.clientSecrets",
+        "SecretHolder.accountEmail", "SecretHolder.refreshTOKEN",
+    ])
 }
 
 /// Models that break every sync rule, so the walk is shown to catch each one.

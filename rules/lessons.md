@@ -124,6 +124,12 @@ These were learned in the reference flow before this project started. All are `a
 - **Root cause:** the panel takes the keyboard as soon as it opens. "Running the Dev build" says to open it only for the check that needs it, but not to agree a time with the maintainer, so an agent opens it while he works.
 - **Proposed change:** one rule in `rules/testing.md`, "Running the Dev build".
 
+## 2026-11-27 · A Dev build read as Release and took a global shortcut · accepted
+
+- **What happened:** on card #61 (PR #62), several Dev runs registered ⌥ Space for the whole system, between about 08:14 and 08:24, although Dev registers no global shortcut by default. Incremental builds had dropped `DontBurnVariant` from the built `Info.plist`, and a missing variant reads as Release. The bug had been known since card #46 and waited on card #70. No key was pressed by script. While a run was up, the maintainer's ⌥ Space may have gone to the Dev bar.
+- **Root cause:** every Dev-only default rests on the variant key, and no rule made an agent confirm that the running build reads as Dev before it checks anything.
+- **Proposed change:** one rule in `rules/testing.md`, "Running the Dev build".
+
 ## 2026-11-28 · Start each card with the AI Session Lab brief · accepted
 
 - **What happened:** In the 30 days up to 28 November 2026, the same Trello tool error, a rejected `boardId` on `trelloReadList`, came back in 40 sessions, and roles stopped for a decision or failed (tester: 14 asked, 16 failed; developer: 18 asked, 0 failed).
@@ -141,3 +147,191 @@ These were learned in the reference flow before this project started. All are `a
 - **What happened:** From 16 to 27 November, 40 of 64 sessions began with a failed `trelloReadList` `list_by_board` call. The tool takes a board ARI (`ari:cloud:trello::board/workspace/...`) and got the board's link or short id. Each time the agent found the ARI by itself, with a median of two extra calls and about a minute, and the error came back in the next session.
 - **Root cause:** The only board id in the repository is the link in `CLAUDE.md`, and the first step of `/next` and of the Leader is a list read that needs the ARI. The rule to take ids from read results cannot help before the first read.
 - **Proposed change:** Keep the board's ARI in `CLAUDE.md` beside its link and pass it as `boardId`; when it is missing or rejected, get it once with `trelloReadBoard` `get` and the link. Where: rule 1 of `CLAUDE.md` for the ARI; step 1 of `.claude/skills/next/SKILL.md` and step 2 of `rules/roles/leader.md` for its use.
+
+## 2026-11-30 · The brief chose when a permission is asked, without its reason · accepted
+
+- **What happened:** on card #53 (PR #70), the Leader's brief told the Developer to ask for the notification permission at the first session alert. The Reviewer rejected `e8a46fd`: the question came with the panel closed and often with no block running, so no reason was shown, against "Permissions one at a time, each asked when it is first needed, with the reason" in `rules/safety-and-privacy.md`. The owner moved the question to Install in Settings → Sessions, and the fix took another round of the Developer, the Tester and the Reviewer.
+- **Root cause:** section 2 of `rules/roles/leader.md` asks the Leader to challenge a card, but nothing makes the brief name, for a permission the change asks at a new moment, that moment and where the app shows the reason. The Leader filled the gap with "the same way the first block asks", which held for blocks started from the panel only, because the panel is open then.
+- **Proposed change:** one item in `rules/roles/leader.md`, section 2 "Intake and brief".
+
+## 2026-11-30 · A longer reply ends with a four-point summary · accepted
+
+- **What happened:** in reviewed sessions from 25 October to 27 November 2026, long replies of 138 to 1,145 words were followed by the owner asking what they came to. Owners asked three times for the status, twice where to see the result, and once what a deletion changed. One task took nine extra messages.
+- **Root cause:** a longer reply had no fixed ending. The owner had to dig out what changed, how to check it, where it was and what waited for him, and a deletion was not listed on its own.
+- **Proposed change:** a longer reply to the owner ends with a short summary of four things: what changed, including anything deleted, merged or deliberately kept; how to verify it; where it is; what waits for the owner. Where: "Report" in `rules/roles/leader.md` and `rules/roles/release-master.md`.
+
+## 2026-11-30 · The owner hears when the flow waits for him · accepted
+
+- **What happened:** on 27 November 2026, card #60 waited about 23 hours for the owner. The Tester ended with `NEEDS_DECISION` because another Dev build was running. The Leader never said that the flow was waiting, so the question was lost until the owner asked what he needed to do.
+- **Root cause:** `NEEDS_DECISION` was only a status inside the flow. Nothing told the owner that his decision was blocking the work.
+- **Proposed change:** when the flow waits for the owner, the Leader and the Release master send a notification that starts "Waiting on you: " and names the decision, with that opening in the session's language. Without notifications, the message in the chat is the notice. Where: "Report" in `rules/roles/leader.md` and `rules/roles/release-master.md`.
+
+## 2026-11-30 · One yes per card, and a list before any other change · accepted
+
+- **What happened:** in reviewed sessions from March to November 2026, agents wrote to external tools, moved tickets, and deleted or merged things the owner had not meant. One created an item in an external tool that it should not have created. One deleted what the owner wanted to keep, one moved the wrong tickets, and a merge was interrupted twice. Each time the owner saw the wrong scope only after the change.
+- **Root cause:** short requests were acted on without first listing what would change, so the agent worked out on its own what to create, delete, move or merge.
+- **Proposed change:** the owner's choice "one yes per card". At intake the Leader lists every change the flow will make for the card on the board and on GitHub, and gets one yes. A new card, a change to another card, a label, a delete of anything the flow did not make for the card, or a bulk change to files or branches that the card does not ask for, each gets a yes of its own, asked with the exact list of items. The Release master's merge question names the branches and worktrees it removes. A subagent never waits for the owner: a delete of anything it did not make itself, or a bulk change, that neither its brief nor its role's rules ask for is `NEEDS_DECISION`, which the Reviewer and the Documenter can now return too. Where: section 2 of `rules/roles/leader.md`, `rules/roles/release-master.md`, "How every role works" in `rules/README.md`, the Report of `rules/roles/reviewer.md` and `rules/roles/documenter.md`, and their files in `.claude/agents/`.
+
+## 2026-11-30 · An unrelated topic goes into a new session · accepted
+
+- **What happened:** on 11 November 2026, one reviewed session mixed three unrelated tasks and reached 18 messages of mixed context. One of the tasks needed two failed rounds, and an earlier Developer hung until after the merge.
+- **Root cause:** nobody checked whether a new request belonged to the session's goal, so topics piled up in one context and the agents lost focus.
+- **Proposed change:** when the owner raises a topic unrelated to the card, the Leader proposes continuing it in a new session. Where: "Report" in `rules/roles/leader.md`.
+
+## 2026-11-30 · A task from the chat is restated before work starts · accepted
+
+- **What happened:** in reviewed sessions from March to November 2026, a request was unclear, terse or split into many short messages, up to 12 in about a minute. The agent acted or answered on a guess, and the owner corrected it afterwards.
+- **Root cause:** work started from scattered requests before the goal, the scope and what counts as done were agreed, so wrong guesses surfaced only after the work.
+- **Proposed change:** a task from the chat that is unclear, terse or split across several messages gets its goal, its scope and what counts as done restated in one sentence, and nothing runs before the owner's yes. Where: step 3 of section 1 in `rules/roles/leader.md`.
+
+## 2026-11-30 · Read what a message names before answering · accepted
+
+- **What happened:** in reviewed sessions in March and April 2026, the owner named a file, a path, a setting or existing code, and the agent answered without opening it, from memory or by guessing. The answers were long, up to 637 words, and the owner corrected their direction several times within a minute.
+- **Root cause:** short messages hide their context, and the agent filled the gaps with general knowledge instead of reading what was named.
+- **Proposed change:** every role reads each file, path, pull request or link that a message or a brief names before it answers or proposes a change. Left out are the card's Trello link in a brief, a file to be created, and a path that `rules/safety-and-privacy.md` or `rules/releases.md` keeps off limits. One that cannot be read is said, and a subagent then returns `NEEDS_DECISION`. Where: "How every role works" in `rules/README.md`.
+
+## 2026-11-30 · Run the allowed diagnostics yourself · accepted
+
+- **What happened:** in two reviewed sessions in November 2026, access or a tool failed. In one, a login failed, and the agent handed the diagnostics to the owner, who ran them by hand and pasted the output. In the other, a browser tool took six turns of errors until the owner fixed its setup.
+- **Root cause:** no rule said that the agent runs the diagnostics it is allowed to run. When a tool was missing, it retried, and did not say what was missing or how to fix it.
+- **Proposed change:** when access or a tool fails, run the allowed diagnostics yourself and work from their output. A missing tool is named in one sentence, with the steps to install it. It is not retried, and the owner is not asked to run diagnostics. The −1712 rule in `rules/safety-and-privacy.md` still retries once, and a part the rules make optional is handled as its own rule says. Where: "How every role works" in `rules/README.md`.
+
+## 2026-11-30 · Keep long tool output out of an agent's context · accepted
+
+- **What happened:** in 14 days, the Tester, the Developer, the Documenter and the Reviewer each got 300 to 430 tool results longer than 8,000 characters, mostly from Bash and Read. While these stayed in their context, they cost about $31 a week together.
+- **Root cause:** whole logs and files went into the agents' context and were read again at every later turn.
+- **Proposed change:** pipe a command through `tail` or `grep`, write a long log to a file and search it, and read a file with an offset and a limit. Where: "How every role works" in `rules/README.md`.
+
+## 2026-11-30 · Find every similar place first · accepted
+
+- **What happened:** in reviewed sessions in April and November 2026, an instruction applied to many similar places. The agent changed the first places it saw. Then 2 to 13 short corrections followed, or a whole part was left out and had to be asked for again.
+- **Root cause:** the agent did not search for every occurrence first, and did not compare the result with the list it was given, so the gaps surfaced only through the owner's corrections.
+- **Proposed change:** when an instruction applies to many similar places (names, style, values), search the whole repository for every occurrence first, change them in one pass, and compare the result with the given list before reporting. Where: step 5 of "Workflow" in `rules/roles/developer.md`.
+
+## 2026-11-30 · Compare each screenshot with the reference · accepted
+
+- **What happened:** on 10 November 2026, a design system was proposed without a reference, and two proposals were rejected before one arrived. On 19 November, a screen meant to match a reference design did not look the same to the owner, after three failed verdicts.
+- **Root cause:** visual work started without a concrete reference, and nobody compared the result with it before handing it over, so the look was judged only after delivery.
+- **Proposed change:** the reference comes first, as step 3 of section 2 in `rules/roles/leader.md` and step 2 of `rules/roles/designer.md` already say. When the card has a reference, each screenshot is compared with it, and every difference is listed in the report. Where: "Checking a screen" in `rules/testing.md`, above the note for the Developer.
+
+## 2026-11-30 · The Tester reads state as text · accepted
+
+- **What happened:** in 14 days, the Tester looked at 347 images. They stayed in its context, at about $3.40 a week.
+- **Root cause:** each image is read again at every later turn.
+- **Proposed change:** the Tester reads state as text, through the accessibility API, logs or the store, and takes a screenshot only to check something visual. Where: step 3 of "Workflow" in `rules/roles/tester.md`.
+
+## 2026-11-30 · The worktree is clean before the Dev build starts · accepted
+
+- **What happened:** on 24 and 25 November 2026, cards #49, #56 and #58 waited for the owner because of conditions that could have been checked first. Card #49's Tester returned `NEEDS_DECISION` four times, and the card took about 17 hours.
+- **Root cause:** the Tester found the state of the Mac only while it ran. The entry of 2026-11-28, "Check the test conditions before a run in the Dev build", added the screen lock and another running Dev build, but not a worktree with changes nobody committed.
+- **Proposed change:** the owner's choice "add a clean-tree check", with no new script: a third condition in "Before starting the Dev build", where `git status --porcelain` in the card's worktree prints nothing. A worktree that is not clean is reported at once, not waited for, and the Tester commits its own test changes first. Where: `rules/roles/tester.md`.
+
+## 2026-11-30 · The Documenter runs on Sonnet · accepted
+
+- **What happened:** the Documenter updates docs from a diff the Reviewer has approved. That is mechanical work, not a quality gate. All 71 of its runs ended `DONE`, at about 13,000 output tokens each, and it cost about $26 a week on the session's model.
+- **Root cause:** the agent inherits the session's model, which is stronger than its work needs. Sonnet saves about $13 a week. The risk, a subtle doc change missed or a Commands section phrased less precisely, is small after the Reviewer's approval.
+- **Proposed change:** `model: sonnet` and `effort: medium` in the frontmatter of `.claude/agents/documenter.md`.
+
+## 2026-11-30 · A one-hour prompt cache for the Tester · accepted
+
+- **What happened:** in 14 days and 85 runs, the Tester paused 70 times for 5 to 60 minutes, for a build, a test or a wait. After each pause its whole context went into the cache again, at about $32 a week.
+- **Root cause:** a subagent gets a 5-minute prompt cache, so a pause longer than that writes the whole context again. A one-hour cache costs more per write, and leaves about $9 a week.
+- **Proposed change:** `experimental:` with `cacheTtl: 1h` under it in the frontmatter of `.claude/agents/tester.md`. Claude Code documents it for subagents from version 2.1.248, and ignores it while the subscription uses usage credits.
+
+## 2026-11-30 · Card moves are done by the Leader or the Release master, never by a subagent · accepted
+
+- **What happened:** AI Session Lab proposed, from session numbers and with no card that shows a case, that a card move is never handed to a separate subagent. The owner accepted it in the chat on 2026-12-03, after card #98.
+- **Root cause:** none shown. A card move is a mechanical step, and a subagent would add cost and the risk of a wrong or partial move without adding judgment.
+- **Proposed change:** none, because the rule is already written. "Comments on the card" in `rules/README.md` says that only the Leader and the Release master touch the board. Section 3 of `rules/roles/leader.md` has the Leader move the card before it calls the next role. Every agent file in `.claude/agents/` says that its role never touches Trello, and none of them lists a Trello tool. `docs/process/agent-flow.md` says that `/lead` and `/release` run in the main session because they move cards.
+
+## 2026-11-30 · The Tester reads only the rule files its work needs · accepted
+
+- **What happened:** AI Session Lab measured that most Tester runs read about 10k tokens of rule files at the start, such as `rules/testing.md`, `rules/safety-and-privacy.md`, `rules/code-style.md`, `rules/README.md` and `rules/git.md`. They stay in its context for the whole run, at about $6.3 a week. On a card that changes no app behaviour, the Tester starts no app and writes no test, yet it read all of `rules/testing.md` and `rules/code-style.md`.
+- **Root cause:** the Tester's "Must read" line named every file in full, whatever the card. About 25 of the 28 KB of `rules/testing.md` are "Running the Dev build" and "Checking a screen", which a Tester who only reads and writes files, builds, and runs the tests and the check does not use.
+- **Proposed change:** the "Must read" line of `rules/roles/tester.md` reads those two sections only before a step that runs more than reading files, writing files in the worktree or in a temporary folder you made, building, the tests, `./scripts/check`, git and `gh`, such as starting the Dev build or a spike's steps. A spike's steps can bring another app forward, post a key or move to another Space with no Dev build running, and the input check and the stand-ins for those are in "Running the Dev build". It reads `rules/code-style.md` only when it starts the Dev build, for the checks by hand in its "Known traps", or writes or changes a test. A section is read on its own, with an offset and a limit, found with `grep -n '^## '` in the main checkout, where the rules are read. The code-style and testing rows of the table in `rules/README.md` say the same. `.claude/agents/tester.md` sends the agent only to `rules/README.md` and the role file, so it needs no change.
+
+## 2026-11-30 · The Developer reads only the rule files its work needs · accepted
+
+- **What happened:** AI Session Lab measured that most Developer runs read about 8k tokens of rule files at the start, such as `rules/testing.md`, `rules/safety-and-privacy.md`, `rules/code-style.md`, `rules/README.md` and `rules/git.md`, at about $4.0 a week.
+- **Root cause:** the Developer's "Must read" line named "Running the Dev build" for every run, though a Developer who only reads and writes files, builds, and runs the tests and the check does not use it. The line also left out "Who writes tests", which step 6 of `rules/roles/developer.md` points to for a test that fails on purpose.
+- **Proposed change:** the "Must read" line of `rules/roles/developer.md` adds "Who writes tests", and reads "Running the Dev build" only before a step that runs more than reading files, writing files in the worktree or in a temporary folder you made, building, the tests, `./scripts/check`, git and `gh`, such as starting the app or a spike's steps, as the Tester's line does. A section is read on its own, with an offset and a limit, as the Tester's line says. The testing row of the table in `rules/README.md` says the same. `.claude/agents/developer.md` sends the agent only to `rules/README.md` and the role file, so it needs no change.
+
+## 2026-12-01 · Tests waited for the owner · accepted
+
+- **What happened:** on card #90 (PR #81), the hand test needed the owner at the Mac for 30 to 40 minutes, to press Focus and swipe between Spaces, as card #51 had. The flow stopped twice to ask him for a time. He decided in the chat that no test waits for him any more.
+- **Root cause:** the agreed time from the entry of 2026-11-25, "The open panel takes the owner's keys", made every check that opens the panel or the menu wait for him. Card texts gave him hand steps, such as his own full-screen window and his swipes, that a role can do with its own windows and the Space shortcuts.
+- **Proposed change:** in `rules/testing.md`, "Running the Dev build": no agreed time, a 10-second input check before each opening and each key posted to the whole Mac, and stand-ins for the owner's hand steps. Its parts in `rules/roles/tester.md`, `rules/roles/leader.md`, `rules/roles/developer.md`, `rules/roles/designer.md` and `rules/safety-and-privacy.md`.
+
+## 2026-12-01 · A changelog left out what a user cannot do and must do first · accepted
+
+- **What happened:** on card #55 (PR #72), the 0.3.0 changelog failed two rounds. Every sentence was true each time, but each finding was something missing:
+  - The Tester, on 1bc8f3e: line 13 read as if every session row had Focus, though only Terminal, iTerm2, VS Code and Cursor rows do. Line 33 left out the editors' `window.openFoldersInNewWindow` limit from `docs/spec/design.md`.
+  - The Reviewer, on 5c35449: line 31 never said to uninstall the hook before deleting the app. Without that, the hook's lines stay in a Claude Code profile and may show hook errors. No doc said this.
+- **Root cause:** the Leader's brief listed the notes to cover from `docs/spec/plan.md` and left the rest to the Developer. It did not ask, for each feature, who or what it does not reach, which of its limits are in `docs/spec/design.md`, and what the app writes outside its own data folder, with how a user removes it.
+- **Proposed change:** one rule in `rules/roles/leader.md`, section 2 "Intake and brief".
+
+## 2026-12-03 · A text field in a grouped form had no prompt · accepted
+
+- **What happened:** on card #105 (PR #102), the Reviewer rejected `12509ae`: the add sheet's API key and Token fields, in a `.formStyle(.grouped)` form, had no prompt. They were drawn borderless and right-aligned, so the empty sheet showed two labels and nothing to type into. `EntryForm` had already solved the same case with a prompt. The Designer fixed it in `27feb64`.
+- **Root cause:** the fix lived only in a comment in `EntryForm`, and no rule said it, so the next form repeated the trap.
+- **Proposed change:** one trap in `rules/code-style.md`, "Known traps", which the Developer, the Designer, the Tester and the Reviewer read.
+
+## 2026-12-03 · Setting focus brought the Dev app forward · accepted
+
+- **What happened:** on card #105 (PR #102), round 2, the Tester set `AXFocused` on a field of the add sheet while the Dev app was in the background, and the app came to the front while the maintainer was typing. Two steps started without the 10-second input check, and the Developer pressed Add after 6 seconds without input. Nothing was left behind.
+- **Root cause:** "Running the Dev build" names focus through the accessibility API as the safe way in, and puts the input check only before an opening, a key posted to the whole Mac and a step that brings another app forward.
+- **Proposed change:** in `rules/testing.md`, "Running the Dev build": the input check also comes before each step that sets focus, presses a control or sends keys in the Dev app, with one check's keys and presses as one step, and the focus rule says that setting focus can bring the app forward. Closing what a role's own steps opened in the Dev app needs no input check and is done at once.
+
+## 2026-12-03 · A window on another Space looked closed · accepted
+
+- **What happened:** on card #105 (PR #102), when the maintainer moved to another Space, the Dev app's window dropped out of the app's `AXWindows`, and it looked closed.
+- **Root cause:** `AXWindows` lists only the windows on the current Space, and no rule said how to tell a closed window from one on another Space.
+- **Proposed change:** one point in `rules/testing.md`, "Checking a screen", below the note for the Developer: a window the role's own step closed counts as closed once it leaves `AXWindows`, and one that left without such a step gets nothing sent or pressed and is looked for again. `.optionAll` is no test, because the app keeps its compact panel, command bar, session switcher and main window after it closes them. The panel's point closes it only while the accessibility API shows it open.
+
+## 2026-12-03 · A key sent to one process did nothing · accepted
+
+- **What happened:** on card #105 (PR #102), keys sent with `CGEventPostToPid` arrived only when made with a HID event source and with their character set. Escape, sent without its character, did nothing, and the secure Token field took typing only this way.
+- **Root cause:** the rules say to send keys only with `CGEventPostToPid`, and to close the panel, the menu and the command bar with Escape, but not how to make the key.
+- **Proposed change:** in `rules/testing.md`, "Running the Dev build", the point "Never make the Dev app frontmost": each key is made with `CGEventSource(stateID: .hidSystemState)` and carries its character, set with `keyboardSetUnicodeString`.
+
+## 2026-12-03 · A pull request's body came out empty · accepted
+
+- **What happened:** on card #105, round 2, the Developer updated PR #102's body with `gh pr edit --body-file -`, and the body was empty for about 20 seconds, from 21:51:18 to 21:51:38 UTC on 2026-12-02, until the Developer restored it.
+- **Root cause:** not reproduced. On 2026-12-03, text piped or sent as a heredoc reached `gh` and `git` intact. But the agents' shell rewrites some commands before they run, and a top-level `cat` of two files failed there. `gh pr edit` takes an empty body without a word, so nothing caught it.
+- **Proposed change:** one rule in `rules/git.md`, "The pull request": a body or a comment, a verdict included, is written to a file outside the repository and passed by its path, never through stdin, and read back afterwards. "Verdicts" in the same file points to it, and `rules/roles/reviewer.md` and `.claude/agents/reviewer.md` name the verdict's file as the one file the Reviewer writes.
+
+## 2026-12-03 · A scope choice rested on a code comment · accepted
+
+- **What happened:** at the intake of card #98 (PR #111), the Leader offered the owner a change of scope, "choice A". It rested on the comment at `Apps/Mac/SessionSwitcherPanel.swift:84-86`, which says that the strip `-DontBurnShowSwitcher` shows never becomes key. The owner chose it, and the Leader wrote the rule that way in 1d6d10c. The Developer's trial on a running Dev build showed that the strip opens as the key window and closes on Escape. The owner went back to the card's first text, which had been right, in dfc3488.
+- **Root cause:** the card already asked for a trial on a running Dev build before the Tester. The Leader proposed the scope change before that trial, and gave the comment as how the app behaves.
+- **Proposed change:** in `rules/roles/leader.md`, section 2 "Intake and brief", at the end of item 2, so no item is renumbered: when a question to the owner rests on how the running app behaves, it says whether that was seen on a Dev build or only read in the code. A claim read only in the code is tried through a role before the owner chooses.
+
+## 2026-12-04 · A card moved on a stale read · accepted
+
+- **What happened:** on card #119, one session's Leader read the card in Ready before 09:17 UTC and then waited about five hours for the owner's yes. In that time another session took the card to Ready to merge (PR #117). At 14:25 UTC the first Leader moved the card from Ready to merge back to In development without reading it again. 45 seconds later the Release master merged PR #117 and moved the card to Done. The first session made no commit, push or pull request.
+- **Root cause:** the Leader reads the card's list once, at the start (section 1 of `rules/roles/leader.md`). Nothing makes it read the list again before a move, so a read taken before a long wait for the owner looks current.
+- **Proposed change:** in `rules/roles/leader.md`, section 3, step 1: right before each move, and before the comment that announces it, the Leader reads the card's list again. When the card is not in the list the Leader last saw it in, someone else has it: the Leader stops, moves nothing, and tells the owner the list it is in and its newest comment. The one exception is a card the Leader moved to Ready to merge itself, which the Release master has since moved to Merge blocked with a comment that says what failed. That card is routed as the table says.
+
+## 2026-12-03 · A merge order written on one card only · accepted
+
+- **What happened:** at intake, card #117 (PR #108) was to merge before PR #106 (card #108), and that order was written on card #117 only. PR #106 merged first, as `83143db`. PR #108 then went `DIRTY` in `docs/spec/design.md`, and the Release master moved card #117 to Merge blocked. It took a merge of `main`, resolved by hand in the docs, and both verdicts given again before it merged as `a4e7c71`.
+- **Root cause:** step 9 of section 2 in `rules/roles/leader.md` wrote the merge order on the card being started only. The Release master of the other card never saw it, and checklist 2 of `rules/definition-of-done.md` did not check it.
+- **Proposed change:** in `rules/roles/leader.md`, section 2, step 9: the Leader writes the merge order in a comment on every card it names, and step 11 says that this note on another card is covered by the card's one yes. In `rules/definition-of-done.md`, checklist 2: "Every pull request named in the card's comments to merge before this one has merged", with how to check it in step 3 of `rules/roles/release-master.md`. The owner said yes to two changes from the card's wording, "No open pull request is named on this card or on the other card's comments": the other card's comments are left out, because the order is now on both cards and a Release master cannot know which other card to read; and a pull request named first that was closed without merging now fails the item too, as it fails checklist 1.
+
+## 2026-12-03 · A Dev launch without a stand-in home · declined
+
+- **What happened:** on card #109 (PR #110), in the Tester's first Dev launch, Settings opened on its Sessions tab before a stand-in home was set, because Settings reopens on the tab it was last on. The Tester feared that the Dev app showed the names of the maintainer's real Claude Code profile folders. It read nothing, switched tabs at once, and used a stand-in home in its second launch.
+- **Root cause:** none in the rules. `ProfileReach` in `Packages/DontBurnCore/Sources/DontBurnCore/LaunchArguments.swift` gives a Dev build without `-DontBurnStandInHome` no home folder, so it never looks at the real one. `ProfileStandInTests.swift` tests it. On card #121, on 2026-12-07, a Dev build started with the sample data and no stand-in showed "No Claude Code profile found." and no profile row in Settings → Sessions. The only other source of rows is a folder added by hand, which the Dev build's defaults did not hold.
+- **Proposed change:** every Dev launch that may open Settings starts with `-DontBurnStandInHome`, in `rules/testing.md`, "Running the Dev build", and its mention in `rules/roles/tester.md`, `rules/roles/developer.md` and `rules/roles/designer.md`, where they name launch arguments. **Declined** by the owner on 2026-12-07: the app already guards it, and a test checks it, so the rule would add a step to every such launch for nothing.
+
+## 2026-12-05 · A guard against sending twice lived in a view · accepted
+
+- **What happened:** on card #111 (PR #120), the Reviewer rejected 7c5fb3f. "Sending" was the view's `@State`, but the send ran in a `Task` that outlived the view. Going to Today and back, or reopening the window, while a send waited turned Send on again, and a row could reach Jira as two worklogs. An add whose answer could not be read was also added again on the retry. 76f0bc5 fixed both. It keeps one sender per store with a busy state, reads the row again before each add, and saves it as maybe sent before the request goes out.
+- **Root cause:** the card said that sending twice never makes two worklogs, and round 1 proved it for one send after another. No rule said where the state that guards a write to another service lives when the work outlives the view, or which failures prove that nothing was written.
+- **Proposed change:** one rule in `rules/code-style.md`, "Concurrency". State that guards a write to another service, such as in flight or maybe made, lives in `DontBurnCore` or in one object per store, never in a view's `@State`, because the work can outlive the view. It is read again right before the write. A failure counts as "nothing was written" only when it proves it. Otherwise, such as after a timeout once the request went out, an answer that cannot be read, or a 5xx, the next try looks for the write first.
+
+## 2026-12-05 · A test waited by counting yields · accepted
+
+- **What happened:** on card #111 (PR #120), the Reviewer rejected c20cf63. The fixture's `waitUntilHolding` gave up after 100,000 `Task.yield()` calls. Run alone with `--filter Worklog`, the tests failed 5 times in 6. The full suite passed them 12 times in 12, so the check missed it. 11198b7 waits for the event instead: a continuation resumed when the call is held, checked and stored under one lock, that ends on cancellation, with a time limit on the test.
+- **Root cause:** "The clock and the data" in `rules/testing.md` says a test never sleeps, but not how it waits for work on another task. A count of yields passes or fails with how busy the Mac is.
+- **Proposed change:** one rule in `rules/testing.md`, "The clock and the data". A test that waits for work on another task waits for the event itself, such as a continuation the work resumes, never for a count of yields or a sleep. The wait ends on cancellation, and the test carries a time limit (`.timeLimit`), so a broken test fails instead of hanging. A new test of that kind runs alone at least 10 times in a row before it is pushed, with `swift test --filter` for `DontBurnCore` or `-only-testing` for `Apps/MacTests`, and every run shows the test ran and passed.

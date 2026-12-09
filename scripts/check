@@ -8,6 +8,8 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 steps=""
 started=$SECONDS
 coverage="?"
+appCoverage="?"
+appTests="?"
 
 run() {
     local name=$1 start=$SECONDS
@@ -55,22 +57,36 @@ variant() {
 # Runs Xcode's own catalog sync, as a build in the Xcode app does, on a copy fed
 # the strings this build extracted, and fails when the copy differs from the
 # tracked catalog. The build system deletes the .stringsdata of a source that is
-# gone or no longer extracted, so no stale file can hide a missing key.
-catalog() {
-    local catalog=Apps/Mac/Localizable.xcstrings tmp copy file keys failed=0
+# gone or no longer extracted, so no stale file can hide a missing key. It keeps
+# the folder of an architecture an earlier build made, so only the architectures
+# of the binary this build linked are read. A subshell, so the trap that removes
+# the copy, also on an interrupt, ends with the step.
+catalog() (
+    local catalog=Apps/Mac/Localizable.xcstrings tmp copy arch file keys failed=0
     local objects=DerivedData/Build/Intermediates.noindex/DontBurn.build/Debug/DontBurn.build/Objects-normal
+    local binary=DerivedData/Build/Products/Debug/DontBurn.app/Contents/MacOS/DontBurn
     if ! xcrun --find xcstringstool >/dev/null 2>&1; then
         echo "No xcstringstool on this machine (it comes with Xcode), the catalog check is skipped."
         return 0
     fi
+    set --
+    for arch in $(lipo -archs "$binary"); do
+        for file in "$objects/$arch"/*.stringsdata; do
+            [ -f "$file" ] && set -- "$@" "$file"
+        done
+    done
+    # Without extraction the build still writes a .stringsdata for App
+    # Shortcuts, with no strings, and sync would then remove every key.
+    if [ $# -eq 0 ] || ! jq -es 'any(.[]; .tables | length > 0)' "$@" >/dev/null; then
+        echo "The build extracted no strings, so string extraction is probably off."
+        echo "The app target needs SWIFT_EMIT_LOC_STRINGS: YES in project.yml."
+        return 1
+    fi
     tmp=$(mktemp -d) || return 1
     copy="$tmp/Localizable.xcstrings"
+    trap 'rm -f "$copy"; rmdir "$tmp"' EXIT
     cp "$catalog" "$copy" || return 1
-    set -- "$copy"
-    for file in "$objects"/*/*.stringsdata; do
-        [ -f "$file" ] && set -- "$@" --stringsdata "$file"
-    done
-    if ! xcrun xcstringstool sync "$@"; then
+    if ! xcrun xcstringstool sync "$copy" --stringsdata "$@"; then
         failed=1
     elif ! cmp -s "$catalog" "$copy"; then
         echo "The string catalog disagrees with the strings the build extracted."
@@ -81,9 +97,8 @@ catalog() {
         if [ -n "$keys" ]; then echo "$keys"; else diff -u "$catalog" "$copy" | head -40; fi
         failed=1
     fi
-    rm -f "$copy" && rmdir "$tmp"
     return $failed
-}
+)
 
 tests() {
     swift test --package-path Packages/DontBurnCore --enable-code-coverage --quiet || return 1
@@ -92,6 +107,32 @@ tests() {
     # Lines of DontBurnCore's own sources, without the tests.
     coverage=$(jq -r '[.data[0].files[] | select(.filename | contains("/Sources/")) | .summary.lines]
         | (map(.covered) | add) * 100 / (map(.count) | add) | floor' "$json")%
+}
+
+# DontBurnTests: what stays in Apps/Mac, with no host app, so the app never
+# starts. In a derived data folder of its own, because a build with coverage
+# compiles DontBurnCore with counters, which the Dev app and the hook tool
+# would then link from the shared one.
+apptests() {
+    local result=DerivedData/Tests/AppTests.xcresult
+    rm -rf DerivedData/Tests/AppTests.xcresult
+    if ! xcodebuild -project DontBurn.xcodeproj -scheme DontBurn -configuration Debug -enableCodeCoverage YES \
+        -derivedDataPath DerivedData/Tests -resultBundlePath "$result" test 2>&1 | xcbeautify --quiet; then
+        # For a test with arguments xcbeautify keeps only "recorded an issue
+        # with N argument(s)". The expectation and its arguments are in the result.
+        xcrun xcresulttool get test-results summary --path "$result" 2>/dev/null \
+            | jq -r '.testFailures[] | "\(.testName): \(.failureText)"'
+        return 1
+    fi
+    appTests=$(xcrun xcresulttool get test-results summary --path "$result" \
+        | jq -r '"\(.passedTests) tests" + if .skippedTests > 0 then ", \(.skippedTests) skipped" else "" end') \
+        || return 1
+    # Lines of the Apps/Mac files the bundle compiles, without the tests. The
+    # report also lists the app's copies of those files, never run, at 0%.
+    appCoverage=$(xcrun xccov view --report --json "$result" \
+        | jq -r '[.targets[] | select(.name == "DontBurnTests.xctest") | .files[]
+            | select(.path | contains("/Apps/Mac/"))]
+            | (map(.coveredLines) | add) * 100 / (map(.executableLines) | add) | floor')% || return 1
 }
 
 privacy() {
@@ -130,9 +171,10 @@ run build build
 run variant variant
 run catalog catalog
 run tests tests
+run "app tests" apptests
 run privacy privacy
 
-summary="check: PASS |${steps# ·} | coverage $coverage | total $((SECONDS - started))s"
+summary="check: PASS |${steps# ·} | coverage core $coverage · app $appCoverage ($appTests) | total $((SECONDS - started))s"
 echo "$summary"
 
 if [ -n "$(git status --porcelain)" ]; then

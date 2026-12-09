@@ -5,7 +5,8 @@ import SwiftUI
 
 @main
 struct DontBurnApp: App {
-    private static let fixedTime = launchArgument("DontBurnFixedTime").flatMap(FixedTime.date(from:))
+    /// The frozen clock of `-DontBurnFixedTime`, or `nil` for the live one.
+    static let fixedTime = launchArgument("DontBurnFixedTime").flatMap(FixedTime.date(from:))
 
     /// The menu bar item, its panel and its menu. Kept for the life of the app.
     @State private var statusItem: StatusItemController
@@ -22,6 +23,14 @@ struct DontBurnApp: App {
     @State private var sessionSwitcher: SessionSwitcherController
     /// Focus for Terminal and iTerm2, shared by the sessions and Settings.
     @State private var terminalFocus: TerminalFocus
+    /// The issue trackers' sign-ins and adapters, shared by Settings and the
+    /// sessions, or `nil` without a bundle identifier. With the sample data
+    /// they never reach the Keychain or the network.
+    @State private var trackers: TrackerConnections?
+    /// Commands from outside, whose switch Settings shows. Kept for the life of the app.
+    @State private var outsideCommands: OutsideCommands
+    /// The working day's hours, the countdown's, which Today and Settings share.
+    @State private var workingHours: WorkingHoursSetting
 
     /// The open store, or `nil` when it could not be opened.
     private let container: ModelContainer?
@@ -32,58 +41,87 @@ struct DontBurnApp: App {
         let sampleData = SampleData.isRequested(by: Self.launchArgument("DontBurnSampleData"))
         // Ignored without the sample set, so it never changes the store on disk.
         let scenario = sampleData ? TimerScenario(launchArgument: Self.launchArgument("DontBurnTimerState")) : nil
-        let sampleSessions = sampleData
-            ? SessionScenario(launchArgument: Self.launchArgument("DontBurnSessionState"))
-            : nil
+        let sessionState = Self.launchArgument("DontBurnSessionState")
+        let sampleSessions = sampleData ? SessionScenario(launchArgument: sessionState) : nil
         let now = Self.fixedTime ?? .now
         let container = Self.openStore(sampleData: sampleData, scenario: scenario, now: now)
         let localContainer = Self.openLocalStore(sampleSessions: sampleSessions, sampleProjects: container)
         self.container = container
         self.localContainer = localContainer
-        // The sample data keeps its breaks and the question's settings in
-        // memory, so a run with it leaves nothing in the defaults.
-        let awaySettings = AwaySettings(
-            defaults: sampleData ? nil : .standard,
-            thresholdMinutes: Self.launchArgument("DontBurnAwayMinutes").flatMap(AwayStandIn.thresholdMinutes(from:)),
-        )
-        let idleCycle = Self.launchArgument("DontBurnSimulatedIdle").flatMap(AwayStandIn.idleCycle(from:))
-        let countdown = Countdown(
-            container: container,
-            fixedTime: Self.fixedTime,
-            alerts: AlertCenter(),
-            defaults: sampleData ? nil : .standard,
-            idleBreak: scenario?.idleBreak(at: now),
-            awaySettings: awaySettings,
-            idleTime: idleCycle.map { SimulatedIdleTime(launch: .now, cycle: $0) } ?? SystemIdleTime(),
-            timeAway: scenario?.timeAway(at: now),
+        let calendars = CalendarConnection.followed(sampleData: sampleData, local: localContainer, synced: container)
+        let (countdown, awaySettings) = Self.countdown(
+            container: container, calendars: calendars, scenario: scenario, now: now, sampleData: sampleData,
         )
         _awaySettings = State(initialValue: awaySettings)
-        let mainWindow = MainWindowController(container: container, fixedTime: Self.fixedTime) {
-            countdown.reschedule()
-        }
-        let sessions = Self.startSessions(sample: sampleSessions, now: now)
+        _workingHours = State(initialValue: countdown.workingHours)
+        let trackers = Self.trackers(sampleData: sampleData, container: container)
+        _trackers = State(initialValue: trackers)
+        let (sessions, outsideCommands) = Self.startSessions(sample: sampleSessions, now: now, countdown: countdown)
+        _outsideCommands = State(initialValue: outsideCommands)
+        let mainWindow = MainWindowController(
+            container: container, fixedTime: Self.fixedTime, trackers: trackers, countdown: countdown, agents: sessions,
+        )
         let hookSetup = HookSetup.current(standIn: Self.launchArgument("DontBurnStandInHome"))
         let settings = SettingsNavigation()
         // The sample sessions' tabs are made up, so with them no Apple event is ever sent.
-        let terminalFocus = TerminalFocus(isSample: sampleData)
-        let sessionColumn = SessionColumn(
-            monitor: sessions, focus: terminalFocus, container: container, localContainer: localContainer,
-            fixedTime: Self.fixedTime,
-        ) {
-            // With the sample data no profile is read, not even in a stand-in folder.
-            sampleSessions?.hooks ?? hookSetup.currentStatuses()
-        }
+        let terminalFocus = TerminalFocus(isSample: sampleData, notInstalled: Self.notInstalledStandIn)
+        let sessionColumn = Self.sessionColumn(
+            sessions, focus: terminalFocus, stores: (container, localContainer), trackers: trackers,
+            hooks: (sampleSessions, hookSetup),
+        )
         let commandBar = Self.commandBar(countdown: countdown, container: container, sampleData: sampleData)
         _sessionSwitcher = State(initialValue: Self.switcher(sessionColumn, after: commandBar, sampleData: sampleData))
         _statusItem = State(initialValue: StatusItemController(
             countdown: countdown, sessions: sessionColumn, mainWindow: mainWindow, settings: settings,
-            commandBar: commandBar,
+            commandBar: commandBar, calendars: calendars,
         ))
         _sessions = State(initialValue: sessions)
         _hookSetup = State(initialValue: hookSetup)
         _terminalFocus = State(initialValue: terminalFocus)
         _settings = State(initialValue: settings)
         Self.applyAppearance()
+    }
+
+    /// The countdown of this launch over `container` and `calendars`, at
+    /// `now`, with the sample timer's `scenario`, and the settings of its
+    /// question about time away. The sample data keeps its breaks, the
+    /// question's settings and the working hours in memory, so a run with it
+    /// leaves nothing in the defaults.
+    private static func countdown(
+        container: ModelContainer?, calendars: CalendarConnection?, scenario: TimerScenario?, now: Date,
+        sampleData: Bool,
+    ) -> (Countdown, AwaySettings) {
+        let defaults: UserDefaults? = sampleData ? nil : .standard
+        let awaySettings = AwaySettings(
+            defaults: defaults,
+            thresholdMinutes: launchArgument("DontBurnAwayMinutes").flatMap(AwayStandIn.thresholdMinutes(from:)),
+        )
+        let idleCycle = launchArgument("DontBurnSimulatedIdle").flatMap(AwayStandIn.idleCycle(from:))
+        let countdown = Countdown(
+            container: container, fixedTime: fixedTime, calendars: calendars,
+            alerts: AlertCenter(),
+            defaults: defaults,
+            idleBreak: scenario?.idleBreak(at: now),
+            awaySettings: awaySettings,
+            idleTime: idleCycle.map { SimulatedIdleTime(launch: .now, cycle: $0) } ?? SystemIdleTime(),
+            timeAway: scenario?.timeAway(at: now), meetingQuestion: scenario?.meetingQuestion(at: now),
+        )
+        return (countdown, awaySettings)
+    }
+
+    /// The trackers' connections of this launch, see
+    /// ``TrackerConnections/current(sampleData:trelloStandIn:jiraStandIn:sampleState:)``.
+    /// With the sample data and `-DontBurnJiraAddress`, the sample Jira
+    /// account of `container` moves to the stand-in.
+    private static func trackers(sampleData: Bool, container: ModelContainer?) -> TrackerConnections? {
+        let trackers = TrackerConnections.current(
+            sampleData: sampleData, trelloStandIn: launchArgument("DontBurnTrelloAddress"),
+            jiraStandIn: launchArgument("DontBurnJiraAddress"), sampleState: launchArgument("DontBurnTrackerState"),
+        )
+        if sampleData, let context = container?.mainContext {
+            trackers?.useJiraStandIn(in: context)
+        }
+        return trackers
     }
 
     /// The command bar over `countdown`, or `nil` without a store: with
@@ -104,9 +142,10 @@ struct DontBurnApp: App {
     /// knows the other's keys. The sample data keeps its settings in memory.
     ///
     /// With the sample data, `-DontBurnShowSwitcher YES` shows the strip at
-    /// launch until the app quits, with the sessions of
-    /// `-DontBurnSessionState`, and `-DontBurnSwitcherStep <n>` steps it on n
-    /// times, so it can be looked at without the shortcut.
+    /// launch with the sessions of `-DontBurnSessionState`, and
+    /// `-DontBurnSwitcherStep <n>` steps it on n times, so it can be looked
+    /// at without the shortcut. It opens as the key window, until Escape or a
+    /// click elsewhere closes it.
     private static func switcher(
         _ sessions: SessionColumn, after commandBar: CommandBarController?, sampleData: Bool,
     ) -> SessionSwitcherController {
@@ -133,6 +172,12 @@ struct DontBurnApp: App {
         }
     }
 
+    /// The terminals and editors `-DontBurnNotInstalled <bundle identifiers>`
+    /// names, which read as not installed, so a check removes no app.
+    private static var notInstalledStandIn: Set<TerminalApp> {
+        launchArgument("DontBurnNotInstalled").map(InstalledStandIn.notInstalled(from:)) ?? []
+    }
+
     /// Whether a global shortcut, the command bar's or the session
     /// switcher's, is on until it is switched: in the Release build only.
     /// Never in a Debug build, which is always Dev, so Dev takes no shortcut
@@ -157,7 +202,10 @@ struct DontBurnApp: App {
     /// Always `nil` outside the Debug configuration, so a Release build never
     /// runs a frozen clock, a forced appearance, the sample data, a stand-in
     /// home folder for the Claude Code profiles, a short or simulated time away,
-    /// a stand-in login item, or a session switcher shown at launch.
+    /// a stand-in login item, a session switcher shown at launch, a terminal
+    /// or editor that reads as not installed, a stand-in for Trello's or
+    /// Jira's API, sample trackers that fail or never answer, a hook channel
+    /// opened on the sample data, or a sample Out of office.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
             UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String
@@ -167,9 +215,10 @@ struct DontBurnApp: App {
     }
 
     /// The sample set in memory with `-DontBurnSampleData YES`, seeded at
-    /// `now` with weeks of history before it, otherwise the store on disk in
-    /// the folder named after the bundle identifier, with the presets the app
-    /// comes with, added once.
+    /// `now` with weeks of history before it and a day for the time review
+    /// with what was sent of it,
+    /// otherwise the store on disk in the folder named after the bundle
+    /// identifier, with the presets the app comes with, added once.
     ///
     /// With the sample set, `scenario`, from `-DontBurnTimerState <scenario>`,
     /// also puts the timer into one of the ``TimerScenario`` states.
@@ -181,8 +230,10 @@ struct DontBurnApp: App {
         do {
             if sampleData {
                 let container = try ModelStore.inMemory()
-                try SampleData.seed(into: container.mainContext, now: now)
+                try SampleData.seed(into: container.mainContext, now: now, calendar: .current)
                 try SampleData.seedHistory(into: container.mainContext, now: now, calendar: .current)
+                try SampleData.seedReview(into: container.mainContext, now: now, calendar: .current)
+                try SampleData.seedWorklogs(into: container.mainContext, now: now, calendar: .current)
                 if let scenario {
                     try scenario.apply(to: container.mainContext, now: now)
                     log.info("Put the sample timer into the \(scenario.rawValue) state")
@@ -220,8 +271,8 @@ struct DontBurnApp: App {
 
     /// The local store in memory with `-DontBurnSampleData YES`, holding the
     /// sample folders for the projects in `sampleProjects`, and those that
-    /// `sampleSessions` need, otherwise the local store on disk next to the
-    /// synced one.
+    /// `sampleSessions` need, and the sample calendar choices, otherwise the
+    /// local store on disk next to the synced one.
     ///
     /// The sample folders are made below ``Foundation/Bundle/sampleRoot``, so no
     /// real folder shows. A local store that cannot be opened is logged, and
@@ -245,8 +296,11 @@ struct DontBurnApp: App {
                             root: sampleRoot,
                         )
                     }
+                    try SampleData.seedCalendarChoices(
+                        into: container.mainContext, workspaces: sampleProjects.mainContext,
+                    )
                 }
-                log.info("Opened the sample folders in memory")
+                log.info("Opened the sample folders and calendar choices in memory")
                 return container
             }
             let directory = StoreLocation.directory(
@@ -262,65 +316,16 @@ struct DontBurnApp: App {
         }
     }
 
-    /// The sessions, listening on the hook channel in the folder named after
-    /// the bundle identifier. With the sample data they are the sessions of
-    /// `sample` at `now`, in memory, and the channel is not opened, so no real
-    /// session shows.
-    private static func startSessions(sample: SessionScenario?, now: Date) -> SessionMonitor? {
-        guard let bundleIdentifier = Bundle.main.bundleIdentifier, let sampleRoot = Bundle.main.sampleRoot else {
-            Logger(subsystem: "", category: "sessions")
-                .error("No bundle identifier, so the hook channel has no folder of its own and is not opened")
-            return nil
-        }
-        if let sample {
-            let log = Logger(subsystem: bundleIdentifier, category: "sessions")
-            do {
-                let store = try sample.store(root: sampleRoot, now: now)
-                log.info("Made the sample sessions, \(store.sessions.count) of them, and opened no channel")
-                return SessionMonitor(sample: store)
-            } catch {
-                log.error("The sample sessions could not be made: \(String(describing: error), privacy: .public)")
-                return nil
-            }
-        }
-        let applicationSupport = URL.applicationSupportDirectory
-        let monitor = SessionMonitor(
-            directory: StoreLocation.directory(
-                bundleIdentifier: bundleIdentifier, applicationSupport: applicationSupport,
-            ),
-            receiver: HookSocket(url: HookChannel.url(
-                bundleIdentifier: bundleIdentifier, applicationSupport: applicationSupport,
-            )),
-        )
-        monitor.start()
-        return monitor
-    }
-
     var body: some Scene {
         Settings {
             SettingsView(
-                container: container, localContainer: localContainer, hookSetup: hookSetup,
+                container: container, localContainer: localContainer, calendars: statusItem.calendars,
+                hookSetup: hookSetup,
                 terminalFocus: terminalFocus, awaySettings: awaySettings,
                 commandBarShortcut: statusItem.commandBar?.shortcut, switcherShortcut: sessionSwitcher.shortcut,
-                alerts: statusItem.alerts, navigation: settings,
+                alerts: statusItem.alerts, trackers: trackers, outsideCommands: outsideCommands,
+                proposals: sessions?.proposals, navigation: settings, workingHours: workingHours,
             )
-        }
-    }
-}
-
-extension Bundle {
-    /// The name the bundle gives the app, so the Dev build names itself as Dev.
-    var displayName: String {
-        object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-            ?? object(forInfoDictionaryKey: "CFBundleName") as? String
-            ?? ""
-    }
-
-    /// The temporary folder the sample folders and sessions lie in, named
-    /// after the bundle identifier, or `nil` without one.
-    var sampleRoot: URL? {
-        bundleIdentifier.map {
-            FileManager.default.temporaryDirectory.appending(path: "\($0).sample", directoryHint: .isDirectory)
         }
     }
 }

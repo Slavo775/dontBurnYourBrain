@@ -43,6 +43,11 @@ public enum TimerScenario: String, CaseIterable, Sendable {
     /// As ``running``, and the question about 25 minutes away from the Mac
     /// waits, from 32 to 7 minutes ago. See ``timeAway(at:)``.
     case away
+    /// As ``running``, and the panel asks about a meeting that ended in the
+    /// last 30 minutes while the block worked, see ``meetingQuestion(at:)``.
+    /// With the clock at 11:40 and the sample calendars, that is Acme design
+    /// review, from 10:30 to 11:30.
+    case meeting
 
     /// The scenario a launch argument's value names, such as `break` in
     /// `-DontBurnTimerState break`.
@@ -74,7 +79,7 @@ public enum TimerScenario: String, CaseIterable, Sendable {
         }
 
         switch self {
-        case .running, .away:
+        case .running, .away, .meeting:
             try engine.start(acme, minutes: 120, at: ago(36 * 60))
         case .ending:
             try engine.start(acme, minutes: 60, at: ago(60 * 60 - 207))
@@ -142,5 +147,13 @@ public enum TimerScenario: String, CaseIterable, Sendable {
     public func timeAway(at now: Date) -> TimeAway? {
         guard self == .away else { return nil }
         return TimeAway(start: now.addingTimeInterval(-32 * 60), end: now.addingTimeInterval(-7 * 60))
+    }
+
+    /// The question about meetings this scenario starts with at `now`, or
+    /// `nil` for the one a launch starts. It lives in memory, like the
+    /// question about time away, so ``apply(to:now:)`` cannot store it.
+    public func meetingQuestion(at now: Date) -> MeetingQuestion? {
+        guard self == .meeting else { return nil }
+        return MeetingQuestion(askedAfter: now.addingTimeInterval(-30 * 60))
     }
 }

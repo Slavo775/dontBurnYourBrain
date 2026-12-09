@@ -8,11 +8,18 @@ private let visualStudioCodeApp = "com.microsoft.VSCode"
 private let cursorApp = "com.todesktop.230313mzl4w4u92"
 
 /// The Acme session, run by `claude` process 30002 on `ttys004` in the
-/// terminal `bundleIdentifier`, with iTerm2's tab ID unless `tabID` is false.
-private func session(in bundleIdentifier: String?, tty: Bool = true, tabID: Bool = true) throws -> AgentSession {
+/// terminal `bundleIdentifier`, with iTerm2's tab ID unless `tabID` is false,
+/// and the hook's `inside_multiplexer` when `insideMultiplexer` is given.
+private func session(
+    in bundleIdentifier: String?,
+    tty: Bool = true,
+    tabID: Bool = true,
+    insideMultiplexer: Bool? = nil,
+) throws -> AgentSession {
     var environment: [String: Any] = [:]
     environment["__CFBundleIdentifier"] = bundleIdentifier
     environment["ITERM_SESSION_ID"] = tabID ? "w0t1p0:\(HookLine.acmeTab)" : nil
+    environment["inside_multiplexer"] = insideMultiplexer
     var replay = SessionReplay()
     try replay.send(0, "SessionStart", ["env": environment], without: tty ? [] : ["tty"])
     return try #require(replay.session())
@@ -98,6 +105,29 @@ func `an iTerm2 tab ID read back from the file is taken only when it is a UUID`(
     let session = try decoded(#""processID":30002,"terminalBundleIdentifier":"\#(iTerm2App)","tabID":\#(quoted)"#)
 
     #expect(session.focusHandle == (taken ? .iTerm2(sessionID: tabID) : nil))
+}
+
+// MARK: - Inside tmux or screen
+
+@Test(arguments: [iTerm2App, terminalApp, visualStudioCodeApp, cursorApp])
+func `a session inside tmux or screen has no handle in any terminal or editor, and one marked outside keeps it`(
+    bundleIdentifier: String,
+) throws {
+    let outside = try session(in: bundleIdentifier).focusHandle
+
+    #expect(outside != nil)
+    #expect(try session(in: bundleIdentifier, insideMultiplexer: true).focusHandle == nil)
+    #expect(try session(in: bundleIdentifier, insideMultiplexer: false).focusHandle == outside)
+}
+
+@Test func `a session inside tmux or screen still has no handle after the sessions file is read back`() throws {
+    try withTemporaryFolder { temporary in
+        var replay = SessionReplay()
+        try replay.send(0, "SessionStart", ["env": ["__CFBundleIdentifier": terminalApp, "inside_multiplexer": true]])
+        try replay.store.save(in: temporary.url)
+
+        #expect(SessionStore.load(in: temporary.url).sessions.map(\.focusHandle) == [nil])
+    }
 }
 
 // MARK: - The tty is still the session's
@@ -204,6 +234,14 @@ func `each permission status the app knows has its own answer, and any other is 
     permission: AutomationPermission,
 ) {
     #expect(AutomationPermission(status: status) == permission)
+}
+
+/// macOS answers procNotFound (-600) for an app that is installed but not
+/// running and for one that is not installed alike, so no status tells
+/// "not installed". The app reads it from whether the app exists.
+@Test(arguments: [0, -1743, -1744, -600, -1712, -609, -10814, -1, 1, Int32.min, Int32.max] as [Int32])
+func `no permission status reads as not installed`(status: Int32) {
+    #expect(AutomationPermission(status: status) != .notInstalled)
 }
 
 @Test func `a focus is in front only when the script found the tab, and gone when it did not`() {

@@ -50,6 +50,20 @@ final class Countdown {
     /// Today's tracked time per workspace, while the panel is open.
     private(set) var totals: [DayLog.Total] = []
 
+    /// Today's time off at the latest refresh: which workspaces are off, and
+    /// whether the day is quiet, when the menu bar says "Off". Nothing is off
+    /// without a store, and only days off by hand without ``calendars``.
+    private(set) var dayOff = DayOff()
+
+    /// Today's plan at the latest refresh, which the panel and the command bar
+    /// offer and the alerts announce, or `nil` without a store.
+    private(set) var plan: DuePlan?
+
+    /// The moment of the latest refresh, at least once a minute, and every
+    /// second while a block or a break counts down in the open panel: the
+    /// time the panel's meeting lines are read at.
+    private(set) var now: Date
+
     /// Whether the timer refused the latest step taken on it, such as Pause after the block ran out.
     @ObservationIgnored private(set) var lastStepFailed = false
 
@@ -66,13 +80,24 @@ final class Countdown {
     @ObservationIgnored var onLabelChange: ((MenuBarLabel) -> Void)?
     /// Called at each tick of the item's redraw: at least once a minute while there is a store.
     @ObservationIgnored var onTick: (() -> Void)?
+    /// Asks for the permission to notify: ``alerts``, or nothing without them, as while
+    /// frozen. A test replaces it to see whether a start asks.
+    @ObservationIgnored var askPermission: () -> Void
 
     /// The sounds and the notifications, or `nil` when the countdown is frozen.
     let alerts: AlertCenter?
     /// The question about time away, or `nil` without a store.
     let away: AwayQuestion?
+    /// The question about a meeting that ended while a block worked, kept in memory.
+    var meetingQuestion: MeetingQuestion
 
-    private let context: ModelContext?
+    let context: ModelContext?
+    /// The Mac's calendars, whose Out of office entries make a workspace
+    /// off, or `nil` without them.
+    let calendars: CalendarConnection?
+    /// The working day's hours, kept in ``defaults``, during which a
+    /// workspace is off all day. Today plans the day in them too.
+    let workingHours: WorkingHoursSetting
     private let appStart: Date
     private let fixedTime: Date?
     @ObservationIgnored private var timer: Timer?
@@ -80,14 +105,14 @@ final class Countdown {
     @ObservationIgnored private var defaultsObserver: (any NSObjectProtocol)?
     /// What the last settle reported, and when. `nil` after a user's action,
     /// so only what runs out by itself plays a sound.
-    @ObservationIgnored private var settled: Settled?
+    @ObservationIgnored var settled: Settled?
     /// The latest break with nothing running, still running or finished, or
     /// `nil`. A finished one keeps the end it really had, where untracked time
     /// starts. The views read it through ``panel`` and ``label``.
-    @ObservationIgnored private var idleBreak: IdleBreak?
+    @ObservationIgnored private(set) var idleBreak: IdleBreak?
     /// Where the break with nothing running and the last break length are
     /// kept across launches, or `nil` to keep them in memory only.
-    private let defaults: UserDefaults?
+    let defaults: UserDefaults?
     /// Whether a refresh is under way. Saving to the defaults posts a change,
     /// which would otherwise refresh again inside it.
     @ObservationIgnored private var isRefreshing = false
@@ -97,27 +122,35 @@ final class Countdown {
     /// when there is no store. With `fixedTime` it is computed for that
     /// instant, acts at that instant, never ticks and gives no alerts.
     ///
-    /// `defaults` keeps the latest break with nothing running and the last
-    /// break length across launches. Without it, as for the sample data, both
-    /// stay in memory and start from `idleBreak` and the default length.
+    /// `defaults` keeps the latest break with nothing running, the last
+    /// break length and the working hours across launches. Without it, as
+    /// for the sample data, they stay in memory and start from `idleBreak`,
+    /// the default length and 9:00 to 17:00.
     ///
     /// The question about time away follows `awaySettings`, and notices time
-    /// away through `idleTime` unless the countdown is frozen. `timeAway`
-    /// waits from the start, as in a scenario.
+    /// away through `idleTime` unless the countdown is frozen. `timeAway` and
+    /// `meetingQuestion` wait from the start, as in a scenario. Each new read
+    /// of today's meetings in `calendars`, and each change of the working
+    /// hours, refreshes it, so the day off follows.
     init(
         container: ModelContainer?,
         fixedTime: Date?,
+        calendars: CalendarConnection? = nil,
         alerts: AlertCenter? = nil,
         defaults: UserDefaults? = nil,
         idleBreak: IdleBreak? = nil,
         awaySettings: AwaySettings = AwaySettings(defaults: nil),
         idleTime: (any IdleTimeReading)? = nil,
         timeAway: TimeAway? = nil,
+        meetingQuestion: MeetingQuestion? = nil,
     ) {
         context = container?.mainContext
         self.fixedTime = fixedTime
+        self.calendars = calendars
+        workingHours = WorkingHoursSetting(defaults: defaults)
         let alerts = fixedTime == nil ? alerts : nil
         self.alerts = alerts
+        askPermission = { alerts?.askPermissionIfUndetermined() }
         self.defaults = defaults
         away = container.map {
             AwayQuestion(
@@ -132,7 +165,11 @@ final class Countdown {
             self.idleBreak = idleBreak
         }
         appStart = fixedTime ?? .now
+        now = appStart
+        self.meetingQuestion = meetingQuestion ?? MeetingQuestion(askedAfter: appStart)
         let next = refresh(at: appStart)
+        followChanges()
+        alerts?.onStartPlanned = { [weak self] in self?.start(fromAlertOf: $0) }
         guard fixedTime == nil, context != nil else { return }
 
         let timer = Timer(fire: next, interval: MenuBarLabel.untrackedThreshold, repeats: true) { [weak self] _ in
@@ -194,15 +231,15 @@ final class Countdown {
                 breakMinutes = minutes
             }
         }
-        // Its end is announced too, so a first break asks as a first start does.
-        alerts?.askPermissionIfUndetermined()
+        // Its end is announced too, so a break asks as a block's start does.
+        askPermissionInPanel()
     }
 
     /// Takes the planned break that is due now, of `minutes`. It leaves the
     /// remembered length alone, because he did not choose this one.
     func startPlannedBreak(minutes: Int) {
         act("take a planned break") { try $0.startBreak(minutes: minutes, at: $1) }
-        alerts?.askPermissionIfUndetermined()
+        askPermissionInPanel()
     }
 
     /// Starts a block for `workspace` now at its default length and rhythm.
@@ -212,20 +249,17 @@ final class Countdown {
         startBlock { try $0.start(workspace, at: $1) }
     }
 
-    /// Starts a block for `workspace` now, of `minutes`, following the preset
-    /// with `presetID`, or with no rhythm when it is `nil`. Otherwise as ``start(_:)``.
-    func start(_ workspace: Workspace, minutes: Int, presetID: FocusPreset.ID?) {
-        guard let context else { return }
-        startBlock { engine, now in
-            let rhythm = try PresetRoster(context: context).rhythm(ofPreset: presetID)
-            try engine.start(workspace, minutes: minutes, rhythm: rhythm, at: now)
-        }
+    func startBlock(_ body: (TimerEngine, Date) throws -> Void) {
+        act("start a block", body)
+        // Its end is announced, so its start asks, never the launch.
+        askPermissionInPanel()
     }
 
-    private func startBlock(_ body: (TimerEngine, Date) throws -> Void) {
-        act("start a block", body)
-        // The first start asks for the permission to notify, never the launch.
-        alerts?.askPermissionIfUndetermined()
+    /// Asks for the permission to notify only while the panel is open, whose line gives the reason,
+    /// and not after a failed start, which announces nothing. A later start in the panel asks then.
+    private func askPermissionInPanel() {
+        guard isPanelOpen, !lastStepFailed else { return }
+        askPermission()
     }
 
     /// Ends the running block now.
@@ -262,7 +296,7 @@ final class Countdown {
 
     /// Takes a step on the timer. Unless `keepsTimeAway`, one that succeeds
     /// drops the question about time away, which then counts as worked.
-    private func act(_ what: String, keepsTimeAway: Bool = false, _ body: (TimerEngine, Date) throws -> Void) {
+    func act(_ what: String, keepsTimeAway: Bool = false, _ body: (TimerEngine, Date) throws -> Void) {
         guard let context else { return }
         do {
             try body(TimerEngine(context: context), fixedTime ?? .now)
@@ -281,6 +315,7 @@ final class Countdown {
     /// Settles the timer at `now`, updates ``label`` and ``panel``, and returns when to refresh next.
     @discardableResult
     private func refresh(at now: Date) -> Date {
+        self.now = now
         guard let context else {
             label = .idle(untracked: nil)
             panel = nil
@@ -302,9 +337,13 @@ final class Countdown {
             )
             let block = try engine.runningBlock()
             let rhythm = try engine.rhythm(at: now)
+            (dayOff, plan) = try readDay(in: context, at: now)
             announce(status, rhythm: rhythm, workspace: block?.workspace?.name ?? "", at: now)
-            away?.follow(status.state)
-            label = MenuBarLabel(status: status, workspace: block?.workspace, untrackedSince: since, at: now)
+            // A quiet day asks nothing about time away, as with nothing running.
+            away?.follow(dayOff.isQuiet ? .idle : status.state)
+            label = MenuBarLabel(
+                status: status, workspace: block?.workspace, untrackedSince: since, at: now, isDayOff: dayOff.isQuiet,
+            )
             // Read once, for the tracked time and the totals alike.
             let today = try DayLog(day: now, in: context, now: now, calendar: .current)
             panel = running.map { CompactPanel(idleBreak: $0, at: now, tracked: today.total) }
@@ -314,13 +353,15 @@ final class Countdown {
             totals = isPanelOpen ? today.totals(including: workspaces) : []
             presets = try PresetRoster(context: context).presets().map(PresetName.init)
             saveBreaks()
-            let next = MenuBarLabel.nextRedraw(status: status, rhythm: rhythm, untrackedSince: since, after: now)
-            guard isPanelOpen, let tick = CompactPanel.nextRedraw(status: status, after: now) else { return next }
-            return min(next, tick)
+            let redraw = MenuBarLabel.nextRedraw(status: status, rhythm: rhythm, untrackedSince: since, after: now)
+            let tick = isPanelOpen ? CompactPanel.nextRedraw(status: status, after: now) : nil
+            // Also when a planned block starts, ends or is announced, so its sound comes on time.
+            return [redraw, tick, plan?.nextChange(after: now)].compactMap(\.self).min() ?? redraw
         } catch {
             log.error("The timer could not be read: \(error.localizedDescription)")
             settled = nil
             label = .idle(untracked: nil)
+            (dayOff, plan) = (DayOff(), nil)
             panel = nil
             workspaces = []
             presets = []
@@ -328,72 +369,5 @@ final class Countdown {
             totals = []
             return now.addingTimeInterval(60)
         }
-    }
-
-    private struct Settled {
-        let status: TimerStatus
-        let rhythm: FocusRhythm?
-        let time: Date
-    }
-
-    /// Plays the sound of an alert whose moment passed since the last settle,
-    /// and replans the pending notifications.
-    private func announce(_ status: TimerStatus, rhythm: FocusRhythm?, workspace: String, at now: Date) {
-        defer { settled = Settled(status: status, rhythm: rhythm, time: now) }
-        guard let alerts else { return }
-        if let settled, let kind = AlertKind.due(
-            from: settled.status, rhythm: settled.rhythm, at: settled.time, to: status, at: now,
-        ) {
-            alerts.play(kind)
-        }
-        let plan = PlannedAlert.plan(
-            for: status, rhythm: rhythm, workspace: workspace, settings: alerts.settings, at: now,
-        )
-        alerts.schedule(plan, at: now)
-    }
-}
-
-/// Keeping the latest break with nothing running and the last break length across launches.
-extension Countdown {
-    private static let breakMinutesKey = "break.lastMinutes"
-    private static let idleBreakStartKey = "break.idle.start"
-    private static let idleBreakEndKey = "break.idle.end"
-
-    /// The latest break with nothing running kept in `defaults`, or `nil` when
-    /// none is kept or what is kept is damaged.
-    private static func storedIdleBreak(in defaults: UserDefaults) -> IdleBreak? {
-        guard let start = defaults.object(forKey: idleBreakStartKey) as? Date,
-              let end = defaults.object(forKey: idleBreakEndKey) as? Date
-        else { return nil }
-        return IdleBreak(start: start, end: end)
-    }
-
-    /// Keeps the latest break with nothing running and the last break length
-    /// in the defaults, writing only what changed.
-    private func saveBreaks() {
-        guard let defaults else { return }
-        if TimerEngine.breakLength(remembered: defaults.integer(forKey: Self.breakMinutesKey)) != breakMinutes {
-            defaults.set(breakMinutes, forKey: Self.breakMinutesKey)
-        }
-        // Against the raw values, so a damaged pair is removed and a kept one is not written again.
-        for (key, date) in [(Self.idleBreakStartKey, idleBreak?.start), (Self.idleBreakEndKey, idleBreak?.end)] {
-            let stored = defaults.object(forKey: key)
-            let isKept = date.map { stored as? Date == $0 } ?? (stored == nil)
-            if !isKept {
-                defaults.set(date, forKey: key)
-            }
-        }
-    }
-}
-
-/// A preset as a pop-up lists it.
-struct PresetName: Identifiable, Equatable {
-    let id: FocusPreset.ID
-    /// The name shown: the preset's own, or "Unnamed" when it has none.
-    let name: String
-
-    init(_ preset: FocusPreset) {
-        id = preset.id
-        name = preset.name.isEmpty ? String(localized: "Unnamed") : preset.name
     }
 }

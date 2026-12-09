@@ -13,9 +13,14 @@ final class CommandBarModel {
             if text != oldValue {
                 selection = 0
                 failedSelection = nil
+                confirming = nil
             }
         }
     }
+
+    /// The start that asked once, its workspace off, and that the next
+    /// Return on it takes, or `nil`.
+    var confirming: Int?
 
     /// The result Return takes, counted from 0.
     private(set) var selection = 0
@@ -29,15 +34,25 @@ final class CommandBarModel {
         self.countdown = countdown
     }
 
-    /// The rows for the typed text, with the timer as it is now.
+    /// The rows for the typed text, with the timer, today's time off and the
+    /// plan as they are now: a day off first, then the planned block, which
+    /// shows with the field empty while one is due, then the commands.
     var results: [BarResult] {
-        BarCommand.commands(for: text, in: countdown.workspaces).map {
-            $0.result(
-                in: countdown.state,
-                dueBreakMinutes: countdown.panel?.dueBreakMinutes,
-                lastBreakMinutes: countdown.breakMinutes,
-            )
-        }
+        BarCommand.dayOffResults(for: text, in: countdown.workspaces, dayOff: countdown.dayOff)
+            + BarCommand.planResults(for: text, plan: countdown.plan, dayOff: countdown.dayOff)
+            + BarCommand.commands(for: text, in: countdown.workspaces).flatMap {
+                $0.results(
+                    in: countdown.state,
+                    dueBreakMinutes: countdown.panel?.dueBreakMinutes,
+                    lastBreakMinutes: countdown.breakMinutes,
+                    dayOff: countdown.dayOff,
+                )
+            }
+    }
+
+    /// The result ⌘ Return takes, as ``BarCommand/commandReturnRow(in:selected:)`` says.
+    var commandReturnSelection: Int {
+        BarCommand.commandReturnRow(in: results, selected: selection)
     }
 
     /// The workspaces that 1 to 3 start with the field empty, in their order.
@@ -50,6 +65,15 @@ final class CommandBarModel {
         text = ""
         selection = 0
         failedSelection = nil
+        confirming = nil
+    }
+
+    /// Puts the name of `workspace`, which is off, in the field, and selects
+    /// its start as asked once, so the next Return starts it anyway.
+    func confirm(_ workspace: Workspace) {
+        text = workspace.name
+        confirming = results.firstIndex { $0.timeOff != nil && $0.action.startedWorkspace?.id == workspace.id }
+        selection = confirming ?? 0
     }
 
     /// Moves the selection by `step` rows, within the results.
@@ -160,8 +184,11 @@ final class CommandBarController: NSObject, NSWindowDelegate {
     }
 
     /// Escape closes, ↑ and ↓ move the selection, and Return or the keypad's
-    /// Enter takes it. With the field empty, 1 to 3 start the first three
-    /// workspaces at once. Every other key types. Returns whether the key was used.
+    /// Enter takes it. With ⌘, a start on a typed key starts without it, see
+    /// ``CommandBarModel/commandReturnSelection``. With the field empty, 1 to 3
+    /// start the first three workspaces at once, or ask first for one that
+    /// is off, see ``CommandBarModel/confirm(_:)``. Every other key types.
+    /// Returns whether the key was used.
     ///
     /// A held key acts once, as in the panel. While an input method is still
     /// composing, every key is its own.
@@ -178,7 +205,7 @@ final class CommandBarController: NSObject, NSWindowDelegate {
             model.moveSelection(by: 1)
         case 36, 76:
             if !event.isARepeat {
-                take(model.selection)
+                take(event.modifierFlags.contains(.command) ? model.commandReturnSelection : model.selection)
             }
         default:
             return startQuick(event)
@@ -191,8 +218,14 @@ final class CommandBarController: NSObject, NSWindowDelegate {
         guard model.text.isEmpty, event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
               let key = event.characters.flatMap({ Int($0) }), model.quickStarts.indices.contains(key - 1)
         else { return false }
-        if !event.isARepeat {
-            countdown.start(model.quickStarts[key - 1])
+        let workspace = model.quickStarts[key - 1]
+        if event.isARepeat {
+            return true
+        }
+        if countdown.dayOff.off(workspace.id)?.asksBeforeStart == true {
+            model.confirm(workspace)
+        } else {
+            countdown.start(workspace)
             if !countdown.lastStepFailed {
                 close()
             }
@@ -200,31 +233,25 @@ final class CommandBarController: NSObject, NSWindowDelegate {
         return true
     }
 
-    /// Takes the result at `index`. One that is refused stays, with its reason.
+    /// Takes the result at `index`. One that is refused stays, with its
+    /// reason. A start for a workspace that is off asks once first: it is
+    /// taken on the second Return, and marks the time off worked anyway.
     private func take(_ index: Int) {
         guard model.results.indices.contains(index) else { return }
         let result = model.results[index]
         guard result.refusal == nil else { return }
-        if perform(result.action) {
+        if result.timeOff != nil, let workspace = result.action.startedWorkspace {
+            guard model.confirming == index else {
+                model.confirming = index
+                return
+            }
+            countdown.workAnyway(byStarting: workspace)
+        }
+        if countdown.take(result.action) {
             close()
         } else {
             model.failedSelection = index
         }
-    }
-
-    /// Takes `action` on the countdown, as the panel's buttons do, and returns whether it was taken.
-    private func perform(_ action: BarAction) -> Bool {
-        switch action {
-        case let .start(workspace, minutes):
-            countdown.start(workspace, minutes: minutes, presetID: workspace.focusPreset?.id)
-        case .pause, .resume: countdown.perform(.pauseOrResume)
-        case let .startBreak(minutes): countdown.startBreak(minutes: minutes)
-        case let .plannedBreak(minutes): countdown.startPlannedBreak(minutes: minutes)
-        case .endBreak: countdown.perform(.breakOrEndBreak)
-        case .extend: countdown.perform(.extend)
-        case .endBlock: countdown.endBlock()
-        }
-        return !countdown.lastStepFailed
     }
 
     // MARK: - NSWindowDelegate
@@ -239,6 +266,51 @@ final class CommandBarController: NSObject, NSWindowDelegate {
         guard panel.isVisible else { return }
         panel.setFrameTopLeftPoint(NSPoint(x: panel.frame.minX, y: top))
         panel.invalidateShadow()
+    }
+}
+
+extension Countdown {
+    /// Takes `action` now, as the panel's buttons do, and returns whether it
+    /// was taken. The command bar and commands from outside take their rows this way.
+    func take(_ action: BarAction) -> Bool {
+        switch action {
+        case let .start(workspace, minutes, .key(key, project)?):
+            // Typed by hand, so it is saved as the project's tracker's issue without asking the tracker.
+            let issue = Issue(trackerKind: nil, key: key, title: "")
+            let presetID = workspace.focusPreset?.id
+            start(workspace, minutes: minutes, presetID: presetID, project: project, issue: issue)
+        case let .start(workspace, minutes, _), let .startWithoutIssue(workspace, minutes):
+            start(workspace, minutes: minutes, presetID: workspace.focusPreset?.id)
+        case .pause, .resume: perform(.pauseOrResume)
+        case let .startBreak(minutes): startBreak(minutes: minutes)
+        case let .plannedBreak(minutes): startPlannedBreak(minutes: minutes)
+        case .endBreak: perform(.breakOrEndBreak)
+        case .extend: perform(.extend)
+        case .endBlock: endBlock()
+        case .takeDayOff, .takeBackDayOff: return changeDayOff(by: action)
+        case let .startPlanned(block): start(planned: block)
+        }
+        return !lastStepFailed
+    }
+
+    /// Takes a day off by hand, or takes one back, and returns whether it changed.
+    private func changeDayOff(by action: BarAction) -> Bool {
+        switch action {
+        case let .takeDayOff(workspace): takeDayOff(for: workspace)
+        case let .takeBackDayOff(workspace): takeBackDayOff(for: workspace)
+        default: false
+        }
+    }
+}
+
+extension BarAction {
+    /// The workspace a start starts, or `nil` for any other action.
+    var startedWorkspace: Workspace? {
+        switch self {
+        case let .start(workspace, _, _), let .startWithoutIssue(workspace, _): workspace
+        case let .startPlanned(block): block.workspace
+        default: nil
+        }
     }
 }
 
