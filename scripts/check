@@ -33,9 +33,13 @@ lint() { swiftlint lint --strict --quiet; }
 
 generate() { xcodegen generate --quiet; }
 
+# Signed to run locally whatever team Local.xcconfig names, so the check never
+# needs a certificate or a profile, and passes the same on every machine.
+local_signing=(CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
+
 build() {
     xcodebuild -project DontBurn.xcodeproj -scheme DontBurn -configuration Debug \
-        -derivedDataPath DerivedData build 2>&1 | xcbeautify --quiet
+        -derivedDataPath DerivedData "${local_signing[@]}" build 2>&1 | xcbeautify --quiet
 }
 
 # The built Dev app must carry its variant and this commit. BuildInfo reads a
@@ -117,7 +121,8 @@ apptests() {
     local result=DerivedData/Tests/AppTests.xcresult
     rm -rf DerivedData/Tests/AppTests.xcresult
     if ! xcodebuild -project DontBurn.xcodeproj -scheme DontBurn -configuration Debug -enableCodeCoverage YES \
-        -derivedDataPath DerivedData/Tests -resultBundlePath "$result" test 2>&1 | xcbeautify --quiet; then
+        -derivedDataPath DerivedData/Tests -resultBundlePath "$result" "${local_signing[@]}" test 2>&1 \
+        | xcbeautify --quiet; then
         # For a test with arguments xcbeautify keeps only "recorded an issue
         # with N argument(s)". The expectation and its arguments are in the result.
         xcrun xcresulttool get test-results summary --path "$result" 2>/dev/null \
