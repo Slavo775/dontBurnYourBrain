@@ -347,3 +347,9 @@ These were learned in the reference flow before this project started. All are `a
 - **What happened:** on card #130 (PR #133), the Tester rejected `aaa3b16`. Two "worked anyway" records of one Out of office entry, one from each Mac, made two marks once the entry was removed. Days off by hand had the same gap. `a337ab3` merged them when they are read.
 - **Root cause:** for CloudKit, the model has no unique constraints, so two devices can each store the same record before they sync. No rule told code that reads such records to expect duplicates.
 - **Proposed change:** one rule in `rules/code-style.md`, "SwiftData". A record that two devices can each create for the same thing is merged when it is read, and a test shows that two such records give one result.
+
+## 2026-12-01 · A test script resized the owner's Terminal window · accepted
+
+- **What happened:** on card #90 (PR #81), round 2, the Tester's window script took Terminal's "window 1" for the window it had just opened. The owner had just switched apps, so window 1 was his own, and its bounds were set to 600 × 400 in a corner of his external display. Nothing in it was typed, closed or put in or out of full screen.
+- **Root cause:** no rule says how a role finds the window it opened, and "window 1" is the owner's whenever Terminal was not in front.
+- **Proposed change:** one point in the stand-ins of `rules/testing.md`, "Running the Dev build".
