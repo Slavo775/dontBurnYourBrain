@@ -127,11 +127,7 @@ struct SessionColumnFocusTests {
         column.focus(Sample.globex)
         #expect(column.focusing == Sample.acme)
 
-        await withCheckedContinuation { done in
-            column.onChange = { done.resume() }
-            hold.release()
-        }
-        column.onChange = nil
+        await column.waitForChange { hold.release() }
         #expect(column.focusing == nil)
         #expect(terminal.calls == 0)
 
@@ -156,11 +152,7 @@ struct SessionColumnFocusTests {
         column.focus(Sample.globex)
         #expect(events == ["start"])
 
-        await withCheckedContinuation { done in
-            column.onChange = { done.resume() }
-            hold.release()
-        }
-        column.onChange = nil
+        await column.waitForChange { hold.release() }
         #expect(events == ["start", "focused"])
 
         await column.focusAndWait(Sample.globex)
