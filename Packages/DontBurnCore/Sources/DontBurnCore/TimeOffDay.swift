@@ -68,6 +68,12 @@ public struct TimeOffDay: Hashable, Sendable {
     public let marks: [TimeOffMark]
     /// The workspaces, not archived, a counted calendar belongs to.
     let calendarWorkspaceIDs: Set<UUID>
+    /// The workspaces, not archived: those whose hours make the working day.
+    let workspaceIDs: Set<UUID>
+    /// The own working hours of each workspace, not archived, that has
+    /// them, see ``SchemaV10/Workspace/workingHours``. One without works the
+    /// day's hours.
+    let ownHours: [UUID: WorkingHours]
 
     /// The time off of `day`: its Out of office entries, and the records
     /// `context` holds that lie at least partly inside it.
@@ -77,9 +83,8 @@ public struct TimeOffDay: Hashable, Sendable {
         let records = try context.fetch(FetchDescriptor<TimeOff>(
             predicate: #Predicate { $0.start < dayEnd && $0.end > dayStart },
         ))
-        let workspaces = try Set(
-            context.fetch(FetchDescriptor<Workspace>(predicate: #Predicate { !$0.isArchived })).map(\.id),
-        )
+        let active = try context.fetch(FetchDescriptor<Workspace>(predicate: #Predicate { !$0.isArchived }))
+        let workspaces = Set(active.map(\.id))
         var marks: [TimeOffMark] = []
         var marked: Set<UUID> = []
         for entry in day.outOfOffice {
@@ -120,6 +125,16 @@ public struct TimeOffDay: Hashable, Sendable {
         self.day = day
         self.marks = marks.sorted { $0.interval.start < $1.interval.start }
         calendarWorkspaceIDs = day.choices.workspaceIDs.intersection(workspaces)
+        workspaceIDs = workspaces
+        ownHours = Self.ownHours(of: active)
+    }
+
+    /// The own hours of each of `workspaces` that has them, by its identifier.
+    private static func ownHours(of workspaces: [Workspace]) -> [UUID: WorkingHours] {
+        Dictionary(
+            workspaces.compactMap { workspace in workspace.workingHours.map { (workspace.id, $0) } },
+            uniquingKeysWith: { first, _ in first },
+        )
     }
 
     /// What makes stored records one mark: the key of one entry, or for a
@@ -171,31 +186,61 @@ public struct TimeOffDay: Hashable, Sendable {
     }
 
     /// Whether `workspaceID` is off all day: it has time off, and its time
-    /// off covers the working day of `workingHours`. Otherwise only the
+    /// off covers its hours, see ``workingDay(of:during:)``, its own or
+    /// `dayHours` when it has none. With `nil`, whether every workspace is
+    /// off all day by hand, over the whole working day. Otherwise only the
     /// hours of its marks are off. An empty working day, as hours that end
     /// before they start make, is never off all day.
-    public func isOffAllDay(_ workspaceID: UUID?, during workingHours: WorkingHours) -> Bool {
-        let own = marks(of: workspaceID)
-        let workingDay = workingHours.interval(on: day, in: day.calendar)
-        guard !own.isEmpty, workingDay.duration > 0 else { return false }
-        return DayPlan.stretches(of: workingDay, outside: own.map(\.interval)).isEmpty
+    public func isOffAllDay(_ workspaceID: UUID?, during dayHours: WorkingHours) -> Bool {
+        Self.covers(marks(of: workspaceID).map(\.interval), workingDay(of: workspaceID, during: dayHours))
+    }
+
+    /// The hours `workspaceID` works on the day, in order: its own, or
+    /// `dayHours` when it has none or is archived. With `nil`, the working
+    /// day of every workspace that is not archived, each moment once, or
+    /// `dayHours` when there is none. Each is read on the day's clock, so
+    /// hours over the change of the clocks last an hour less or more.
+    func workingDay(of workspaceID: UUID?, during dayHours: WorkingHours) -> [DateInterval] {
+        guard let workspaceID else { return dayHours.workingDay(of: workspaceIDs.map { ownHours[$0] }, on: day) }
+        return dayHours.workingDay(of: [ownHours[workspaceID]], on: day)
+    }
+
+    /// The day's working time, in order, each moment once: the moments some
+    /// workspace, not archived, whose hours hold them is not off, see
+    /// ``workingDay(of:during:)``. `dayHours` alone with no such workspace.
+    /// With no own hours anywhere, it is `dayHours` without the times every
+    /// workspace is off.
+    func workingTime(during dayHours: WorkingHours) -> [DateInterval] {
+        guard !workspaceIDs.isEmpty else { return workingDay(of: nil, during: dayHours) }
+        let working = workspaceIDs.flatMap { id in
+            workingDay(of: id, during: dayHours).flatMap { DayPlan.stretches(of: $0, outside: offTimes(of: id)) }
+        }
+        // The free stretches of the day, then the stretches between them.
+        return DayPlan.stretches(of: day.bounds, outside: DayPlan.stretches(of: day.bounds, outside: working))
+    }
+
+    /// Whether `times` cover every stretch of `workingDay`, which has one at least.
+    static func covers(_ times: [DateInterval], _ workingDay: [DateInterval]) -> Bool {
+        !times.isEmpty && !workingDay.isEmpty
+            && workingDay.allSatisfy { DayPlan.stretches(of: $0, outside: times).isEmpty }
     }
 
     /// Whether the whole day is off: every workspace is off all day by
     /// hand, or some workspace is, and so is every one with a planned block
-    /// in `plan` or a counted calendar. Nothing off means the day is not.
-    public func isWholeDayOff(with plan: DayPlan, during workingHours: WorkingHours) -> Bool {
-        isWholeDayOff(planning: Set(plan.blocks.compactMap { $0.workspace?.id }), during: workingHours)
+    /// in `plan` or a counted calendar, each read during its own hours, or
+    /// `dayHours` for one without. Nothing off means the day is not.
+    public func isWholeDayOff(with plan: DayPlan, during dayHours: WorkingHours) -> Bool {
+        isWholeDayOff(planning: Set(plan.blocks.compactMap { $0.workspace?.id }), during: dayHours)
     }
 
     /// Whether the whole day is off, as ``isWholeDayOff(with:during:)`` reads
     /// it, with the workspaces `workspaceIDs` as those with a planned block.
-    func isWholeDayOff(planning workspaceIDs: Set<UUID>, during workingHours: WorkingHours) -> Bool {
-        if isOffAllDay(nil, during: workingHours) {
+    func isWholeDayOff(planning workspaceIDs: Set<UUID>, during dayHours: WorkingHours) -> Bool {
+        if isOffAllDay(nil, during: dayHours) {
             return true
         }
         let active = calendarWorkspaceIDs.union(workspaceIDs)
-        let off = active.union(marks.compactMap(\.workspaceID)).filter { isOffAllDay($0, during: workingHours) }
+        let off = active.union(marks.compactMap(\.workspaceID)).filter { isOffAllDay($0, during: dayHours) }
         return !off.isEmpty && active.isSubset(of: off)
     }
 
@@ -222,7 +267,7 @@ public struct TimeOffDay: Hashable, Sendable {
     /// The same day without the marks he worked anyway, which no longer make
     /// a workspace off, the day quiet or a meeting "not counted".
     var withoutWorkedAnyway: TimeOffDay {
-        TimeOffDay(day: day, marks: marks.filter { !$0.isWorkedAnyway }, calendarWorkspaceIDs: calendarWorkspaceIDs)
+        TimeOffDay(self, marks: marks.filter { !$0.isWorkedAnyway })
     }
 
     /// The workspaces with time off, or `nil` for every workspace, in the
@@ -235,10 +280,13 @@ public struct TimeOffDay: Hashable, Sendable {
         return workspaceIDs
     }
 
-    private init(day: MeetingDay, marks: [TimeOffMark], calendarWorkspaceIDs: Set<UUID>) {
-        self.day = day
+    /// The same day as `other`, with only `marks`.
+    private init(_ other: TimeOffDay, marks: [TimeOffMark]) {
+        day = other.day
         self.marks = marks
-        self.calendarWorkspaceIDs = calendarWorkspaceIDs
+        calendarWorkspaceIDs = other.calendarWorkspaceIDs
+        workspaceIDs = other.workspaceIDs
+        ownHours = other.ownHours
     }
 }
 
