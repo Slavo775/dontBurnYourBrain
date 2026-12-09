@@ -9,8 +9,8 @@ import SwiftUI
 /// and ``PlanDayButtons``. A switch in its header, ``TimelineListSwitch``,
 /// goes to the list and back.
 /// It opens on the timeline while a calendar counts or the day has a planned
-/// block, otherwise on the list, as before the plan. Its title names the
-/// shown day, see ``dayTitle(of:now:)``. In History, a day whose plan
+/// block, otherwise on the list, as before the plan. Its heading names the
+/// shown day, see ``DayHeading``. In History, a day whose plan
 /// compares, see ``PastPlan/compares``, opens on its timeline, read-only, see
 /// ``HistoryPlanView``, with a switch of its own at its top, ``PastDaySwitch``.
 /// Any other day shows as before the plan. History draws a past day once, and again after each save.
@@ -71,15 +71,24 @@ struct DayView: View {
             let now = fixedTime ?? (isHistory ? max(.now, savedAt) : timeline.date)
             let day = isHistory ? historyDay : shownDay(at: now)
             content(day: day, now: now)
+                // The whole height, so the heading stays at the top over "Nothing tracked" too.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .navigationTitle(isHistory ? Text("History") : dayTitle(of: day, now: now))
+                // Today names its day once, large, in its heading, and the toolbar keeps its room for the buttons.
+                .toolbar(removing: isHistory ? nil : .title)
+                // Keeps the smallest window at 601 pt with the 210 pt sidebar, as the toolbar's title did.
+                .frame(minWidth: isHistory ? nil : 391)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if !isHistory {
-                        // Past the timeline's 20 pt and its 46 pt gutter of hours, as its items.
-                        TimeOffBands(
-                            context: context, now: now, workspaces: workspaces,
-                            leading: showsTimeline(hasPlan: hasPlan(on: day, at: now)) ? 66 : 20,
-                            laterDay: shown.laterDay(at: now, in: .current).map(meetings(on:)),
-                        )
+                        VStack(spacing: 0) {
+                            DayHeading(day: day, now: now)
+                            // Past the timeline's 20 pt and its 46 pt gutter of hours, as its items.
+                            TimeOffBands(
+                                context: context, now: now, workspaces: workspaces,
+                                leading: showsTimeline(hasPlan: hasPlan(on: day, at: now)) ? 66 : 20,
+                                laterDay: shown.laterDay(at: now, in: .current).map(meetings(on:)),
+                            )
+                        }
                     } else if comparesHistoryDay(at: now) {
                         PastDaySwitch(showsList: Binding(get: { picksList == true }, set: { picksList = $0 }))
                     }
@@ -119,6 +128,8 @@ struct DayView: View {
                 }
             }
             if !isHistory {
+                // With no title in the toolbar, the buttons keep their place at its trailing edge.
+                ToolbarSpacer(.flexible)
                 PlanDayButtons(shown: $shown, now: now, isNarrow: isNarrow) {
                     picksList = false
                 }

@@ -6,8 +6,8 @@ import SwiftUI
 // Today's header, the day buttons and the Timeline/List switch, and the day it shows.
 
 /// Today's day buttons: "Plan tomorrow", or "Plan Monday" from Friday to
-/// Sunday, while it shows today, and "Today" back while it shows a later
-/// day, then › a day on. Each calls `onPlan`, so Today shows the timeline.
+/// Sunday, while it shows today, and a plain "Back to today" while it shows
+/// a later day, then › a day on. Each calls `onPlan`, so Today shows the timeline.
 /// Their keys work with Keyboard navigation off too: ⇧⌘→ plans the next
 /// weekday, ⌘→ goes a day on, and ⌘T goes back to today. In a narrow window
 /// they show icons in place of the words, as ``TimelineListSwitch`` does, so
@@ -25,7 +25,8 @@ struct PlanDayButtons: ToolbarContent {
                 Button {
                     press(.today)
                 } label: {
-                    label(Text("Today"), systemImage: "arrow.uturn.backward")
+                    // An action, never a selected day, so its words say where it goes.
+                    label(Text("Back to today"), systemImage: "arrow.uturn.backward")
                 }
                 .keyboardShortcut("t")
                 .id(isNarrow)
@@ -42,6 +43,11 @@ struct PlanDayButtons: ToolbarContent {
                 // A new item when the width changes, since the toolbar keeps an item's first label.
                 .id(isNarrow)
             }
+        }
+        // Apart, so the arrows share no capsule with the button above, whose icon
+        // would read as one of them in a narrow window.
+        ToolbarSpacer(.fixed)
+        ToolbarItemGroup {
             Button("Next day", systemImage: "chevron.right") {
                 press(.nextDay)
             }
@@ -112,8 +118,52 @@ struct TimelineListSwitch: ToolbarContent {
     }
 }
 
-/// Today's title for the day it shows at `now`: "Today", "Tomorrow", or the
-/// weekday's name for a later day, such as "Saturday". See ``DayPlan/name(of:now:in:)``.
+/// The shown day at the top of Today, over the timeline, the list and
+/// "Nothing tracked": its date in large type, such as "Thursday, 10
+/// December", with "Today" or "Tomorrow" beside it in the accent colour.
+/// A later day has no such word. When one line does not fit, the word goes
+/// under the date, so the date keeps its size in a narrow window.
+struct DayHeading: View {
+    let day: Date
+    let now: Date
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                date
+                relativeWord
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                date
+                relativeWord
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var date: some View {
+        Text(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+            .font(.largeTitle.weight(.bold))
+    }
+
+    @ViewBuilder
+    private var relativeWord: some View {
+        switch DayPlan.name(of: day, now: now, in: .current) {
+        case .today: Text("Today").font(.largeTitle.weight(.semibold)).foregroundStyle(.tint)
+        case .tomorrow: Text("Tomorrow").font(.largeTitle.weight(.semibold)).foregroundStyle(.tint)
+        case .weekday: EmptyView()
+        }
+    }
+}
+
+/// The window's name for the day Today shows at `now`: "Today", "Tomorrow",
+/// or the weekday's name for a later day, such as "Saturday". The toolbar
+/// leaves it out, since ``DayHeading`` names the day. See ``DayPlan/name(of:now:in:)``.
 func dayTitle(of day: Date, now: Date) -> Text {
     switch DayPlan.name(of: day, now: now, in: .current) {
     case .today: Text("Today")
@@ -163,4 +213,17 @@ struct LaterMeetings: ViewModifier {
             }
         }
     }
+}
+
+#Preview("Day heading") {
+    // The sample data's Thursday: today, tomorrow and a later day, wide and narrow.
+    let now = Date(timeIntervalSince1970: 1_768_466_490)
+    VStack(alignment: .leading, spacing: 12) {
+        ForEach([0, 1, 3], id: \.self) { days in
+            DayHeading(day: now.addingTimeInterval(Double(days) * 86400), now: now)
+        }
+        DayHeading(day: now.addingTimeInterval(86400), now: now)
+            .frame(width: 391)
+    }
+    .frame(width: 700)
 }
