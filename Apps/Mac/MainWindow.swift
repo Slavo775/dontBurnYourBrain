@@ -195,7 +195,7 @@ struct MainWindowView: View {
         guard let context = container?.mainContext, let trackers else { return 0 }
         // A failed read shows no count, and Time review says why.
         return (try? TimeReview.waitingCount(
-            in: context, now: fixedTime ?? .now, calendar: .current, keepsTime: { trackers.keepsTime($0, in: context) },
+            in: context, now: fixedTime ?? .now, calendar: .current, keepsTime: { trackers.keepsTime($0) },
         )) ?? 0
     }
 
@@ -204,7 +204,7 @@ struct MainWindowView: View {
     private func proposedCount(at _: Date) -> Int? {
         guard let context = container?.mainContext, let trackers, let sessions else { return nil }
         let proposals = sessions.proposals
-        let keepsTime = { trackers.keepsTime($0, in: context) }
+        let keepsTime = { trackers.keepsTime($0) }
         let now = fixedTime ?? .now
         // A failed read hides Proposed, and Time review says why.
         guard proposals.isOn, (try? ProposedTime.isOffered(
@@ -221,7 +221,7 @@ struct MainWindowView: View {
     private func isReviewOffered(at _: Date) -> Bool {
         guard let context = container?.mainContext, let trackers else { return false }
         // A failed read hides the review, and Today and History say why.
-        return (try? TimeReview.isOffered(in: context) { trackers.keepsTime($0, in: context) }) ?? false
+        return (try? TimeReview.isOffered(in: context) { trackers.keepsTime($0) }) ?? false
     }
 }
 

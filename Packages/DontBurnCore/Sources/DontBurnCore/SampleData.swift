@@ -75,16 +75,14 @@ public enum SampleData {
     /// The tracker that serves a sample account of `kind` with no network:
     /// Acme's Jira, which also finds ``otherIssues`` and starts with
     /// ``sentWorklogs``, or the Trello account's boards and cards, which keeps
-    /// no time. Each call gives a new tracker, whose worklogs are its own.
+    /// no time. Each can do what its kind can, ``TrackerKind/capabilities``.
+    /// Each call gives a new tracker, whose worklogs are its own.
     public static func tracker(for kind: TrackerKind) -> any IssueTracking {
         switch kind {
         case .jira:
-            SampleIssueTracker(others: otherIssues, worklogs: sentWorklogs)
+            SampleIssueTracker(capabilities: kind.capabilities, others: otherIssues, worklogs: sentWorklogs)
         case .trello:
-            SampleIssueTracker(
-                capabilities: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes],
-                issues: trelloCards, scopes: trelloBoards,
-            )
+            SampleIssueTracker(capabilities: kind.capabilities, issues: trelloCards, scopes: trelloBoards)
         }
     }
 

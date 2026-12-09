@@ -389,7 +389,7 @@ What card 108 builds: a session's issue on its row, and the picker. Where the is
 - **A slow or failing tracker** shows Loading…, Searching… or its error in its own part. The rest of the picker shows at once, and the panel is never blocked.
 - **The owner's issue stays** until he changes it, the agent reports another, or the conversation is cleared. When the agent reports a different issue than the owner's, only the mark changes.
 - **Lookups.** The app looks up a session's issue in the project's tracker only while the wide panel shows. It asks again after a new report or a choice, and when the panel shows again. Only a report the session itself took, with the same process ID, starts a lookup. A failed or silent tracker never marks an issue "not found".
-- **Keychain reads.** The session column keeps one tracker per account and scope for the app's run, and sign-ins stay in memory once read. Without any action by the owner, the app reads an account's sign-in at most once per run, at the first lookup while the wide panel shows. After a denial only the owner's actions read it again: opening a picker, Test, "Add account", opening the project's list, or a relaunch. A Keychain item changed outside the app is seen after a relaunch.
+- **Keychain reads.** The session column keeps one tracker per account and scope for the app's run, and sign-ins stay in memory once read. Without any action by the owner, the app reads an account's sign-in at most once per run, at the first lookup while the wide panel shows. After a denial only the owner's actions read it again: opening a picker, Test, "Add account", opening the project's list, or a relaunch. A Keychain item changed outside the app is seen after a relaunch. The window reads no sign-in to draw. Its sidebar, Time review, Proposed and the workspace form know whether a tracker keeps time from its kind, so redraws, saves and a block or a break ending read nothing. Its reads are the owner's actions: Send in Time review, which reads each account once and not once per row, and opening a picker.
 - **When a part is missing.** Without a tracker on the session's project, the picker offers the earlier issues and the typed key only. Without sessions nothing changes.
 - **VoiceOver.** The row stays one element, and the issue is in what it reads. Its actions are Focus, Choose an issue, Open and Take off. Open shows only for an https address.
 - **Open** goes to the default browser, and only for an https address (`Issue.browserAddress`).
@@ -609,7 +609,7 @@ What the shared package decides:
 
 ### Time review: the hours are yours to change
 
-Only for projects whose tracker keeps time (`keepTime`), such as Jira. A project whose tracker keeps no time never appears here, and neither does a project whose time is not tracked. Jira declares `keepTime` since card #111, so a project on a Jira account has Time review. Trello keeps no time. The sample data shows it too. The sidebar item, with the `checkmark` icon, appears only when at least one project has such a tracker. The words on the screen are generic, not Jira's.
+Only for projects whose tracker keeps time (`keepTime`), such as Jira. A project whose tracker keeps no time never appears here, and neither does a project whose time is not tracked. Whether a tracker keeps time comes from its kind (`TrackerKind.capabilities`), not from its adapter being made, so nothing reads a sign-in to draw this page. Jira keeps time and Trello does not, so a project on a Jira account has Time review. An account whose sign-in is refused or missing keeps Time review, with its amber count. The sample data shows it too. The sidebar item, with the `checkmark` icon, appears only when at least one project has such a tracker. The words on the screen are generic, not Jira's.
 
 Since card 110 any day can be reviewed. It opens on today, with previous, next and a date picker. A week at once is not built. A heading names each project, and under it one row per issue for the day:
 
@@ -633,7 +633,7 @@ The panel's "Log time" button comes later. See [Sending](#time-review-sending) b
 
 #### Time review: sending
 
-What card #111 builds. Sending is one confirmed click, and the worklogs can be changed or removed afterwards. The rules live in `WorklogSender`, `TimeReview+Worklogs` and `SchemaV5.WorklogPush` in `DontBurnCore`, and the views in `Apps/Mac/TimeReviewSending.swift`. Only an adapter that declares `keepTime` gets a Send button, and so far that is Jira. With no tracker that keeps time, Time review is hidden and nothing nags.
+What card #111 builds. Sending is one confirmed click, and the worklogs can be changed or removed afterwards. The rules live in `WorklogSender`, `TimeReview+Worklogs` and `SchemaV5.WorklogPush` in `DontBurnCore`, and the views in `Apps/Mac/TimeReviewSending.swift`. Only a tracker kind that declares `keepTime` gets a Send button, and so far that is Jira. With no tracker that keeps time, Time review is hidden and nothing nags, and nothing is read. Send is the only place the window reads a sign-in: `WorklogSender` makes each account's tracker once per `prepare` and per `send`.
 
 - **The footer** reads "Tracked 5:17, going to the tracker 5:15". The status line is "Nothing has been sent yet." or "Sent. Change a number or untick a row, then send again." The button says what it will do: "Send 2 worklogs (5:00)", "Send 2, update 1 and remove 1", "Everything is in the tracker", "Nothing selected" or "Sending…".
 - **The sheet** is titled "Send to the tracker?", then "To <site>", then one step per row: Add, Update or Remove. Nothing goes out before he confirms. Unticking a sent row means remove. The app never sends by itself.
@@ -646,6 +646,8 @@ What card #111 builds. Sending is one confirmed click, and the worklogs can be c
   - "No answer came, so the tracker may have it. Trying again looks for it first."
   - "The tracker could not be reached. Nothing went out. Try again."
   - "The tracker's answer could not be read. Try again later."
+  - "The Keychain did not give this account's sign-in. Send again to be asked again." (`WorklogFailure.keychainRefused`). It clears the row's maybe-sent mark, because nothing went out.
+  - "The account's sign-in is missing. Remove the account in Settings and add it again."
 - **One failure does not stop the others.** Retry is the same button, never automatic.
 - **Sending twice never makes two worklogs.** A row whose add may have been made is looked for among the issue's worklogs before it is added again, by author, a start within a minute, and the seconds. Only a match is taken as sent.
 - **Estimates.** Jira's defaults are kept, so adds and removals change the issue's remaining estimate, as Jira's own Log work does, and Jira notifies the people it usually notifies.

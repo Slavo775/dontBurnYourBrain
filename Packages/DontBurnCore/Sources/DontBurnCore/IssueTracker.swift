@@ -21,6 +21,16 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     public var hasReadableScopeIDs: Bool {
         self == .jira
     }
+
+    /// What a tracker of this kind can do: the one list its adapter and its
+    /// sample tracker declare, so a capability is known without reading the
+    /// account's sign-in.
+    public var capabilities: Set<TrackerCapability> {
+        switch self {
+        case .jira: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes]
+        case .trello: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
+        }
+    }
 }
 
 /// One issue in a tracker, as a plain value.

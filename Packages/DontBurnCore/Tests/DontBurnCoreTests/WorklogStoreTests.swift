@@ -152,6 +152,8 @@ private func reviewContents(_ context: ModelContext) throws -> [String] {
     (TrackerAccountError.invalidSiteAddress, .signInMissing), (IssueTrackerError.noPermission, .noPermission),
     (IssueTrackerError.unreachable, .unreachable), (IssueTrackerError.busy, .busy),
     (IssueTrackerError.noAnswer, .noAnswer), (CancellationError(), .noAnswer),
+    (SecretStoreError.keychain(errSecUserCanceled), .keychainRefused),
+    (SecretStoreError.keychain(errSecAuthFailed), .keychainRefused),
     (IssueTrackerError.unexpectedResponse, .unexpectedResponse),
     (IssueTrackerError.scopeNotVisible, .unexpectedResponse),
     (URLError(.timedOut), .unexpectedResponse),

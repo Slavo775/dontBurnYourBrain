@@ -144,11 +144,11 @@ final class TrackerConnections {
         return sender
     }
 
-    /// Whether `account`'s adapter keeps time, so its projects' time shows in
-    /// the time review.
-    func keepsTime(_ account: TrackerAccount, in context: ModelContext) -> Bool {
-        // An adapter that can't be made, as with no sign-in, can take no worklog.
-        (try? tracker(for: account, in: context))?.capabilities.contains(.keepTime) == true
+    /// Whether `account`'s tracker keeps time, so its projects' time shows in
+    /// the time review. Asks its kind, so it reads no sign-in, and the window
+    /// that asks on every draw never makes the Keychain ask by itself.
+    func keepsTime(_ account: TrackerAccount) -> Bool {
+        account.kind.capabilities.contains(.keepTime)
     }
 
     /// The tracker of `account`, listing and searching in `scope`, as the

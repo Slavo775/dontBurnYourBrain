@@ -143,6 +143,8 @@ targets:
       - Apps/Mac/AwayWatcher.swift
       - Apps/Mac/ShownName.swift
       - Apps/Mac/BlockLength.swift
+      - Apps/Mac/TrackerConnections.swift
+      - Apps/Mac/BuildInfo+Current.swift
     dependencies:
       - package: DontBurnCore
     settings:

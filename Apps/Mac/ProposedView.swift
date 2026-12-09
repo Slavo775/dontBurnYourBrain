@@ -110,7 +110,7 @@ struct ProposedView: View {
             return try ProposedTime(
                 log: monitor.agentTime, ownMinutes: monitor.proposals.ownMinutes, in: context, now: now,
                 calendar: .current,
-                keepsTime: { trackers?.keepsTime($0, in: context) == true },
+                keepsTime: { trackers?.keepsTime($0) == true },
             )
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
