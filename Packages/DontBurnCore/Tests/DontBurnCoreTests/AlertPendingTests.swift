@@ -168,3 +168,41 @@ struct AlertReplacementTests {
         #expect(pending == [blockEnd, warning])
     }
 }
+
+// Card #149: at the first replacement after a launch, the timer's requests an
+// earlier launch left stand in for the pending plan. Each is read back with its
+// kind and its whole second alone, as its trigger keeps it.
+
+/// A request of `kind` that an earlier launch left for `seconds` after nine, as the app reads it back.
+private func left(_ kind: AlertKind, _ seconds: TimeInterval) -> PlannedAlert {
+    PlannedAlert(kind: kind, date: nine.addingTimeInterval(seconds), workspace: nil)
+}
+
+struct LeftRequestTests {
+    /// From the start of its second until a second after it, where card #76's rule spares it.
+    @Test(arguments: [60.0, 60.5, 60.999])
+    func `a left request on its way is spared by an empty plan and stays pending`(now: TimeInterval) {
+        let focusEnd = left(.focusEnd, 60)
+        let (pending, spared) = PlannedAlert.replacing([focusEnd, left(.blockEnd, 360)], with: [], at: second(now))
+        #expect(spared == [.focusEnd])
+        #expect(pending == [focusEnd])
+    }
+
+    @Test(arguments: [0.0, 59.999, 61])
+    func `a left request ahead of its second, or a second past it, is removed by an empty plan`(now: TimeInterval) {
+        let (pending, spared) = PlannedAlert.replacing(
+            [left(.focusEnd, 60), left(.blockEnd, 360)], with: [], at: second(now),
+        )
+        #expect(spared.isEmpty)
+        #expect(pending.isEmpty)
+    }
+
+    @Test func `a left request in the same whole second as the plan's alert of its kind is spared`() {
+        let blockEnd = alert(.blockEnd, 3600.4)
+        let (pending, spared) = PlannedAlert.replacing(
+            [left(.warning, 3300), left(.blockEnd, 3600)], with: [blockEnd], at: second(30),
+        )
+        #expect(spared == [.blockEnd])
+        #expect(pending == [blockEnd])
+    }
+}
