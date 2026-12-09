@@ -205,6 +205,20 @@ public struct TimeOffDay: Hashable, Sendable {
         return dayHours.workingDay(of: [ownHours[workspaceID]], on: day)
     }
 
+    /// The day's working time, in order, each moment once: the moments some
+    /// workspace, not archived, whose hours hold them is not off, see
+    /// ``workingDay(of:during:)``. `dayHours` alone with no such workspace.
+    /// With no own hours anywhere, it is `dayHours` without the times every
+    /// workspace is off.
+    func workingTime(during dayHours: WorkingHours) -> [DateInterval] {
+        guard !workspaceIDs.isEmpty else { return workingDay(of: nil, during: dayHours) }
+        let working = workspaceIDs.flatMap { id in
+            workingDay(of: id, during: dayHours).flatMap { DayPlan.stretches(of: $0, outside: offTimes(of: id)) }
+        }
+        // The free stretches of the day, then the stretches between them.
+        return DayPlan.stretches(of: day.bounds, outside: DayPlan.stretches(of: day.bounds, outside: working))
+    }
+
     /// Whether `times` cover every stretch of `workingDay`, which has one at least.
     static func covers(_ times: [DateInterval], _ workingDay: [DateInterval]) -> Bool {
         !times.isEmpty && !workingDay.isEmpty

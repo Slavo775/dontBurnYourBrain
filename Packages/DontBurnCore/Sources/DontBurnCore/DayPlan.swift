@@ -220,7 +220,8 @@ public extension DayPlan {
     /// twice.
     struct Summary {
         /// The day's target: the working day's length, without the hours
-        /// left out, those when every workspace is off.
+        /// left out. Today leaves out those when no workspace whose hours
+        /// hold them is working, see ``PlanningDay/workingStretches``.
         public let target: TimeInterval
         /// The time of the working day something covers, each moment once:
         /// a meeting that counts, a planned block, the running block from

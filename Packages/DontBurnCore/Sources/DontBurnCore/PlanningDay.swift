@@ -7,8 +7,10 @@ import SwiftData
 ///
 /// The working day is the hours of every active workspace, each moment once:
 /// each one's own, or the day's hours given for one without, so with no own
-/// hours anywhere it is the day's hours alone. A time in nobody's hours is no
-/// working time: it has no opening and is not in the target.
+/// hours anywhere it is the day's hours alone. A moment in it is working time
+/// only while some active workspace whose hours hold it is not off. A time in
+/// nobody's hours, or when everyone whose hours hold it is off, has no
+/// opening and is not in the target.
 ///
 /// A snapshot, like ``DayPlan``: read it again after a change. Time off he
 /// worked anyway is left out, as it is off no longer, and so are the meetings
@@ -50,13 +52,14 @@ public struct PlanningDay {
     /// The plan, checked against the meetings that count. Pass its
     /// ``DayPlan/day`` to ``DayPlanner``.
     public let plan: DayPlan
-    /// The working day from its first start to its last end, holes
-    /// included, clipped to the day: where Today's timeline opens. The day's
-    /// hours when the working day is empty.
+    /// The working day from its first start to its last end, holes and
+    /// time off included, clipped to the day: where Today's timeline opens.
+    /// The day's hours when the working day is empty.
     public let workingDay: DateInterval
-    /// The working day's stretches, in order and apart, clipped to the day:
-    /// a time in some active workspace's hours. None when every one's hours
-    /// are empty.
+    /// The working time, see ``TimeOffDay/workingTime(during:)``: the
+    /// stretches of the day, in order and apart, when some active workspace
+    /// whose hours hold them is not off. With no own hours anywhere, the
+    /// day's hours without ``everyoneOff``.
     public let workingStretches: [DateInterval]
     /// The stretches of the day when every active workspace is off, in
     /// order. None without an active workspace.
@@ -81,19 +84,17 @@ public struct PlanningDay {
         self.timeOff = timeOff
         self.workingHours = workingHours
         self.workspaces = workspaces
-        workingStretches = timeOff.workingDay(of: nil, during: workingHours)
-        workingDay = plan.clipped(workingHours.span(of: workingStretches, on: day))
+        workingStretches = timeOff.workingTime(during: workingHours)
+        workingDay = plan.clipped(workingHours.span(of: timeOff.workingDay(of: nil, during: workingHours), on: day))
         everyoneOff = workspaces.isEmpty ? [] : DayPlan.stretches(of: day.bounds, outside: free)
     }
 
-    /// Where a click adds a block: the plan's gaps in the working day's
-    /// stretches, from ``DayPlan/now`` on, outside the hours when every
-    /// workspace is off, at least ``DayPlanner/step`` long, each with what
-    /// it offers.
+    /// Where a click adds a block: the plan's gaps in the working time, see
+    /// ``workingStretches``, from ``DayPlan/now`` on, at least
+    /// ``DayPlanner/step`` long, each with what it offers.
     public var openings: [Opening] {
         let least = TimeInterval(DayPlanner.step * 60)
         return workingStretches.flatMap(plan.gaps(in:))
-            .flatMap { DayPlan.stretches(of: $0, outside: everyoneOff) }
             .filter { $0.duration >= least }
             .map { Opening(interval: $0, offers: offers(in: $0)) }
     }
@@ -104,10 +105,16 @@ public struct PlanningDay {
         timeOff.isWholeDayOff(with: plan, during: workingHours)
     }
 
-    /// The summary of the working day's stretches, its target without the
-    /// hours when every workspace is off. See ``DayPlan/summary(of:leavingOut:)``.
+    /// The summary of the working day, its target, planned and unplanned
+    /// time only of the working time, see ``workingStretches``. The meetings
+    /// and each workspace's row count all of the working day's hours, off
+    /// or not, as they did before workspaces had hours of their own. See
+    /// ``DayPlan/summary(of:leavingOut:)``.
     public func summary() throws -> DayPlan.Summary {
-        try plan.summary(of: workingStretches, leavingOut: everyoneOff)
+        try plan.summary(
+            of: timeOff.workingDay(of: nil, during: workingHours),
+            leavingOut: DayPlan.stretches(of: plan.day.bounds, outside: workingStretches),
+        )
     }
 
     /// The blocks a click on `opening` offers, one per active workspace not
