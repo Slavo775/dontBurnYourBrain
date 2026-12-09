@@ -73,7 +73,9 @@ private func mondayTimeline(_ desk: Desk, _ events: [CalendarEvent]) throws -> D
 
     #expect(day.isDayOff)
     #expect(day.workingStretches.isEmpty)
-    #expect(day.openings.isEmpty)
+    // Card #153: the whole day still takes new items, as one opening with no part drawn.
+    #expect(day.openings.map(\.interval) == [stretch(monday(6), tuesday(0))])
+    #expect(day.openings.allSatisfy { $0.workingParts.isEmpty })
     #expect(try day.summary().target == 0)
     #expect(try dayOff(desk, at: monday(7, 30)).off(nil) == .allDay)
     #expect(try dayOff(desk, at: monday(7, 30)).off(desk.acme.id) == .allDay)

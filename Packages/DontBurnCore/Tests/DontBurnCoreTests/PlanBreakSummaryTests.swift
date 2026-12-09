@@ -96,7 +96,11 @@ private func columnLines(_ summary: DayPlan.Summary) -> [String] {
 
     let drawn = day.draft(for: NewPlanItem(start: now, minutes: 90, end: opening.interval.end))
     try desk.planner.add(drawn, on: noCalendar, now: now)
-    var lunch = day.draft(for: NewPlanItem(start: monday(13), minutes: nil, end: opening.interval.end, isBreak: true))
+    // The last "Break for" length was an hour, so the lunch break opens at an hour.
+    var lunch = day.draft(
+        for: NewPlanItem(start: monday(13), minutes: nil, end: opening.interval.end, isBreak: true),
+        lastBreakMinutes: 60,
+    )
     lunch.name = "Lunch"
     try desk.planner.add(lunch, on: noCalendar, now: now)
     try desk.planner.add(

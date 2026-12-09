@@ -182,7 +182,7 @@ private func draftLine(_ draft: PlanDraft) -> String {
     #expect(pause.isBreak)
     #expect(pause.start == monday(11))
     #expect(drawing.selection == "11:00–11:15")
-    #expect(try draftLine(drawing.day().draft(for: pause)) == "Break Acme 11:00+60")
+    #expect(try draftLine(drawing.day().draft(for: pause)) == "Break Acme 11:00+30")
 }
 
 // MARK: - The keys draw too
@@ -308,7 +308,7 @@ private func draftLine(_ draft: PlanDraft) -> String {
     try drawing.press(.longer)
 
     #expect(drawing.choice.item == .plannedBreak(lunch.id))
-    #expect(breakLine(lunch) == "Lunch 11:00+75")
+    #expect(breakLine(lunch) == "Lunch 11:00+45")
     #expect(try drawing.day().plan.blocks.isEmpty)
 }
 
@@ -352,15 +352,16 @@ private func draftLine(_ draft: PlanDraft) -> String {
 
     let empty = try ModelContext(ModelStore.inMemory())
     let day = try PlanningDay(meetingDay(drawMeetings), workingHours: nineToFive, in: empty, now: morning)
-    let draft = day.draft(for: NewPlanItem(start: monday(11), minutes: nil, end: monday(11, 40)))
+    let draft = day.draft(for: NewPlanItem(start: monday(11), minutes: nil, end: monday(11, 20)))
 
     #expect(day.workspaces.isEmpty)
-    #expect(draftLine(draft) == "Break - 11:00+40")
+    // A break's 30 minutes, cut to the 20 the free time leaves.
+    #expect(draftLine(draft) == "Break - 11:00+20")
     #expect(day.openings.map { spanLine($0.interval) } == ["8:00–10:00", "11:00–14:00", "14:30–0:00"])
     #expect(day.openings.map(\.workingParts.count) == [1, 1, 1])
     // A break needs no workspace.
     try DayPlanner(context: empty).add(draft, on: day.plan.day, now: morning)
-    #expect(try empty.fetch(FetchDescriptor<PlannedBreak>()).map(breakLine) == ["- 11:00+40"])
+    #expect(try empty.fetch(FetchDescriptor<PlannedBreak>()).map(breakLine) == ["- 11:00+20"])
 }
 
 // MARK: - Outside the working hours

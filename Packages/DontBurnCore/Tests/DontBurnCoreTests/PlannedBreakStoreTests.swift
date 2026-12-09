@@ -3,7 +3,7 @@ import Foundation
 import SwiftData
 import Testing
 
-// Card #153: a store of version 9, as 0.5.0 writes it, opens in version 11
+// Card #153: a store of version 9, as 0.5.0 writes it with its own models, opens in version 11
 // with its plan intact and no planned break, and a break planned afterwards
 // survives closing and reopening the store. The Dev build's sample plan has a
 // lunch break, and `lunch` and `evening` change it. Each store lives in a
@@ -32,64 +32,130 @@ private enum V9MigrationPlan: SchemaMigrationPlan {
     }
 }
 
-/// Each planned block with its plan, its kept plan, its rhythm and its
-/// issue, and each time off record, sorted.
-private func planLines(_ context: ModelContext) throws -> [String] {
-    let planned = try blocks(context).map {
-        "block \($0.id) \($0.stateRaw) \($0.plannedStart) \($0.plannedMinutes) "
-            + "\($0.keptPlannedStart.map { "\($0)" } ?? "-") \($0.keptPlannedMinutes.map(String.init) ?? "-") "
-            + "\($0.focusMinutes) \($0.breakMinutes) \($0.focusPreset?.name ?? "-") \($0.issueLink?.key ?? "-")"
-    }
-    let timeOff = try context.fetch(FetchDescriptor<TimeOff>()).map {
-        "off \($0.id) \($0.workspaceID?.uuidString ?? "-") \($0.start) \($0.end) \($0.source)"
-    }
-    return (planned + timeOff).sorted()
+/// A planned block of version 9 or of this version, as ``StoreLine`` reads it.
+private protocol StoredBlock {
+    var id: UUID { get }
+    var stateRaw: String { get }
+    var plannedStart: Date { get }
+    var plannedMinutes: Int { get }
+    var keptPlannedStart: Date? { get }
+    var keptPlannedMinutes: Int? { get }
+    var workspaceName: String? { get }
 }
 
-/// The sample set at `now` with its history and a day of planned blocks,
-/// one started from the plan so it keeps it and runs, written into `folder` as a Dev
-/// build of version 9 wrote it, and what it wrote.
-private func writeV9Store(in folder: URL, now: Date) throws -> [String] {
+extension SchemaV9.TimeBlock: StoredBlock {
+    var workspaceName: String? {
+        workspace?.name
+    }
+}
+
+extension TimeBlock: StoredBlock {
+    var workspaceName: String? {
+        workspace?.name
+    }
+}
+
+/// One line per workspace, project, block, entry and time off, from their fields, so a store of
+/// version 9 and one of version 11 read the same.
+private enum StoreLine {
+    static func workspace(_ id: UUID, _ name: String, _ order: Int, _ minutes: Int) -> String {
+        "workspace \(id) \(name) \(order) \(minutes)"
+    }
+
+    static func project(_ id: UUID, _ name: String, _ workspace: String?) -> String {
+        "project \(id) \(name) \(workspace ?? "-")"
+    }
+
+    static func block(_ block: some StoredBlock) -> String {
+        "block \(block.id) \(block.workspaceName ?? "-") \(block.stateRaw) \(block.plannedStart) "
+            + "\(block.plannedMinutes) \(block.keptPlannedStart.map { "\($0)" } ?? "-") "
+            + "\(block.keptPlannedMinutes.map(String.init) ?? "-")"
+    }
+
+    static func entry(_ id: UUID, _ workspace: String?, _ project: String?, _ start: Date, _ end: Date?) -> String {
+        "entry \(id) \(workspace ?? "-") \(project ?? "-") \(start) \(end.map { "\($0)" } ?? "open")"
+    }
+
+    static func timeOff(_ context: ModelContext) throws -> [String] {
+        try context.fetch(FetchDescriptor<TimeOff>()).map {
+            "off \($0.id) \($0.workspaceID?.uuidString ?? "-") \($0.start) \($0.end) \($0.source)"
+        }
+    }
+}
+
+/// What a store of version 9 holds, sorted.
+private func v9Lines(_ context: ModelContext) throws -> [String] {
+    let workspaces = try context.fetch(FetchDescriptor<SchemaV9.Workspace>())
+        .map { StoreLine.workspace($0.id, $0.name, $0.sortOrder, $0.defaultBlockMinutes) }
+    let projects = try context.fetch(FetchDescriptor<SchemaV9.Project>())
+        .map { StoreLine.project($0.id, $0.name, $0.workspace?.name) }
+    let blocks = try context.fetch(FetchDescriptor<SchemaV9.TimeBlock>()).map { StoreLine.block($0) }
+    let entries = try context.fetch(FetchDescriptor<SchemaV9.TimeEntry>())
+        .map { StoreLine.entry($0.id, $0.workspace?.name, $0.project?.name, $0.start, $0.end) }
+    return try (workspaces + projects + blocks + entries + StoreLine.timeOff(context)).sorted()
+}
+
+/// What a store of this version holds, in the lines of ``v9Lines(_:)``.
+private func planLines(_ context: ModelContext) throws -> [String] {
+    let workspaces = try context.fetch(FetchDescriptor<Workspace>())
+        .map { StoreLine.workspace($0.id, $0.name, $0.sortOrder, $0.defaultBlockMinutes) }
+    let projects = try context.fetch(FetchDescriptor<Project>())
+        .map { StoreLine.project($0.id, $0.name, $0.workspace?.name) }
+    let blocks = try blocks(context).map { StoreLine.block($0) }
+    let entries = try context.fetch(FetchDescriptor<TimeEntry>())
+        .map { StoreLine.entry($0.id, $0.workspace?.name, $0.project?.name, $0.start, $0.end) }
+    return try (workspaces + projects + blocks + entries + StoreLine.timeOff(context)).sorted()
+}
+
+/// A store of version 9 in `folder`, written with version 9's own models as 0.5.0 wrote it, and
+/// what it holds: the three workspaces, Acme's Web shop project, Acme's work of the morning, an Acme
+/// block planned 15:00–15:30 and started from the plan at 15:05, so it keeps its plan and runs, a
+/// Globex block planned 19:00–20:00, a Personal block planned on Friday and never started, and
+/// Acme's day off by hand on Friday.
+private func writeV9Store(in folder: URL) throws -> [String] {
     let schema = Schema(versionedSchema: SchemaV9.self)
     let configuration = ModelConfiguration(
         schema: schema, url: folder.appending(path: ModelStore.fileName), cloudKitDatabase: .none,
     )
     let container = try ModelContainer(for: schema, migrationPlan: V9MigrationPlan.self, configurations: configuration)
     let context = ModelContext(container)
-    // Version 9's models are this version's, but for the planned break, which
-    // the sample adds only with a calendar.
-    try SampleData.seed(into: context, now: now)
-    try SampleData.seedHistory(into: context, now: now, calendar: prague)
-    try SampleData.seedReview(into: context, now: now, calendar: prague)
-    try SampleData.seedWorklogs(into: context, now: now, calendar: prague)
-    try SamplePlan.history.seedHistory(into: context, now: now, calendar: prague)
-    let acme = try #require(try context.fetch(FetchDescriptor<Workspace>()).first { $0.name == "Acme" })
-    let globex = try #require(try context.fetch(FetchDescriptor<Workspace>()).first { $0.name == "Globex" })
-    let planner = DayPlanner(context: context)
-    let day = MeetingDay(now, in: prague, events: [], choices: CalendarChoices([]))
-    let started = try planner.add(acme, at: local(12, 7, 15), minutes: 30, on: day, now: now)
-    try TimerEngine(context: context).start(planned: started, at: local(12, 7, 15, 5))
-    try planner.add(globex, at: local(12, 7, 19), minutes: 60, on: day, now: now)
-    try TimeOffPlanner(context: context).takeDayOff(local(12, 4, 12), in: prague, for: acme)
+    let workspaces = ["Acme", "Globex", "Personal"].enumerated().map { index, name in
+        SchemaV9.Workspace(name: name, color: .teal, sortOrder: index)
+    }
+    workspaces.forEach(context.insert)
+    let (acme, globex, personal) = (workspaces[0], workspaces[1], workspaces[2])
+    let webShop = SchemaV9.Project(name: "Web shop", workspace: acme)
+    context.insert(webShop)
+    let morning = SchemaV9.TimeEntry(workspace: acme, start: local(12, 7, 9), end: local(12, 7, 10))
+    morning.project = webShop
+    context.insert(morning)
+    let started = SchemaV9.TimeBlock(
+        workspace: acme, plannedStart: local(12, 7, 15, 5), plannedMinutes: 30, state: .running,
+    )
+    started.keptPlannedStart = local(12, 7, 15)
+    started.keptPlannedMinutes = 30
+    context.insert(started)
+    context.insert(SchemaV9.TimeEntry(workspace: acme, start: local(12, 7, 15, 5), end: nil, block: started))
+    context.insert(SchemaV9.TimeBlock(workspace: globex, plannedStart: local(12, 7, 19), plannedMinutes: 60))
+    context.insert(SchemaV9.TimeBlock(workspace: personal, plannedStart: local(12, 4, 10), plannedMinutes: 25))
+    context.insert(TimeOff(workspaceID: acme.id, start: local(12, 4, 0), end: local(12, 5, 0), source: .manual))
     try context.save()
-    #expect(try context.fetchCount(FetchDescriptor<PlannedBreak>()) == 0)
-    return try storeContents(context) + planLines(context)
+    return try v9Lines(context)
 }
 
 @Test func `a store from 0.5.0 opens in version 11 with its plan intact and no planned break`() throws {
-    let now = local(12, 7, 14)
+    let now = local(12, 7, 16)
     try withTemporaryFolder { folder in
-        let written = try writeV9Store(in: folder.url, now: now)
-        #expect(written.count > 100)
-        #expect(written.contains { $0.hasPrefix("block ") && $0.contains(" planned ") })
-        #expect(written.contains { $0.hasPrefix("off ") })
+        let written = try writeV9Store(in: folder.url)
+        #expect(written.count == 10)
+        #expect(written.filter { $0.hasPrefix("block ") }.count == 3)
 
         for _ in 1 ... 2 {
             let context = try ModelContext(ModelStore.onDisk(in: folder.url))
-            #expect(try storeContents(context) + planLines(context) == written)
+            #expect(try planLines(context) == written)
             #expect(try context.fetchCount(FetchDescriptor<PlannedBreak>()) == 0)
             let kept = try blocks(context).filter { $0.keptPlannedStart != nil }
-            #expect(kept.contains { $0.keptPlan == stretch(local(12, 7, 15), local(12, 7, 15, 30)) })
+            #expect(kept.map(\.keptPlan) == [stretch(local(12, 7, 15), local(12, 7, 15, 30))])
             let today = try DayPlan(
                 MeetingDay(now, in: prague, events: [], choices: CalendarChoices([])), in: context, now: now,
             )
@@ -100,10 +166,10 @@ private func writeV9Store(in folder: URL, now: Date) throws -> [String] {
 }
 
 @Test func `a break planned in a migrated store survives closing and reopening it, beside the old plan`() throws {
-    let now = local(12, 7, 14)
+    let now = local(12, 7, 16)
     let day = MeetingDay(now, in: prague, events: [], choices: CalendarChoices([]))
     try withTemporaryFolder { folder in
-        let written = try writeV9Store(in: folder.url, now: now)
+        let written = try writeV9Store(in: folder.url)
         do {
             let context = try ModelContext(ModelStore.onDisk(in: folder.url))
             try DayPlanner(context: context)
@@ -112,7 +178,7 @@ private func writeV9Store(in folder: URL, now: Date) throws -> [String] {
 
         let context = try ModelContext(ModelStore.onDisk(in: folder.url))
         #expect(try breakLines(DayPlan(day, in: context, now: now).breaks) == ["Walk 20:30+45"])
-        #expect(try storeContents(context) + planLines(context) == written)
+        #expect(try planLines(context) == written)
     }
 }
 

@@ -166,7 +166,7 @@ private func clock(_ date: Date) -> String {
 
     let day = try desk.planningDay([weekly, sync, acmeMorning, globexLonger])
 
-    #expect(day.everyoneOff == [stretch(monday(9), monday(13))])
+    #expect(DayPlan.stretches(of: mondayWorkingDay, outside: day.workingStretches) == [stretch(monday(9), monday(13))])
     // Acme weekly does not count while Acme is off, so the morning is one opening.
     #expect(openingLines(day) == ["8:00–14:00", "14:30–24:00"])
     #expect(day.openings.map(partLines) == [["13:00–14:00"], ["14:30–17:00"]])
@@ -174,8 +174,6 @@ private func clock(_ date: Date) -> String {
     #expect(offerLines(day, day.openings[1]) == ["Acme 14:30+60", "Globex 14:30+45"])
     // 9:00–13:00, when every workspace is off, is no working time.
     #expect(day.workingStretches == [stretch(monday(13), monday(17))])
-    #expect(openingLines(day) == ["13:00–14:00", "14:30–17:00"])
-    #expect(day.openings.map(offerLines) == [["Acme 13:00+60"], ["Acme 14:30+60", "Globex 14:30+45"]])
     #expect(!day.isDayOff)
     #expect(try day.summary().target == mins(240))
     // 13:00–14:00 and 14:30–17:00: the hours when everyone is off are not left without a plan.
@@ -245,26 +243,12 @@ private func clock(_ date: Date) -> String {
     let day = try PlanningDay(meetings, workingHours: nineToFive, in: context, now: now)
     let summary = try day.summary()
 
-    #expect(summary.target == mins(480))
-    // The running 9:00–10:29, the meetings to 11:30, the lunch break 12:00–13:00,
-    // Globex 14:00–15:00 and Personal 16:00–16:45.
-    #expect(summary.planned == mins(150 + 60 + 60 + 45))
-    // Acme weekly 9:30–10:00, Globex planning 10:00–11:00 and Acme design review 10:30–11:30.
-    #expect(summary.meetings == mins(120))
-    #expect(summary.workspaces.map(\.workspace.name) == ["Acme", "Globex", "Personal"])
-    // Acme: its running block from 9:00 to 10:29.
-    #expect(summary.workspaces.map(\.planned) == [mins(89), mins(60), mins(45)])
-    #expect(summary.workspaces.map(\.done) == [mins(5), 0, 0])
-    #expect(summary.breaks == mins(60))
-    // 11:30–12:00, 13:00–14:00, 15:00–16:00 and 16:45–17:00.
-    #expect(summary.unplanned == mins(30 + 60 + 60 + 15))
-    #expect(openingLines(day) == ["11:30–12:00", "13:00–14:00", "15:00–16:00", "16:45–24:00"])
     // The hours touch at 9:00, so the working day is one stretch, 7:00–17:00.
     #expect(summary.target == mins(600))
-    // Acme's work 7:05–7:35, the running block 8:29–9:00, then it and the meetings to 11:30,
-    // Globex 11:30–12:30 and Personal 14:00–14:45. Acme's break 7:00–7:05 and Globex's
-    // meeting entry 7:35–8:05 are no work, and the work before 7:00 is outside the day.
-    #expect(summary.planned == mins(30 + 31 + 150 + 60 + 45))
+    // Acme's work 7:05–7:35, the running block from 8:29 and the meetings to 11:30, the lunch
+    // break 12:00–13:00, Globex 14:00–15:00 and Personal 16:00–16:45. Acme's break 7:00–7:05 and
+    // Globex's meeting entry 7:35–8:05 are no work, and the work before 7:00 is outside the day.
+    #expect(summary.planned == mins(30 + 181 + 60 + 60 + 45))
     // Acme weekly 9:30–10:00, Globex planning 10:00–11:00 and Acme design review 10:30–11:30.
     #expect(summary.meetings == mins(120))
     #expect(summary.workspaces.map(\.workspace.name) == ["Acme", "Globex", "Personal"])
@@ -272,7 +256,8 @@ private func clock(_ date: Date) -> String {
     #expect(summary.workspaces.map(\.planned) == [mins(120), mins(60), mins(45)])
     // Acme: its work 7:05–7:35 and the running block 8:29–9:05.
     #expect(summary.workspaces.map(\.done) == [mins(30 + 36), 0, 0])
-    // 12:30–14:00 and 14:45–17:00.
-    #expect(summary.unplanned == mins(90 + 135))
-    #expect(openingLines(day) == ["12:30–14:00", "14:45–17:00"])
+    #expect(summary.breaks == mins(60))
+    // 11:30–12:00, 13:00–14:00, 15:00–16:00 and 16:45–17:00.
+    #expect(summary.unplanned == mins(30 + 60 + 60 + 15))
+    #expect(openingLines(day) == ["11:30–12:00", "13:00–14:00", "15:00–16:00", "16:45–24:00"])
 }
