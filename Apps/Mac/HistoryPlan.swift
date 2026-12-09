@@ -126,7 +126,8 @@ struct PastDaySwitch: View {
     @Binding var showsList: Bool
 
     var body: some View {
-        Picker("Show", selection: $showsList) {
+        // Named apart from History's Day, Week and Month, which VoiceOver reads as "Show".
+        Picker("Timeline or list", selection: $showsList) {
             Text("Timeline").tag(false)
             Text("List").tag(true)
         }

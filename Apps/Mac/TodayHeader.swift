@@ -88,7 +88,8 @@ struct TimelineListSwitch: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem {
-            Picker("Show", selection: $showsList) {
+            // The name VoiceOver reads, the same as History's switch for a past day.
+            Picker("Timeline or list", selection: $showsList) {
                 segment("Timeline", systemImage: "calendar.day.timeline.left").tag(false)
                 segment("List", systemImage: "list.bullet").tag(true)
             }
