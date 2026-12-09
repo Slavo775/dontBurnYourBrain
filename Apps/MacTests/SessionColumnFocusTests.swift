@@ -138,4 +138,32 @@ struct SessionColumnFocusTests {
         await column.focusAndWait(Sample.globex)
         #expect(terminal.calls == 1)
     }
+
+    /// The panel stays open after a Focus when it opened after `onFocusStart`,
+    /// so the start is told before the Focus ends, once per Focus that runs.
+    @Test func `onFocusStart runs before the Focus ends, never for an ignored or unknown one`() async throws {
+        let hold = Hold()
+        let column = try sampleColumn(holding: hold)
+        var events: [String] = []
+        column.onFocusStart = { events.append("start") }
+        column.onFocused = { events.append("focused") }
+
+        column.focus("00000000-0000-4000-8000-000000000009")
+        #expect(events.isEmpty)
+
+        column.focus(Sample.acme)
+        await hold.entry()
+        column.focus(Sample.globex)
+        #expect(events == ["start"])
+
+        await withCheckedContinuation { done in
+            column.onChange = { done.resume() }
+            hold.release()
+        }
+        column.onChange = nil
+        #expect(events == ["start", "focused"])
+
+        await column.focusAndWait(Sample.globex)
+        #expect(events == ["start", "focused", "start", "focused"])
+    }
 }
