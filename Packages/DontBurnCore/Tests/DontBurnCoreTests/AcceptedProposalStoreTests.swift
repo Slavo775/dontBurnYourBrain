@@ -35,23 +35,27 @@ private func timeOffLines(_ context: ModelContext) throws -> [String] {
 
 /// The sample set at `now`, with its history, review, worklogs and a day
 /// off, as a Dev build of version 7 wrote it into `folder`, and what it wrote.
-/// Version 7 has the models of today but the accepted proposals, so the set is
-/// written in them directly.
+/// The set is built in the models of today, in memory, and written as a copy
+/// in the models of version 7.
 private func writeV7Store(in folder: URL, now: Date) throws -> (contents: [String], timeOff: [String]) {
+    let sample = try ModelContext(ModelStore.inMemory())
+    try SampleData.seed(into: sample, now: now)
+    try SampleData.seedHistory(into: sample, now: now, calendar: prague)
+    try SampleData.seedReview(into: sample, now: now, calendar: prague)
+    try SampleData.seedWorklogs(into: sample, now: now, calendar: prague)
+    let acme = try #require(try sample.fetch(FetchDescriptor<Workspace>()).first { $0.name == "Acme" })
+    try TimeOffPlanner(context: sample).takeDayOff(local(12, 4, 12), in: prague, for: acme)
+    try sample.save()
+
     let schema = Schema(versionedSchema: SchemaV7.self)
     let configuration = ModelConfiguration(
         schema: schema, url: folder.appending(path: ModelStore.fileName), cloudKitDatabase: .none,
     )
     let container = try ModelContainer(for: schema, migrationPlan: V7MigrationPlan.self, configurations: configuration)
     let context = ModelContext(container)
-    try SampleData.seed(into: context, now: now)
-    try SampleData.seedHistory(into: context, now: now, calendar: prague)
-    try SampleData.seedReview(into: context, now: now, calendar: prague)
-    try SampleData.seedWorklogs(into: context, now: now, calendar: prague)
-    let acme = try #require(try context.fetch(FetchDescriptor<Workspace>()).first { $0.name == "Acme" })
-    try TimeOffPlanner(context: context).takeDayOff(local(12, 4, 12), in: prague, for: acme)
+    try insertVersion6Copy(of: sample, into: context)
     try context.save()
-    return try (storeContents(context), timeOffLines(context))
+    return try (storeContents(sample), timeOffLines(sample))
 }
 
 @Test func `a store of version 7 opens in version 8 with its data intact and nothing accepted`() throws {

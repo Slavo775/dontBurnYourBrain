@@ -185,10 +185,16 @@ public struct TimeOffDay: Hashable, Sendable {
     /// hand, or some workspace is, and so is every one with a planned block
     /// in `plan` or a counted calendar. Nothing off means the day is not.
     public func isWholeDayOff(with plan: DayPlan, during workingHours: WorkingHours) -> Bool {
+        isWholeDayOff(planning: Set(plan.blocks.compactMap { $0.workspace?.id }), during: workingHours)
+    }
+
+    /// Whether the whole day is off, as ``isWholeDayOff(with:during:)`` reads
+    /// it, with the workspaces `workspaceIDs` as those with a planned block.
+    func isWholeDayOff(planning workspaceIDs: Set<UUID>, during workingHours: WorkingHours) -> Bool {
         if isOffAllDay(nil, during: workingHours) {
             return true
         }
-        let active = calendarWorkspaceIDs.union(plan.blocks.compactMap { $0.workspace?.id })
+        let active = calendarWorkspaceIDs.union(workspaceIDs)
         let off = active.union(marks.compactMap(\.workspaceID)).filter { isOffAllDay($0, during: workingHours) }
         return !off.isEmpty && active.isSubset(of: off)
     }

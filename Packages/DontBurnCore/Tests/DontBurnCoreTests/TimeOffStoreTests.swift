@@ -30,28 +30,32 @@ private let weeklyKey = "server-weekly 1765098000"
 
 /// The sample set at `now`, with its history, review, worklogs and a meeting
 /// entry made from a calendar event, as a Dev build of version 6 wrote it
-/// into `folder`, and what it wrote. Version 6 has the models of today but
-/// time off, so the set is written in them directly.
+/// into `folder`, and what it wrote. The set is built in the models of today,
+/// in memory, and written as a copy in the models of version 6.
 private func writeV6Store(in folder: URL, now: Date) throws -> [String] {
+    let sample = try ModelContext(ModelStore.inMemory())
+    try SampleData.seed(into: sample, now: now)
+    try SampleData.seedHistory(into: sample, now: now, calendar: prague)
+    try SampleData.seedReview(into: sample, now: now, calendar: prague)
+    try SampleData.seedWorklogs(into: sample, now: now, calendar: prague)
+    let acme = try #require(try sample.fetch(FetchDescriptor<Workspace>()).first { $0.name == "Acme" })
+    let weekly = TimeEntry(
+        workspace: acme, start: local(12, 7, 9, 30), end: local(12, 7, 10), kind: .meeting, source: .calendar,
+        note: "Acme weekly",
+    )
+    weekly.calendarEventKey = weeklyKey
+    sample.insert(weekly)
+    try sample.save()
+
     let schema = Schema(versionedSchema: SchemaV6.self)
     let configuration = ModelConfiguration(
         schema: schema, url: folder.appending(path: ModelStore.fileName), cloudKitDatabase: .none,
     )
     let container = try ModelContainer(for: schema, migrationPlan: V6MigrationPlan.self, configurations: configuration)
     let context = ModelContext(container)
-    try SampleData.seed(into: context, now: now)
-    try SampleData.seedHistory(into: context, now: now, calendar: prague)
-    try SampleData.seedReview(into: context, now: now, calendar: prague)
-    try SampleData.seedWorklogs(into: context, now: now, calendar: prague)
-    let acme = try #require(try context.fetch(FetchDescriptor<Workspace>()).first { $0.name == "Acme" })
-    let weekly = TimeEntry(
-        workspace: acme, start: local(12, 7, 9, 30), end: local(12, 7, 10), kind: .meeting, source: .calendar,
-        note: "Acme weekly",
-    )
-    weekly.calendarEventKey = weeklyKey
-    context.insert(weekly)
+    try insertVersion6Copy(of: sample, into: context)
     try context.save()
-    return try storeContents(context)
+    return try storeContents(sample)
 }
 
 @Test func `a store of version 6 opens in version 7 with its data intact and no time off`() throws {

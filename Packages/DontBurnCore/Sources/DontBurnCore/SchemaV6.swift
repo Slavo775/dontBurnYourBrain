@@ -383,18 +383,3 @@ public enum SchemaV6: VersionedSchema {
         }
     }
 }
-
-/// A separate area of work. See ``SchemaV6/Workspace``.
-public typealias Workspace = SchemaV6.Workspace
-/// A piece of work inside a workspace. See ``SchemaV6/Project``.
-public typealias Project = SchemaV6.Project
-/// Planned time for one workspace. See ``SchemaV6/TimeBlock``.
-public typealias TimeBlock = SchemaV6.TimeBlock
-/// One real interval of tracked time. See ``SchemaV6/TimeEntry``.
-public typealias TimeEntry = SchemaV6.TimeEntry
-/// A rhythm of focus intervals and breaks. See ``SchemaV6/FocusPreset``.
-public typealias FocusPreset = SchemaV6.FocusPreset
-/// One account in an issue tracker. See ``SchemaV6/TrackerAccount``.
-public typealias TrackerAccount = SchemaV6.TrackerAccount
-/// A block's or an entry's link to one issue. See ``SchemaV6/IssueLink``.
-public typealias IssueLink = SchemaV6.IssueLink

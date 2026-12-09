@@ -561,11 +561,11 @@ What card 129 builds, in `Apps/Mac/MeetingQuestionView.swift`, with the rules in
 
 What card 128 builds, in `Apps/Mac/TodayTimeline.swift`, fed by `DayTimeline` in `DontBurnCore`. These are the owner's decisions on card 128, 7 Dec.
 
-- **The switch.** Today has a Timeline/List switch in its toolbar. Since card #133 it always shows, and Today opens on the timeline when a calendar counts or the day has a planned block, and on the list otherwise. Add, Edit, Split and Delete stay in the list. History is unchanged.
+- **The switch.** Today has a Timeline/List switch in its toolbar. Since card #133 it always shows, and Today opens on the timeline when a calendar counts or the day has a planned block, and on the list otherwise. Its VoiceOver name is "Timeline or list". Add, Edit, Split and Delete stay in the list. History's Day has a read-only timeline of its own since card #135, see [History](#history).
 - **The day.** 0:00 to 24:00, one row per hour (23 or 25 on a day the clocks change). It opens about an hour before now.
 - **Meetings** are grey and fixed, with their title and "Acme calendar", or "Meeting" for a calendar with no workspace. The day's entries and the running block show in their workspace colors.
 - **The running block** is shown whole, from its start to its planned end, in place of its own entries. It reads "running, 1:24 left", "paused, 1:24 left" or "on a break, 0:04 left", and keeps its real end and time left past midnight.
-- **Overlap.** Overlapping items share the width in lanes. A done entry, a meeting or the running block under about 19 minutes shows only its bar. A planned block or a free gap that short shows one compact 9 pt line in its own slot, see [Today: plan the whole day](#today-plan-the-whole-day). A line marks now, and the running item's text never sits under it.
+- **Overlap.** Overlapping items share the width in lanes. A done entry, a meeting or the running block under about 19 minutes shows only its bar. A planned block or a free gap that short shows one compact 9 pt line in its own slot, see [Today: plan the whole day](#today-plan-the-whole-day). A line marks now, and the running item's text never sits under it. A title too long for its lane wraps to a second line when the item is about 55 minutes or taller and is not the running block, in Today and in History. Otherwise the title stays on one line and is cut.
 - **VoiceOver** reads the items in time order, such as "Meeting from 9:30 to 10:00, Acme weekly, Acme".
 - **Not tracked (card 129).** A counted meeting that is over and not taken is marked "not tracked", with a small neutral "Add as meeting" button at its end. For a calendar with no workspace the button is a menu of workspaces. A short one is drawn at least 30 minutes tall until it is added. In a narrow lane "not tracked" goes whole before the title is cut, then the button reads "Add", and it never goes. VoiceOver adds ", not tracked".
 - **A source label** such as "Acme calendar" is shown whole or not at all, never cut. This holds for meeting items from card 128 too.
@@ -580,13 +580,32 @@ What the shared package decides since card #132 (`DayPlan`, `DayPlanner` and `Wo
 - **Due and missed:** a planned block is due from its planned start to its planned end, and missed after that. Both are derived, never stored. A missed block stays on the plan.
 - **Starting:** `TimerEngine.start(planned:at:)` turns the block into the running block, with its length counted from the real start, and ends whatever ran. A block that is no longer planned is refused. A block planned for tomorrow can be started today. `TimerEngine.start` by hand never starts a planned block: it stays planned and becomes missed. Two devices that both start before they sync are left to sync, phase 6.
 - **The summary** per day: meeting time, planned and done time per workspace, the target, and what is left without a plan. Each number is clipped to the working day, and each moment counts once. Done counts work entries up to now, so unlike Today's total it leaves out meetings. The free time ("2 hours have no plan yet") is the time from now not covered by a meeting, a planned block or the running block.
-- **Since card #133:** "Planned 6:00 of 8:00" has its own number, and the target leaves out the hours when every workspace is off. Card #134 asks nothing about a block whose project is no longer time-tracked, see [The plan in the panel](#the-plan-in-the-panel). Starting replaces the planned start with the real start, so card #135 needs a field of its own to compare plan and reality. Project, issue and rhythm are changed in the block's form since card #133.
+- **Since card #133:** "Planned 6:00 of 8:00" has its own number, and the target leaves out the hours when every workspace is off. Card #134 asks nothing about a block whose project is no longer time-tracked, see [The plan in the panel](#the-plan-in-the-panel). Starting replaces the planned start with the real start, so card #135 keeps the plan in two fields of its own on the block, `keptPlannedStart` and `keptPlannedMinutes`, see [History](#history). Project, issue and rhythm are changed in the block's form since card #133.
 
 ### History
 
 - Day, week and month. A bar chart of hours per day, in workspace colors.
 - A table per task: the issue and its title, the workspace, the time, and its state in the tracker: "3:11 to send" in amber, "logged", or "no issue".
 - Amber always means tracked time that a tracker keeps but has not received yet. Time review collects exactly that.
+
+#### History compares the plan with what happened
+
+What card #135 builds, in `Apps/Mac/HistoryPlan.swift`, fed by `PlanComparison` in `DontBurnCore` (`PastPlan.swift`). A past day shows the plan as it stood at the end of that day, beside its entries and meetings. Changing a past plan is not offered. No advice, no score, and the CSV export keeps exporting entries.
+
+- **A past day with a plan** opens on a read-only timeline, which is Today's timeline with no editing. No gaps to add to, no Move or Remove, no "Add as meeting". A Timeline/List switch sits in the content, not the toolbar, and VoiceOver names it "Timeline or list". History's Day/Week/Month switch keeps "Show". The narrow layout opens at 8:00.
+- **A planned block** is a dashed outline at its planned time, behind what was tracked, in the workspace color, or grey when missed. At its right, two lines of words: the workspace, then "planned, 1 h 30" or "missed, 45 min". Words, not color alone, tell planned from done. Only the tracked items that meet a plan block leave the outline's strip free.
+- **The rail** on the right is headed "Plan against what happened". It lists done against planned per workspace, then "Unplanned".
+- **Week and Month** show the same rail, summed, above the table. It sums only the past days that compare, and is left out when no day compares.
+- **Unchanged:** a day with no plan, today, and a day off as a whole look as before, and a day off keeps its mark ([Out of office](#out-of-office)). A day off for one workspace still compares.
+- **Redraws.** Day redraws after a save of the store, not every second, because it shows only earlier days. Today still ticks every second. History recomputes only while the shown range holds now (card #84).
+
+What the shared package decides:
+
+- **Which plan.** A past day's plan is its started blocks at their kept plan, plus its missed blocks. A block started before card #135 has no kept plan and counts as unplanned.
+- **Started.** Only a planned block started from the plan counts as started. A block started by hand, even during a planned block's time, is unplanned, and the planned block shows as missed.
+- **Numbers.** Planned time per workspace counts each moment once, over the whole day. Done equals History's Work column. Unplanned is work time with no block, or in a block started by hand. Meetings and breaks are never unplanned.
+- **A day compares** when it is over, has a plan, and is not off as a whole.
+- **Kept fields.** `SchemaV9` adds the optional `TimeBlock.keptPlannedStart` and `keptPlannedMinutes`. Only `TimerEngine.start(planned:at:)` fills them, before it moves the planned start to the real start.
 
 ### Time review: the hours are yours to change
 
