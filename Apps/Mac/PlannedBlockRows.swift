@@ -109,7 +109,7 @@ struct PlannedBlockRows: View {
 }
 
 /// The notes under a planned block's time in its form: "Outside Acme's hours
-/// (7:00 to 9:00)", see ``PlanningDay/outsideNote(for:of:)``, and "Acme is
+/// (7:00 to 9:00)", see ``PlanningDay/outsideHours(of:)``, and "Acme is
 /// off at this time", see ``PlanningDay/isOff(_:at:)``. Neither refuses the
 /// block. A break has none.
 struct PlannedBlockNotes: View {
@@ -117,16 +117,13 @@ struct PlannedBlockNotes: View {
     let planning: PlanningDay
 
     var body: some View {
-        if !draft.isBreak {
-            let interval = DateInterval(start: draft.start, duration: TimeInterval(max(draft.minutes, 0) * 60))
-            if let note = planning.outsideNote(for: interval, of: draft.workspace) {
-                Text(verbatim: note)
-                    .foregroundStyle(Color.muted)
-            }
-            if let workspace = draft.workspace, planning.isOff(workspace, at: draft.start) {
-                Text("\(workspace.name.shownName) is off at this time")
-                    .foregroundStyle(Color.muted)
-            }
+        if let outside = planning.outsideHours(of: draft) {
+            Text(verbatim: outside.note)
+                .foregroundStyle(Color.muted)
+        }
+        if !draft.isBreak, let workspace = draft.workspace, planning.isOff(workspace, at: draft.start) {
+            Text("\(workspace.name.shownName) is off at this time")
+                .foregroundStyle(Color.muted)
         }
     }
 }

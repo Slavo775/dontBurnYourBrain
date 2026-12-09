@@ -189,7 +189,7 @@ struct TodayPlan: View {
             blocks: planning.plan.blocks, breaks: planning.plan.breaks, openings: planning.openings,
             workingDay: planning.workingDay,
             outsideNote: { block in
-                planning.outsideNote(for: PlannedItem.block(block).plannedInterval, of: block.workspace)
+                planning.outsideHours(PlannedItem.block(block).plannedInterval, of: block.workspace)?.note
             },
             add: { item in form = .new(item) },
             move: { item, minutes in
@@ -329,19 +329,18 @@ extension DayPlanError {
     }
 }
 
-extension PlanningDay {
-    /// The note of a block of `workspace` over `interval` outside the hours
-    /// that apply to it, see ``PlanningDay/isOutsideHours(_:of:)``: "Outside
-    /// Acme's hours (7:00 to 9:00)" for a workspace with hours of its own,
-    /// otherwise "Outside your working hours (9:00 to 17:00)". `nil` inside them.
-    func outsideNote(for interval: DateInterval, of workspace: Workspace?) -> String? {
-        guard isOutsideHours(interval, of: workspace) else { return nil }
-        let hours = hours(for: workspace).interval(on: plan.day, in: plan.day.calendar)
-        let from = timeOfDay(hours.start), until = timeOfDay(hours.end)
-        guard let workspace, workspace.workingHours != nil else {
+extension OutsideHours {
+    /// The note of a block outside these hours: "Outside Acme's hours (7:00
+    /// to 9:00)" or "Outside your working hours (9:00 to 17:00)".
+    var note: String {
+        switch self {
+        case let .ownHours(name, hours):
+            let from = timeOfDay(hours.start), until = timeOfDay(hours.end)
+            return String(localized: "Outside \(name.shownName)'s hours (\(from) to \(until))")
+        case let .dayHours(hours):
+            let from = timeOfDay(hours.start), until = timeOfDay(hours.end)
             return String(localized: "Outside your working hours (\(from) to \(until))")
         }
-        return String(localized: "Outside \(workspace.name.shownName)'s hours (\(from) to \(until))")
     }
 }
 

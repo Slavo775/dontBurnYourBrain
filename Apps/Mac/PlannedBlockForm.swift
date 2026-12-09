@@ -180,15 +180,15 @@ struct PlannedBlockForm: View {
         }
     }
 
-    /// Takes the kind of a new item. A length that was not drawn becomes
-    /// the new kind's, see ``PlanningDay/defaultMinutes(isBreak:of:from:until:lastBreakMinutes:)``.
+    /// Takes the kind of a new item, with the length
+    /// ``PlanningDay/minutes(choosing:in:for:lastBreakMinutes:)`` gives it.
     private func choose(isBreak: Bool) {
+        if case let .new(item) = subject {
+            draft.minutes = planning.minutes(
+                choosing: isBreak, in: draft, for: item, lastBreakMinutes: lastBreakMinutes,
+            )
+        }
         draft.isBreak = isBreak
-        guard case let .new(item) = subject, item.minutes == nil else { return }
-        draft.minutes = planning.defaultMinutes(
-            isBreak: isBreak, of: draft.workspace, from: draft.start, until: item.end,
-            lastBreakMinutes: lastBreakMinutes,
-        )
     }
 
     /// Whether `item` is a break that was started, which is not started again.
