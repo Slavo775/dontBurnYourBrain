@@ -90,8 +90,8 @@ public struct DayTimeline {
     /// of that day, the meetings of `meetings` when it is that day, each in
     /// the workspace `choices` give its calendar, and the running block read
     /// from `context` at `now`. Call it after ``TimerEngine/settle(at:)``.
-    /// Time off that covers the working day of `workingHours` has its band
-    /// alone, see ``offHours``.
+    /// Time off that covers its workspace's hours, its own or `workingHours`,
+    /// the day's hours, for one without, has its band alone, see ``offHours``.
     ///
     /// Pass no entries for meetings and the running block alone.
     public init(

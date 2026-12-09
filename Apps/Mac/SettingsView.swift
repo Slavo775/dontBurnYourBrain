@@ -126,6 +126,8 @@ struct SettingsView: View {
         }
         // The project form's Tracker row reads it too, under Workspaces.
         .environment(trackers)
+        // A workspace's own hours start from the day's when they are switched on.
+        .environment(workingHours)
         // One fixed size for every tab, the prototype's 760 pt, so the window
         // neither jumps between launches nor between tabs.
         .frame(width: 760, height: 470)
@@ -270,41 +272,75 @@ private struct AwaySection: View {
 }
 
 /// Settings, General: when the working day starts and ends, in steps of a
-/// quarter hour. The end never comes at or before the start.
+/// quarter hour, for every workspace without hours of its own. The end never
+/// comes at or before the start.
 struct WorkingHoursSection: View {
     let setting: WorkingHoursSetting
 
     var body: some View {
         let hours = setting.hours
-        let step = DayPlanner.step
         // As the other sections of General: a titled group, the explanation in its last row.
         Section("Working hours") {
-            row("Starts at", spoken: "Working day starts at", in: 0 ... hours.end - step, minutes: Binding(
-                get: { hours.start }, set: { setting.set(WorkingHours(start: $0, end: hours.end)) },
-            ))
-            row("Ends at", spoken: "Working day ends at", in: hours.start + step ... 24 * 60, minutes: Binding(
-                get: { hours.end }, set: { setting.set(WorkingHours(start: hours.start, end: $0)) },
-            ))
-            Text("The same on every day. The day plan's target is their length.")
+            LabeledContent("Starts at") {
+                WorkingHoursStepper(.start, of: hours, spoken: "Working day starts at") { setting.set($0) }
+            }
+            LabeledContent("Ends at") {
+                WorkingHoursStepper(.end, of: hours, spoken: "Working day ends at") { setting.set($0) }
+            }
+            Text("The same on every day, for each workspace without working hours of its own.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
+}
 
-    /// One time: its name at the left, its value at the right by the stepper's
-    /// arrows, as the planned block's Start, in quarter hours.
-    private func row(
-        _ title: LocalizedStringKey, spoken: LocalizedStringKey, in range: ClosedRange<Int>, minutes: Binding<Int>,
-    ) -> some View {
-        LabeledContent(title) {
-            HStack(spacing: 6) {
-                Text(verbatim: Self.clock(minutes.wrappedValue))
-                    .monospacedDigit()
-                Stepper(title, value: minutes, in: range, step: DayPlanner.step)
-                    .labelsHidden()
-                    .accessibilityLabel(spoken)
-                    .accessibilityValue(Text(verbatim: Self.clock(minutes.wrappedValue)))
-            }
+/// When working hours start or end: the time, then the stepper's arrows, as
+/// the planned block's Start, in quarter hours from 0:00 to 24:00. The end
+/// never comes at or before the start. Settings, General, and a workspace's
+/// own hours each show one for the start and one for the end.
+struct WorkingHoursStepper: View {
+    /// Which of the two times it sets.
+    enum Edge {
+        case start
+        case end
+    }
+
+    let edge: Edge
+    let hours: WorkingHours
+    /// What VoiceOver reads for the stepper.
+    let spoken: LocalizedStringKey
+    /// Takes the hours with the new time.
+    let set: (WorkingHours) -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ edge: Edge, of hours: WorkingHours, spoken: LocalizedStringKey, set: @escaping (WorkingHours) -> Void) {
+        self.edge = edge
+        self.hours = hours
+        self.spoken = spoken
+        self.set = set
+    }
+
+    var body: some View {
+        let step = DayPlanner.step
+        let isStart = edge == .start
+        let minutes = isStart ? hours.start : hours.end
+        let title: LocalizedStringKey = isStart ? "Starts at" : "Ends at"
+        HStack(spacing: 6) {
+            Text(verbatim: Self.clock(minutes))
+                .monospacedDigit()
+                // A disabled stepper dims only its arrows, as on an archived workspace, so the time dims by hand.
+                .foregroundStyle(isEnabled ? .primary : .secondary)
+            Stepper(
+                title,
+                value: Binding(get: { minutes }, set: {
+                    set(isStart ? WorkingHours(start: $0, end: hours.end) : WorkingHours(start: hours.start, end: $0))
+                }),
+                in: isStart ? 0 ... hours.end - step : hours.start + step ... 24 * 60,
+                step: step,
+            )
+            .labelsHidden()
+            .accessibilityLabel(spoken)
+            .accessibilityValue(Text(verbatim: Self.clock(minutes)))
         }
     }
 
