@@ -102,7 +102,7 @@ struct PlanSummaryRail: View {
             }
             if summary.outsideHours > 0 {
                 PlanTimeRow(
-                    name: String(localized: "Outside working hours"), color: Color.muted, done: nil,
+                    name: String(localized: "Outside hours"), color: Color.muted, done: nil,
                     planned: summary.outsideHours, isCompact: isCompact,
                 )
             }

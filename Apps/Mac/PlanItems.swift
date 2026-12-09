@@ -8,8 +8,8 @@ import SwiftUI
 /// color, its name, its project or issue, "planned" or "missed", its length,
 /// and its note when it lies outside its workspace's hours. A break is drawn
 /// the same way in the muted break color, with the cup and its name, reads
-/// "taken" once started, and is never missed. The words, not the color,
-/// tell it from a done one. Drag it to move it, drag its bottom edge to
+/// "taken" once started, filled then with the muted tint as done work is, and
+/// is never missed. Drag it to move it, drag its bottom edge to
 /// change its length, each by ``DayPlanner/step``; a click opens its form. The timeline's keys change
 /// it once chosen, see ``TodayPlan``. VoiceOver offers the same as actions.
 struct PlannedItemView: View {
@@ -69,7 +69,8 @@ struct PlannedItemView: View {
     /// workspace's color or the muted break color, and one line with the
     /// name, the project or issue, then the state and the length. A block
     /// outside the working hours has its note on a second line where it
-    /// fits. Untinted, unlike done work, and the words say so too.
+    /// fits. Untinted, unlike done work, and the words say so too. A taken
+    /// break is tinted instead, as done work is.
     private var label: some View {
         let isShort = height < 32
         let length = blockLength(item.plannedMinutes)
@@ -77,7 +78,14 @@ struct PlannedItemView: View {
         // than the item, and the item must end where its time does. The
         // hairline goes under the line, which a 15-minute item's letters reach.
         return Color.surface
-            .overlay { RoundedRectangle(cornerRadius: min(8, height / 2)).strokeBorder(Color.line) }
+            .overlay {
+                // A taken break is filled as done work is, the prototype's `b`, so it reads as done.
+                if isTaken {
+                    Color.muted.opacity(0.14)
+                } else {
+                    RoundedRectangle(cornerRadius: min(8, height / 2)).strokeBorder(Color.line)
+                }
+            }
             .overlay(alignment: isShort ? .leading : .topLeading) {
                 if height >= 8 {
                     VStack(alignment: .leading, spacing: 2) {
@@ -142,19 +150,22 @@ struct PlannedItemView: View {
     /// "missed" for a missed block, "taken" for a break that was started,
     /// otherwise "planned", with `length` after it when given.
     private func stateWord(length: String?) -> Text {
-        let isTaken = if case let .plannedBreak(plannedBreak) = item {
-            plannedBreak.isStarted
-        } else {
-            false
-        }
         switch (isMissed, isTaken, length) {
-        case let (true, _, length?): return Text("missed, \(length)")
-        case (true, _, nil): return Text("missed")
-        case let (false, true, length?): return Text("taken, \(length)")
-        case (false, true, nil): return Text("taken")
-        case let (false, false, length?): return Text("planned, \(length)")
-        case (false, false, nil): return Text("planned")
+        case let (true, _, length?): Text("missed, \(length)")
+        case (true, _, nil): Text("missed")
+        case let (false, true, length?): Text("taken, \(length)")
+        case (false, true, nil): Text("taken")
+        case let (false, false, length?): Text("planned, \(length)")
+        case (false, false, nil): Text("planned")
         }
+    }
+
+    /// Whether it is a break that was started.
+    private var isTaken: Bool {
+        if case let .plannedBreak(plannedBreak) = item {
+            return plannedBreak.isStarted
+        }
+        return false
     }
 
     private var color: Color {

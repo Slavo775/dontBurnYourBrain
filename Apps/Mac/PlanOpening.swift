@@ -10,7 +10,7 @@ import SwiftUI
 /// as well. A click opens the form of a new item at the quarter hour it
 /// hit, and a drag, in steps of ``DayPlanner/step``, draws the item's time,
 /// shown with its start and end while it lasts, and opens the form with it
-/// on release. The keys' selection shows outlined, with its times.
+/// on release. The keys' selection shows the same way.
 /// VoiceOver adds a block or a break at its start from its actions.
 struct OpeningItem: View {
     let opening: PlanningDay.Opening
@@ -27,12 +27,9 @@ struct OpeningItem: View {
                 FreeTime(interval: part, height: height(of: part))
                     .offset(y: top(of: part.start))
             }
-            if let drawing {
-                SelectionView(span: drawing, height: height(of: drawing), isDrawing: true)
-                    .offset(y: top(of: drawing.start))
-            } else if isChosen, let selection = plan.choice.selection {
-                SelectionView(span: selection, height: height(of: selection), isDrawing: false)
-                    .offset(y: top(of: selection.start))
+            if let span = drawing ?? (isChosen ? plan.choice.selection : nil) {
+                SelectionView(span: span, height: height(of: span))
+                    .offset(y: top(of: span.start))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -118,23 +115,20 @@ private struct FreeTime: View {
     }
 }
 
-/// The time a drag draws, as a dashed outline in ink, or the keys' selection,
-/// outlined as the chosen item is, each with its start and end.
+/// The time a drag draws, or the keys' selection, drawn alike: the free
+/// stretch's dashed outline in ink, with its start and end. Unlike the
+/// chosen item's focus outline, it shows when the window is not the key
+/// window too, so the stretch's outline is never hidden under a bare fill.
 private struct SelectionView: View {
     let span: DateInterval
     let height: CGFloat
-    let isDrawing: Bool
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: min(8, height / 2))
         Color.surface
             .clipShape(shape)
             .overlay {
-                if isDrawing {
-                    shape.strokeBorder(Color.ink, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                } else {
-                    FocusOutline(isFocused: true, height: height)
-                }
+                shape.strokeBorder(Color.ink, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
             }
             .overlay {
                 if height >= 8 {
