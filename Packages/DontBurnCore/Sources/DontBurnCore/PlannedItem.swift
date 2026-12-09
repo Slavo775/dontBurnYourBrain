@@ -4,7 +4,7 @@ import SwiftData
 /// An item on the day plan: a planned block of a workspace, or a planned
 /// break, which names none and is never time worked.
 public enum PlannedItem: Hashable, Identifiable {
-    /// A planned block, a ``SchemaV9/TimeBlock`` whose state is planned.
+    /// A planned block, a ``SchemaV10/TimeBlock`` whose state is planned.
     case block(TimeBlock)
     /// A planned break.
     case plannedBreak(PlannedBreak)
@@ -39,7 +39,7 @@ public enum PlannedItem: Hashable, Identifiable {
         DateInterval(start: plannedStart, duration: max(0, TimeInterval(plannedMinutes) * 60))
     }
 
-    /// Whether it is due at `moment`: a block as ``SchemaV9/TimeBlock/isDue(at:)``
+    /// Whether it is due at `moment`: a block as ``SchemaV10/TimeBlock/isDue(at:)``
     /// says, a break as ``SchemaV11/PlannedBreak/isDue(at:)`` does.
     public func isDue(at moment: Date) -> Bool {
         switch self {
@@ -49,7 +49,7 @@ public enum PlannedItem: Hashable, Identifiable {
     }
 
     /// Whether it is a block missed by `moment`, see
-    /// ``SchemaV9/TimeBlock/isMissed(at:)``. A break is never missed.
+    /// ``SchemaV10/TimeBlock/isMissed(at:)``. A break is never missed.
     public func isMissed(at moment: Date) -> Bool {
         guard case let .block(block) = self else { return false }
         return block.isMissed(at: moment)

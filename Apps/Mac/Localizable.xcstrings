@@ -1631,6 +1631,16 @@
           }
         }
       }
+
+    },
+    "Own working day ends at" : {
+
+    },
+    "Own working day starts at" : {
+
+    },
+    "Own working hours" : {
+
     },
     "Page" : {
 
@@ -2292,7 +2302,7 @@
     "The running block is in the way until %@." : {
 
     },
-    "The same on every day. The day plan's target is their length." : {
+    "The same on every day, for each workspace without working hours of its own." : {
 
     },
     "The session switcher uses this shortcut." : {

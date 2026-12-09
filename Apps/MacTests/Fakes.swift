@@ -132,13 +132,27 @@ func sampleColumn(
 extension SessionColumn {
     /// Presses Focus on the row `id`, and returns once the column has followed
     /// what came of it. Only for a Focus that runs: one that is ignored never
-    /// calls `onChange`, so this would wait for ever.
-    func focusAndWait(_ id: AgentSession.ID) async {
-        await withCheckedContinuation { done in
-            onChange = { done.resume() }
-            focus(id)
+    /// calls `onChange`, so this fails at the time limit.
+    func focusAndWait(_ id: AgentSession.ID, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await waitForChange(after: { focus(id) }, sourceLocation: sourceLocation)
+    }
+
+    /// Does `action`, and returns once the column calls `onChange` after it,
+    /// as when it has followed a Focus. It waits for that call, never for a
+    /// time or a count of yields.
+    ///
+    /// When the test is cancelled first, as its time limit does, it stops
+    /// waiting and fails, so a call that never comes fails the test instead
+    /// of hanging the run.
+    func waitForChange(after action: () -> Void, sourceLocation: SourceLocation = #_sourceLocation) async {
+        let (changes, changed) = AsyncStream<Void>.makeStream()
+        onChange = { changed.yield() }
+        defer { onChange = nil }
+        action()
+        for await _ in changes {
+            return
         }
-        onChange = nil
+        Testing.Issue.record("The column never followed it", sourceLocation: sourceLocation)
     }
 
     /// The row of the session `id`, as listed now.

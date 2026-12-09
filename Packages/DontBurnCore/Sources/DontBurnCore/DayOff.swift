@@ -8,7 +8,7 @@ import SwiftData
 
 /// How a workspace is off today, at one moment.
 public enum WorkspaceOff: Hashable, Sendable {
-    /// Its time off covers the working hours: "Out of office all day".
+    /// Its time off covers its working hours: "Out of office all day".
     case allDay
     /// It is off now, until this moment today: "Out of office until 13:00".
     case until(Date)
@@ -36,8 +36,9 @@ public enum WorkspaceOff: Hashable, Sendable {
 /// anyway, so once he worked anyway a mark no longer makes its workspace off
 /// or the day quiet, for the rest of that day. With no calendar and no day
 /// off by hand nothing is off, the day is not quiet, and nothing in the
-/// interface changes. Off all day and the whole day off are read during the
-/// working hours given: the app passes the user's, from Settings, General.
+/// interface changes. Off all day and the whole day off are read during
+/// each workspace's own hours, or the day's hours given for one without: the
+/// app passes the user's, from Settings, General.
 public struct DayOff: Sendable {
     /// The day's time off, every mark, or `nil` for none, as with no store.
     public let timeOff: TimeOffDay?
@@ -45,7 +46,8 @@ public struct DayOff: Sendable {
     let active: TimeOffDay?
     /// The moment it was read at.
     public let now: Date
-    /// The hours "off all day" and "the whole day off" are read during.
+    /// The day's hours, which "off all day" and "the whole day off" are
+    /// read during for a workspace without its own.
     let workingHours: WorkingHours
     /// Whether the whole day is off, see ``TimeOffDay/isWholeDayOff(with:during:)``,
     /// with the marks worked anyway left out.
@@ -72,7 +74,8 @@ public struct DayOff: Sendable {
 
     /// The time off of the day that holds `now` in `calendar`: the Out of
     /// office entries of `meetings` when it is that day, and the records in
-    /// `context`. Without `meetings`, as with no calendar, only days off by hand.
+    /// `context`. Without `meetings`, as with no calendar, only days off by
+    /// hand. `workingHours` are the day's hours, for a workspace without its own.
     public init(
         _ meetings: MeetingDay?, in context: ModelContext, now: Date, calendar: Calendar,
         workingHours: WorkingHours = .standard,
@@ -182,7 +185,8 @@ public struct DayOff: Sendable {
 public struct TimeOffNote: Hashable, Sendable {
     /// The workspace that was off, or `nil` for every workspace.
     public let workspaceID: UUID?
-    /// Whether its time off covered the working hours.
+    /// Whether its time off covered its working hours, or the whole working
+    /// day for every workspace.
     public let isAllDay: Bool
     /// Its time off inside the day, in order, where marks that overlap or
     /// touch make one stretch: the hours History names for part of a day.
@@ -196,14 +200,15 @@ public extension TimeOffDay {
     /// look like forgotten time: one note for each workspace with time off,
     /// and one for every workspace for a day off that took them all, in the
     /// order of their first marks. Each note reads its own marks only, every
-    /// one of them, worked anyway or not. Empty with no time off.
-    func notes(during workingHours: WorkingHours = .standard) -> [TimeOffNote] {
-        let workingDay = workingHours.interval(on: day, in: day.calendar)
-        return markedWorkspaceIDs.map { workspaceID in
+    /// one of them, worked anyway or not, and is all day when they cover
+    /// its hours, see ``workingDay(of:during:)``, with `dayHours` for a
+    /// workspace without its own. Empty with no time off.
+    func notes(during dayHours: WorkingHours = .standard) -> [TimeOffNote] {
+        markedWorkspaceIDs.map { workspaceID in
             let own = marks.filter { $0.workspaceID == workspaceID }.map(\.interval)
             return TimeOffNote(
                 workspaceID: workspaceID,
-                isAllDay: workingDay.duration > 0 && DayPlan.stretches(of: workingDay, outside: own).isEmpty,
+                isAllDay: Self.covers(own, workingDay(of: workspaceID, during: dayHours)),
                 times: DayPlan.stretches(of: day.bounds, outside: DayPlan.stretches(of: day.bounds, outside: own)),
                 isWorkedAnyway: marks.contains { $0.workspaceID == workspaceID && $0.isWorkedAnyway },
             )

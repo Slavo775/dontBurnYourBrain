@@ -1,27 +1,25 @@
 import Foundation
 import SwiftData
 
-// Version 9 plus the breaks planned on the day plan. The models of version 9
-// are listed here as they are, unchanged, so a version 9 store opens with its
-// plan intact. Card #146's version 10, which adds fields to the workspace,
-// merges first and then sits between the two: this version then lists its
-// models in place of version 9's. The sync rules of version 1 hold here too,
-// and every name here is permanent once sync goes live.
+// Version 10 plus the breaks planned on the day plan. The models of version
+// 10 are listed here as they are, unchanged, so a version 10 store opens with
+// its plan intact. The sync rules of version 1 hold here too, and every name
+// here is permanent once sync goes live.
 
 /// The eleventh version of the data model.
 public enum SchemaV11: VersionedSchema {
     /// The version number of this schema.
     public static let versionIdentifier = Schema.Version(11, 0, 0)
 
-    /// Every model of this version: those of version 9 and ``PlannedBreak``.
+    /// Every model of this version: those of version 10 and ``PlannedBreak``.
     public static var models: [any PersistentModel.Type] {
-        SchemaV9.models + [PlannedBreak.self]
+        SchemaV10.models + [PlannedBreak.self]
     }
 
     /// A break planned on the day plan, such as lunch: its time, an optional
     /// name, and whether it was started.
     ///
-    /// Not a ``SchemaV9/TimeBlock``, so nothing that counts planned blocks,
+    /// Not a ``SchemaV10/TimeBlock``, so nothing that counts planned blocks,
     /// such as a workspace's plan, History's plan against what happened or
     /// the time review, ever counts it as work. It names no workspace. Its
     /// name is a note: never sent to a tracker and never written to a log.

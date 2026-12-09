@@ -94,7 +94,8 @@ public enum SampleData {
     /// ``plannedStarts(after:minutes:calendar:)``. Nothing is running. The presets the app comes with are
     /// there too, and no workspace names one. Web shop has a Jira account, and
     /// its done block and two work entries link ``issues``. Side project has a
-    /// Trello account on its board, and links nothing.
+    /// Trello account on its board, and links nothing. Acme works 7:00 to
+    /// 9:00 and Globex 9:00 to 17:00, and Personal has no hours of its own.
     /// With a `calendar`, the plan has a lunch break, see ``lunch(on:in:)``,
     /// and the planned blocks keep clear of it and of the sample meetings of
     /// `now`'s day in it, as the app's sample calendar shows them.
@@ -108,6 +109,9 @@ public enum SampleData {
         let globex = Workspace(name: "Globex", color: .indigo, sortOrder: 1)
         let personal = Workspace(name: "Personal", color: .ochre, sortOrder: 2)
         personal.breaksCount = false
+        // Personal has no hours of its own, so it works the day's.
+        acme.workingHours = WorkingHours(start: 7 * 60, end: 9 * 60)
+        globex.workingHours = WorkingHours(start: 9 * 60, end: 17 * 60)
 
         let webShop = Project(name: "Web shop", workspace: acme)
         let mobileApp = Project(name: "Mobile app", workspace: acme, sortOrder: 1)
@@ -147,8 +151,7 @@ public enum SampleData {
         try manual.assign(mobileApp)
 
         let models: [any PersistentModel] = [
-            acme, globex, personal,
-            acmeTracker, personalTrello,
+            acme, globex, personal, acmeTracker, personalTrello,
             webShop, mobileApp, dataPlatform, sideProject, reading,
             acmeBlock, globexBlock, personalBlock,
             work, pause, moreWork, meeting, manual,
