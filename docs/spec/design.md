@@ -398,12 +398,49 @@ What card 108 builds: a session's issue on its row, and the picker. Where the is
 
 ## Pages on the iPhone
 
-The phone keeps the panel small and shows one thing at a time. A bar at the bottom switches between four pages: Now, Today, History and Log. Sessions are read-only on the phone, because the terminals live on the Mac. The prototype also draws these pages at Mac size for comparison. On the Mac they are not built.
+The phone keeps the panel small and shows one thing at a time. A bar at the bottom switches between four pages: Now, Today, History and Log. Settings is a sheet behind an icon at the top right. Sessions are not on the phone, because the terminals live on the Mac. The prototype also draws these pages at Mac size for comparison. On the Mac they are not built. What is and is not on the iPhone is decided in [decisions.md](decisions.md#phase-6-sync-the-iphone-app-and-live-activity).
 
-- **Now:** the same block, countdown, strip and four actions, and a line when a session on the Mac needs you.
-- **Today:** the day as a list, with free time between items ("30 min free").
-- **Log:** the day's tasks with tracked and rounded hours, − and + on each, and "Send 2 worklogs (5:00)".
-- **Lock Screen:** a Live Activity with the workspace, the issue, the countdown, and Pause and Break.
+- **Now, running:** the workspace dot, the workspace and the issue, the countdown, "left of 2:00, break in 19 min", the rhythm strip, and the four actions Pause, Break, +15 min and Switch. A line at the bottom says when it last synced and what is next, such as "Synced 9:35 · Next: Globex at 13:00".
+- **Now, nothing running:** "Nothing running" with the day's tracked time, "Planned now" with the planned block that is due and a Start button, and "Quick start" rows for each workspace with its default length. A quiet line "Offline. Changes sync when you're back online." shows while there is no network. On a new iPhone, "Loading your data from iCloud" shows until the data arrives. A reason line says why the app will ask to send notifications before the first start, as the Mac panel's reason line does.
+- **Today:** the tracked time and the number of meetings, then the day as a list: blocks, taken meetings and planned blocks, with free time between items ("30 min free"). One tap starts a planned block. Planning stays on the Mac.
+- **History:** Day, Week and Month, as on the Mac. The week is in columns by workspace, with totals per workspace and the hint "Tap a day for its plan against what happened". Entries are added, edited and deleted as in the Mac's list.
+- **Log:** the day's tracked time, and its hours by issue with rounded and tracked time. It is read only, with the note "Worklogs are sent to the tracker from your Mac." There is no Send button.
+- **Settings sheet**, closed with Done:
+  - **iCloud:** whether Sync is on, and "Last synced 9:35". When iCloud is signed out or full, this is the only place that says so, and how to turn it on. Nothing is shown anywhere else.
+  - **This iPhone:** "Alerts on this iPhone" (Only for blocks started here, Always, Never), Time Sensitive alerts, and Live Activity on or off. These are not synced. Switching Alerts to Always asks for the notification permission, with the reason in the setting's footer. With Never the app never asks.
+  - **Synced:** workspaces (name, colour, default length, rhythm, rounding, breaks, working hours), projects (name, time tracking, tracker and scope, with no folders), focus presets and the day's working hours, all edited here and synced. Tracker accounts are a list only: accounts sync, tokens do not.
+  - Proposed time, sessions, hooks, calendars, shortcuts, the command bar, outside commands and launch at login stay on the Mac.
+
+### Live Activity
+
+Shown while a block runs, on the Lock Screen and in the Dynamic Island.
+
+- **Lock Screen:** the workspace, the issue, the countdown, the rhythm strip, and Pause and Break.
+- **Dynamic Island:** compact, the workspace dot and the countdown. Held open, the same as the Lock Screen.
+- **During a break:** the break's countdown and End break.
+- **How it works.** The buttons run App Intents, so the app is not opened. The countdown runs by itself, because iOS gets the block's end time. It starts when a block starts on the iPhone, in the app, through Siri or from a notification action, or when the app opens while a block runs. A block that reaches the iPhone through sync never starts one from the background. A block ended or changed on the Mac updates or ends it when the iPhone gets the change. Until then the countdown runs to the planned end, and the card greys out when it goes stale. A block longer than 8 hours ends the Live Activity, which is Apple's limit, and the block runs on. Push-to-start is not in phase 6. The Apple Watch has no app of its own, and the Live Activity shows in its Smart Stack.
+- **StandBy.** While a block runs, a small dot with the countdown sits at the top. A tap opens the Live Activity full screen in its Lock Screen layout, with no background and large digits. At night StandBy tints it red, so contrast is checked there. Pause and Break should work in StandBy, which the first card on a real iPhone checks. The StandBy widget is phase 7, with the home screen widgets.
+
+### Notifications on the iPhone
+
+Each device schedules its own visible notifications, and there is no server. When the app asks for the permission is in [decisions.md](decisions.md#the-iphone-app). Sounds need a licence that fits MIT, as [../../rules/safety-and-privacy.md](../../rules/safety-and-privacy.md) says. The Mac's sounds are not on the iPhone, so the app bundles similar short sounds or uses the system sound. Needs-you alerts for sessions stay on the Mac.
+
+| Notification | When | Actions | Level |
+|---|---|---|---|
+| Block ends in 5 min | 5 min before the end | +15, End | Normal |
+| Block end | At the end | +15, Break, End | Time Sensitive |
+| End of a focus interval | At its end | Break, Skip | Normal |
+| Break end | At its end | Back to work | Time Sensitive |
+| A planned block is due | At its start | Start | Normal |
+| Two blocks after sync | When the app resolves the conflict | Keep the first | Quiet, no sound |
+
+- **The texts:** "Acme block ended · 2:00 done. Take a break or add 15 min." "Acme block ends in 5 min · Wrap up ACM-412, or add 15 min." "Acme ended at 9:10 · Globex started on this iPhone then. Open to keep Acme instead."
+- **Time Sensitive** passes Focus and the notification summary, and the user can turn it off. It needs the Time Sensitive Notifications capability. Which device rings is set by "Alerts on this iPhone", as the Settings sheet says above.
+
+### Sync notices
+
+- **Two blocks after sync.** Both devices show a quiet notice with "Keep the first". On the iPhone it is the quiet notification above. The rule is in [decisions.md](decisions.md#conflicts-between-devices).
+- **Offline, loading, signed out and full:** the quiet lines and the Settings text described under the pages above.
 
 ## Quick functions
 
@@ -1072,6 +1109,6 @@ Two alerts about agent sessions, with the same kind of switches as the timer's. 
 | Issue on a block, a project's tracker, time review, Settings: Trackers | 4 |
 | Proposed time: agent stretches, the Proposed page, accepting into Time review, Settings: Sessions, Proposed time (card #147) | 4 |
 | Day plan, the timeline, next meeting, "free until", Out of office, the Off state, Settings: Calendars | 5 |
-| iPhone pages and the Live Activity | 6 |
+| iPhone pages, the Live Activity with its StandBy layout, iPhone notifications and the sync notices | 6 |
 
 A part that belongs to a later phase is left out until then. It is not shown disabled.
