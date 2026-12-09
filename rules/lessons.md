@@ -335,3 +335,21 @@ These were learned in the reference flow before this project started. All are `a
 - **What happened:** on card #111 (PR #120), the Reviewer rejected c20cf63. The fixture's `waitUntilHolding` gave up after 100,000 `Task.yield()` calls. Run alone with `--filter Worklog`, the tests failed 5 times in 6. The full suite passed them 12 times in 12, so the check missed it. 11198b7 waits for the event instead: a continuation resumed when the call is held, checked and stored under one lock, that ends on cancellation, with a time limit on the test.
 - **Root cause:** "The clock and the data" in `rules/testing.md` says a test never sleeps, but not how it waits for work on another task. A count of yields passes or fails with how busy the Mac is.
 - **Proposed change:** one rule in `rules/testing.md`, "The clock and the data". A test that waits for work on another task waits for the event itself, such as a continuation the work resumes, never for a count of yields or a sleep. The wait ends on cancellation, and the test carries a time limit (`.timeLimit`), so a broken test fails instead of hanging. A new test of that kind runs alone at least 10 times in a row before it is pushed, with `swift test --filter` for `DontBurnCore` or `-only-testing` for `Apps/MacTests`, and every run shows the test ran and passed.
+
+## 2026-12-08 · A brief fixed what a record covers without walking the card's cases · accepted
+
+- **What happened:** on card #130 (PR #133), the Leader's brief said that marking a calendar Out of office entry "worked anyway" stores a record with the entry's times. The Reviewer rejected `0646303`. For an entry over several days, the record kept every later day off after the entry was removed, and nothing could take it back. `7fa8399` clipped the record to the day it was marked on.
+- **Root cause:** the brief fixed what a stored record covers, and checked it only against a one-day entry. The card's done-when list named an entry over several days and the removal rule.
+- **Proposed change:** one item in `rules/roles/leader.md`, section 2 "Intake and brief", at the end, so no item is renumbered. When a brief says what a stored record holds or covers, the Leader first walks it through each case the card names, such as an entry over several days, a removed source and two devices, and writes the outcome of each into the brief.
+
+## 2026-12-08 · Two Macs can store the same record · accepted
+
+- **What happened:** on card #130 (PR #133), the Tester rejected `aaa3b16`. Two "worked anyway" records of one Out of office entry, one from each Mac, made two marks once the entry was removed. Days off by hand had the same gap. `a337ab3` merged them when they are read.
+- **Root cause:** for CloudKit, the model has no unique constraints, so two devices can each store the same record before they sync. No rule told code that reads such records to expect duplicates.
+- **Proposed change:** one rule in `rules/code-style.md`, "SwiftData". A record that two devices can each create for the same thing is merged when it is read, and a test shows that two such records give one result.
+
+## 2026-12-01 · A test script resized the owner's Terminal window · accepted
+
+- **What happened:** on card #90 (PR #81), round 2, the Tester's window script took Terminal's "window 1" for the window it had just opened. The owner had just switched apps, so window 1 was his own, and its bounds were set to 600 × 400 in a corner of his external display. Nothing in it was typed, closed or put in or out of full screen.
+- **Root cause:** no rule says how a role finds the window it opened, and "window 1" is the owner's whenever Terminal was not in front.
+- **Proposed change:** one point in the stand-ins of `rules/testing.md`, "Running the Dev build".

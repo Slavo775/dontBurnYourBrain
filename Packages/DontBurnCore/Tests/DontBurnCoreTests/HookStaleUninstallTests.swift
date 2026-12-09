@@ -17,6 +17,7 @@ func `uninstalling a stale install gives back the file from before the install`(
 
         #expect(try desk.read(file) == original)
         #expect(result.isIdentical)
+        #expect(!result.removedNothing)
         #expect(!result.wasReplaced)
         #expect(result.keptBackup == nil)
         #expect(desk.records.isEmpty)
@@ -44,6 +45,7 @@ func `uninstalling a stale install gives back the file from before the install`(
 
         #expect(try desk.read(file) == byHand)
         #expect(try desk.inode(file) == inode)
+        #expect(result.removedNothing)
         #expect(!result.isIdentical)
         #expect(result.differingKeys == ["hooks"])
         #expect(!result.wasReplaced)
@@ -98,6 +100,35 @@ func `uninstalling a stale install gives back the file from before the install`(
         )
 
         #expect(narrower.recordedCommand(ofSettingsFile: file) == nil)
+    }
+}
+
+@Test func `the stale command is the old copy's, and nil for this copy's own install, with no record or out of reach`(
+) throws {
+    try withTemporaryFolder { temporary in
+        let desk = try HookDesk(temporary)
+        let file = try desk.profile(".claude-acme", settings: SettingsSample.otherHook)
+        let moved = try movedCopy(of: desk)
+        let narrower = try HookInstaller(
+            command: moved.command,
+            directory: temporary.url.appending(path: "support"),
+            allowedFolder: temporary.make("home/.claude-globex"),
+        )
+
+        #expect(moved.staleCommand(ofSettingsFile: file) == nil)
+
+        try desk.install(file)
+        try #require(moved.status(ofSettingsFile: file) == .stale)
+        try #require(narrower.status(ofSettingsFile: file) == .outOfReach)
+
+        #expect(moved.staleCommand(ofSettingsFile: file) == desk.command)
+        #expect(desk.installer.staleCommand(ofSettingsFile: file) == nil)
+        #expect(narrower.staleCommand(ofSettingsFile: file) == nil)
+        #expect(moved.staleCommand(ofSettingsFile: temporary.path("elsewhere/settings.json")) == nil)
+
+        _ = try moved.uninstall(settingsFile: file)
+
+        #expect(moved.staleCommand(ofSettingsFile: file) == nil)
     }
 }
 

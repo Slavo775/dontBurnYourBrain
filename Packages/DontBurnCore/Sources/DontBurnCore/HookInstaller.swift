@@ -98,6 +98,9 @@ public struct HookUninstallResult: Equatable, Sendable {
     /// The path of the backup from before the install, kept when the file
     /// differs from it, or `nil` when it was removed.
     public let keptBackup: String?
+    /// Whether the file held nothing of the install to take out, as when its
+    /// groups were taken out or changed by hand, so the uninstall wrote nothing.
+    public let removedNothing: Bool
 }
 
 /// What one install changed, kept in the app's own folder for its uninstall.
@@ -171,6 +174,14 @@ public struct HookInstaller: Sendable {
         guard let file = try? SettingsFile(path: path) else { return .notInstalled }
         let isFound = HookSettings.commands(in: file.data).contains { $0.contains(command.toolName) }
         return isFound ? .foundWithoutRecord : .notInstalled
+    }
+
+    /// The command of the ``HookStatus/stale`` install on record for the
+    /// settings file at `path`, which runs a copy of the app at another place,
+    /// or `nil` when the install there runs this copy's command, none is on
+    /// record, or the file is out of reach.
+    public func staleCommand(ofSettingsFile path: String) -> String? {
+        recordedCommand(ofSettingsFile: path).flatMap { $0 == command.text ? nil : $0 }
     }
 
     /// The command the install on record for the settings file at `path`
@@ -276,7 +287,8 @@ public struct HookInstaller: Sendable {
         let id = found.id
         let file = try SettingsFile.writable(path)
         let updated = try found.record.removed(from: file.data)
-        if updated != file.data {
+        let removedNothing = updated == file.data
+        if !removedNothing {
             let staged = try file.stage(updated)
             do {
                 try file.replace(with: staged)
@@ -297,6 +309,7 @@ public struct HookInstaller: Sendable {
             differingKeys: before.flatMap { HookSettings.differingKeys(updated, from: $0) } ?? [],
             wasReplaced: file.inode != found.record.inode,
             keptBackup: isIdentical ? nil : backup(id).path(percentEncoded: false),
+            removedNothing: removedNothing,
         )
     }
 
