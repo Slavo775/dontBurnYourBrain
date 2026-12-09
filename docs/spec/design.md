@@ -4,7 +4,7 @@ How the app looks and behaves, surface by surface.
 
 The drawn screens are in [../design/prototype/index.html](../design/prototype/index.html). Open it in a browser. Several of them are live: the compact panel, Jira review and the Workspaces settings. When this text and the prototype disagree, the prototype wins on looks and this text wins on behaviour. Tell the owner about the difference either way.
 
-Where this text is ahead of the prototype: the prototype draws folders and a Jira link on each workspace, a Jira tab in Settings and a Jira review, and no projects. Here the projects of a workspace hold the folders and the issue tracker, the tab is Trackers, and the review is Time review. The prototype also does not draw the End block row, "Break for", a break with nothing running, a planned break that is due or the content of the Rhythm tab. It draws the minutes in the Rhythm pop-up, where the app shows the preset's name, and in dark its gaps in the strip have another color (see [The rhythm in the panel](#the-rhythm-in-the-panel)). In the command bar and the list of shortcuts it still draws P, B and F as keys that act at once with the field empty. Since card 61 only 1 to 3 do, and the others are typed (see [Command bar](#command-bar)).
+Where this text is ahead of the prototype: the prototype draws folders and a Jira link on each workspace, a Jira tab in Settings and a Jira review, and no projects. Here the projects of a workspace hold the folders and the issue tracker, the tab is Trackers, and the review is Time review. The prototype also does not draw the Live Activity during a break, "Keep the first" held open, a full iCloud, the End block row, "Break for", a break with nothing running, a planned break that is due or the content of the Rhythm tab. It draws the minutes in the Rhythm pop-up, where the app shows the preset's name, and in dark its gaps in the strip have another color (see [The rhythm in the panel](#the-rhythm-in-the-panel)). In the command bar and the list of shortcuts it still draws P, B and F as keys that act at once with the field empty. Since card 61 only 1 to 3 do, and the others are typed (see [Command bar](#command-bar)).
 
 Acme, Globex, Personal and the issue keys are sample data. Users create their own workspaces.
 
@@ -398,17 +398,17 @@ What card 108 builds: a session's issue on its row, and the picker. Where the is
 
 ## Pages on the iPhone
 
-The phone keeps the panel small and shows one thing at a time. A bar at the bottom switches between four pages: Now, Today, History and Log. Settings is a sheet behind an icon at the top right. Sessions are not on the phone, because the terminals live on the Mac. The prototype also draws these pages at Mac size for comparison. On the Mac they are not built. What is and is not on the iPhone is decided in [decisions.md](decisions.md#phase-6-sync-the-iphone-app-and-live-activity).
+The phone keeps the panel small and shows one thing at a time. A bar at the bottom switches between four pages: Now, Today, History and Log. Settings is a sheet behind an icon at the top right. Sessions are not on the phone, because the terminals live on the Mac. The prototype also draws three of them, Now, Today and Log, at Mac size for comparison. On the Mac they are not built. What is and is not on the iPhone is decided in [decisions.md](decisions.md#phase-6-sync-the-iphone-app-and-live-activity).
 
 - **Now, running:** the workspace dot, the workspace and the issue, the countdown, "left of 2:00, break in 19 min", the rhythm strip, and the four actions Pause, Break, +15 min and Switch. A line at the bottom says when it last synced and what is next, such as "Synced 9:35 · Next: Globex at 13:00".
-- **Now, nothing running:** "Nothing running" with the day's tracked time, "Planned now" with the planned block that is due and a Start button, and "Quick start" rows for each workspace with its default length. A quiet line "Offline. Changes sync when you're back online." shows while there is no network. On a new iPhone, "Loading your data from iCloud" shows until the data arrives. A reason line says why the app will ask to send notifications before the first start, as the Mac panel's reason line does.
+- **Now, nothing running:** "Nothing running" with the day's tracked time, "Planned now" with the planned block that is due and a Start button, and "Quick start" rows for each workspace with its default length. A quiet line "Offline. Changes sync when you're back online." shows while there is no network. On a new iPhone, "Loading your data from iCloud" shows until the data arrives. While iOS's notification question is open after the first block started in the app, one line under the four actions says "Allow notifications for blocks and breaks". It goes away when the question is answered, and never shows after a refusal, as on the Mac panel ([Sounds and notifications](#sounds-and-notifications)).
 - **Today:** the tracked time and the number of meetings, then the day as a list: blocks, taken meetings and planned blocks, with free time between items ("30 min free"). One tap starts a planned block. Planning stays on the Mac.
 - **History:** Day, Week and Month, as on the Mac. The week is in columns by workspace, with totals per workspace and the hint "Tap a day for its plan against what happened". Entries are added, edited and deleted as in the Mac's list.
 - **Log:** the day's tracked time, and its hours by issue with rounded and tracked time. It is read only, with the note "Worklogs are sent to the tracker from your Mac." There is no Send button.
 - **Settings sheet**, closed with Done:
-  - **iCloud:** whether Sync is on, and "Last synced 9:35". When iCloud is signed out or full, this is the only place that says so, and how to turn it on. Nothing is shown anywhere else.
-  - **This iPhone:** "Alerts on this iPhone" (Only for blocks started here, Always, Never), Time Sensitive alerts, and Live Activity on or off. These are not synced. Switching Alerts to Always asks for the notification permission, with the reason in the setting's footer. With Never the app never asks.
-  - **Synced:** workspaces (name, colour, default length, rhythm, rounding, breaks, working hours), projects (name, time tracking, tracker and scope, with no folders), focus presets and the day's working hours, all edited here and synced. Tracker accounts are a list only: accounts sync, tokens do not.
+  - **iCloud:** the rows Sync (On or Off) and Last synced, such as "Last synced 9:35". When iCloud is signed out or full, this is the only place that says so. Signed out, the footer reads "Sign in to iCloud in the Settings app to sync with your Mac. Until then, your data stays on this iPhone." Nothing is shown anywhere else.
+  - **This iPhone:** "Alerts on this iPhone" with its choice (Only for blocks started here, Always, Never) on a second line, Time Sensitive alerts, and Live Activity on or off. These are not synced. Switching Alerts to Always asks for the notification permission, and the footer says "With Always, this iPhone alerts you for blocks started on your Mac too, so the app asks for notifications." With Never the app never asks.
+  - **Synced:** workspaces (name, colour, default length, rhythm, rounding, breaks, working hours), projects (name, time tracking, tracker and scope, with no folders), focus presets and the day's working hours, all edited here and synced. The rows show counts and values: Workspaces 3, Projects 4, Focus presets 2, Tracker accounts 2, Working hours 9:00 to 17:00. Tracker accounts are a list only: accounts sync, tokens do not.
   - Proposed time, sessions, hooks, calendars, shortcuts, the command bar, outside commands and launch at login stay on the Mac.
 
 ### Live Activity
@@ -427,8 +427,8 @@ Each device schedules its own visible notifications, and there is no server. Whe
 
 | Notification | When | Actions | Level |
 |---|---|---|---|
-| Block ends in 5 min | 5 min before the end | +15, End | Normal |
-| Block end | At the end | +15, Break, End | Time Sensitive |
+| Block ends in 5 min | 5 min before the end | +15 min, End block | Normal |
+| Block end | At the end | +15 min, Break, End block | Time Sensitive |
 | End of a focus interval | At its end | Break, Skip | Normal |
 | Break end | At its end | Back to work | Time Sensitive |
 | A planned block is due | At its start | Start | Normal |
@@ -439,7 +439,7 @@ Each device schedules its own visible notifications, and there is no server. Whe
 
 ### Sync notices
 
-- **Two blocks after sync.** Both devices show a quiet notice with "Keep the first". On the iPhone it is the quiet notification above. The rule is in [decisions.md](decisions.md#conflicts-between-devices).
+- **Two blocks after sync.** Both devices show a quiet notice with "Keep the first". One tap keeps the first block running (Acme) and the later one (Globex) goes away. The exact data steps are card #160's. On the iPhone it is the quiet notification above. The rule is in [decisions.md](decisions.md#conflicts-between-devices).
 - **Offline, loading, signed out and full:** the quiet lines and the Settings text described under the pages above.
 
 ## Quick functions
