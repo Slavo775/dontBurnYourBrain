@@ -160,9 +160,29 @@ import Testing
 
         #expect(try desk.read(file) == byHand)
         #expect(try desk.inode(file) == inode)
+        #expect(result.removedNothing)
         #expect(!result.isIdentical)
         #expect(result.differingKeys == ["theme"])
         #expect(result.keptBackup != nil)
+    }
+}
+
+@Test func `a file put back by hand as it was before the install removes nothing and reads as identical`() throws {
+    try withTemporaryFolder { temporary in
+        let desk = try HookDesk(temporary)
+        let file = try desk.profile(".claude-acme", settings: SettingsSample.otherHook)
+        try desk.install(file)
+        try SettingsSample.otherHook.write(to: URL(filePath: file))
+        let inode = try desk.inode(file)
+
+        let result = try desk.installer.uninstall(settingsFile: file)
+
+        #expect(result.removedNothing)
+        #expect(result.isIdentical)
+        #expect(result.keptBackup == nil)
+        #expect(try desk.read(file) == SettingsSample.otherHook)
+        #expect(try desk.inode(file) == inode)
+        #expect(desk.records.isEmpty)
     }
 }
 

@@ -147,6 +147,8 @@ func `a stale install by a version with more events installs again without that 
         let result = try moved.uninstall(settingsFile: file)
         let left = try desk.read(file)
 
+        // It took the handled events' groups out, so the sheet still says the hook is removed.
+        #expect(!result.removedNothing)
         #expect(!result.isIdentical)
         #expect(result.keptBackup != nil)
         #expect(HookSettings.commands(in: left) == [desk.command])
