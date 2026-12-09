@@ -2,45 +2,90 @@ import Foundation
 import SwiftData
 
 /// One day as Today plans it: the plan around the meetings that count, the
-/// day's time off, the working day, where a block can be added, and the
+/// day's time off, the working day, where an item can be added, and the
 /// summary.
 ///
 /// The working day is the hours of every active workspace, each moment once:
 /// each one's own, or the day's hours given for one without, so with no own
 /// hours anywhere it is the day's hours alone. A moment in it is working time
-/// only while some active workspace whose hours hold it is not off. A time in
-/// nobody's hours, or when everyone whose hours hold it is off, has no
-/// opening and is not in the target.
+/// only while some active workspace whose hours hold it is not off.
+///
+/// The whole day takes new items, from midnight to midnight. The working
+/// time stays the target and the day-off rules, and only says where free
+/// time is drawn. Each workspace's hours say which of its blocks lies
+/// outside them.
 ///
 /// A snapshot, like ``DayPlan``: read it again after a change. Time off he
 /// worked anyway is left out, as it is off no longer, and so are the meetings
 /// of a workspace that is off, as Today marks them "not counted". With no
-/// calendar the day has no meetings and no Out of office, so the working day
-/// is one gap and only a day off by hand is off.
+/// calendar the day has no meetings and no Out of office, so the whole day is
+/// one free stretch and only a day off by hand is off.
 public struct PlanningDay {
-    /// A free stretch of the working day where a click adds a block.
+    /// A free stretch of the day where a click or a drag adds an item.
     public struct Opening: Identifiable {
-        /// From its start, ``DayPlan/now`` or later, to the next thing in the way.
+        /// From its start, ``DayPlan/now`` or later, to the next thing in the
+        /// way, or the day's end.
         public let interval: DateInterval
-        /// What a click offers: one block per workspace that is not off at
-        /// its start and not off all day. First those whose hours hold the
-        /// start, then the others, each group in the workspaces' order.
-        public let offers: [BlockOffer]
+        /// Its parts in the working time, see ``PlanningDay/workingStretches``,
+        /// each at least ``DayPlanner/step`` long, in order: where Today draws
+        /// it dashed. The rest takes a click or a drag as well, undrawn.
+        public let workingParts: [DateInterval]
 
         /// Its end, which stays while ``DayPlan/now`` moves its start on.
         public var id: Date {
             interval.end
         }
+
+        /// Where its new items may start: its start, moved on as
+        /// ``PlanningDay/start(in:)`` says, so on the next quarter hour after now.
+        public var earliestStart: Date {
+            PlanningDay.start(in: interval)
+        }
+
+        /// The time a press at `press` dragged to `pointer` chooses: from the
+        /// quarter hour the press lies in, down or up to the quarter hour
+        /// nearest the pointer, at least ``DayPlanner/step`` long, and never
+        /// past the opening, so it stops at the edge of the meeting, the
+        /// planned item or the running block next to it, either way. A press
+        /// that did not move chooses its own quarter hour, as a click does.
+        /// Where the opening leaves less than a step, it chooses all it has.
+        public func span(from press: Date, to pointer: Date) -> DateInterval {
+            let step = TimeInterval(DayPlanner.step * 60)
+            let low = earliestStart, high = interval.end
+            func clamped(_ date: Date) -> Date {
+                min(max(date, low), high)
+            }
+            // Every time zone in use lies a whole number of quarter hours off
+            // UTC, so a quarter hour since 1970 is a quarter hour on the clock.
+            func quarter(_ date: Date, _ rule: FloatingPointRoundingRule) -> Date {
+                Date(timeIntervalSince1970: (date.timeIntervalSince1970 / step).rounded(rule) * step)
+            }
+            let pressed = quarter(press, .down)
+            let pointed = quarter(pointer, .toNearestOrAwayFromZero)
+            var start: Date, end: Date
+            if pointer >= press {
+                start = clamped(pressed)
+                end = clamped(max(pointed, start + step))
+            } else {
+                end = clamped(pressed + step)
+                start = clamped(min(pointed, end - step))
+            }
+            if end.timeIntervalSince(start) < step {
+                end = min(start + step, high)
+                start = max(min(start, end - step), low)
+            }
+            return DateInterval(start: start, end: end)
+        }
     }
 
-    /// The block a click on an opening adds for one workspace.
+    /// The block a new item from a moment of free time starts as for one workspace.
     public struct BlockOffer: Identifiable {
-        /// The workspace, active, not off at ``start`` and not off all day.
+        /// The workspace, active.
         public let workspace: Workspace
         /// Where the block starts.
         public let start: Date
-        /// Its length: the workspace's default, cut to the opening and to the
-        /// workspace's next time off, never to the end of its hours.
+        /// Its length: the workspace's default, cut to the free time and to
+        /// the workspace's next time off, never to the end of its hours.
         public let minutes: Int
 
         /// The workspace's identifier.
@@ -82,14 +127,93 @@ public struct PlanningDay {
         workingDay = plan.clipped(workingHours.span(of: timeOff.workingDay(of: nil, during: workingHours), on: day))
     }
 
-    /// Where a click adds a block: the plan's gaps in the working time, see
-    /// ``workingStretches``, from ``DayPlan/now`` on, at least
-    /// ``DayPlanner/step`` long, each with what it offers.
+    /// Where a click or a drag adds an item: the plan's gaps in the whole
+    /// day, from ``DayPlan/now`` on, at least ``DayPlanner/step`` long, each
+    /// with its parts in the working time, see ``workingStretches``, which
+    /// Today draws.
     public var openings: [Opening] {
         let least = TimeInterval(DayPlanner.step * 60)
-        return workingStretches.flatMap(plan.gaps(in:))
+        return plan.gaps(in: plan.day.bounds)
             .filter { $0.duration >= least }
-            .map { Opening(interval: $0, offers: offers(in: $0)) }
+            .map { free in
+                Opening(
+                    interval: free,
+                    workingParts: workingStretches.compactMap { $0.intersection(with: free) }
+                        .filter { $0.duration >= least },
+                )
+            }
+    }
+
+    /// A new break's length when no break length was used yet, in minutes.
+    public static let newBreakMinutes = 30
+
+    /// The working hours that apply to a block of `workspace`, which its
+    /// note "Outside … hours" names: its own, or the day's hours from
+    /// Settings, General, for a workspace without its own.
+    public func hours(for workspace: Workspace?) -> WorkingHours {
+        workspace?.workingHours ?? workingHours
+    }
+
+    /// Whether `workspace` is off at `moment`, or off all day, see
+    /// ``TimeOffDay/isOffAllDay(_:during:)``. A block may still be planned
+    /// then, and the form says so. A start of it asks first.
+    public func isOff(_ workspace: Workspace, at moment: Date) -> Bool {
+        timeOff.isOff(workspace.id, at: moment) || timeOff.isOffAllDay(workspace.id, during: workingHours)
+    }
+
+    /// Whether `interval`, a block of `workspace`, lies partly or wholly
+    /// outside the working hours that apply to it on this day, see
+    /// ``hours(for:)``. Nothing refuses it for that: Today only says so.
+    public func isOutsideHours(_ interval: DateInterval, of workspace: Workspace?) -> Bool {
+        let hours = hours(for: workspace).interval(on: plan.day, in: plan.day.calendar)
+        return interval.start < hours.start || interval.end > hours.end
+    }
+
+    /// What the form opens with for `item`: a block of the first workspace
+    /// ``offers(from:until:)`` gives at its start, or of the first active one
+    /// when every one is off, with no project, no issue and the workspace's
+    /// rhythm, or a break with no name when `item` asks for one or there is
+    /// no workspace. Its length is the one drawn, else as
+    /// ``defaultMinutes(isBreak:of:from:until:lastBreakMinutes:)`` says, with
+    /// `lastBreakMinutes`, the last break length used, or `nil` for none.
+    public func draft(for item: NewPlanItem, lastBreakMinutes: Int? = nil) -> PlanDraft {
+        let workspace = offers(from: item.start, until: item.end).first?.workspace ?? workspaces.first
+        let isBreak = item.isBreak || workspace == nil
+        let minutes = item.minutes ?? defaultMinutes(
+            isBreak: isBreak, of: workspace, from: item.start, until: item.end, lastBreakMinutes: lastBreakMinutes,
+        )
+        return PlanDraft(
+            isBreak: isBreak, start: item.start, minutes: minutes,
+            workspace: workspace, project: nil, issue: nil, rhythm: .workspaceDefault, name: "",
+        )
+    }
+
+    /// The length a new item from `start` in free time that ends at `end`
+    /// opens with when none was drawn, in minutes. A break's is
+    /// `lastBreakMinutes`, the last break length used, or
+    /// ``newBreakMinutes`` when there is none, cut to the free time. A
+    /// block's is the default of `workspace`, cut to the free time and to
+    /// its next time off, see ``offer(for:from:until:)``, or the app's
+    /// default cut to the free time without a workspace.
+    public func defaultMinutes(
+        isBreak: Bool, of workspace: Workspace?, from start: Date, until end: Date, lastBreakMinutes: Int?,
+    ) -> Int {
+        let room = max(Int(end.timeIntervalSince(start) / 60), 0)
+        if isBreak {
+            return min(lastBreakMinutes ?? Self.newBreakMinutes, room)
+        }
+        return workspace.map { offer(for: $0, from: start, until: end).minutes }
+            ?? min(WorkspaceRoster.defaultBlockMinutes, room)
+    }
+
+    /// The block `workspace` starts as from `start` in free time that ends
+    /// at `end`: its default length, cut to `end` and to its next time off
+    /// after `start`.
+    public func offer(for workspace: Workspace, from start: Date, until end: Date) -> BlockOffer {
+        let off = timeOff.offTimes(of: workspace.id).first { $0.start > start }?.start
+        let end = min(end, off ?? end)
+        let minutes = min(workspace.defaultBlockMinutes, max(Int(end.timeIntervalSince(start) / 60), 0))
+        return BlockOffer(workspace: workspace, start: start, minutes: minutes)
     }
 
     /// Whether the whole day is off, see ``TimeOffDay/isWholeDayOff(with:during:)``:
@@ -101,7 +225,8 @@ public struct PlanningDay {
     /// The summary of the working day, its target, planned and unplanned
     /// time only of the working time, see ``workingStretches``. The meetings
     /// and each workspace's row count all of the working day's hours, off
-    /// or not, as they did before workspaces had hours of their own. See
+    /// or not, as they did before workspaces had hours of their own. Block
+    /// time outside the working day's hours counts on its own line. See
     /// ``DayPlan/summary(of:leavingOut:)``.
     public func summary() throws -> DayPlan.Summary {
         try plan.summary(
@@ -110,21 +235,20 @@ public struct PlanningDay {
         )
     }
 
-    /// The blocks a click on `opening` offers, one per active workspace not
-    /// off at its start and not off all day, see
-    /// ``TimeOffDay/isOffAllDay(_:during:)``: first those whose hours hold
-    /// the start, then the others, each group in the workspaces' order.
-    func offers(in opening: DateInterval) -> [BlockOffer] {
-        let start = Self.start(in: opening)
+    /// The blocks a new item from `start` in free time that ends at `end`
+    /// offers, one per active workspace not off at `start` and not off all
+    /// day, see ``TimeOffDay/isOffAllDay(_:during:)``, each as
+    /// ``offer(for:from:until:)`` gives it, none of no length: first those
+    /// whose hours hold `start`, then the others, each group in the
+    /// workspaces' order.
+    func offers(from start: Date, until end: Date) -> [BlockOffer] {
         let offers = workspaces.compactMap { workspace -> BlockOffer? in
             // Off all day is off for the whole day, also outside its own
             // hours, as a due block and a start read it.
             guard !timeOff.isOff(workspace.id, at: start), !timeOff.isOffAllDay(workspace.id, during: workingHours)
             else { return nil }
-            let off = timeOff.offTimes(of: workspace.id).first { $0.start > start }?.start
-            let end = min(opening.end, off ?? opening.end)
-            let minutes = min(workspace.defaultBlockMinutes, Int(end.timeIntervalSince(start) / 60))
-            return minutes > 0 ? BlockOffer(workspace: workspace, start: start, minutes: minutes) : nil
+            let offer = offer(for: workspace, from: start, until: end)
+            return offer.minutes > 0 ? offer : nil
         }
         func holdsStart(_ offer: BlockOffer) -> Bool {
             timeOff.workingDay(of: offer.workspace.id, during: workingHours).contains {
@@ -134,8 +258,8 @@ public struct PlanningDay {
         return offers.filter(holdsStart) + offers.filter { !holdsStart($0) }
     }
 
-    /// Where a block added to `opening` starts: its start moved on to the next
-    /// quarter hour of the clock when that leaves a ``DayPlanner/step``,
+    /// Where a new item in `opening` may start first: its start moved on to
+    /// the next quarter hour of the clock when that leaves a ``DayPlanner/step``,
     /// otherwise to the next whole minute.
     static func start(in opening: DateInterval) -> Date {
         /// Every time zone in use lies a whole number of quarter hours off UTC,

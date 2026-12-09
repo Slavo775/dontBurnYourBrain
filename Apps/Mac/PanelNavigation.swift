@@ -36,8 +36,8 @@ final class PanelNavigation {
         didSet { planStartFailed = false }
     }
 
-    /// Whether the latest start of a planned block made in the panel was
-    /// refused, so the panel says it is no longer planned.
+    /// Whether the latest start of a planned block or break made in the
+    /// panel was refused, so the panel says it is no longer planned.
     private(set) var planStartFailed = false
 
     /// Whether the panel is wide, with the sessions beside the block. It stays
@@ -145,37 +145,45 @@ final class PanelNavigation {
         page = .confirmStart
     }
 
-    /// Starts the planned `block` on `countdown`, through
-    /// ``Countdown/start(planned:)``, and returns to the main page. While its
-    /// workspace is off, it asks once first, as ``start(_:with:_:)`` does.
-    func startPlanned(_ block: TimeBlock, with countdown: Countdown) {
-        guard let workspace = block.workspace else { return }
-        start(workspace, with: countdown) { [weak self] countdown in
-            countdown.start(planned: block)
-            self?.planStartFailed = countdown.lastStepFailed
+    /// Starts the planned block or break `item` on `countdown`, through
+    /// ``Countdown/start(planned:)``, and returns to the main page. While a
+    /// block's workspace is off, it asks once first, as ``start(_:with:_:)``
+    /// does. A break names no workspace, so it starts at once.
+    func startPlanned(_ item: PlannedItem, with countdown: Countdown) {
+        switch item {
+        case let .block(block):
+            guard let workspace = block.workspace else { return }
+            start(workspace, with: countdown) { [weak self] countdown in
+                countdown.start(planned: block)
+                self?.planStartFailed = countdown.lastStepFailed
+            }
+        case let .plannedBreak(plannedBreak):
+            page = .main
+            countdown.start(planned: plannedBreak)
+            planStartFailed = countdown.lastStepFailed
         }
     }
 
     /// Return or the keypad's Enter on the main page with nothing running:
-    /// starts the planned block the page offers, see
+    /// starts the planned block or break the page offers, see
     /// ``DuePlan/panelOffer(isRunning:hasWorkspaces:)``. `nil` when the page
     /// offers none, or for another key, which keeps its meaning.
     func handlePlanKey(_ event: NSEvent, with countdown: Countdown) -> Bool? {
         guard page == .main, [36, 76].contains(event.keyCode),
               event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
-              let block = countdown.plan?.panelOffer(
+              let item = countdown.plan?.panelOffer(
                   isRunning: countdown.panel != nil, hasWorkspaces: !countdown.workspaces.isEmpty,
               )
         else { return nil }
         if !event.isARepeat {
-            startPlanned(block, with: countdown)
+            startPlanned(item, with: countdown)
         }
         return true
     }
 
     /// The keys that start something on the page shown: those of the
     /// question before a start, see ``handleConfirmKey(_:with:)``, then
-    /// Return on the planned block, see ``handlePlanKey(_:with:)``.
+    /// Return on the planned block or break, see ``handlePlanKey(_:with:)``.
     func handleStartKey(_ event: NSEvent, with countdown: Countdown) -> Bool? {
         handleConfirmKey(event, with: countdown) ?? handlePlanKey(event, with: countdown)
     }

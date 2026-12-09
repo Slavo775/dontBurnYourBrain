@@ -3,14 +3,15 @@ import SwiftData
 
 /// The day plan the Dev build gives the sample data with
 /// `-DontBurnSamplePlan`, so a planned block can be seen becoming due within
-/// a minute of launch, during a meeting too, and the panel without a plan,
-/// or History can compare past plans with what happened.
+/// a minute of launch, during a meeting too, a planned break due at launch,
+/// a block in the evening, outside the working hours, and the panel without
+/// a plan, or History can compare past plans with what happened.
 /// `-DontBurnFixedTime` stops the clock, so nothing else ever becomes due.
 /// Without the argument the sample plan is as it was.
 ///
 /// The raw values are the values the argument takes.
 public enum SamplePlan: String, Sendable {
-    /// No planned block at all.
+    /// No planned item at all: no planned block and no planned break.
     case empty = "none"
     /// One more planned block, Acme on Web shop and `ACM-412`, following the
     /// first preset, for 30 minutes from a minute after launch.
@@ -24,6 +25,12 @@ public enum SamplePlan: String, Sendable {
     /// Today's plan as it was, and two past days for History, see
     /// ``seedHistory(into:now:calendar:)``.
     case history
+    /// The sample's lunch break, an hour, moved to 10 minutes before launch,
+    /// so it is due at once.
+    case lunch
+    /// Today's plan as it was, and an Acme block on Web shop from 19:00 for
+    /// an hour, see ``seedEvening(into:now:calendar:)``.
+    case evening
 
     /// The case `raw` names, or `nil` for any other value, or one longer
     /// than 16 characters, which is not read at all.
@@ -33,19 +40,34 @@ public enum SamplePlan: String, Sendable {
     }
 
     /// Changes the sample set in `context`, seeded at `now`, and saves it:
-    /// removes every planned block for ``empty``, changes nothing for
-    /// ``history``, otherwise adds the block. The block is added as it is,
-    /// so it may overlap the running block of a ``TimerScenario`` or a
-    /// meeting, as a block planned before them does.
+    /// removes every planned block and break for ``empty``, puts the only
+    /// planned break 10 minutes before `now` for ``lunch``, changes nothing
+    /// for ``history`` and ``evening``, otherwise adds the block. The item is
+    /// added as it is, so it may overlap the running block of a
+    /// ``TimerScenario`` or a meeting, as an item planned before them does.
     public func apply(to context: ModelContext, now: Date) throws {
         let planned = TimeBlockState.planned.rawValue
-        guard self != .history else { return }
-        guard self != .empty else {
-            let blocks = FetchDescriptor<TimeBlock>(predicate: #Predicate { $0.stateRaw == planned })
-            for block in try context.fetch(blocks) {
-                context.delete(block)
+        switch self {
+        case .history, .evening:
+            return
+        case .empty, .lunch:
+            if self == .empty {
+                let blocks = FetchDescriptor<TimeBlock>(predicate: #Predicate { $0.stateRaw == planned })
+                for block in try context.fetch(blocks) {
+                    context.delete(block)
+                }
+            }
+            for plannedBreak in try context.fetch(FetchDescriptor<PlannedBreak>()) {
+                context.delete(plannedBreak)
+            }
+            if self == .lunch {
+                context.insert(PlannedBreak(
+                    plannedStart: Self.wholeSecond(now.addingTimeInterval(-10 * 60)), plannedMinutes: 60, name: "Lunch",
+                ))
             }
             return try context.save()
+        case .soon, .due, .meeting:
+            break
         }
         guard let acme = try WorkspaceRoster(context: context).activeWorkspaces().first(where: { $0.name == "Acme" })
         else { return }
@@ -72,7 +94,7 @@ public enum SamplePlan: String, Sendable {
     /// Where the block starts, at a whole second, as a notification keeps it.
     private func start(at now: Date) -> Date {
         switch self {
-        case .empty, .soon, .history: Self.wholeSecond(now.addingTimeInterval(60))
+        case .empty, .soon, .history, .lunch, .evening: Self.wholeSecond(now.addingTimeInterval(60))
         case .due: Self.wholeSecond(now.addingTimeInterval(-10 * 60))
         case .meeting: Self.wholeSecond(now.addingTimeInterval(30))
         }
@@ -85,6 +107,21 @@ public enum SamplePlan: String, Sendable {
 }
 
 public extension SamplePlan {
+    /// For ``evening``, gives the sample set in `context`, seeded at `now`,
+    /// an Acme block on Web shop from 19:00 for an hour on the day of `now`
+    /// in `calendar`, outside the working hours of 9:00 to 17:00, and saves
+    /// it. Every other case changes nothing. It is added as it is, as
+    /// ``apply(to:now:)`` adds its block, so after 19:00 it is missed.
+    func seedEvening(into context: ModelContext, now: Date, calendar: Calendar) throws {
+        guard self == .evening, let start = calendar.date(bySettingHour: 19, minute: 0, second: 0, of: now),
+              let acme = try WorkspaceRoster(context: context).activeWorkspaces().first(where: { $0.name == "Acme" })
+        else { return }
+        let block = TimeBlock(workspace: acme, plannedStart: start, plannedMinutes: 60)
+        context.insert(block)
+        try block.assign(acme.projects?.first { $0.name == "Web shop" })
+        try context.save()
+    }
+
     /// For ``history``, gives the sample set in `context`, seeded at `now`,
     /// two past days for History, with hours read in `calendar`, and saves
     /// it. Every other case changes nothing. Call it after

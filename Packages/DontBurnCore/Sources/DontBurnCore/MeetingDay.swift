@@ -231,26 +231,32 @@ public extension MeetingDay {
 }
 
 /// What the compact panel's footer names in place of today's tracked time
-/// while a block runs: the next meeting, or the planned block that is due
-/// or next.
+/// while a block runs: the next meeting, or the planned block or break that
+/// is due or next.
 public enum FooterNext: Equatable {
     /// The next meeting: "Next: Acme weekly at 9:30".
     case meeting(CalendarEvent)
-    /// The planned block offered, see ``DuePlan/offered``, due at the moment
-    /// when `isDue`, otherwise still ahead.
+    /// The planned block offered, see ``DuePlan/offeredItem``, due at the
+    /// moment when `isDue`, otherwise still ahead.
     case planned(TimeBlock, isDue: Bool)
+    /// The planned break offered, see ``DuePlan/offeredItem``, due at the
+    /// moment when `isDue`, otherwise still ahead.
+    case plannedBreak(PlannedBreak, isDue: Bool)
 
     /// What the footer names at `moment` while a block runs in `state`,
     /// working, paused or on a break: whichever comes first of the next
     /// meeting of `meetings`, see ``MeetingDay/footerMeeting(at:while:)``,
-    /// and `planned`, the planned block offered. A meeting wins a tie, and a
-    /// planned block that is due comes before any meeting ahead. `nil` while
+    /// and `planned`, the planned item offered. A meeting wins a tie, and a
+    /// planned item that is due comes before any meeting ahead. `nil` while
     /// none runs, or with neither, and the footer shows the tracked time.
-    public init?(at moment: Date, while state: TimerState, meetings: MeetingDay?, planned: TimeBlock?) {
+    public init?(at moment: Date, while state: TimerState, meetings: MeetingDay?, planned: PlannedItem?) {
         guard state.hasBlock else { return nil }
         let meeting = meetings?.footerMeeting(at: moment, while: state)
         if let planned, meeting.map({ $0.start > planned.plannedStart }) ?? true {
-            self = .planned(planned, isDue: planned.isDue(at: moment))
+            switch planned {
+            case let .block(block): self = .planned(block, isDue: block.isDue(at: moment))
+            case let .plannedBreak(pause): self = .plannedBreak(pause, isDue: pause.isDue(at: moment))
+            }
         } else if let meeting {
             self = .meeting(meeting)
         } else {

@@ -96,8 +96,9 @@ public enum SampleData {
     /// its done block and two work entries link ``issues``. Side project has a
     /// Trello account on its board, and links nothing. Acme works 7:00 to
     /// 9:00 and Globex 9:00 to 17:00, and Personal has no hours of its own.
-    /// With a `calendar`, the planned blocks keep clear of the sample meetings
-    /// of `now`'s day in it, as the app's sample calendar shows them.
+    /// With a `calendar`, the plan has a lunch break, see ``lunch(on:in:)``,
+    /// and the planned blocks keep clear of it and of the sample meetings of
+    /// `now`'s day in it, as the app's sample calendar shows them.
     public static func seed(into context: ModelContext, now: Date, calendar: Calendar? = nil) throws {
         try FocusPreset.seedDefaults(into: context)
         func minutes(_ value: Int) -> Date {
@@ -154,7 +155,7 @@ public enum SampleData {
             webShop, mobileApp, dataPlatform, sideProject, reading,
             acmeBlock, globexBlock, personalBlock,
             work, pause, moreWork, meeting, manual,
-        ]
+        ] + lunchBreak(on: now, in: calendar)
         for model in models {
             context.insert(model)
         }
@@ -165,10 +166,14 @@ public enum SampleData {
     /// after `now`, past the running block of every ``TimerScenario``, and
     /// half an hour after the block before, each at the first quarter hour
     /// clear of every timed sample meeting of `now`'s day in `calendar`,
-    /// counted or not, so the plan allows it and no meeting shares its lane.
-    /// Without a calendar there are no meetings to keep clear of.
+    /// counted or not, and of the lunch break, so the plan allows it and no
+    /// meeting shares its lane. Without a calendar there are no meetings and
+    /// no lunch to keep clear of.
     static func plannedStarts(after now: Date, minutes: [Int], calendar: Calendar?) -> [Date] {
-        let meetings = calendar.map { meetings(on: now, in: $0).filter { !$0.isAllDay } } ?? []
+        let busy = calendar.map { calendar in
+            meetings(on: now, in: calendar).filter { !$0.isAllDay }.map { DateInterval(start: $0.start, end: $0.end) }
+                + (lunch(on: now, in: calendar).map { [$0] } ?? [])
+        } ?? []
         // Every time zone in use lies a whole number of quarter hours off UTC.
         func quarter(_ date: Date) -> Date {
             Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 900).rounded(.up) * 900)
@@ -177,12 +182,27 @@ public enum SampleData {
         return minutes.map { minutes in
             let length = TimeInterval(minutes * 60)
             var start = quarter(from)
-            while let meeting = meetings.first(where: { $0.start < start + length && $0.end > start }) {
-                start = quarter(meeting.end)
+            while let taken = busy.first(where: { $0.start < start + length && $0.end > start }) {
+                start = quarter(taken.end)
             }
             from = start + length + 30 * 60
             return start
         }
+    }
+
+    /// The sample's lunch break on the day of `now` in `calendar`: from 12:00
+    /// for an hour, between the sample's morning meetings and its afternoon
+    /// ones. `nil` when the calendar has no such time that day.
+    static func lunch(on now: Date, in calendar: Calendar) -> DateInterval? {
+        calendar.date(bySettingHour: 12, minute: 0, second: 0, of: now)
+            .map { DateInterval(start: $0, duration: 60 * 60) }
+    }
+
+    /// The planned break "Lunch" of ``lunch(on:in:)``, or none without a
+    /// `calendar` or such a time.
+    private static func lunchBreak(on now: Date, in calendar: Calendar?) -> [PlannedBreak] {
+        guard let lunch = calendar.flatMap({ lunch(on: now, in: $0) }) else { return [] }
+        return [PlannedBreak(plannedStart: lunch.start, plannedMinutes: Int(lunch.duration / 60), name: "Lunch")]
     }
 
     /// The sample accounts, given to their projects: Acme's Jira to `webShop`,

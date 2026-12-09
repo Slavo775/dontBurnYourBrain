@@ -23,8 +23,9 @@ extension CalendarConnection {
     /// `half-day` adds the Out of office of that ``SampleTimeOff`` on the
     /// sample's day and the day before, Globex's of that day worked anyway,
     /// and for `every` the day off by hand in `synced`. `-DontBurnSamplePlan
-    /// soon`, `due`, `meeting`, `none` or `history` changes the sample plan in
-    /// `synced` as that ``SamplePlan`` says, and serves its meeting.
+    /// soon`, `due`, `meeting`, `none`, `history`, `lunch` or `evening`
+    /// changes the sample plan in `synced` as that ``SamplePlan`` says, and
+    /// serves its meeting.
     static func followed(sampleData: Bool, local: ModelContainer?, synced: ModelContainer?) -> CalendarConnection? {
         guard let local else { return nil }
         let now = { DontBurnApp.fixedTime ?? .now }
@@ -45,6 +46,7 @@ extension CalendarConnection {
                 do {
                     try plan.apply(to: context, now: now())
                     try plan.seedHistory(into: context, now: now(), calendar: .autoupdatingCurrent)
+                    try plan.seedEvening(into: context, now: now(), calendar: .autoupdatingCurrent)
                 } catch {
                     Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
                         .error("The sample plan could not be changed: \(error.localizedDescription)")

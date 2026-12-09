@@ -1,82 +1,129 @@
 import DontBurnCore
 import SwiftUI
 
-// The day plan in the panel: the planned block above the quick start rows,
-// and the planned rows of the expanded panel's "Today". Each starts its block
-// through ``PanelNavigation/startPlanned(_:with:)``, asking first while its
-// workspace is off. With no plan they are left out, so the panel looks as it
-// does without one.
+// The day plan in the panel: the planned block or break above the quick
+// start rows, and the planned rows of the expanded panel's "Today". Each
+// starts its item through ``PanelNavigation/startPlanned(_:with:)``, asking
+// first while a block's workspace is off. With no plan they are left out, so
+// the panel looks as it does without one.
 
-/// Above the quick start rows on "Nothing running": the planned block that
-/// is due, or else the next of today, drawn as a quick start row, with "due
-/// now" or "planned" under its name and its start time where a row has its
-/// key. A click, Return or the keypad's Enter start it. Left out while the
-/// page offers none, see ``DuePlan/panelOffer(isRunning:hasWorkspaces:)``.
+/// Above the quick start rows on "Nothing running": the planned block or
+/// break that is due, or else the next of today, drawn as a quick start row,
+/// with "due now" or "planned" under its name and its start time where a row
+/// has its key. A break shows the cup in place of the workspace's dot. A
+/// click, Return or the keypad's Enter start it. Left out while the page
+/// offers none, see ``DuePlan/panelOffer(isRunning:hasWorkspaces:)``.
 struct PanelPlanLine: View {
     let countdown: Countdown
     let navigation: PanelNavigation
 
     var body: some View {
-        if let block = countdown.plan?.panelOffer(
+        if let item = countdown.plan?.panelOffer(
             isRunning: countdown.panel != nil, hasWorkspaces: !countdown.workspaces.isEmpty,
-        ), let workspace = block.workspace {
-            // Hatched while its start asks first, as the workspace's own row.
-            let isOff = countdown.dayOff.off(workspace.id)?.asksBeforeStart == true
-            let when = plannedWhen(block, at: countdown.now)
-            Button {
-                navigation.startPlanned(block, with: countdown)
-            } label: {
-                StartRow(key: nil, isDefault: true, hatching: isOff ? workspace.color : nil) {
-                    WorkspaceDot(color: workspace.color, isOutlined: isOff)
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 4) {
-                            Text(workspace.name.shownName)
-                                .fontWeight(.semibold)
-                                .lineLimit(1)
-                            Text(blockLength(block.plannedMinutes))
-                                .foregroundStyle(Color.muted)
-                                .fixedSize()
-                        }
-                        Text(plannedState(block, at: countdown.now))
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.muted)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                    // Whole, so a long name or key is cut before the time.
-                    Text(timeOfDay(block.plannedStart))
-                        .font(.system(size: 12))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.muted)
-                        .fixedSize()
+        ) {
+            switch item {
+            case let .block(block):
+                if let workspace = block.workspace {
+                    blockLine(block, in: workspace)
                 }
+            case let .plannedBreak(plannedBreak):
+                breakLine(plannedBreak)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Start the planned \(workspace.name.shownName) block, \(when)"))
             if navigation.planStartFailed {
-                Text("This block is no longer planned.")
+                (item.isBreak ? Text("This break is no longer planned.") : Text("This block is no longer planned."))
                     .font(.system(size: 12))
                     .foregroundStyle(Color.bad)
             }
         }
     }
+
+    private func blockLine(_ block: TimeBlock, in workspace: Workspace) -> some View {
+        // Hatched while its start asks first, as the workspace's own row.
+        let isOff = countdown.dayOff.off(workspace.id)?.asksBeforeStart == true
+        return Button {
+            navigation.startPlanned(.block(block), with: countdown)
+        } label: {
+            StartRow(key: nil, isDefault: true, hatching: isOff ? workspace.color : nil) {
+                WorkspaceDot(color: workspace.color, isOutlined: isOff)
+                rowText(
+                    name: workspace.name.shownName, minutes: block.plannedMinutes,
+                    state: plannedState(block, at: countdown.now),
+                )
+                Spacer(minLength: 0)
+                startTime(block.plannedStart)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(
+            Text("Start the planned \(workspace.name.shownName) block, \(plannedWhen(block, at: countdown.now))"),
+        )
+    }
+
+    private func breakLine(_ plannedBreak: PlannedBreak) -> some View {
+        Button {
+            navigation.startPlanned(.plannedBreak(plannedBreak), with: countdown)
+        } label: {
+            StartRow(key: nil, isDefault: true) {
+                // Muted, as the panel's own break: no workspace, so no strong colour.
+                Image(systemName: "cup.and.heat.waves")
+                    .foregroundStyle(Color.muted)
+                    .accessibilityHidden(true)
+                rowText(
+                    name: plannedBreak.shownName, minutes: plannedBreak.plannedMinutes,
+                    state: plannedState(plannedBreak, at: countdown.now),
+                )
+                Spacer(minLength: 0)
+                startTime(plannedBreak.plannedStart)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Start \(plannedBreak.shownName), \(plannedWhen(plannedBreak, at: countdown.now))"))
+    }
+
+    /// The name and the length over the state, as a quick start row has them.
+    private func rowText(name: String, minutes: Int, state: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4) {
+                Text(name)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                Text(blockLength(minutes))
+                    .foregroundStyle(Color.muted)
+                    .fixedSize()
+            }
+            Text(state)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.muted)
+                .lineLimit(1)
+        }
+    }
+
+    /// Whole, so a long name or key is cut before the time.
+    private func startTime(_ start: Date) -> some View {
+        Text(timeOfDay(start))
+            .font(.system(size: 12))
+            .monospacedDigit()
+            .foregroundStyle(Color.muted)
+            .fixedSize()
+    }
 }
 
 /// One planned row of the expanded panel's "Today", as the prototype's
-/// planned `m-ev`: the start, a dashed bar in the workspace's color, the
-/// workspace over "due now" or "planned", with the issue's key, and the
-/// length as the other rows give it. A click starts it.
+/// planned `m-ev`: the start, a dashed bar in the workspace's color, or the
+/// muted break color for a break, the workspace or the break's name over
+/// "due now" or "planned", with a block's issue key, and the length as the
+/// other rows give it. A click starts it.
 struct PanelPlannedRow: View {
-    let block: TimeBlock
+    let item: PlannedItem
     let countdown: Countdown
     let navigation: PanelNavigation
 
     var body: some View {
         Button {
-            navigation.startPlanned(block, with: countdown)
+            navigation.startPlanned(item, with: countdown)
         } label: {
             HStack(spacing: 10) {
-                Text(timeOfDay(block.plannedStart))
+                Text(timeOfDay(item.plannedStart))
                     .font(.system(size: 12))
                     .monospacedDigit()
                     .foregroundStyle(Color.muted)
@@ -88,18 +135,18 @@ struct PanelPlannedRow: View {
                     path.move(to: CGPoint(x: 2, y: 0))
                     path.addLine(to: CGPoint(x: 2, y: 36))
                 }
-                .stroke(block.workspace?.color.color ?? Color.muted, style: StrokeStyle(lineWidth: 4, dash: [4, 4]))
+                .stroke(color, style: StrokeStyle(lineWidth: 4, dash: [4, 4]))
                 .frame(width: 4, height: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: name)
                         .fontWeight(.semibold)
-                    Text(plannedState(block, at: countdown.now))
+                    Text(state)
                         .font(.system(size: 12))
                         .foregroundStyle(Color.muted)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
-                Text(MenuBarLabel.hoursAndMinutes(TimeInterval(block.plannedMinutes * 60)))
+                Text(MenuBarLabel.hoursAndMinutes(TimeInterval(item.plannedMinutes * 60)))
                     .font(.system(size: 12))
                     .monospacedDigit()
                     .foregroundStyle(Color.muted)
@@ -110,11 +157,54 @@ struct PanelPlannedRow: View {
         }
         .buttonStyle(.plain)
         // On the button itself, so it stays one element that VoiceOver can press.
-        .accessibilityLabel(Text("Start the planned \(name) block, \(plannedWhen(block, at: countdown.now))"))
+        .accessibilityLabel(spokenLabel)
+    }
+
+    private var color: Color {
+        switch item {
+        case let .block(block): block.workspace?.color.color ?? Color.muted
+        case .plannedBreak: Color.muted
+        }
     }
 
     private var name: String {
-        block.workspace?.name.shownName ?? ""
+        switch item {
+        case let .block(block): block.workspace?.name.shownName ?? ""
+        case let .plannedBreak(plannedBreak): plannedBreak.shownName
+        }
+    }
+
+    private var state: String {
+        switch item {
+        case let .block(block): plannedState(block, at: countdown.now)
+        case let .plannedBreak(plannedBreak): plannedState(plannedBreak, at: countdown.now)
+        }
+    }
+
+    private var spokenLabel: Text {
+        switch item {
+        case let .block(block):
+            Text("Start the planned \(name) block, \(plannedWhen(block, at: countdown.now))")
+        case let .plannedBreak(plannedBreak):
+            Text("Start \(plannedBreak.shownName), \(plannedWhen(plannedBreak, at: countdown.now))")
+        }
+    }
+}
+
+extension PlannedItem {
+    /// Whether it is a planned break.
+    var isBreak: Bool {
+        if case .plannedBreak = self {
+            return true
+        }
+        return false
+    }
+}
+
+extension PlannedBreak {
+    /// Its name as typed, or "Break" for one with none.
+    var shownName: String {
+        name.isBlank ? String(localized: "Break") : name.shownName
     }
 }
 
@@ -127,6 +217,12 @@ func plannedState(_ block: TimeBlock, at now: Date) -> String {
         return isDue ? String(localized: "due now") : String(localized: "planned")
     }
     return isDue ? String(localized: "\(key), due now") : String(localized: "\(key), planned")
+}
+
+/// What the planned `plannedBreak` is at `now`: "due now" while it is due,
+/// otherwise "planned".
+func plannedState(_ plannedBreak: PlannedBreak, at now: Date) -> String {
+    plannedBreak.isDue(at: now) ? String(localized: "due now") : String(localized: "planned")
 }
 
 /// When the planned `block` is, as the panel and the command bar say it at
@@ -143,8 +239,16 @@ func plannedWhen(_ block: TimeBlock, at now: Date) -> String {
         : String(localized: "\(key), planned at \(start)")
 }
 
+/// When the planned `plannedBreak` is, as the panel says it at `now`: "due
+/// now, since 12:00" while it is due, otherwise "planned at 12:00".
+func plannedWhen(_ plannedBreak: PlannedBreak, at now: Date) -> String {
+    let start = timeOfDay(plannedBreak.plannedStart)
+    return plannedBreak.isDue(at: now)
+        ? String(localized: "due now, since \(start)") : String(localized: "planned at \(start)")
+}
+
 #Preview("Plan line") {
-    // The sample plan's next block, Globex, as "Nothing running" offers it.
+    // The sample plan's next item, as "Nothing running" offers it.
     VStack(spacing: 16) {
         PanelPlanLine(countdown: .preview(.idle), navigation: PanelNavigation())
     }

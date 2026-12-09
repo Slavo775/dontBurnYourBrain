@@ -100,13 +100,19 @@ extension AlertCenter {
 }
 
 private extension DueBlockAlert {
-    /// The title and the body: "Acme block is due", "Planned 10:30 to 12:00."
-    /// Never an issue's title or a meeting's.
+    /// The title and the body: "Acme block is due", or "Break is due" for a
+    /// planned break, and "Planned 10:30 to 12:00." Never an issue's title,
+    /// a meeting's or a break's name.
     var text: (String, String) {
         let from = planned.start.formatted(date: .omitted, time: .shortened)
         let until = planned.end.formatted(date: .omitted, time: .shortened)
-        let title = workspace.isBlank
-            ? String(localized: "Planned block is due") : String(localized: "\(workspace) block is due")
+        let title = if isBreak {
+            String(localized: "Break is due")
+        } else if workspace.isBlank {
+            String(localized: "Planned block is due")
+        } else {
+            String(localized: "\(workspace) block is due")
+        }
         return (title, String(localized: "Planned \(from) to \(until)."))
     }
 }

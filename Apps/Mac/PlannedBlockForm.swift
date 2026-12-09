@@ -4,24 +4,34 @@ import os
 import SwiftData
 import SwiftUI
 
-/// The sheet of a planned block: workspace, project, issue, rhythm, start
-/// and length, and Remove. Saving goes through ``DayPlanner``, and a refused
-/// change shows the sentence that says why. A move to another workspace
-/// drops a project of the old one. The issue's picker shows in place of the
-/// form, with the tracker of the block's project when it has one. Removing
-/// asks nothing, since a planned block holds no tracked time.
+/// The sheet of a planned item, a new one or one on the plan. A block has a
+/// workspace, a project, an issue, a rhythm, a start and a length; a break
+/// has a name, a start and a length. A new item can be either, and opens as
+/// ``PlanningDay/draft(for:lastBreakMinutes:)`` says; Add, the default
+/// button, adds it. A length that was not drawn follows the kind chosen. One
+/// on the plan keeps its kind, and has Save, Remove and, today, Start now.
+/// Every change goes through ``DayPlanner``, and a refused one shows the
+/// sentence that says why. A block outside its workspace's hours, or of a
+/// workspace that is off then, says so, and nothing refuses it for that. A
+/// move to another workspace drops a project
+/// of the old one. The issue's picker shows in place of the form, with the
+/// tracker of the block's project when it has one. Removing asks nothing,
+/// since a planned item holds no tracked time.
 struct PlannedBlockForm: View {
-    let block: TimeBlock
-    /// The day it is planned on, with its meetings that count.
-    let day: MeetingDay
+    let subject: Subject
+    /// The day it is planned on.
+    let planning: PlanningDay
     let context: ModelContext
     let fixedTime: Date?
+    /// The last break length used, which a new break opens with, or `nil` for none.
+    let lastBreakMinutes: Int?
+    /// Adds a new item's draft to the plan, or throws why not.
+    let add: (PlanDraft) throws -> Void
     let onChange: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.trackers) private var trackers
     @Environment(Countdown.self) private var countdown: Countdown?
-    @State private var draft: PlannedBlockDraft?
+    @State private var draft: PlanDraft
     /// The preset the rhythm picker shows, `nil` for none.
     @State private var presetID: FocusPreset.ID?
     @State private var refusal: String?
@@ -29,15 +39,35 @@ struct PlannedBlockForm: View {
     @State private var picker: IssuePicker?
     /// Whether the start waits for "Start anyway", its workspace off now.
     @State private var asksToStart = false
+    /// The draft and the preset it opened with, so Start now saves only a change.
+    private let opened: (draft: PlanDraft, presetID: FocusPreset.ID?)
 
-    init(block: TimeBlock, day: MeetingDay, context: ModelContext, fixedTime: Date?, onChange: @escaping () -> Void) {
-        self.block = block
-        self.day = day
+    init(
+        subject: Subject, planning: PlanningDay, context: ModelContext, fixedTime: Date?, lastBreakMinutes: Int?,
+        add: @escaping (PlanDraft) throws -> Void, onChange: @escaping () -> Void,
+    ) {
+        self.subject = subject
+        self.planning = planning
         self.context = context
         self.fixedTime = fixedTime
+        self.lastBreakMinutes = lastBreakMinutes
+        self.add = add
         self.onChange = onChange
-        _draft = State(initialValue: PlannedBlockDraft(block))
-        _presetID = State(initialValue: block.focusPreset?.id)
+        let draft: PlanDraft, presetID: FocusPreset.ID?
+        switch subject {
+        case let .new(item):
+            draft = planning.draft(for: item, lastBreakMinutes: lastBreakMinutes)
+            presetID = draft.workspace?.focusPreset?.id
+        case let .edit(.block(block)):
+            draft = PlanDraft(block)
+            presetID = block.focusPreset?.id
+        case let .edit(.plannedBreak(plannedBreak)):
+            draft = PlanDraft(plannedBreak)
+            presetID = nil
+        }
+        opened = (draft, presetID)
+        _draft = State(initialValue: draft)
+        _presetID = State(initialValue: presetID)
     }
 
     var body: some View {
@@ -46,38 +76,33 @@ struct PlannedBlockForm: View {
                 .issuePickerKeys(picker, close: closePicker, take: take)
                 .padding(22)
                 .frame(width: 440, height: 420)
-        } else if let draft = Binding($draft) {
-            form(draft)
-        } else {
+        } else if !draft.isBreak, draft.workspace == nil, case .edit = subject {
             ContentUnavailableView("This block has no workspace", systemImage: "exclamationmark.triangle")
                 .frame(width: 440, height: 200)
+        } else {
+            form
         }
     }
 
-    private func form(_ draft: Binding<PlannedBlockDraft>) -> some View {
+    private var form: some View {
         Form {
-            Picker("Workspace", selection: Binding(get: { draft.wrappedValue.workspace }, set: choose)) {
-                ForEach(workspaceChoices) { workspace in
-                    Text(verbatim: workspace.name.shownName).tag(workspace)
+            if case .new = subject, !planning.workspaces.isEmpty {
+                Picker("Kind", selection: Binding(get: { draft.isBreak }, set: choose(isBreak:))) {
+                    Text("Block").tag(false)
+                    Text("Break").tag(true)
                 }
+                .pickerStyle(.segmented)
             }
-            Picker("Project", selection: draft.project) {
-                Text("None").tag(Project?.none)
-                ForEach(projectChoices(draft.wrappedValue)) { project in
-                    Text(verbatim: project.name.shownName).tag(Optional(project))
-                }
+            if draft.isBreak {
+                TextField("Name", text: $draft.name, prompt: Text("Break"))
+            } else {
+                PlannedBlockRows(
+                    draft: $draft, presetID: $presetID, picker: $picker, isNew: subject.isNew, context: context,
+                )
             }
-            if Issue.isShown(draft.wrappedValue.issue, for: draft.wrappedValue.project) {
-                issueRow(draft.wrappedValue.issue)
-            }
-            Picker("Rhythm", selection: $presetID) {
-                Text("None").tag(FocusPreset.ID?.none)
-                ForEach(presets) { preset in
-                    Text(verbatim: preset.name.shownName).tag(Optional(preset.id))
-                }
-            }
-            DatePicker("Start", selection: draft.start, displayedComponents: .hourAndMinute)
-            lengthRow(draft.minutes)
+            DatePicker("Start", selection: $draft.start, displayedComponents: .hourAndMinute)
+            lengthRow
+            PlannedBlockNotes(draft: draft, planning: planning)
             if let refusal {
                 Text(verbatim: refusal)
                     .foregroundStyle(Color.bad)
@@ -88,9 +113,9 @@ struct PlannedBlockForm: View {
             buttons
         }
         .frame(width: 440)
-        .navigationTitle("Planned block")
+        .navigationTitle(draft.isBreak ? Text("Planned break") : Text("Planned block"))
         .confirmationDialog(
-            "Start \(draft.wrappedValue.workspace.name.shownName) anyway?", isPresented: $asksToStart,
+            "Start \(draft.workspace?.name.shownName ?? "") anyway?", isPresented: $asksToStart,
         ) {
             Button("Start anyway") {
                 if let countdown {
@@ -99,106 +124,79 @@ struct PlannedBlockForm: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            if let off = countdown?.dayOff.off(draft.wrappedValue.workspace.id) {
+            if let workspace = draft.workspace, let off = countdown?.dayOff.off(workspace.id) {
                 Text(verbatim: outOfOfficeText(off))
             }
         }
     }
 
-    /// Remove block on the left, then Start now for today's block, Cancel and Save.
+    /// Add and Cancel for a new item. For one on the plan, Remove on the
+    /// left, then Start now for today's, Cancel and Save.
     private var buttons: some View {
         HStack {
-            Button("Remove block", role: .destructive, action: remove)
-            Spacer()
-            // Only today's block, as the panel offers it. Without a timer there is nothing to start.
-            // "Start now", so it is not taken for the Start time above.
-            if let countdown, day.bounds.contains(countdown.now) {
-                Button("Start now") {
-                    start(with: countdown)
+            if case let .edit(item) = subject {
+                Button(role: .destructive) {
+                    remove(item)
+                } label: {
+                    item.isBreak ? Text("Remove break") : Text("Remove block")
                 }
+                Spacer()
+                // Only today's item, as the panel offers it. Without a timer there is nothing to start.
+                // "Start now", so it is not taken for the Start time above.
+                if let countdown, planning.plan.day.bounds.contains(countdown.now), !isStartedBreak(item) {
+                    Button("Start now") {
+                        start(with: countdown)
+                    }
+                }
+            } else {
+                Spacer()
             }
             Button("Cancel", role: .cancel) {
                 dismiss()
             }
             .keyboardShortcut(.cancelAction)
-            Button("Save", action: save)
-                .keyboardShortcut(.defaultAction)
+            if case .new = subject {
+                Button("Add", action: save)
+                    .keyboardShortcut(.defaultAction)
+            } else {
+                Button("Save", action: save)
+                    .keyboardShortcut(.defaultAction)
+            }
         }
         .padding()
     }
 
     /// As the Start row: the value at the right, by its arrows. In the panel's
     /// words, "1 h 30", so a length never reads as a time of day.
-    private func lengthRow(_ minutes: Binding<Int>) -> some View {
+    private var lengthRow: some View {
         LabeledContent("Length") {
             HStack(spacing: 6) {
-                Text(blockLength(minutes.wrappedValue))
+                Text(blockLength(draft.minutes))
                     .monospacedDigit()
-                Stepper("Length", value: minutes, in: DayPlanner.step ... 24 * 60, step: DayPlanner.step)
+                Stepper("Length", value: $draft.minutes, in: DayPlanner.step ... 24 * 60, step: DayPlanner.step)
                     .labelsHidden()
-                    .accessibilityValue(Text(spokenTime(TimeInterval(minutes.wrappedValue * 60))))
+                    .accessibilityValue(Text(spokenTime(TimeInterval(draft.minutes * 60))))
             }
         }
     }
 
-    /// The issue, or None, which opens the picker.
-    private func issueRow(_ issue: Issue?) -> some View {
-        LabeledContent("Issue") {
-            Button(action: openPicker) {
-                if let issue {
-                    Text(verbatim: issue.title.isEmpty ? issue.key : "\(issue.key)  \(issue.title)")
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                } else {
-                    Text("None")
-                }
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Issue")
-            .accessibilityValue(issue.map { Text(verbatim: $0.key) } ?? Text("None"))
+    /// Takes the kind of a new item, with the length
+    /// ``PlanningDay/minutes(choosing:in:for:lastBreakMinutes:)`` gives it.
+    private func choose(isBreak: Bool) {
+        if case let .new(item) = subject {
+            draft.minutes = planning.minutes(
+                choosing: isBreak, in: draft, for: item, lastBreakMinutes: lastBreakMinutes,
+            )
         }
+        draft.isBreak = isBreak
     }
 
-    /// Takes `workspace`, and drops a project that is not its own.
-    private func choose(_ workspace: Workspace) {
-        draft?.workspace = workspace
-        if draft?.project?.workspace?.id != workspace.id {
-            draft?.project = nil
+    /// Whether `item` is a break that was started, which is not started again.
+    private func isStartedBreak(_ item: PlannedItem) -> Bool {
+        if case let .plannedBreak(plannedBreak) = item {
+            return plannedBreak.isStarted
         }
-    }
-
-    /// The active workspaces, and the block's own at the end when it is archived.
-    private var workspaceChoices: [Workspace] {
-        // A failed read leaves only the block's own, which saving keeps.
-        let active = (try? WorkspaceRoster(context: context).activeWorkspaces()) ?? []
-        return EntryEditor.workspaceChoices(active: active, keeping: block.workspace)
-    }
-
-    /// The projects a block of the draft's workspace may name, and the one it names.
-    private func projectChoices(_ current: PlannedBlockDraft) -> [Project] {
-        let offered = ProjectRoster.offered(in: current.workspace)
-        guard let project = current.project, !offered.contains(project) else { return offered }
-        return offered + [project]
-    }
-
-    /// The presets a block may follow, in their order.
-    private var presets: [FocusPreset] {
-        // A failed read offers only None, and saving keeps the block's own rhythm unless None is chosen.
-        (try? PresetRoster(context: context).presets()) ?? []
-    }
-
-    /// Opens the issue picker, as the entry sheet does.
-    private func openPicker() {
-        guard let draft else { return }
-        let project = draft.project
-        let offers = Issue.isOffered(for: project)
-        let tracker = offers ? project?.trackerAccount.flatMap { account in
-            trackers?.pickerTracker(for: account, scope: project?.trackerScope, in: context)
-        } : nil
-        picker = IssuePicker(
-            title: project?.name.shownName ?? draft.workspace.name.shownName, current: draft.issue,
-            earlier: project?.recentIssues() ?? [], tracker: tracker, clock: ContinuousClock(), offersIssues: offers,
-        )
+        return false
     }
 
     private func closePicker() {
@@ -212,10 +210,10 @@ struct PlannedBlockForm: View {
             // Only an `https` address, and only because the owner asked.
             NSWorkspace.shared.open(address)
         case .takeOff:
-            draft?.issue = nil
+            draft.issue = nil
             picker = nil
         case let .use(issue), let .issue(issue):
-            draft?.issue = issue
+            draft.issue = issue
             picker = nil
         case .heading, .loading, .failed, .noMatch, .noIssues:
             break
@@ -228,14 +226,34 @@ struct PlannedBlockForm: View {
         dismiss()
     }
 
-    /// Saves the draft, and returns whether the plan took it. A refusal shows in the form.
+    /// Adds or saves the draft, and returns whether the plan took it. A
+    /// refusal shows in the form.
     private func apply() -> Bool {
-        guard var draft else { return false }
+        let now = fixedTime ?? .now
+        let day = planning.plan.day
         do {
-            if presetID != block.focusPreset?.id {
-                draft.rhythm = try PresetRoster(context: context).rhythm(ofPreset: presetID)
+            let planner = DayPlanner(context: context)
+            switch subject {
+            case .new:
+                var draft = draft
+                if !draft.isBreak, presetID != draft.workspace?.focusPreset?.id {
+                    draft.rhythm = try PresetRoster(context: context).rhythm(ofPreset: presetID)
+                }
+                try add(draft)
+            case let .edit(.block(block)):
+                guard var change = PlannedBlockDraft(block), let workspace = draft.workspace else { return false }
+                change.workspace = workspace
+                change.project = draft.project
+                change.issue = draft.issue
+                change.start = draft.start
+                change.minutes = draft.minutes
+                if presetID != block.focusPreset?.id {
+                    change.rhythm = try PresetRoster(context: context).rhythm(ofPreset: presetID)
+                }
+                try planner.change(block, to: change, on: day, now: now)
+            case let .edit(.plannedBreak(plannedBreak)):
+                try planner.change(plannedBreak, to: draft, on: day, now: now)
             }
-            try DayPlanner(context: context).change(block, to: draft, on: day, now: fixedTime ?? .now)
             return true
         } catch {
             refusal = planRefusal(error)
@@ -243,31 +261,42 @@ struct PlannedBlockForm: View {
         }
     }
 
-    /// Saves what changed, then starts the block now on `countdown`, as the
-    /// panel does. While its workspace is off, it asks first, and once
+    /// Saves what changed, then starts the item now on `countdown`, as the
+    /// panel does. While a block's workspace is off, it asks first, and once
     /// confirmed, `anyway`, marks the time off worked anyway.
     private func start(with countdown: Countdown, anyway: Bool = false) {
-        let changed = draft != PlannedBlockDraft(block) || presetID != block.focusPreset?.id
-        guard !changed || apply(), let workspace = block.workspace else { return }
-        if countdown.dayOff.off(workspace.id)?.asksBeforeStart == true {
-            guard anyway else {
-                asksToStart = true
-                return
+        guard case let .edit(item) = subject else { return }
+        let changed = draft != opened.draft || presetID != opened.presetID
+        guard !changed || apply() else { return }
+        switch item {
+        case let .block(block):
+            guard let workspace = block.workspace else { return }
+            if countdown.dayOff.off(workspace.id)?.asksBeforeStart == true {
+                guard anyway else {
+                    asksToStart = true
+                    return
+                }
+                countdown.workAnyway(byStarting: workspace)
             }
-            countdown.workAnyway(byStarting: workspace)
+            countdown.start(planned: block)
+        case let .plannedBreak(plannedBreak):
+            countdown.start(planned: plannedBreak)
         }
-        countdown.start(planned: block)
         onChange()
         if countdown.lastStepFailed {
-            refusal = DayPlanError.notPlanned.sentence
+            refusal = (item.isBreak ? DayPlanError.breakNotPlanned : .notPlanned).sentence
         } else {
             dismiss()
         }
     }
 
-    private func remove() {
+    private func remove(_ item: PlannedItem) {
         do {
-            try DayPlanner(context: context).remove(block)
+            let planner = DayPlanner(context: context)
+            switch item {
+            case let .block(block): try planner.remove(block)
+            case let .plannedBreak(plannedBreak): try planner.remove(plannedBreak)
+            }
             onChange()
             dismiss()
         } catch {
@@ -276,19 +305,88 @@ struct PlannedBlockForm: View {
     }
 }
 
-/// The sample data's first planned block, or `nil` when it cannot be read, for the preview.
-@MainActor
-private func samplePlannedBlock(in container: ModelContainer) -> TimeBlock? {
-    // A preview that cannot read the sample shows nothing, so failing is fine here.
-    (try? container.mainContext.fetch(FetchDescriptor<TimeBlock>()))?.first { $0.state == .planned }
+extension PlannedBlockForm {
+    /// What the form is about.
+    enum Subject: Identifiable {
+        /// A new item, from free time.
+        case new(NewPlanItem)
+        /// An item on the plan.
+        case edit(PlannedItem)
+
+        var id: AnyHashable {
+            switch self {
+            case let .new(item): item.id
+            case let .edit(item): item.id
+            }
+        }
+
+        /// Whether it is a new item.
+        var isNew: Bool {
+            if case .new = self {
+                return true
+            }
+            return false
+        }
+    }
 }
 
-#Preview {
-    if let container = ModelContainer.sample, let block = samplePlannedBlock(in: container) {
-        let now = Date(timeIntervalSince1970: 1_768_466_490)
-        PlannedBlockForm(
-            block: block, day: MeetingDay(now, in: .current, events: [], choices: CalendarChoices([])),
-            context: container.mainContext, fixedTime: now, onChange: {},
-        )
+/// The moment the previews show.
+private let previewNow = Date(timeIntervalSince1970: 1_768_466_490)
+
+/// The sample set and its day at ``previewNow`` with no calendar, or `nil`
+/// when they cannot be read, for the previews.
+@MainActor
+private func samplePlanning() -> (ModelContainer, PlanningDay)? {
+    // A preview that cannot read the sample shows nothing, so failing is fine here.
+    guard let container = ModelContainer.sample else { return nil }
+    let day = MeetingDay(previewNow, in: .current, events: [], choices: CalendarChoices([]))
+    guard let planning = try? PlanningDay(day, workingHours: .standard, in: container.mainContext, now: previewNow)
+    else { return nil }
+    return (container, planning)
+}
+
+/// The form of a new item at the start of the day's first free time, a
+/// break when `isBreak`, for the previews.
+@MainActor
+private func newItemForm(isBreak: Bool) -> PlannedBlockForm? {
+    guard let (container, planning) = samplePlanning(), let opening = planning.openings.first else { return nil }
+    return PlannedBlockForm(
+        subject: .new(PlanChoice().ask(opening, isBreak: isBreak)), planning: planning,
+        context: container.mainContext, fixedTime: previewNow, lastBreakMinutes: nil, add: { _ in }, onChange: {},
+    )
+}
+
+#Preview("Add a block") {
+    newItemForm(isBreak: false)
+}
+
+#Preview("Add a break") {
+    newItemForm(isBreak: true)
+}
+
+/// The form of the item `find` picks or plans in the sample set, for the previews.
+@MainActor
+private func editForm(_ find: (ModelContext, PlanningDay) throws -> PlannedItem?) -> PlannedBlockForm? {
+    guard let (container, planning) = samplePlanning(),
+          let item = try? find(container.mainContext, planning)
+    else { return nil }
+    return PlannedBlockForm(
+        subject: .edit(item), planning: planning, context: container.mainContext, fixedTime: previewNow,
+        lastBreakMinutes: nil, add: { _ in }, onChange: {},
+    )
+}
+
+#Preview("Edit a block") {
+    editForm { context, _ in
+        try context.fetch(FetchDescriptor<TimeBlock>()).first { $0.state == .planned }.map(PlannedItem.block)
+    }
+}
+
+#Preview("Edit a break") {
+    editForm { context, planning in
+        try .plannedBreak(DayPlanner(context: context).addBreak(
+            at: previewNow.addingTimeInterval(3 * 60 * 60), minutes: 60, name: "Lunch", on: planning.plan.day,
+            now: previewNow,
+        ))
     }
 }

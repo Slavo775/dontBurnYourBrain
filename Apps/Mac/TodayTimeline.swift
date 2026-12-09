@@ -11,7 +11,7 @@ import SwiftUI
 /// meeting", which asks for a workspace when its calendar has none.
 ///
 /// VoiceOver reads the items alone, in time order. With a plan, the day's
-/// planned blocks and its free gaps show too, see ``TimelinePlan``. History
+/// planned blocks and breaks and its free time show too, see ``TimelinePlan``. History
 /// shows a past day's plan read-only, behind what was tracked, see ``past``.
 struct TodayTimeline: View {
     let timeline: DayTimeline
@@ -65,6 +65,7 @@ struct TodayTimeline: View {
         .scrollPosition($position)
         .onScrollGeometryChange(for: CGRect.self, of: \.visibleRect) { visible = $1 }
         .onChange(of: plan?.choice.item) { _, item in reveal(item) }
+        .onChange(of: plan?.choice.selection) { reveal(plan?.choice.item) }
         // The window's title bar is see-through, so the hours that scroll up
         // would stand behind the title. They stop at its edge instead.
         .clipped()

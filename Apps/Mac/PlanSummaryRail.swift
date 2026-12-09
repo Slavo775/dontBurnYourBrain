@@ -5,9 +5,11 @@ import SwiftUI
 /// The summary beside the timeline, the prototype's `m-rail`: "Planned 6:00
 /// of 8:00" over a bar in ink, or "Day off" on a day off, then the done and
 /// planned time of each workspace and of the meetings, a row each under a
-/// hairline, and the time of the day with no plan yet. Meetings show only
-/// while some count. Compact, below a narrow timeline, the headline and that
-/// line stand left of the table, so the timeline keeps its height.
+/// hairline, then the planned breaks and the blocks outside the working
+/// hours, and the time of the day with no plan yet. Meetings, breaks and the
+/// time outside the working hours show only while there is some. Compact,
+/// below a narrow timeline, the headline and that line stand left of the
+/// table, so the timeline keeps its height.
 struct PlanSummaryRail: View {
     let summary: DayPlan.Summary
     let isDayOff: Bool
@@ -90,6 +92,18 @@ struct PlanSummaryRail: View {
                 PlanTimeRow(
                     name: String(localized: "Meetings"), color: Color.muted, done: nil, planned: summary.meetings,
                     isCompact: isCompact,
+                )
+            }
+            if summary.breaks > 0 {
+                PlanTimeRow(
+                    name: String(localized: "Breaks"), color: Color.muted, done: nil, planned: summary.breaks,
+                    isCompact: isCompact,
+                )
+            }
+            if summary.outsideHours > 0 {
+                PlanTimeRow(
+                    name: String(localized: "Outside hours"), color: Color.muted, done: nil,
+                    planned: summary.outsideHours, isCompact: isCompact,
                 )
             }
         }

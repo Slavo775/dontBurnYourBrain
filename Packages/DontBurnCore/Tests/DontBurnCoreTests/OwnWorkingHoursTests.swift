@@ -24,19 +24,29 @@ extension Desk {
     }
 }
 
-/// Each stretch as `start–end`, on Prague's clock.
+/// Each stretch as `start–end`, on Prague's clock, the day's end as `24:00`.
 private func ownLines(_ stretches: [DateInterval]) -> [String] {
-    stretches.map { "\(ownClock($0.start))–\(ownClock($0.end))" }
+    stretches.map {
+        let end = ownClock($0.end)
+        return "\(ownClock($0.start))–\(end == "0:00" ? "24:00" : end)"
+    }
 }
 
-/// Each opening of `day` as `start–end`, on Prague's clock.
+/// Each opening of `day` as `start–end`, on Prague's clock. Card #153: the openings take the whole day.
 private func ownOpenings(_ day: PlanningDay) -> [String] {
     ownLines(day.openings.map(\.interval))
 }
 
-/// Each offer of `opening` as `workspace start+minutes`, on Prague's clock.
-private func ownOffers(_ opening: PlanningDay.Opening) -> [String] {
-    opening.offers.map { "\($0.workspace.name) \(ownClock($0.start))+\($0.minutes)" }
+/// The working parts of each opening of `day`, where Today draws it dashed.
+private func ownParts(_ day: PlanningDay) -> [[String]] {
+    day.openings.map { ownLines($0.workingParts) }
+}
+
+/// What a new item of `day` in `opening` from `start`, its earliest start unless given, offers, each
+/// workspace as `workspace start+minutes`, on Prague's clock.
+private func ownOffers(_ day: PlanningDay, _ opening: PlanningDay.Opening, from start: Date? = nil) -> [String] {
+    day.offers(from: start ?? opening.earliestStart, until: opening.interval.end)
+        .map { "\($0.workspace.name) \(ownClock($0.start))+\($0.minutes)" }
 }
 
 /// The stretches of Monday when every workspace of `desk` is off with `events` in its calendars,
@@ -64,7 +74,8 @@ private func ownClock(_ date: Date) -> String {
     // Acme's 7:00–9:00 touches the 9:00–17:00 of Globex, and of Personal, which works the day's hours.
     #expect(ownLines(day.workingStretches) == ["7:00–17:00"])
     #expect(day.workingDay == stretch(monday(7), monday(17)))
-    #expect(ownOpenings(day) == ["7:00–17:00"])
+    #expect(ownOpenings(day) == ["6:00–24:00"])
+    #expect(ownParts(day) == [["7:00–17:00"]])
     #expect(summary.target == mins(600))
     #expect(summary.unplanned == mins(600))
 }
@@ -82,7 +93,9 @@ private func ownClock(_ date: Date) -> String {
     #expect(ownLines(day.workingStretches) == ["7:00–9:00", "10:00–17:00"])
     // Today's timeline still opens at the first start and closes at the last end.
     #expect(day.workingDay == stretch(monday(7), monday(17)))
-    #expect(ownOpenings(day) == ["7:00–9:00", "10:00–17:00"])
+    // The whole day takes new items, and only the working time is drawn: the hole 9:00–10:00 is not.
+    #expect(ownOpenings(day) == ["6:00–9:00", "10:00–24:00"])
+    #expect(ownParts(day) == [["7:00–9:00"], ["10:00–17:00"]])
     #expect(day.plan.blocks.count == 1)
     #expect(summary.target == mins(540))
     #expect(summary.planned == 0)
@@ -103,7 +116,8 @@ func `own hours over the change of the clocks last an hour more or less`(month: 
     // 1:00 to 4:00 lasts four real hours when the clocks go back, and two when they go forward.
     #expect(day.workingStretches.first?.duration == TimeInterval((target - 8) * 3600))
     #expect(try day.summary().target == TimeInterval(target * 3600))
-    #expect(ownOpenings(day) == ["1:00–4:00", "9:00–17:00"])
+    #expect(ownOpenings(day) == ["0:00–24:00"])
+    #expect(ownParts(day) == [["1:00–4:00", "9:00–17:00"]])
 }
 
 @Test func `an archived workspace's hours add nothing, and with no active workspace the day's hours count`() throws {
@@ -131,11 +145,12 @@ func `own hours over the change of the clocks last an hour more or less`(month: 
 
     let day = try desk.planningDay([], at: monday(6))
 
-    #expect(ownOpenings(day) == ["8:30–12:00", "13:00–17:00"])
+    #expect(ownOpenings(day) == ["6:00–7:00", "8:30–12:00", "13:00–24:00"])
+    #expect(ownParts(day) == [[], ["8:30–12:00"], ["13:00–17:00"]])
     // 8:30 lies in Acme's hours, and Acme's hour runs on past their end at 9:00.
-    #expect(ownOffers(day.openings[0]) == ["Acme 8:30+60", "Globex 8:30+45", "Personal 8:30+25"])
+    #expect(ownOffers(day, day.openings[1]) == ["Acme 8:30+60", "Globex 8:30+45", "Personal 8:30+25"])
     // 13:00 lies in Globex's hours and in the day's hours Personal works.
-    #expect(ownOffers(day.openings[1]) == ["Globex 13:00+45", "Personal 13:00+25", "Acme 13:00+60"])
+    #expect(ownOffers(day, day.openings[2]) == ["Globex 13:00+45", "Personal 13:00+25", "Acme 13:00+60"])
 }
 
 // MARK: - Working time
@@ -151,14 +166,17 @@ func `own hours over the change of the clocks last an hour more or less`(month: 
     let day = try desk.planningDay([acmeOff], at: monday(6))
     let summary = try day.summary()
 
-    #expect(ownOpenings(working) == ["8:00–9:00", "13:00–17:00"])
+    #expect(ownOpenings(working) == ["6:00–7:00", "8:00–9:00", "13:00–24:00"])
+    #expect(ownParts(working) == [[], ["8:00–9:00"], ["13:00–17:00"]])
     #expect(try working.summary().target == mins(600))
     #expect(try working.summary().planned == mins(300))
     // Globex and Personal are never off, so no time is off for everyone.
     #expect(try everyoneOff(desk, [acmeOff]).isEmpty)
     #expect(ownLines(day.workingStretches) == ["9:00–17:00"])
     #expect(day.workingDay == stretch(monday(7), monday(17)))
-    #expect(ownOpenings(day) == ["13:00–17:00"])
+    // Acme's time off is no obstacle, so the openings stay, and only its working part leaves.
+    #expect(ownOpenings(day) == ownOpenings(working))
+    #expect(ownParts(day) == [[], [], ["13:00–17:00"]])
     #expect(summary.target == mins(480))
     // Globex's block at 7:00 lies in no working time.
     #expect(summary.planned == mins(240))
@@ -184,10 +202,12 @@ func `own hours over the change of the clocks last an hour more or less`(month: 
 
     let day = try desk.planningDay([acmeOff], at: monday(6))
 
-    #expect(ownOpenings(day) == ["9:00–12:00", "13:00–17:00"])
-    // Acme is not off at 9:00 or 13:00, but its time off covers its hours, so it is off all day.
-    #expect(day.openings.map(ownOffers) == [
-        ["Globex 9:00+45", "Personal 9:00+25"],
+    #expect(ownOpenings(day) == ["6:00–7:00", "8:30–12:00", "13:00–24:00"])
+    #expect(ownParts(day) == [[], ["9:00–12:00"], ["13:00–17:00"]])
+    // Acme is not off at 6:00, 8:30 or 13:00, but its time off covers its hours, so it is off all day.
+    #expect(day.openings.map { ownOffers(day, $0) } == [
+        ["Globex 6:00+45", "Personal 6:00+25"],
+        ["Globex 8:30+45", "Personal 8:30+25"],
         ["Globex 13:00+45", "Personal 13:00+25"],
     ])
     #expect(try dayOff(desk, [acmeOff], at: monday(13)).off(desk.acme.id) == .allDay)
@@ -201,10 +221,12 @@ func `own hours over the change of the clocks last an hour more or less`(month: 
     let day = try desk.planningDay([acmeLate], at: monday(6))
 
     #expect(ownLines(day.workingStretches) == ["7:00–8:00", "9:00–17:00"])
-    #expect(ownOpenings(day) == ["7:00–8:00", "9:00–17:00"])
+    #expect(ownOpenings(day) == ["6:00–24:00"])
+    #expect(ownParts(day) == [["7:00–8:00", "9:00–17:00"]])
     #expect(try day.summary().target == mins(540))
-    #expect(ownOffers(day.openings[0]) == ["Acme 7:00+60", "Globex 7:00+45", "Personal 7:00+25"])
-    #expect(ownOffers(day.openings[1]) == ["Globex 9:00+45", "Personal 9:00+25", "Acme 9:00+60"])
+    let whole = try #require(day.openings.first)
+    #expect(ownOffers(day, whole, from: monday(7)) == ["Acme 7:00+60", "Globex 7:00+45", "Personal 7:00+25"])
+    #expect(ownOffers(day, whole, from: monday(9)) == ["Globex 9:00+45", "Personal 9:00+25", "Acme 9:00+60"])
     #expect(try dayOff(desk, [acmeLate], at: monday(8, 30)).off(desk.acme.id) == .until(monday(9)))
 }
 
@@ -241,7 +263,7 @@ func `own hours over the change of the clocks last an hour more or less`(month: 
 
     #expect(try with.summary().target == mins(600))
     #expect(ownOpenings(after) == ownOpenings(before))
-    #expect(after.openings.map(ownOffers) == before.openings.map(ownOffers))
+    #expect(after.openings.map { ownOffers(after, $0) } == before.openings.map { ownOffers(before, $0) })
     #expect(after.workingDay == before.workingDay)
     let (old, new) = try (before.summary(), after.summary())
     #expect([new.target, new.planned, new.meetings] == [old.target, old.planned, old.meetings])
@@ -284,5 +306,6 @@ func `own hours over the change of the clocks last an hour more or less`(month: 
     #expect(desk.acme.workingHours == nil)
     #expect(ownLines(day.workingStretches) == ["9:00–17:00"])
     #expect(try day.summary().target == mins(480))
-    #expect(ownOffers(day.openings[0]) == ["Acme 9:00+60", "Globex 9:00+45", "Personal 9:00+25"])
+    let whole = try #require(day.openings.first)
+    #expect(ownOffers(day, whole, from: monday(9)) == ["Acme 9:00+60", "Globex 9:00+45", "Personal 9:00+25"])
 }

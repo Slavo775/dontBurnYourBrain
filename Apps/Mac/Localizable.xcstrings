@@ -50,6 +50,16 @@
     "%@ free, click to add a block" : {
 
     },
+    "%@ free, from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ free, from %2$@ to %3$@"
+          }
+        }
+      }
+    },
     "%@ from %@ to %@, %@" : {
       "localizations" : {
         "en" : {
@@ -70,10 +80,33 @@
         }
       }
     },
+    "%@ from %@ to %@, planned break" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@ to %3$@, planned break"
+          }
+        }
+      }
+    },
+    "%@ from %@ to %@, taken break" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@ to %3$@, taken break"
+          }
+        }
+      }
+    },
     "%@ in breaks" : {
 
     },
     "%@ is not running." : {
+
+    },
+    "%@ is off at this time" : {
 
     },
     "%@ is out of office" : {
@@ -166,6 +199,16 @@
     "%@, Dev build" : {
 
     },
+    "%@, chosen %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, chosen %2$@"
+          }
+        }
+      }
+    },
     "%@, done %@" : {
       "localizations" : {
         "en" : {
@@ -246,6 +289,16 @@
     },
     "%@." : {
 
+    },
+    "%@. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@. %2$@"
+          }
+        }
+      }
     },
     "%@. %@ In all, %@." : {
       "localizations" : {
@@ -520,6 +573,9 @@
     "A block has to stay inside its day." : {
 
     },
+    "A block needs a workspace. Add one in Settings, or plan a break." : {
+
+    },
     "A break can't be longer than a day." : {
 
     },
@@ -555,6 +611,16 @@
         }
       }
     },
+    "A planned break from %@ to %@ is in the way." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A planned break from %1$@ to %2$@ is in the way."
+          }
+        }
+      }
+    },
     "A preset splits a block into focus intervals and breaks." : {
 
     },
@@ -579,23 +645,7 @@
     "Add %@" : {
 
     },
-    "Add %@ block" : {
-
-    },
-    "Add %@ block, %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Add %1$@ block, %2$@"
-          }
-        }
-      }
-    },
     "Add 15 minutes" : {
-
-    },
-    "Add a block" : {
 
     },
     "Add a comment" : {
@@ -638,6 +688,12 @@
 
     },
     "Add as meeting in %@" : {
+
+    },
+    "Add block…" : {
+
+    },
+    "Add break…" : {
 
     },
     "Add entry" : {
@@ -771,6 +827,9 @@
 
     },
     "Break for %@" : {
+
+    },
+    "Break is due" : {
 
     },
     "Break is over" : {
@@ -994,6 +1053,9 @@
     "Drag to move, drag the bottom edge to change the length. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, Delete removes it." : {
 
     },
+    "Due now: %@" : {
+
+    },
     "Due now: %@ block" : {
 
     },
@@ -1052,9 +1114,6 @@
 
     },
     "Every workspace has today off. Type off alone to take it back." : {
-
-    },
-    "Every workspace is off then." : {
 
     },
     "Everything is in the tracker" : {
@@ -1573,6 +1632,29 @@
     "Out of office until %@" : {
 
     },
+    "Outside %@'s hours (%@ to %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Outside %1$@'s hours (%2$@ to %3$@)"
+          }
+        }
+      }
+    },
+    "Outside hours" : {
+
+    },
+    "Outside your working hours (%@ to %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Outside your working hours (%1$@ to %2$@)"
+          }
+        }
+      }
+    },
     "Own working day ends at" : {
 
     },
@@ -1639,6 +1721,9 @@
 
     },
     "Planned block is due" : {
+
+    },
+    "Planned break" : {
 
     },
     "Presets can't be shown or changed right now." : {
@@ -1724,6 +1809,9 @@
       }
     },
     "Remove block" : {
+
+    },
+    "Remove break" : {
 
     },
     "Remove this account" : {
@@ -1980,6 +2068,16 @@
         }
       }
     },
+    "Start %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start %1$@, %2$@"
+          }
+        }
+      }
+    },
     "Start a block anyway" : {
 
     },
@@ -2098,7 +2196,7 @@
     "That leaves the block no time." : {
 
     },
-    "That planned block is no longer due." : {
+    "That planned item is no longer due." : {
 
     },
     "The %@ block ends soon." : {
@@ -2323,6 +2421,9 @@
 
     },
     "This block is no longer planned." : {
+
+    },
+    "This break is no longer planned." : {
 
     },
     "This can't be done right now." : {
@@ -2576,13 +2677,13 @@
     "When a focus interval ends, sound" : {
 
     },
-    "When a planned block is due" : {
+    "When a planned block or break is due" : {
 
     },
-    "When a planned block is due, notification" : {
+    "When a planned block or break is due, notification" : {
 
     },
-    "When a planned block is due, sound" : {
+    "When a planned block or break is due, sound" : {
 
     },
     "When a session finishes" : {
@@ -2889,6 +2990,12 @@
 
     },
     "start a workspace" : {
+
+    },
+    "taken" : {
+
+    },
+    "taken, %@" : {
 
     },
     "to remove" : {

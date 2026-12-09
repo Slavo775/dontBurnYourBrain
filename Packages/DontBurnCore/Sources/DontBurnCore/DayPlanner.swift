@@ -16,16 +16,24 @@ public enum DayPlanError: Error, Equatable, Sendable {
     case inTheWay(DayPlan.Obstacle)
     /// The block is not planned any longer: it was started, or removed.
     case notPlanned
+    /// The planned break is not planned any longer: it was removed, or, for
+    /// a start, started already.
+    case breakNotPlanned
+    /// A block was asked for with no workspace to plan it in.
+    case noWorkspace
 }
 
-/// Adds, moves, changes the length of and removes planned blocks.
+/// Adds, moves, changes the length of and removes planned blocks and
+/// planned breaks.
 ///
 /// A planned block is a ``SchemaV3/TimeBlock`` whose state is planned, in a
-/// workspace, and may name a project, an issue and a rhythm. It never
-/// overlaps a meeting that counts, another planned block or the running
+/// workspace, and may name a project, an issue and a rhythm. A planned break
+/// is a ``SchemaV11/PlannedBreak``, with a name of its own. Neither ever
+/// overlaps a meeting that counts, another planned item or the running
 /// block, it is never added or moved to start before the moment of the
 /// change, a change of length never ends it at or before that moment, and it
-/// lies inside the day it is planned on, which the ``MeetingDay`` given names. Touching
+/// lies inside the day it is planned on, which the ``MeetingDay`` given names.
+/// Working hours limit none of it: an item may lie outside them. Touching
 /// is not overlapping. Every change reads the store again at the moment it is
 /// given, refuses before changing anything, and saves the context. Nothing
 /// here starts a block: ``TimerEngine/start(planned:at:)`` does, when the user
@@ -81,12 +89,30 @@ public struct DayPlanner {
         return block
     }
 
+    /// Adds `draft` on `day` at `now`, a block or a break, and returns it, as
+    /// ``add(_:at:minutes:project:issue:rhythm:on:now:)`` and
+    /// ``addBreak(at:minutes:name:on:now:)`` do. A block with no workspace
+    /// is refused with ``DayPlanError/noWorkspace``.
+    @discardableResult
+    public func add(_ draft: PlanDraft, on day: MeetingDay, now: Date) throws -> PlannedItem {
+        if draft.isBreak {
+            return try .plannedBreak(
+                addBreak(at: draft.start, minutes: draft.minutes, name: draft.name, on: day, now: now),
+            )
+        }
+        guard let workspace = draft.workspace else { throw DayPlanError.noWorkspace }
+        return try .block(add(
+            workspace, at: draft.start, minutes: draft.minutes, project: draft.project, issue: draft.issue,
+            rhythm: draft.rhythm, on: day, now: now,
+        ))
+    }
+
     /// Moves the planned `block` to start at `start`, on `day`, keeping its length.
     ///
     /// Throws a ``DayPlanError`` before changing anything.
     public func move(_ block: TimeBlock, to start: Date, on day: MeetingDay, now: Date) throws {
         let block = try Self.planned(block, in: context)
-        try check(start, minutes: block.plannedMinutes, on: day, now: now, ignoring: block)
+        try check(start, minutes: block.plannedMinutes, on: day, now: now, ignoring: block.persistentModelID)
         block.plannedStart = start
         try context.save()
     }
@@ -100,7 +126,10 @@ public struct DayPlanner {
     /// for an end at or before `now`.
     public func changeLength(of block: TimeBlock, to minutes: Int, on day: MeetingDay, now: Date) throws {
         let block = try Self.planned(block, in: context)
-        try check(block.plannedStart, minutes: minutes, on: day, now: now, ignoring: block, keepsStart: true)
+        try check(
+            block.plannedStart, minutes: minutes, on: day, now: now, ignoring: block.persistentModelID,
+            keepsStart: true,
+        )
         block.plannedMinutes = minutes
         try context.save()
     }
@@ -124,7 +153,10 @@ public struct DayPlanner {
             try draft.issue?.checkLinkable(for: project)
         }
         let keepsStart = draft.start == block.plannedStart
-        try check(draft.start, minutes: draft.minutes, on: day, now: now, ignoring: block, keepsStart: keepsStart)
+        try check(
+            draft.start, minutes: draft.minutes, on: day, now: now, ignoring: block.persistentModelID,
+            keepsStart: keepsStart,
+        )
         block.workspace = draft.workspace
         try block.assign(project)
         if relinks {
@@ -146,16 +178,16 @@ public struct DayPlanner {
         try context.save()
     }
 
-    /// Throws when a planned block from `start` for `minutes` breaks a rule
-    /// of the plan on `day` at `now`, leaving `block` out of the planned blocks.
-    /// When it `keepsStart`, as a change of length does, only its end must lie
-    /// after `now`, otherwise its start must not lie before it.
-    private func check(
+    /// Throws when a planned item from `start` for `minutes` breaks a rule
+    /// of the plan on `day` at `now`, leaving the item `ignored` out of the
+    /// planned items. When it `keepsStart`, as a change of length does, only
+    /// its end must lie after `now`, otherwise its start must not lie before it.
+    func check(
         _ start: Date,
         minutes: Int,
         on day: MeetingDay,
         now: Date,
-        ignoring block: TimeBlock?,
+        ignoring ignored: PersistentIdentifier?,
         keepsStart: Bool = false,
     ) throws {
         guard minutes > 0 else { throw DayPlanError.invalidMinutes }
@@ -168,7 +200,7 @@ public struct DayPlanner {
         guard interval.start >= day.bounds.start, interval.end <= day.bounds.end else {
             throw DayPlanError.outsideDay
         }
-        if let obstacle = try DayPlan(day, in: context, now: now).obstacle(to: interval, ignoring: block) {
+        if let obstacle = try DayPlan(day, in: context, now: now).obstacle(to: interval, ignoring: ignored) {
             throw DayPlanError.inTheWay(obstacle)
         }
     }

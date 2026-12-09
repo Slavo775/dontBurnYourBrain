@@ -25,10 +25,11 @@ private func announcementLines(_ alerts: [DueBlockAlert]) -> [String] {
 }
 
 /// What a notification's Start does, as a line: `start Acme 11:00+60`,
-/// `notDue` or `outOfOffice Globex`.
+/// `takeBreak 30`, `notDue` or `outOfOffice Globex`.
 private func startLine(_ start: DuePlan.AlertStart) -> String {
     switch start {
     case let .start(block): "start \(blockLine(block))"
+    case let .takeBreak(plannedBreak): "takeBreak \(plannedBreak.plannedMinutes)"
     case .notDue: "notDue"
     case let .outOfOffice(workspace): "outOfOffice \(workspace.name)"
     }
@@ -80,10 +81,10 @@ private func acmeMeeting(_ title: String, _ start: Date, _ end: Date) -> Calenda
 
 @Test func `the panel offers the block only with nothing running, a workspace, and a day that is not quiet`() throws {
     let desk = try Desk()
-    try desk.add(desk.acme, monday(11, 30), 60)
+    let acme = try desk.add(desk.acme, monday(11, 30), 60)
     let plan = try duePlan(desk, at: monday(11, 40))
 
-    #expect(plan.panelOffer(isRunning: false, hasWorkspaces: true).map(blockLine) == "Acme 11:30+60")
+    #expect(plan.panelOffer(isRunning: false, hasWorkspaces: true) == .block(acme))
     #expect(plan.panelOffer(isRunning: true, hasWorkspaces: true) == nil)
     #expect(plan.panelOffer(isRunning: false, hasWorkspaces: false) == nil)
 
