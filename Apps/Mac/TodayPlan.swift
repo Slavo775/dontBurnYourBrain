@@ -97,6 +97,7 @@ struct TodayPlan: View {
     /// Called after each change of the plan he asks for, done or refused.
     let onPlan: () -> Void
 
+    @Environment(Countdown.self) private var countdown: Countdown?
     @State private var refusal: String?
     /// The open form, of a planned item or of a new one, or `nil`.
     @State private var form: PlannedBlockForm.Subject?
@@ -163,6 +164,7 @@ struct TodayPlan: View {
         .sheet(item: $form) { subject in
             PlannedBlockForm(
                 subject: subject, planning: planning, context: context, fixedTime: fixedTime,
+                lastBreakMinutes: countdown?.lastBreakMinutes,
                 add: { draft in
                     try choice.add(draft, on: planning, planner: DayPlanner(context: context), now: fixedTime ?? .now)
                 },
@@ -328,13 +330,18 @@ extension DayPlanError {
 }
 
 extension PlanningDay {
-    /// "Outside your working hours (9:00 to 17:00)" for a block of
-    /// `workspace` over `interval` outside the hours that apply to it, see
-    /// ``PlanningDay/isOutsideHours(_:of:)``, or `nil` inside them.
+    /// The note of a block of `workspace` over `interval` outside the hours
+    /// that apply to it, see ``PlanningDay/isOutsideHours(_:of:)``: "Outside
+    /// Acme's hours (7:00 to 9:00)" for a workspace with hours of its own,
+    /// otherwise "Outside your working hours (9:00 to 17:00)". `nil` inside them.
     func outsideNote(for interval: DateInterval, of workspace: Workspace?) -> String? {
         guard isOutsideHours(interval, of: workspace) else { return nil }
         let hours = hours(for: workspace).interval(on: plan.day, in: plan.day.calendar)
-        return String(localized: "Outside your working hours (\(timeOfDay(hours.start)) to \(timeOfDay(hours.end)))")
+        let from = timeOfDay(hours.start), until = timeOfDay(hours.end)
+        guard let workspace, workspace.workingHours != nil else {
+            return String(localized: "Outside your working hours (\(from) to \(until))")
+        }
+        return String(localized: "Outside \(workspace.name.shownName)'s hours (\(from) to \(until))")
     }
 }
 

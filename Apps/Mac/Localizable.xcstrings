@@ -90,10 +90,23 @@
         }
       }
     },
+    "%@ from %@ to %@, taken break" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@ to %3$@, taken break"
+          }
+        }
+      }
+    },
     "%@ in breaks" : {
 
     },
     "%@ is not running." : {
+
+    },
+    "%@ is off at this time" : {
 
     },
     "%@ is out of office" : {
@@ -1619,6 +1632,16 @@
     "Out of office until %@" : {
 
     },
+    "Outside %@'s hours (%@ to %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Outside %1$@'s hours (%2$@ to %3$@)"
+          }
+        }
+      }
+    },
     "Outside working hours" : {
 
     },
@@ -1631,7 +1654,6 @@
           }
         }
       }
-
     },
     "Own working day ends at" : {
 
@@ -2046,6 +2068,16 @@
         }
       }
     },
+    "Start %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start %1$@, %2$@"
+          }
+        }
+      }
+    },
     "Start a block anyway" : {
 
     },
@@ -2080,9 +2112,6 @@
           }
         }
       }
-    },
-    "Start the planned break, %@" : {
-
     },
     "Started %@ for %@" : {
       "localizations" : {
@@ -2961,6 +2990,12 @@
 
     },
     "start a workspace" : {
+
+    },
+    "taken" : {
+
+    },
+    "taken, %@" : {
 
     },
     "to remove" : {

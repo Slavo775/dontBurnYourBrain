@@ -29,8 +29,15 @@ final class Countdown {
     /// What the panel shows, or `nil` when nothing runs or there is no store.
     private(set) var panel: CompactPanel?
 
-    /// The break length the "Break for" list preselects: the last one used, in minutes.
-    private(set) var breakMinutes: Int
+    /// The break length the "Break for" list preselects: the last one used,
+    /// or the engine's default when none was, in minutes.
+    var breakMinutes: Int {
+        lastBreakMinutes ?? TimerEngine.defaultBreakMinutes
+    }
+
+    /// The last break length used, one "Break for" offers, in minutes, or
+    /// `nil` when none was. The day plan's new break opens with it.
+    private(set) var lastBreakMinutes: Int?
 
     /// The workspaces to start or switch to, in their order. Empty without a store.
     ///
@@ -158,7 +165,8 @@ final class Countdown {
                 idleTime: fixedTime == nil ? idleTime : nil, timeAway: timeAway,
             )
         }
-        breakMinutes = TimerEngine.breakLength(remembered: defaults?.integer(forKey: Self.breakMinutesKey) ?? 0)
+        lastBreakMinutes = (defaults?.integer(forKey: Self.breakMinutesKey))
+            .flatMap { TimerEngine.breakLengthChoices.contains($0) ? $0 : nil }
         if let defaults {
             self.idleBreak = Self.storedIdleBreak(in: defaults)
         } else {
@@ -228,7 +236,7 @@ final class Countdown {
             }
             // Only a break that started moves the preselection, and only to a row of "Break for".
             if TimerEngine.breakLengthChoices.contains(minutes) {
-                breakMinutes = minutes
+                lastBreakMinutes = minutes
             }
         }
         // Its end is announced too, so a break asks as a block's start does.

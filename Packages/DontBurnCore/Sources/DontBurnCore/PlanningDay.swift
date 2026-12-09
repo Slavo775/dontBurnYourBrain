@@ -144,11 +144,21 @@ public struct PlanningDay {
             }
     }
 
+    /// A new break's length when no break length was used yet, in minutes.
+    public static let newBreakMinutes = 30
+
     /// The working hours that apply to a block of `workspace`, which its
     /// note "Outside … hours" names: its own, or the day's hours from
     /// Settings, General, for a workspace without its own.
     public func hours(for workspace: Workspace?) -> WorkingHours {
         workspace?.workingHours ?? workingHours
+    }
+
+    /// Whether `workspace` is off at `moment`, or off all day, see
+    /// ``TimeOffDay/isOffAllDay(_:during:)``. A block may still be planned
+    /// then, and the form says so. A start of it asks first.
+    public func isOff(_ workspace: Workspace, at moment: Date) -> Bool {
+        timeOff.isOff(workspace.id, at: moment) || timeOff.isOffAllDay(workspace.id, during: workingHours)
     }
 
     /// Whether `interval`, a block of `workspace`, lies partly or wholly
@@ -159,21 +169,41 @@ public struct PlanningDay {
         return interval.start < hours.start || interval.end > hours.end
     }
 
-    /// What the form opens with for `item`: a block of the first active
-    /// workspace not off at its start, in their order, or of the first one
-    /// when all are, with no project, no issue and the workspace's rhythm,
-    /// or a break with no name when `item` asks for one or there is no
-    /// workspace. Its length is the one drawn, else the workspace's default
-    /// cut to the free time and to its next time off, see ``offer(for:from:until:)``.
-    public func draft(for item: NewPlanItem) -> PlanDraft {
+    /// What the form opens with for `item`: a block of the first workspace
+    /// ``offers(from:until:)`` gives at its start, or of the first active one
+    /// when every one is off, with no project, no issue and the workspace's
+    /// rhythm, or a break with no name when `item` asks for one or there is
+    /// no workspace. Its length is the one drawn, else as
+    /// ``defaultMinutes(isBreak:of:from:until:lastBreakMinutes:)`` says, with
+    /// `lastBreakMinutes`, the last break length used, or `nil` for none.
+    public func draft(for item: NewPlanItem, lastBreakMinutes: Int? = nil) -> PlanDraft {
         let workspace = offers(from: item.start, until: item.end).first?.workspace ?? workspaces.first
-        let room = max(Int(item.end.timeIntervalSince(item.start) / 60), 0)
-        let fallback = min(WorkspaceRoster.defaultBlockMinutes, room)
-        let offered = workspace.map { offer(for: $0, from: item.start, until: item.end).minutes }
+        let isBreak = item.isBreak || workspace == nil
+        let minutes = item.minutes ?? defaultMinutes(
+            isBreak: isBreak, of: workspace, from: item.start, until: item.end, lastBreakMinutes: lastBreakMinutes,
+        )
         return PlanDraft(
-            isBreak: item.isBreak || workspace == nil, start: item.start, minutes: item.minutes ?? offered ?? fallback,
+            isBreak: isBreak, start: item.start, minutes: minutes,
             workspace: workspace, project: nil, issue: nil, rhythm: .workspaceDefault, name: "",
         )
+    }
+
+    /// The length a new item from `start` in free time that ends at `end`
+    /// opens with when none was drawn, in minutes. A break's is
+    /// `lastBreakMinutes`, the last break length used, or
+    /// ``newBreakMinutes`` when there is none, cut to the free time. A
+    /// block's is the default of `workspace`, cut to the free time and to
+    /// its next time off, see ``offer(for:from:until:)``, or the app's
+    /// default cut to the free time without a workspace.
+    public func defaultMinutes(
+        isBreak: Bool, of workspace: Workspace?, from start: Date, until end: Date, lastBreakMinutes: Int?,
+    ) -> Int {
+        let room = max(Int(end.timeIntervalSince(start) / 60), 0)
+        if isBreak {
+            return min(lastBreakMinutes ?? Self.newBreakMinutes, room)
+        }
+        return workspace.map { offer(for: $0, from: start, until: end).minutes }
+            ?? min(WorkspaceRoster.defaultBlockMinutes, room)
     }
 
     /// The block `workspace` starts as from `start` in free time that ends

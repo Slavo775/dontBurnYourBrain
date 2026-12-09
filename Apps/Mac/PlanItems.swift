@@ -6,11 +6,11 @@ import SwiftUI
 
 /// A planned block or break on the timeline. A block shows its workspace's
 /// color, its name, its project or issue, "planned" or "missed", its length,
-/// and its note when it lies outside the working hours. A break is drawn the
-/// same way in the muted break color, with the cup and its name, and is
-/// never missed. The words, not the color, tell it from a done one. Drag it
-/// to move it, drag its bottom edge to change its length, each by
-/// ``DayPlanner/step``; a click opens its form. The timeline's keys change
+/// and its note when it lies outside its workspace's hours. A break is drawn
+/// the same way in the muted break color, with the cup and its name, reads
+/// "taken" once started, and is never missed. The words, not the color,
+/// tell it from a done one. Drag it to move it, drag its bottom edge to
+/// change its length, each by ``DayPlanner/step``; a click opens its form. The timeline's keys change
 /// it once chosen, see ``TodayPlan``. VoiceOver offers the same as actions.
 struct PlannedItemView: View {
     let item: PlannedItem
@@ -84,8 +84,8 @@ struct PlannedItemView: View {
                         // In a narrow lane the detail goes first, then the length. The state
                         // stays whole, and the name is cut only when nothing else is left.
                         ViewThatFits(in: .horizontal) {
-                            line(state: isMissed ? Text("missed, \(length)") : Text("planned, \(length)"))
-                            line(state: isMissed ? Text("missed") : Text("planned"))
+                            line(state: stateWord(length: length))
+                            line(state: stateWord(length: nil))
                             HStack(spacing: 8) {
                                 name
                                 state.fixedSize()
@@ -135,8 +135,26 @@ struct PlannedItemView: View {
     }
 
     private var state: some View {
-        (isMissed ? Text("missed") : Text("planned"))
+        stateWord(length: nil)
             .foregroundStyle(Color.muted)
+    }
+
+    /// "missed" for a missed block, "taken" for a break that was started,
+    /// otherwise "planned", with `length` after it when given.
+    private func stateWord(length: String?) -> Text {
+        let isTaken = if case let .plannedBreak(plannedBreak) = item {
+            plannedBreak.isStarted
+        } else {
+            false
+        }
+        switch (isMissed, isTaken, length) {
+        case let (true, _, length?): return Text("missed, \(length)")
+        case (true, _, nil): return Text("missed")
+        case let (false, true, length?): return Text("taken, \(length)")
+        case (false, true, nil): return Text("taken")
+        case let (false, false, length?): return Text("planned, \(length)")
+        case (false, false, nil): return Text("planned")
+        }
     }
 
     private var color: Color {
@@ -182,7 +200,9 @@ struct PlannedItemView: View {
             return Text("\(label), \(note)")
         case let .plannedBreak(plannedBreak):
             let from = timeOfDay(interval.start), until = timeOfDay(interval.end)
-            return Text("\(plannedBreak.shownName) from \(from) to \(until), planned break")
+            return plannedBreak.isStarted
+                ? Text("\(plannedBreak.shownName) from \(from) to \(until), taken break")
+                : Text("\(plannedBreak.shownName) from \(from) to \(until), planned break")
         }
     }
 

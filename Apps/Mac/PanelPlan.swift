@@ -77,7 +77,7 @@ struct PanelPlanLine: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("Start the planned break, \(plannedWhen(plannedBreak, at: countdown.now))"))
+        .accessibilityLabel(Text("Start \(plannedBreak.shownName), \(plannedWhen(plannedBreak, at: countdown.now))"))
     }
 
     /// The name and the length over the state, as a quick start row has them.
@@ -186,7 +186,7 @@ struct PanelPlannedRow: View {
         case let .block(block):
             Text("Start the planned \(name) block, \(plannedWhen(block, at: countdown.now))")
         case let .plannedBreak(plannedBreak):
-            Text("Start the planned break, \(plannedWhen(plannedBreak, at: countdown.now))")
+            Text("Start \(plannedBreak.shownName), \(plannedWhen(plannedBreak, at: countdown.now))")
         }
     }
 }

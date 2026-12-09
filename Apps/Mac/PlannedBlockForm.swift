@@ -7,11 +7,13 @@ import SwiftUI
 /// The sheet of a planned item, a new one or one on the plan. A block has a
 /// workspace, a project, an issue, a rhythm, a start and a length; a break
 /// has a name, a start and a length. A new item can be either, and opens as
-/// ``PlanningDay/draft(for:)`` says; Add, the default button, adds it. One on
-/// the plan keeps its kind, and has Save, Remove and, today, Start now.
+/// ``PlanningDay/draft(for:lastBreakMinutes:)`` says; Add, the default
+/// button, adds it. A length that was not drawn follows the kind chosen. One
+/// on the plan keeps its kind, and has Save, Remove and, today, Start now.
 /// Every change goes through ``DayPlanner``, and a refused one shows the
-/// sentence that says why. A block outside the working hours says so, and
-/// nothing refuses it for that. A move to another workspace drops a project
+/// sentence that says why. A block outside its workspace's hours, or of a
+/// workspace that is off then, says so, and nothing refuses it for that. A
+/// move to another workspace drops a project
 /// of the old one. The issue's picker shows in place of the form, with the
 /// tracker of the block's project when it has one. Removing asks nothing,
 /// since a planned item holds no tracked time.
@@ -21,6 +23,8 @@ struct PlannedBlockForm: View {
     let planning: PlanningDay
     let context: ModelContext
     let fixedTime: Date?
+    /// The last break length used, which a new break opens with, or `nil` for none.
+    let lastBreakMinutes: Int?
     /// Adds a new item's draft to the plan, or throws why not.
     let add: (PlanDraft) throws -> Void
     let onChange: () -> Void
@@ -39,19 +43,20 @@ struct PlannedBlockForm: View {
     private let opened: (draft: PlanDraft, presetID: FocusPreset.ID?)
 
     init(
-        subject: Subject, planning: PlanningDay, context: ModelContext, fixedTime: Date?,
+        subject: Subject, planning: PlanningDay, context: ModelContext, fixedTime: Date?, lastBreakMinutes: Int?,
         add: @escaping (PlanDraft) throws -> Void, onChange: @escaping () -> Void,
     ) {
         self.subject = subject
         self.planning = planning
         self.context = context
         self.fixedTime = fixedTime
+        self.lastBreakMinutes = lastBreakMinutes
         self.add = add
         self.onChange = onChange
         let draft: PlanDraft, presetID: FocusPreset.ID?
         switch subject {
         case let .new(item):
-            draft = planning.draft(for: item)
+            draft = planning.draft(for: item, lastBreakMinutes: lastBreakMinutes)
             presetID = draft.workspace?.focusPreset?.id
         case let .edit(.block(block)):
             draft = PlanDraft(block)
@@ -82,7 +87,7 @@ struct PlannedBlockForm: View {
     private var form: some View {
         Form {
             if case .new = subject, !planning.workspaces.isEmpty {
-                Picker("Kind", selection: $draft.isBreak) {
+                Picker("Kind", selection: Binding(get: { draft.isBreak }, set: choose(isBreak:))) {
                     Text("Block").tag(false)
                     Text("Break").tag(true)
                 }
@@ -97,10 +102,7 @@ struct PlannedBlockForm: View {
             }
             DatePicker("Start", selection: $draft.start, displayedComponents: .hourAndMinute)
             lengthRow
-            if !draft.isBreak, let note = planning.outsideNote(for: interval, of: draft.workspace) {
-                Text(verbatim: note)
-                    .foregroundStyle(Color.muted)
-            }
+            PlannedBlockNotes(draft: draft, planning: planning)
             if let refusal {
                 Text(verbatim: refusal)
                     .foregroundStyle(Color.bad)
@@ -178,9 +180,15 @@ struct PlannedBlockForm: View {
         }
     }
 
-    /// The draft's time, which the note about the working hours reads.
-    private var interval: DateInterval {
-        DateInterval(start: draft.start, duration: TimeInterval(max(draft.minutes, 0) * 60))
+    /// Takes the kind of a new item. A length that was not drawn becomes
+    /// the new kind's, see ``PlanningDay/defaultMinutes(isBreak:of:from:until:lastBreakMinutes:)``.
+    private func choose(isBreak: Bool) {
+        draft.isBreak = isBreak
+        guard case let .new(item) = subject, item.minutes == nil else { return }
+        draft.minutes = planning.defaultMinutes(
+            isBreak: isBreak, of: draft.workspace, from: draft.start, until: item.end,
+            lastBreakMinutes: lastBreakMinutes,
+        )
     }
 
     /// Whether `item` is a break that was started, which is not started again.
@@ -322,25 +330,63 @@ extension PlannedBlockForm {
     }
 }
 
-/// The sample data's first planned block and its day at `now`, or `nil`
-/// when they cannot be read, for the preview.
+/// The moment the previews show.
+private let previewNow = Date(timeIntervalSince1970: 1_768_466_490)
+
+/// The sample set and its day at ``previewNow`` with no calendar, or `nil`
+/// when they cannot be read, for the previews.
 @MainActor
-private func samplePlannedBlock(in container: ModelContainer, now: Date) -> (TimeBlock, PlanningDay)? {
+private func samplePlanning() -> (ModelContainer, PlanningDay)? {
     // A preview that cannot read the sample shows nothing, so failing is fine here.
-    let day = MeetingDay(now, in: .current, events: [], choices: CalendarChoices([]))
-    let blocks = (try? container.mainContext.fetch(FetchDescriptor<TimeBlock>())) ?? []
-    guard let block = blocks.first(where: { $0.state == .planned }),
-          let planning = try? PlanningDay(day, workingHours: .standard, in: container.mainContext, now: now)
+    guard let container = ModelContainer.sample else { return nil }
+    let day = MeetingDay(previewNow, in: .current, events: [], choices: CalendarChoices([]))
+    guard let planning = try? PlanningDay(day, workingHours: .standard, in: container.mainContext, now: previewNow)
     else { return nil }
-    return (block, planning)
+    return (container, planning)
 }
 
-#Preview {
-    let now = Date(timeIntervalSince1970: 1_768_466_490)
-    if let container = ModelContainer.sample, let (block, planning) = samplePlannedBlock(in: container, now: now) {
-        PlannedBlockForm(
-            subject: .edit(.block(block)), planning: planning, context: container.mainContext, fixedTime: now,
-            add: { _ in }, onChange: {},
-        )
+/// The form of a new item at the start of the day's first free time, a
+/// break when `isBreak`, for the previews.
+@MainActor
+private func newItemForm(isBreak: Bool) -> PlannedBlockForm? {
+    guard let (container, planning) = samplePlanning(), let opening = planning.openings.first else { return nil }
+    return PlannedBlockForm(
+        subject: .new(PlanChoice().ask(opening, isBreak: isBreak)), planning: planning,
+        context: container.mainContext, fixedTime: previewNow, lastBreakMinutes: nil, add: { _ in }, onChange: {},
+    )
+}
+
+#Preview("Add a block") {
+    newItemForm(isBreak: false)
+}
+
+#Preview("Add a break") {
+    newItemForm(isBreak: true)
+}
+
+/// The form of the item `find` picks or plans in the sample set, for the previews.
+@MainActor
+private func editForm(_ find: (ModelContext, PlanningDay) throws -> PlannedItem?) -> PlannedBlockForm? {
+    guard let (container, planning) = samplePlanning(),
+          let item = try? find(container.mainContext, planning)
+    else { return nil }
+    return PlannedBlockForm(
+        subject: .edit(item), planning: planning, context: container.mainContext, fixedTime: previewNow,
+        lastBreakMinutes: nil, add: { _ in }, onChange: {},
+    )
+}
+
+#Preview("Edit a block") {
+    editForm { context, _ in
+        try context.fetch(FetchDescriptor<TimeBlock>()).first { $0.state == .planned }.map(PlannedItem.block)
+    }
+}
+
+#Preview("Edit a break") {
+    editForm { context, planning in
+        try .plannedBreak(DayPlanner(context: context).addBreak(
+            at: previewNow.addingTimeInterval(3 * 60 * 60), minutes: 60, name: "Lunch", on: planning.plan.day,
+            now: previewNow,
+        ))
     }
 }

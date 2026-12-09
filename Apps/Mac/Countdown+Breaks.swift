@@ -20,8 +20,8 @@ extension Countdown {
     /// in the defaults, writing only what changed.
     func saveBreaks() {
         guard let defaults else { return }
-        if TimerEngine.breakLength(remembered: defaults.integer(forKey: Self.breakMinutesKey)) != breakMinutes {
-            defaults.set(breakMinutes, forKey: Self.breakMinutesKey)
+        if let lastBreakMinutes, defaults.integer(forKey: Self.breakMinutesKey) != lastBreakMinutes {
+            defaults.set(lastBreakMinutes, forKey: Self.breakMinutesKey)
         }
         // Against the raw values, so a damaged pair is removed and a kept one is not written again.
         for (key, date) in [(Self.idleBreakStartKey, idleBreak?.start), (Self.idleBreakEndKey, idleBreak?.end)] {
