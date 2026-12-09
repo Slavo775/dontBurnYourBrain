@@ -1,5 +1,4 @@
 import AppKit
-import CoreServices
 import DontBurnCore
 import Observation
 import os
@@ -31,28 +30,35 @@ struct ITerm2Focus: TerminalFocusing {
 
     /// Selects the window, the tab and the session, un-minimizing the window
     /// when needed, and activates iTerm2. Reads only the unique ID of other
-    /// sessions. Answers whether it found the session.
+    /// sessions, and skips a window without an id, which `window id` cannot
+    /// name. Takes each id by its index, because inside iTerm2's `tell`,
+    /// `contents of` is iTerm2's own term and fails on a plain id. Answers
+    /// whether it found the session.
     private static let script = """
     on focussession(target)
         if application id "com.googlecode.iterm2" is not running then return false
         tell application id "com.googlecode.iterm2"
             with timeout of 5 seconds
-                repeat with winId in (get id of windows)
-                    set idsPerTab to unique ID of sessions of tabs of window id winId
-                    repeat with t from 1 to count of idsPerTab
-                        set ids to item t of idsPerTab
-                        repeat with s from 1 to count of ids
-                            if item s of ids is target then
-                                set w to window id winId
-                                if miniaturized of w then set miniaturized of w to false
-                                select w
-                                select tab t of w
-                                select session s of tab t of w
-                                activate
-                                return true
-                            end if
+                set winIds to id of windows
+                repeat with i from 1 to count of winIds
+                    set winId to item i of winIds
+                    if winId is not missing value then
+                        set idsPerTab to unique ID of sessions of tabs of window id winId
+                        repeat with t from 1 to count of idsPerTab
+                            set ids to item t of idsPerTab
+                            repeat with s from 1 to count of ids
+                                if item s of ids is target then
+                                    set w to window id winId
+                                    if miniaturized of w then set miniaturized of w to false
+                                    select w
+                                    select tab t of w
+                                    select session s of tab t of w
+                                    activate
+                                    return true
+                                end if
+                            end repeat
                         end repeat
-                    end repeat
+                    end if
                 end repeat
             end timeout
         end tell
@@ -81,7 +87,7 @@ struct TerminalTabFocus: TerminalFocusing {
     /// The tty a process holds, if any.
     var ttyOfProcess: @Sendable (Int32) -> String? = TerminalDevice.name(ofProcess:)
 
-    /// Starts listening for a Space change, and returns the wait for one.
+    /// Starts listening for Terminal's own Space change, and returns the wait for one.
     var watchSpaceChange: @Sendable () -> @Sendable () async -> Bool = TerminalTabFocus.watchSpaceChange
 
     func focus(_ session: AgentSession) async -> FocusOutcome {
@@ -111,13 +117,48 @@ struct TerminalTabFocus: TerminalFocusing {
     /// activated. The move ended 0.25 s after the script answered when measured.
     private static let spaceMoveLength = Duration.seconds(1)
 
-    /// Starts listening for a Space change. The wait it returns answers
-    /// whether one came since, or comes before ``spaceMoveLength`` ends.
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "focus")
+
+    /// Starts listening for a Space change, and notes Terminal's processes
+    /// and the windows on screen. The wait it returns answers whether one
+    /// came since, or comes before ``spaceMoveLength`` ends, and brought a
+    /// window of Terminal's on screen that was not there before.
     private static func watchSpaceChange() -> @Sendable () async -> Bool {
         let posts = NSWorkspace.shared.notificationCenter.notifications(
             named: NSWorkspace.activeSpaceDidChangeNotification,
         )
-        return { await arrives(posts, within: spaceMoveLength) }
+        let terminals = Set(
+            NSRunningApplication.runningApplications(withBundleIdentifier: TerminalApp.terminal.rawValue)
+                .map(\.processIdentifier),
+        )
+        let windowsBefore = onScreenWindows()
+        return {
+            guard await arrives(posts, within: spaceMoveLength) else { return false }
+            // The user switching Space during the wait is a Space change too, and a
+            // second script from a Space without Terminal's windows would move on
+            // to its other full-screen window. macOS's move brings a window of
+            // Terminal's on screen that was not before. One on another display, on
+            // screen all along, does not count.
+            guard onScreenWindows().showsNewWindow(of: terminals, since: windowsBefore) else {
+                let name = TerminalApp.terminal.name
+                log.info("Focus in \(name, privacy: .public) skips the second step: not its own Space change")
+                return false
+            }
+            return true
+        }
+    }
+
+    /// The windows on screen now, by number, owner and layer. No name is read.
+    private static func onScreenWindows() -> [ScreenWindow] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        return list.compactMap { info in
+            guard let number = info[kCGWindowNumber as String] as? Int,
+                  let owner = info[kCGWindowOwnerPID as String] as? Int32,
+                  let layer = info[kCGWindowLayer as String] as? Int
+            else { return nil }
+            return ScreenWindow(number: number, processID: owner, layer: layer)
+        }
     }
 
     /// Whether one of `posts` arrives before `limit` ends. It counts those
@@ -138,25 +179,29 @@ struct TerminalTabFocus: TerminalFocusing {
 
     /// Selects the tab, brings its window to the front, un-minimizing it when
     /// needed, and activates Terminal. Each tab is a window of its own in
-    /// Terminal's AppleScript. Reads only the tty of other tabs. Answers
-    /// whether it found the tab.
+    /// Terminal's AppleScript. Reads only the tty of other tabs. Skips a
+    /// window without an id, such as a hidden one Terminal can keep, which
+    /// `window id` cannot name and which would end the search before windows
+    /// listed after it. Answers whether it found the tab.
     private static let script = """
     on focustty(target)
         if application id "com.apple.Terminal" is not running then return false
         tell application id "com.apple.Terminal"
             with timeout of 5 seconds
                 repeat with winId in (get id of windows)
-                    set ttys to tty of tabs of window id winId
-                    repeat with i from 1 to count of ttys
-                        if item i of ttys is target then
-                            set w to window id winId
-                            if miniaturized of w then set miniaturized of w to false
-                            set selected of tab i of w to true
-                            set index of w to 1
-                            activate
-                            return true
-                        end if
-                    end repeat
+                    if contents of winId is not missing value then
+                        set ttys to tty of tabs of window id winId
+                        repeat with i from 1 to count of ttys
+                            if item i of ttys is target then
+                                set w to window id winId
+                                if miniaturized of w then set miniaturized of w to false
+                                set selected of tab i of w to true
+                                set index of w to 1
+                                activate
+                                return true
+                            end if
+                        end repeat
+                    end if
                 end repeat
             end timeout
         end tell
@@ -212,74 +257,6 @@ struct EditorWindowFocus: TerminalFocusing {
         // so the request then rests on the press that just reached the app.
         NSApp.yieldActivation(to: editor)
         return editor.activate() ? .focused : .failed(0)
-    }
-}
-
-/// The Apple events the adapters send. Each can block, so each runs off the main actor.
-enum AppleEvents {
-    // AppleScript's codes for calling a handler, from Carbon's ASRegistry.h,
-    // which is not worth importing Carbon for: 'ascr', 'psbr' and 'snam'.
-    private static let appleScriptSuite: AEEventClass = 0x6173_6372
-    private static let subroutineEvent: AEEventID = 0x7073_6272
-    private static let subroutineName: AEKeyword = 0x736E_616D
-
-    /// Whether macOS lets the app control `terminal`. With `asking`, macOS
-    /// asks the user when it has no answer yet, and this waits for it.
-    @concurrent
-    nonisolated static func permission(for terminal: TerminalApp, asking: Bool) async -> AutomationPermission {
-        AutomationPermission(status: status(for: terminal, asking: asking))
-    }
-
-    /// `nil` when the app may control `terminal`, asking the user first when
-    /// macOS has not asked yet, otherwise why nothing is sent.
-    @concurrent
-    nonisolated static func askToControl(_ terminal: TerminalApp) async -> FocusOutcome? {
-        let status = status(for: terminal, asking: true)
-        switch AutomationPermission(status: status) {
-        case .allowed: return nil
-        case .denied: return .denied
-        case .notRunning, .notInstalled: return .gone
-        case .notAsked, .unknown: return .failed(Int(status))
-        }
-    }
-
-    /// Blocks while macOS asks the user, and answers `procNotFound` for a terminal that is not running.
-    private nonisolated static func status(for terminal: TerminalApp, asking: Bool) -> Int32 {
-        let target = NSAppleEventDescriptor(bundleIdentifier: terminal.rawValue)
-        return withExtendedLifetime(target) {
-            guard let address = target.aeDesc else { return -600 }
-            return AEDeterminePermissionToAutomateTarget(address, typeWildCard, typeWildCard, asking)
-        }
-    }
-
-    /// Whether the screen is locked now. On an unlocked screen the key is missing.
-    nonisolated static var isScreenLocked: Bool {
-        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        return session?["CGSSessionScreenIsLocked"] as? Bool == true
-    }
-
-    /// Calls `handler` in `source` with `argument`, which goes in as an Apple
-    /// event parameter, never into the script's text.
-    @concurrent
-    nonisolated static func call(_ source: String, handler: String, with argument: String) async -> FocusOutcome {
-        guard let script = NSAppleScript(source: source) else { return .failed(0) }
-        let call = NSAppleEventDescriptor(
-            eventClass: appleScriptSuite,
-            eventID: subroutineEvent,
-            targetDescriptor: nil,
-            returnID: AEReturnID(kAutoGenerateReturnID),
-            transactionID: AETransactionID(kAnyTransactionID),
-        )
-        // AppleScript keeps a handler's name in lowercase.
-        call.setParam(NSAppleEventDescriptor(string: handler.lowercased()), forKeyword: subroutineName)
-        let arguments = NSAppleEventDescriptor.list()
-        arguments.insert(NSAppleEventDescriptor(string: argument), at: 0)
-        call.setParam(arguments, forKeyword: AEKeyword(keyDirectObject))
-        var error: NSDictionary?
-        let result = script.executeAppleEvent(call, error: &error)
-        let number = (error?[NSAppleScript.errorNumber] as? NSNumber)?.intValue
-        // A script that failed to compile names no number.
-        return FocusOutcome(found: result.booleanValue, errorNumber: error == nil ? nil : number ?? 0)
     }
 }
 

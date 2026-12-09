@@ -132,6 +132,7 @@ targets:
       - Apps/Mac/SessionMonitor.swift
       - Apps/Mac/HookSocket.swift
       - Apps/Mac/TerminalFocus.swift
+      - Apps/Mac/AppleEvents.swift
       - Apps/Mac/MenuBarItem.swift
       - Apps/Mac/Countdown+Breaks.swift
       - Apps/Mac/Countdown+DayOff.swift

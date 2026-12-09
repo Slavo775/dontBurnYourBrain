@@ -12,7 +12,7 @@ import SwiftUI
 @MainActor
 final class StatusItemController: NSObject, NSWindowDelegate {
     private let countdown: Countdown
-    private let sessions: SessionColumn
+    let sessions: SessionColumn
     private let needsYou: NeedsYou
     private let mainWindow: MainWindowController
     private let settings: SettingsNavigation
@@ -27,6 +27,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     private var shown: (label: MenuBarLabel, needsYou: Int)?
     /// Whether the next resize, the one that widens or collapses the panel, fits it to its content.
     private var fitsOnResize = false
+    /// Whether the panel opened since the last Focus started.
+    private var openedSinceFocusStart = false
 
     private lazy var panel: KeyPanel = {
         let panel = KeyPanel(
@@ -78,8 +80,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             self?.updateSessions()
             self?.fitsOnResize = true
         }
-        // The tab is in front now, and the panel would cover it.
-        sessions.onFocused = { [weak self] in self?.closePanel() }
+        closePanelAfterFocus()
         if let button = statusItem.button {
             button.target = self
             button.action = #selector(clicked)
@@ -138,6 +139,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     }
 
     private func openPanel() {
+        openedSinceFocusStart = true
         navigation.page = .main
         countdown.isPanelOpen = true
         // The strip names the projects as Settings has them now.
@@ -160,17 +162,6 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     private func openWindow() {
         closePanel()
         mainWindow.show()
-    }
-
-    /// Puts the panel's top edge just under the item, inside the screen.
-    private func placePanel() {
-        guard let itemFrame = statusItem.button?.window?.frame else { return }
-        let size = panel.frame.size
-        let screen = statusItem.button?.window?.screen?.visibleFrame ?? itemFrame
-        let margin: CGFloat = 8
-        let left = min(max(itemFrame.minX, screen.minX + margin), screen.maxX - size.width - margin)
-        let top = min(itemFrame.minY, screen.maxY) - 6
-        panel.setFrameOrigin(NSPoint(x: left, y: top - size.height))
     }
 
     /// While a block runs: P pauses and resumes, B opens "Break for" while
@@ -373,18 +364,27 @@ private extension StatusItemController {
         }
     }
 
-    /// ⌘1 to ⌘9, with ⌘ alone, in the wide panel: focuses the session listed
-    /// at that place under the chosen chip. A row without Focus does nothing,
-    /// and the column ignores it while another Focus runs. Returns whether
-    /// the key was one of them.
-    func focusSession(_ event: NSEvent) -> Bool {
-        guard !event.modifierFlags.contains(.shift), let number = event.charactersIgnoringModifiers.flatMap(Int.init),
-              (1 ... SessionList.keyedRowCount).contains(number)
-        else { return false }
-        if !event.isARepeat, let row = sessions.list.focusableRow(onKey: number) {
-            sessions.focus(row.id)
+    /// Puts the panel's top edge just under the item, inside the screen.
+    func placePanel() {
+        guard let itemFrame = statusItem.button?.window?.frame else { return }
+        let size = panel.frame.size
+        let screen = statusItem.button?.window?.screen?.visibleFrame ?? itemFrame
+        let margin: CGFloat = 8
+        let left = min(max(itemFrame.minX, screen.minX + margin), screen.maxX - size.width - margin)
+        let top = min(itemFrame.minY, screen.maxY) - 6
+        panel.setFrameOrigin(NSPoint(x: left, y: top - size.height))
+    }
+
+    /// After a Focus brought a tab forward, closes the panel, which would
+    /// cover the tab. A panel the user opened again while the Focus ran, as
+    /// during Terminal's wait, stays open. Every Focus, from a row, the strip,
+    /// ⌘1 to ⌘9, the menu, a notification or the switcher, runs through the column.
+    func closePanelAfterFocus() {
+        sessions.onFocusStart = { [weak self] in self?.openedSinceFocusStart = false }
+        sessions.onFocused = { [weak self] in
+            guard let self, !openedSinceFocusStart else { return }
+            closePanel()
         }
-        return true
     }
 
     /// Sets the item's image, only when the label or the number of waiting sessions changed.
