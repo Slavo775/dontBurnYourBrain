@@ -31,14 +31,18 @@ struct ITerm2Focus: TerminalFocusing {
     /// Selects the window, the tab and the session, un-minimizing the window
     /// when needed, and activates iTerm2. Reads only the unique ID of other
     /// sessions, and skips a window without an id, which `window id` cannot
-    /// name. Answers whether it found the session.
+    /// name. Takes each id by its index, because inside iTerm2's `tell`,
+    /// `contents of` is iTerm2's own term and fails on a plain id. Answers
+    /// whether it found the session.
     private static let script = """
     on focussession(target)
         if application id "com.googlecode.iterm2" is not running then return false
         tell application id "com.googlecode.iterm2"
             with timeout of 5 seconds
-                repeat with winId in (get id of windows)
-                    if contents of winId is not missing value then
+                set winIds to id of windows
+                repeat with i from 1 to count of winIds
+                    set winId to item i of winIds
+                    if winId is not missing value then
                         set idsPerTab to unique ID of sessions of tabs of window id winId
                         repeat with t from 1 to count of idsPerTab
                             set ids to item t of idsPerTab
