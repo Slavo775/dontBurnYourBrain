@@ -79,6 +79,12 @@ public extension TimeReview {
         try TimeReview(day: now, in: context, now: now, calendar: calendar, keepsTime: keepsTime)
             .rows.count { $0.pendingAction != nil }
     }
+
+    /// Whether the review can show `workspace`'s rows, so its rounding step
+    /// matters: by the rule of ``isOffered(in:keepsTime:)``, for its own projects.
+    static func isOffered(for workspace: Workspace, keepsTime: (TrackerAccount) -> Bool) -> Bool {
+        (workspace.projects ?? []).contains { isReviewed($0, keepsTime: keepsTime) }
+    }
 }
 
 public extension TimeReview.Row {

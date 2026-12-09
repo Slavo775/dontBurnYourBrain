@@ -14,6 +14,9 @@ public struct WorkspaceRoster {
     /// The block lengths offered for a workspace, in minutes, shortest first.
     public static let blockLengthChoices = [25, 30, 45, 60, 90, 120, 180, 240]
 
+    /// The rounding steps offered for a workspace's time review, in minutes, shortest first.
+    public static let roundingStepChoices = [1, 5, 10, 15, 30, 60]
+
     /// How many workspaces get a quick start number key, 1 to 9.
     public static let quickStartKeyCount = 9
 
@@ -122,6 +125,13 @@ public struct WorkspaceRoster {
     /// one of them, so a stored value is always shown and never lost.
     public static func blockLengthChoices(including minutes: Int) -> [Int] {
         blockLengthChoices.contains(minutes) ? blockLengthChoices : (blockLengthChoices + [minutes]).sorted()
+    }
+
+    /// The rounding steps to offer when `minutes` is stored: the usual
+    /// ``roundingStepChoices``, with `minutes` added in its place when it is
+    /// not one of them, so a stored value is always shown and never lost.
+    public static func roundingStepChoices(including minutes: Int) -> [Int] {
+        roundingStepChoices.contains(minutes) ? roundingStepChoices : (roundingStepChoices + [minutes]).sorted()
     }
 
     /// `items` with the elements at `offsets` moved to before `destination`.

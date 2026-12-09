@@ -800,6 +800,9 @@
     "Breaks" : {
 
     },
+    "Breaks count as working time" : {
+
+    },
     "Brings the window forward" : {
 
     },
@@ -1720,6 +1723,9 @@
 
     },
     "Rhythm" : {
+
+    },
+    "Round to" : {
 
     },
     "Rounding and breaks follow each workspace" : {
