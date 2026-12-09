@@ -68,7 +68,9 @@ struct AddMeeting: View {
         if let workspace {
             Button("Add as meeting") { add(workspace.id) }
         } else {
-            ForEach(workspaces) { workspace in
+            // SwiftUI hands these actions to the accessibility API last first,
+            // so the reversed list reads in the workspaces' order from Settings.
+            ForEach(workspaces.reversed()) { workspace in
                 Button("Add as meeting in \(workspace.name.shownName)") { add(workspace.id) }
             }
         }
