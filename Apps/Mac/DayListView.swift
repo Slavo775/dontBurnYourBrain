@@ -40,11 +40,16 @@ struct DayListView: View {
     let onPlan: () -> Void
 
     @Environment(Countdown.self) private var countdown: Countdown?
+    /// The window's, where ⌘Z, Edit ▸ Undo, finds an insert to undo.
+    @Environment(\.undoManager) private var undoManager
     @State private var chosen: DayList.Row.ID?
     /// The open form, of a planned item or of a new one, or `nil`.
     @State private var form: PlannedBlockForm.Subject?
-    /// Why the plan refused a removal, or `nil`.
+    /// Why the plan refused a removal or an undo, or `nil`.
     @State private var refusal: String?
+    /// What an insert's undo is registered on, as on the timeline. The list
+    /// chooses with `chosen`, never with it.
+    @State private var undoTarget = PlanChoice()
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -60,16 +65,33 @@ struct DayListView: View {
                 rows
             }
         }
+        // A row chosen on another day is not chosen on this one, and no refusal of the day before
+        // stays, nor an insert's undo, so ⌘Z never changes the plan out of sight, as on the timeline.
+        .onDisappear { undoManager?.removeAllActions(withTarget: undoTarget) }
+        .onChange(of: list.bounds.start) {
+            undoManager?.removeAllActions(withTarget: undoTarget)
+            chosen = nil
+            refusal = nil
+        }
         .sheet(item: $form) { subject in
             if let planning {
                 PlannedBlockForm(
                     subject: subject, planning: planning, context: context, fixedTime: fixedTime,
                     lastBreakMinutes: countdown?.lastBreakMinutes,
                     add: { draft in
-                        // As the timeline's form: Add splits the planned blocks in the way, as its title says.
+                        // As the timeline's form: Add splits the planned blocks in the way, as its title
+                        // says, and ⌘Z puts them back.
                         let insertion = try DayPlanner(context: context)
                             .insert(draft, on: planning.plan.day, now: fixedTime ?? .now)
                         chosen = DayList.rowID(of: insertion.item)
+                        undoManager?.registerInsert(insertion, on: undoTarget) { change in
+                            // Once undone the new item is gone, so nothing is chosen, as on the timeline.
+                            // A refused undo keeps the choice.
+                            act { planner, now in
+                                try change(planner, now)
+                                chosen = nil
+                            }
+                        }
                     },
                     onChange: onPlan,
                 )
@@ -104,13 +126,9 @@ struct DayListView: View {
         // as the timeline's hours would. They stop at its edge instead.
         .clipped()
         // With Keyboard navigation off Tab never leaves the sidebar, so the list takes the focus when
-        // it shows, as the timeline does. A row chosen on another day is not chosen on this one.
+        // it shows, as the timeline does.
         .focused($isFocused)
         .onAppear { isFocused = true }
-        .onChange(of: list.bounds.start) {
-            chosen = nil
-            refusal = nil
-        }
         // As on the timeline: one line at the bottom, until the next change or day.
         .overlay(alignment: .bottom) {
             if let refusal {
@@ -203,14 +221,21 @@ struct DayListView: View {
         return true
     }
 
-    /// Removes `item` from the plan, or says why the plan refused, in a line
-    /// that VoiceOver reads out, as the timeline does.
+    /// Removes `item` from the plan.
     private func remove(_ item: PlannedItem) {
-        do {
+        act { planner, _ in
             switch item {
             case let .block(block), let .plannedBreak(block):
-                try DayPlanner(context: context).remove(block)
+                try planner.remove(block)
             }
+        }
+    }
+
+    /// Changes the plan through `change`, or says why the plan refused, in a
+    /// line that VoiceOver reads out, as the timeline does.
+    private func act(_ change: (DayPlanner, Date) throws -> Void) {
+        do {
+            try change(DayPlanner(context: context), fixedTime ?? .now)
             refusal = nil
         } catch {
             let reason = planRefusal(error)

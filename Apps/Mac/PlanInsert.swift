@@ -2,8 +2,8 @@ import DontBurnCore
 import SwiftUI
 
 // Putting a new item inside planned blocks, which it splits, shortens or
-// replaces, see ``DayPlanner/insert(_:on:now:)``: what its form says, and a
-// planned block's right-click menu.
+// replaces, see ``DayPlanner/insert(_:on:now:)``: what its form says, its
+// undo, and a planned block's right-click menu.
 
 extension [PlanCut] {
     /// Add, or what Add does to the planned blocks in the way: "Add and
@@ -28,6 +28,24 @@ func insertRefusal(_ error: any Error, running: Workspace?) -> String {
     guard case let DayPlanError.inTheWay(.runningBlock(time)) = error, let running else { return planRefusal(error) }
     let name = running.name.shownName, until = timeOfDay(time.end)
     return String(localized: "\(name) is running until \(until). Use Switch to change to another workspace.")
+}
+
+extension UndoManager {
+    /// Offers ⌘Z, Edit ▸ Undo Insert, for `insertion` when it cut a planned
+    /// block, and for nothing else in the app, from the timeline and the
+    /// list alike. The undo takes it back through `choice`, the target a
+    /// change of day removes, inside `act`, which makes the change and says
+    /// why the plan refused it. It offers no redo.
+    func registerInsert(
+        _ insertion: PlanInsertion, on choice: PlanChoice,
+        act: @escaping @MainActor (_ change: (DayPlanner, Date) throws -> Void) -> Void,
+    ) {
+        guard insertion.changesBlocks else { return }
+        registerUndo(withTarget: choice) { choice in
+            act { try choice.undo(insertion, planner: $0, now: $1) }
+        }
+        setActionName(String(localized: "Insert"))
+    }
 }
 
 /// "Insert here…" in the right-click menu of a planned block that takes a

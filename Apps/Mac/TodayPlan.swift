@@ -162,13 +162,7 @@ struct TodayPlan: View {
                     let insertion = try choice.add(
                         draft, on: planning, planner: DayPlanner(context: context), now: fixedTime ?? .now,
                     )
-                    // ⌘Z undoes an insert that cut a planned block, and nothing else in the app.
-                    if insertion.changesBlocks {
-                        undoManager?.registerUndo(withTarget: choice) { choice in
-                            act { try choice.undo(insertion, planner: $0, now: $1) }
-                        }
-                        undoManager?.setActionName(String(localized: "Insert"))
-                    }
+                    undoManager?.registerInsert(insertion, on: choice, act: act)
                 },
                 onChange: onPlan,
             )
