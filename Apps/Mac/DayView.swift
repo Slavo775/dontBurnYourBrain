@@ -335,7 +335,7 @@ private extension DayView {
     }
 
     /// Whether the day that holds `day` has a planned block or break at
-    /// `now`. A plan that cannot be read has none, and ``todayPlan(of:at:)``
+    /// `now`. A plan that cannot be read has none, and ``plannedDay(of:at:)``
     /// logs why.
     func hasPlan(on day: Date, at now: Date) -> Bool {
         (try? DayPlan(meetings(on: day), in: context, now: now))?.isEmpty == false

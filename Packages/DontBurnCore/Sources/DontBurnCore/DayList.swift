@@ -57,24 +57,6 @@ public struct DayList {
             }
             return false
         }
-
-        /// The place among rows of the same start and end, in the order the
-        /// timeline lists its parts: meetings, entries, the running block,
-        /// time off, planned blocks, planned breaks, then free time.
-        var rank: Int {
-            switch kind {
-            case let .item(item):
-                switch item.kind {
-                case .meeting: 0
-                case .entry: 1
-                case .runningBlock: 2
-                }
-            case .offHours: 3
-            case .planned(.block), .pastPlanned: 4
-            case .planned(.plannedBreak): 5
-            case .free: 6
-            }
-        }
     }
 
     /// What an empty day says in one line.
@@ -112,8 +94,11 @@ public struct DayList {
 
     /// The day, from its midnight to the next.
     public let bounds: DateInterval
-    /// The rows, by start, then by end, then in the order of ``Row/rank``,
-    /// so rows that tie keep one order from one reading to the next.
+    /// The rows in the timeline's order, the one VoiceOver reads it in: by
+    /// start, and rows that start together in the order it draws them. Its
+    /// items come first, by end as ``DayTimeline/items`` has them, then its
+    /// time off, then the plan: blocks, breaks and free time, or a past
+    /// day's blocks, each in its plan's order. Whatever their ends.
     public let rows: [Row]
     /// Whether the day can be planned: today or a later day, not a past day.
     public let canPlan: Bool
@@ -148,10 +133,9 @@ public struct DayList {
             let start = min(max(interval.start, day.start), day.end)
             return Row(kind: kind, start: start, end: max(start, min(interval.end, day.end)))
         }
+        // The order `TodayTimeline.places(ofUnsorted:)` gives: by start, then where it is drawn.
         rows = (items + off + planned).enumerated()
-            .sorted { ($0.element.start, $0.element.end, $0.element.rank, $0.offset)
-                < ($1.element.start, $1.element.end, $1.element.rank, $1.offset)
-            }
+            .sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
             .map(\.element)
         bounds = day
         self.canPlan = canPlan
