@@ -125,6 +125,48 @@ func `with the note field focused, every number types into it`(key: Int) {
     #expect(BreakLengthKey.digit(9).intent(isNoteFocused: false, isRepeat: true, preselected: 5) == .passOn)
 }
 
+/// Every key "Break for" tells apart, each number from 0 to 9 among them.
+private let breakKeys: [BreakLengthKey] = (0 ... 9).map(BreakLengthKey.digit) + [.return, .escape, .other]
+
+@Test(arguments: breakKeys)
+func `while an input method composes in the field, every key goes to it, Return and Escape too`(key: BreakLengthKey) {
+    for isNoteFocused in [false, true] {
+        for isRepeat in [false, true] {
+            #expect(key.intent(isNoteFocused: isNoteFocused, isComposing: true, isRepeat: isRepeat, preselected: 15)
+                == .passOn)
+        }
+    }
+}
+
+@Test func `with no composing, the keys act as before`() {
+    #expect(BreakLengthKey.return.intent(isNoteFocused: true, isComposing: false, isRepeat: false, preselected: 15)
+        == .start(minutes: 15))
+    #expect(BreakLengthKey.escape.intent(isNoteFocused: true, isComposing: false, isRepeat: false, preselected: 15)
+        == .leaveNote)
+    #expect(BreakLengthKey.digit(1).intent(isNoteFocused: false, isComposing: false, isRepeat: false, preselected: 15)
+        == .start(minutes: 5))
+}
+
+// MARK: - Keys on the custom block form
+
+@Test func `on the custom block form, Return starts, Escape goes back, and every other key passes on`() {
+    #expect(CustomBlockKey.return.intent(isComposing: false, isRepeat: false) == .start)
+    #expect(CustomBlockKey.escape.intent(isComposing: false, isRepeat: false) == .goBack)
+    #expect(CustomBlockKey.other.intent(isComposing: false, isRepeat: false) == .passOn)
+}
+
+@Test func `on the custom block form, a held Return or Escape acts once, and a held letter still types`() {
+    #expect(CustomBlockKey.return.intent(isComposing: false, isRepeat: true) == .held)
+    #expect(CustomBlockKey.escape.intent(isComposing: false, isRepeat: true) == .held)
+    #expect(CustomBlockKey.other.intent(isComposing: false, isRepeat: true) == .passOn)
+}
+
+@Test(arguments: [CustomBlockKey.return, .escape, .other])
+func `on the custom block form, while an input method composes, every key goes to the field`(key: CustomBlockKey) {
+    #expect(key.intent(isComposing: true, isRepeat: false) == .passOn)
+    #expect(key.intent(isComposing: true, isRepeat: true) == .passOn)
+}
+
 @Test func `the lengths on the keys and the length read back are as they were before they moved`() {
     #expect(TimerEngine.breakLengthChoices.indices.map { TimerEngine.breakLength(onKey: $0 + 1) }
         == TimerEngine.breakLengthChoices)

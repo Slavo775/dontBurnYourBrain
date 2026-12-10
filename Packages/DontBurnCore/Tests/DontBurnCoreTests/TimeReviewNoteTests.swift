@@ -65,6 +65,21 @@ extension ReviewDesk {
     #expect(comment.utf16.count <= TimeReview.commentLimit)
 }
 
+@Test func `an entry made from the calendar gives no note, even once changed to work`() throws {
+    let desk = try ReviewDesk()
+    let meeting = try desk.entry(0, 30, on: issue412, kind: .meeting, note: "Acme design review")
+    meeting.calendarEventKey = "acme-design-review"
+    meeting.kind = .work
+    try desk.entry(30, 60, on: issue412, note: "Review the checkout PR")
+    let alone = try desk.entry(60, 90, on: issue415, kind: .meeting, note: "Globex planning")
+    alone.calendarEventKey = "globex-planning"
+    alone.kind = .work
+    try desk.context.save()
+
+    #expect(try desk.row("ACM-412").comment == "Review the checkout PR")
+    #expect(try desk.row("ACM-415").comment == "")
+}
+
 @Test func `his own comment wins over the notes`() throws {
     let desk = try ReviewDesk()
     try desk.entry(0, 30, on: issue412, note: "Review the checkout PR")
@@ -152,4 +167,81 @@ extension ReviewDesk {
     #expect(try desk.changeCount() == 1)
     #expect(try desk.push("ACM-412").sentComment == "Checkout fixed")
     #expect(try desk.row("ACM-412").comment == "Checkout fixed")
+}
+
+/// The changes kept in the store, read from a new context, each as `minutes comment`.
+private func storedChanges(_ desk: ReviewDesk) throws -> [String] {
+    try ModelContext(desk.issues.desk.container).fetch(FetchDescriptor<ReviewChange>()).map {
+        "\($0.minutes.map(String.init) ?? "-") \($0.comment)"
+    }
+}
+
+@MainActor
+@Test(arguments: [IssueTrackerError.noPermission, .unreachable, .notFound, .signInRefused, .busy])
+func `a refused add leaves no change, and the row offers the notes again`(error: IssueTrackerError) async throws {
+    let desk = try ReviewDesk()
+    let tracker = WorklogTracker()
+    try desk.entry(0, 60, on: issue412, note: "Review the checkout PR")
+    tracker.fail("add ACM-412", with: error)
+
+    try await desk.sendDay(through: tracker)
+
+    #expect(try !desk.push("ACM-412").isOutcomeUnknown)
+    #expect(try desk.push("ACM-412").failure == WorklogFailure(error))
+    #expect(try storedChanges(desk).isEmpty)
+    #expect(try desk.row("ACM-412").comment == "Review the checkout PR")
+}
+
+@MainActor
+@Test func `a refused add gives his own comment back, and a change made only for the time keeps no comment`(
+) async throws {
+    let desk = try ReviewDesk()
+    let tracker = WorklogTracker()
+    try desk.entry(0, 60, on: issue412, note: "Review the checkout PR")
+    try desk.entry(60, 90, on: issue415, note: "Currency fix")
+    try desk.row("ACM-412").keep(comment: "Checkout fixed", in: desk.context)
+    try desk.row("ACM-415").keep(45 * 60, in: desk.context)
+    tracker.fail("add ACM-412", with: IssueTrackerError.unreachable)
+    tracker.fail("add ACM-415", with: IssueTrackerError.noPermission)
+
+    let steps = try await desk.sendDay(through: tracker)
+
+    #expect(steps.map(\.comment) == ["Checkout fixed", "Currency fix"])
+    #expect(try storedChanges(desk).sorted() == ["- Checkout fixed", "45 "])
+    #expect(try desk.row("ACM-412").comment == "Checkout fixed")
+    #expect(try desk.row("ACM-415").comment == "Currency fix")
+    #expect(try desk.row("ACM-415").ownTime == 45 * 60)
+}
+
+@MainActor
+@Test func `an add with no answer keeps the comment as sent, since the worklog may be there`() async throws {
+    let desk = try ReviewDesk()
+    let tracker = WorklogTracker()
+    try desk.entry(0, 60, on: issue412, note: "Review the checkout PR")
+    tracker.loseAnswer(toAdd: "ACM-412")
+
+    try await desk.sendDay(through: tracker)
+
+    #expect(try desk.push("ACM-412").isOutcomeUnknown)
+    #expect(try storedChanges(desk) == ["- Review the checkout PR"])
+    #expect(try desk.row("ACM-412").comment == "Review the checkout PR")
+}
+
+@MainActor
+@Test(arguments: [IssueTrackerError.noAnswer, .unexpectedResponse])
+func `an add whose outcome is unknown keeps the comment as sent`(error: IssueTrackerError) async throws {
+    let desk = try ReviewDesk()
+    let tracker = WorklogTracker()
+    try desk.entry(0, 60, on: issue412, note: "Review the checkout PR")
+    try desk.row("ACM-412").keep(45 * 60, in: desk.context)
+    tracker.fail("add ACM-412", with: error)
+
+    try await desk.sendDay(through: tracker)
+
+    #expect(try desk.push("ACM-412").isOutcomeUnknown)
+    #expect(try storedChanges(desk) == ["45 Review the checkout PR"])
+    #expect(try desk.row("ACM-412").comment == "Review the checkout PR")
+
+    try desk.entry(60, 70, on: issue412, note: "Something else")
+    #expect(try desk.row("ACM-412").comment == "Review the checkout PR")
 }
