@@ -2168,12 +2168,35 @@
     "Start now" : {
 
     },
+    "Start now runs %@." : {
+
+    },
+    "Start the planned %@ block %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start the planned %1$@ block %2$@"
+          }
+        }
+      }
+    },
     "Start the planned %@ block for %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "Start the planned %1$@ block for %2$@"
+          }
+        }
+      }
+    },
+    "Start the planned %@ block until %@, %@ of %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start the planned %1$@ block until %2$@, %3$@ of %4$@, %5$@"
           }
         }
       }
@@ -3096,6 +3119,16 @@
     },
     "until %@" : {
 
+    },
+    "until %@, %@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "until %1$@, %2$@ of %3$@"
+          }
+        }
+      }
     },
     "“%@” already belongs to %@." : {
       "localizations" : {

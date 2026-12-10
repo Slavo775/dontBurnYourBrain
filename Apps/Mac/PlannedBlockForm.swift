@@ -103,7 +103,7 @@ struct PlannedBlockForm: View {
             TextField("Note", text: $draft.name, prompt: Text("Add a note"))
             DatePicker("Start", selection: $draft.start, displayedComponents: .hourAndMinute)
             lengthRow
-            PlannedBlockNotes(draft: draft, planning: planning, cuts: subject.isNew ? planning.cuts(of: draft) : [])
+            PlannedBlockNotes(draft: draft, planning: planning, isNew: subject.isNew)
             if let refusal {
                 Text(verbatim: refusal)
                     .foregroundStyle(Color.bad)

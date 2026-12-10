@@ -32,19 +32,28 @@ public struct DuePlan {
     public let plan: DayPlan
     /// Today's time off, read at the plan's moment.
     let dayOff: DayOff
+    /// When work last went on before the plan's moment, see
+    /// ``PlannedLength/lastWorked(before:in:)``.
+    let lastWorked: Date?
 
-    /// The plan `plan` with today's time off `dayOff`, both read at the same moment.
-    public init(_ plan: DayPlan, dayOff: DayOff) {
+    /// The plan `plan` with today's time off `dayOff`, both read at the same
+    /// moment, and `lastWorked`, when work last went on before it as
+    /// ``PlannedLength/lastWorked(before:in:)`` reads it, `nil` for none.
+    public init(_ plan: DayPlan, dayOff: DayOff, lastWorked: Date? = nil) {
         self.plan = plan
         self.dayOff = dayOff
+        self.lastWorked = lastWorked
     }
 
     /// Today's plan read from `context` at the moment `dayOff` was read at,
     /// around the meetings that count in it, or none without a calendar, in
-    /// `calendar`.
+    /// `calendar`, with when work last went on before that moment.
     public init(_ dayOff: DayOff, in context: ModelContext, calendar: Calendar) throws {
         let day = dayOff.meetings ?? MeetingDay(dayOff.now, in: calendar, events: [], choices: CalendarChoices([]))
-        try self.init(DayPlan(day, in: context, now: dayOff.now), dayOff: dayOff)
+        try self.init(
+            DayPlan(day, in: context, now: dayOff.now), dayOff: dayOff,
+            lastWorked: PlannedLength.lastWorked(before: dayOff.now, in: context),
+        )
     }
 
     /// The moment it was read at.
@@ -87,6 +96,32 @@ public struct DuePlan {
     /// The planned breaks that may still be offered: those never started.
     private var breaksOffered: [TimeBlock] {
         plan.breaks.filter { !$0.isStarted }
+    }
+
+    /// How long the planned `block` runs when started at ``now``, as
+    /// ``TimerEngine/start(planned:at:)`` gives it: the length the panel,
+    /// its "Today" and the command bar offer. A planned break keeps its own
+    /// length, so this is for blocks alone.
+    public func length(of block: TimeBlock) -> PlannedLength {
+        length(plannedFrom: block.plannedStart, minutes: block.plannedMinutes)
+    }
+
+    /// How long a block planned from `start` for `minutes` runs when started
+    /// at ``now``, as ``length(of:)`` says, such as one changed in its form
+    /// that Start now saves first.
+    public func length(plannedFrom start: Date, minutes: Int) -> PlannedLength {
+        PlannedLength(plannedStart: start, plannedMinutes: minutes, startingAt: now, lastWorked: lastWorked)
+    }
+
+    /// When the length of a due block's start changes: when the pause
+    /// passes ``PlannedLength/pauseLimit`` while a block is due, and, after
+    /// such a pause, each time the due block's planned end comes a minute nearer.
+    private var lengthChanges: [Date] {
+        let pauseEnd = lastWorked.map { $0.addingTimeInterval(PlannedLength.pauseLimit) }
+        let pauseEnds = pauseEnd.map { end in plan.blocks.contains { $0.isDue(at: end) } ? [end] : [] } ?? []
+        guard let due = plan.due, PlannedLength.isLongPause(since: lastWorked, at: now) else { return pauseEnds }
+        let minutes = length(of: due).minutes
+        return pauseEnds + [due.plannedInterval.end.addingTimeInterval(-TimeInterval(minutes - 1) * 60)]
     }
 
     /// The item the compact panel's "Nothing running" page offers above its
@@ -158,11 +193,12 @@ public struct DuePlan {
     }
 
     /// The next moment after `moment` when what the plan offers or announces
-    /// changes: a planned block's or a break's start or end, or an
-    /// announcement. `nil` when none lies ahead today.
+    /// changes: a planned block's or a break's start or end, an
+    /// announcement, or a change of the length a due block's start gives, see
+    /// ``length(of:)``, as seen from ``now``. `nil` when none lies ahead today.
     public func nextChange(after moment: Date) -> Date? {
         let items = plan.blocks.map(\.plannedInterval) + breaksOffered.map(\.plannedInterval)
-        let moments = items.flatMap { [$0.start, $0.end] } + announcements.map(\.date)
+        let moments = items.flatMap { [$0.start, $0.end] } + announcements.map(\.date) + lengthChanges
         return moments.filter { $0 > moment }.min()
     }
 

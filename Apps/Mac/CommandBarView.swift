@@ -40,6 +40,7 @@ struct CommandBarView: View {
                         ResultRow(
                             result: result,
                             now: model.countdown.now,
+                            plan: model.countdown.plan,
                             isSelected: index == model.selection,
                             takesCommandReturn: index == commandReturn && index != model.selection,
                             hasFailed: index == model.failedSelection,
@@ -77,6 +78,8 @@ private struct ResultRow: View {
     let result: BarResult
     /// The moment a planned block is said due or next at.
     let now: Date
+    /// Today's plan, which says how long a planned block's start runs, or `nil` without a store.
+    let plan: DuePlan?
     let isSelected: Bool
     let takesCommandReturn: Bool
     let hasFailed: Bool
@@ -187,7 +190,11 @@ private struct ResultRow: View {
         case .endBlock: String(localized: "End block")
         case .takeDayOff, .takeBackDayOff: dayOffTitle(result.action) ?? ""
         case let .startPlanned(block):
-            String(localized: "Start the planned \(workspaceName) block for \(blockLength(block.plannedMinutes))")
+            if let shortened = plan.flatMap({ shortenedLength($0.length(of: block)) }) {
+                String(localized: "Start the planned \(workspaceName) block \(shortened)")
+            } else {
+                String(localized: "Start the planned \(workspaceName) block for \(blockLength(block.plannedMinutes))")
+            }
         }
     }
 
