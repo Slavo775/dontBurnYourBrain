@@ -73,6 +73,12 @@ final class PanelNavigation {
     /// The issue the custom block names, or `nil` for none.
     var customIssue: Issue?
 
+    /// The custom block's note, empty for none.
+    var customNote = ""
+
+    /// The note "Break for" starts its break with, empty for none.
+    var breakNote = ""
+
     /// Whether the custom block form was opened from "Start a block anyway"
     /// on a day off. Its Start then asks nothing more, since that was the confirmation.
     private(set) var isStartingAnyway = false
@@ -101,6 +107,7 @@ final class PanelNavigation {
         customPreset = workspaces.first?.focusPreset?.id
         customProject = nil
         customIssue = nil
+        customNote = ""
         issuePicker = nil
         page = .customBlock
     }
