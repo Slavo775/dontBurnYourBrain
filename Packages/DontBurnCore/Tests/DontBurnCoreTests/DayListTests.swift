@@ -133,3 +133,21 @@ func `with no calendar the list has no meetings and no time off, and every other
         "0:00–0:30 planned Acme", "0:30–0:00 free",
     ])
 }
+
+@Test func `rows that start together keep the timeline's order, items and time off before the plan`() throws {
+    // The sample's history plan: on Thursday 8 January 2026, Globex planned 13:30 for 90 minutes and ran 13:30–15:30.
+    let history = try SampleDay(now: local(1, 15, 9, 41, second: 30), timeOff: nil, plan: .history, calendar: false)
+    let past = try history.shown(-7)
+    // A block left at a meeting's start, as a meeting moved later leaves one.
+    let desk = try Desk()
+    try desk.stored(desk.acme, monday(10), 30)
+    let events = [calendarEvent("Acme weekly", monday(10), monday(11))]
+    let day = try DeskDay(desk, events, at: monday(8))
+    let planning = try PlanningDay(day.meetings, workingHours: nineToFive, in: desk.context, now: monday(8))
+    let list = DayList(day.timeline, planning: planning)
+
+    #expect(rowLines(of: past.list) == past.timeline)
+    #expect(rowLines(of: past.list)[3 ... 4] == ["13:30–15:30 entry Globex work", "13:30–15:00 planned Globex"])
+    #expect(rowLines(of: list) == timelineLines(day.timeline, planning: planning))
+    #expect(rowLines(of: list)[1 ... 2] == ["10:00–11:00 meeting Acme weekly", "10:00–10:30 planned Acme"])
+}
