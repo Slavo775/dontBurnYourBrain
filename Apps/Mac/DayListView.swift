@@ -66,9 +66,10 @@ struct DayListView: View {
                     subject: subject, planning: planning, context: context, fixedTime: fixedTime,
                     lastBreakMinutes: countdown?.lastBreakMinutes,
                     add: { draft in
-                        let added = try DayPlanner(context: context)
-                            .add(draft, on: planning.plan.day, now: fixedTime ?? .now)
-                        chosen = DayList.rowID(of: added)
+                        // As the timeline's form: Add splits the planned blocks in the way, as its title says.
+                        let insertion = try DayPlanner(context: context)
+                            .insert(draft, on: planning.plan.day, now: fixedTime ?? .now)
+                        chosen = DayList.rowID(of: insertion.item)
                     },
                     onChange: onPlan,
                 )
