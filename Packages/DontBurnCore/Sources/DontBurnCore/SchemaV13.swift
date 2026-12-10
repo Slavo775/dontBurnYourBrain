@@ -8,7 +8,7 @@ import SwiftData
 // are. Version 1's sync rules hold, and every name is permanent once sync
 // is live.
 
-/// The thirteenth version of the data model.
+/// The thirteenth version of the data model, a step on the way to version 14.
 public enum SchemaV13: VersionedSchema {
     /// The version number of this schema.
     public static let versionIdentifier = Schema.Version(13, 0, 0)
@@ -22,21 +22,3 @@ public enum SchemaV13: VersionedSchema {
         ]
     }
 }
-
-// The names the rest of the package and the app use for the models of
-// version 13, the current one, which version 12 defines.
-
-/// A separate area of work. See ``SchemaV12/Workspace``.
-public typealias Workspace = SchemaV12.Workspace
-/// A piece of work inside a workspace. See ``SchemaV12/Project``.
-public typealias Project = SchemaV12.Project
-/// One item on the day plan, a workspace's block or a break. See ``SchemaV12/TimeBlock``.
-public typealias TimeBlock = SchemaV12.TimeBlock
-/// One real interval of tracked time. See ``SchemaV12/TimeEntry``.
-public typealias TimeEntry = SchemaV12.TimeEntry
-/// A rhythm of focus intervals and breaks. See ``SchemaV12/FocusPreset``.
-public typealias FocusPreset = SchemaV12.FocusPreset
-/// One account in an issue tracker. See ``SchemaV12/TrackerAccount``.
-public typealias TrackerAccount = SchemaV12.TrackerAccount
-/// A block's or an entry's link to one issue. See ``SchemaV12/IssueLink``.
-public typealias IssueLink = SchemaV12.IssueLink

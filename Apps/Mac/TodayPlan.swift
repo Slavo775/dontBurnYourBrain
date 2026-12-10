@@ -57,6 +57,9 @@ struct TimelinePlan {
                 return (selection.start, selection.end)
             }
             return openings.first { .opening($0.id) == item }.map { ($0.interval.start, $0.interval.end) }
+        case .meeting:
+            // The timeline finds its meetings itself.
+            return nil
         }
     }
 
@@ -89,15 +92,13 @@ struct TodayPlan: View {
     let timeline: DayTimeline
     let planning: PlanningDay
     let now: Date
-    /// The workspaces "Add as meeting" offers for a calendar with none.
-    let workspaces: [Workspace]
     let context: ModelContext
     let fixedTime: Date?
-    let addMeeting: (CalendarEvent, UUID) -> Void
     /// Called after each change of the plan he asks for, done or refused.
     let onPlan: () -> Void
 
     @Environment(Countdown.self) private var countdown: Countdown?
+    @Environment(\.meetingActions) private var meetingActions
     @State private var refusal: String?
     /// The open form, of a planned item or of a new one, or `nil`.
     @State private var form: PlannedBlockForm.Subject?
@@ -109,7 +110,9 @@ struct TodayPlan: View {
         let layout = isNarrow
             ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
         layout {
-            TodayTimeline(timeline: timeline, now: now, workspaces: workspaces, addMeeting: addMeeting, plan: plan)
+            TodayTimeline(timeline: timeline, now: now, plan: plan)
+                // A meeting's button chooses it, as its key does.
+                .environment(\.meetingActions, meetingActions?.choosing { choice.choose($0) })
                 // Where the keys choose and change the plan. With Keyboard navigation off Tab never
                 // leaves the sidebar, so the timeline takes the focus when it shows and when its day
                 // changes, and keeps it: the day changes within the same timeline. Nothing is chosen
@@ -224,6 +227,8 @@ struct TodayPlan: View {
                 form = .edit(item)
             case let .add(item):
                 form = .new(item)
+            case let .meeting(step, offer):
+                meetingActions?.take(step, offer)
             }
         } catch {
             planned(refusing: error)
@@ -363,8 +368,7 @@ private func planPreview() -> some View {
               )
         else { return nil }
         return TodayPlan(
-            timeline: timeline, planning: planning, now: now, workspaces: [], context: context, fixedTime: now,
-            addMeeting: { _, _ in }, onPlan: {},
+            timeline: timeline, planning: planning, now: now, context: context, fixedTime: now, onPlan: {},
         )
     }
     .frame(width: 760, height: 560)

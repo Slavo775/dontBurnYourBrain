@@ -102,13 +102,18 @@ struct MeetingNote: View {
 
 /// The expanded panel's "Today", under the four actions: the running block,
 /// the meetings and the planned blocks and breaks still ahead, each with its
-/// start and its length. A click on a planned item starts it. Left out with
-/// neither a calendar to read nor a planned item ahead.
+/// start and its length. A click on a planned item starts it. A meeting that
+/// has not started offers "Count for Acme", and a counted one "Remove from
+/// tracked time", which asks first in place of the list, each in its menu
+/// and as a VoiceOver action, see ``MeetingOffers``. Left out with neither a
+/// calendar to read nor a planned item ahead.
 struct PanelTodayList: View {
     let countdown: Countdown
     let navigation: PanelNavigation
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+    /// The meeting whose removal from tracked time waits for a yes, or `nil`.
+    @State private var removing: TrackedMeeting?
 
     // ponytail: a fixed cut, with no "more" row. The window shows the whole day.
     /// The most rows shown, so the timer's column keeps its height.
@@ -126,7 +131,14 @@ struct PanelTodayList: View {
                     .padding(.bottom, 4)
                     .accessibilityAddTraits(.isHeader)
                 let rows = ahead(today: today, choices: calendars?.choices ?? CalendarChoices([]), in: context)
-                if rows.isEmpty {
+                if let removing {
+                    PanelRemoveQuestion(tracked: removing) {
+                        self.removing = nil
+                        MeetingActions.remove(removing, context: context, at: countdown.now) { countdown.reschedule() }
+                    } cancel: {
+                        self.removing = nil
+                    }
+                } else if rows.isEmpty {
                     Text("No more meetings today")
                         .font(.system(size: 12))
                         .foregroundStyle(Color.muted)
@@ -135,7 +147,7 @@ struct PanelTodayList: View {
                 ForEach(rows.prefix(Self.rowLimit)) { row in
                     switch row {
                     case let .item(item):
-                        PanelTodayRow(item: item)
+                        PanelTodayRow(item: item, actions: actions(in: context))
                     case let .planned(block):
                         PanelPlannedRow(item: .block(block), countdown: countdown, navigation: navigation)
                     case let .plannedBreak(plannedBreak):
@@ -144,6 +156,17 @@ struct PanelTodayList: View {
                 }
             }
         }
+    }
+
+    /// The meeting steps of the panel on the store of `context`: count, and
+    /// remove after the question in place of the list. A meeting ahead is
+    /// never over, so it is never added here, and its menu stands in for
+    /// the keys' question.
+    private func actions(in context: ModelContext) -> MeetingActions {
+        MeetingActions(
+            context: context, now: { countdown.now }, confirm: { removing = $0 }, ask: { _, _ in },
+            onChange: { countdown.reschedule() },
+        )
     }
 
     /// What is still ahead at the countdown's moment, the planned blocks and
@@ -165,9 +188,11 @@ struct PanelTodayList: View {
 
 /// One row of the panel's "Today", as the prototype's `m-ev`: the start, a
 /// bar in the workspace's color or grey for a meeting, the title over what it
-/// is, and the length. Times are muted at 12 pt, the title at 13 pt.
+/// is, and the length. Times are muted at 12 pt, the title at 13 pt. A
+/// meeting's steps are in its menu and its VoiceOver actions.
 private struct PanelTodayRow: View {
     let item: DayTimeline.Item
+    let actions: MeetingActions
 
     var body: some View {
         HStack(spacing: 10) {
@@ -197,8 +222,16 @@ private struct PanelTodayRow: View {
                 .fixedSize()
         }
         .padding(.vertical, 5)
+        .contentShape(Rectangle())
+        .contextMenu { button?.menuItems }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.spokenLabel)
+        .accessibilityActions { button?.actions }
+    }
+
+    /// The steps of a meeting that offers one, or `nil`.
+    private var button: AddMeeting? {
+        item.offer.flatMap { AddMeeting($0, actions: actions) }
     }
 }
 
@@ -232,9 +265,13 @@ extension DayTimeline.Item {
     /// calendar" for a calendar of a workspace, otherwise "Meeting", and
     /// "Globex calendar, not counted" while its workspace is off, or
     /// "Meeting, not counted" with no workspace while every workspace is.
+    /// "Counted for Acme" once a meeting slot counts it in Acme's plan.
     private var meetingSource: Text {
         if !isCounted {
             return workspace.map { Text("\($0.name.shownName) calendar, not counted") } ?? Text("Meeting, not counted")
+        }
+        if let countedFor = offer?.countedFor {
+            return Text("Counted for \(countedFor.name.shownName)")
         }
         return workspace.map { Text("\($0.name.shownName) calendar") } ?? Text("Meeting")
     }
@@ -288,11 +325,15 @@ extension DayTimeline.Item {
         return workspace?.color.color ?? Color.muted
     }
 
-    /// What VoiceOver reads: what it is, its start and end, and its title.
+    /// What VoiceOver reads: what it is, its start and end, and its title,
+    /// and "counted for Acme" once a meeting slot counts it.
     var spokenLabel: Text {
         switch kind {
         case let .meeting(meeting):
             let from = timeOfDay(meeting.start), until = timeOfDay(meeting.end)
+            if let countedFor = offer?.countedFor {
+                return Text("Meeting from \(from) to \(until), \(title), counted for \(countedFor.name.shownName)")
+            }
             if let workspace, !isCounted {
                 return Text("Meeting from \(from) to \(until), \(title), \(workspace.name.shownName), not counted")
             }

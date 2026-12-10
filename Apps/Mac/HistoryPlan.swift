@@ -70,7 +70,7 @@ struct HistoryPlanView: View {
         let layout = isNarrow
             ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
         layout {
-            TodayTimeline(timeline: timeline, now: now, workspaces: [], addMeeting: { _, _ in }, past: past)
+            TodayTimeline(timeline: timeline, now: now, past: past)
                 // A new timeline when the layout changes, so it scrolls to its working day again.
                 // The narrow layout kept the wide one's offset, and showed the night.
                 .id(isNarrow)

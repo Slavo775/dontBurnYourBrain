@@ -48,6 +48,10 @@ public struct DayTimeline {
         /// off at the time, see ``TimeOffDay/counts(_:)``, which Today marks
         /// "not counted". Always `true` for an entry and the running block.
         public var isCounted = true
+        /// What a meeting that counts offers at the timeline's moment, see
+        /// ``MeetingOffers``. `nil` for a meeting that is not counted, an
+        /// entry and the running block.
+        public var offer: MeetingOffer?
 
         /// The meeting's or the running block's whole length, past the day's
         /// ends too, or an entry's length on the day.
@@ -115,15 +119,18 @@ public struct DayTimeline {
         let thisDay = meetings?.bounds == bounds ? meetings : nil
         // A meeting he worked anyway during counts.
         let timeOff = try thisDay.map { try TimeOffDay($0, in: context).withoutWorkedAnyway }
+        let offers = try timeOff.map { try MeetingOffers($0, in: context, now: now) }
         for meeting in thisDay?.meetings ?? [] {
-            try items.append(Item(
+            let offer = offers?.offer(for: meeting)
+            items.append(Item(
                 kind: .meeting(meeting),
                 start: max(meeting.start, bounds.start),
                 end: min(meeting.end, bounds.end),
                 workspace: choices.workspaceID(of: meeting).flatMap { workspaces[$0] },
                 id: "meeting \(meeting.id) \(meeting.start.timeIntervalSinceReferenceDate)",
-                isNotTracked: (timeOff?.counts(meeting) ?? true) && engine.offers(meeting, at: now),
+                isNotTracked: offer?.step == .add,
                 isCounted: timeOff?.counts(meeting) ?? true,
+                offer: offer,
             ))
         }
         let runningID = running?.persistentModelID

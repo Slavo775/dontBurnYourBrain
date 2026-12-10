@@ -73,6 +73,7 @@ struct DayView: View {
         }
         .onGeometryChange(for: Bool.self) { $0.size.width < 560 } action: { isNarrow = $0 }
         .modifier(LaterMeetings(day: shown.laterDay(at: now, in: .current), meetings: $laterMeetings))
+        .modifier(MeetingDesk(context: context, fixedTime: fixedTime, onChange: onChange))
         .sheet(item: $form) { mode in
             EntryForm(mode: mode, context: context, fixedTime: fixedTime, onChange: onChange)
         }
@@ -242,10 +243,7 @@ struct DayView: View {
                 choices: calendars?.choices ?? CalendarChoices([]), in: context, now: now, calendar: .current,
                 workingHours: hours,
             )
-            return TodayPlan(
-                timeline: timeline, planning: planning, now: now, workspaces: workspaces, context: context,
-                fixedTime: fixedTime, addMeeting: add,
-            ) {
+            return TodayPlan(timeline: timeline, planning: planning, now: now, context: context, fixedTime: fixedTime) {
                 picksList = false
                 planChanges += 1
                 onChange()
@@ -255,18 +253,6 @@ struct DayView: View {
                 .error("Could not read the day's plan: \(error.localizedDescription)")
             return nil
         }
-    }
-
-    /// Takes `meeting` as meeting entries now, in the workspace `workspaceID`.
-    private func add(_ meeting: CalendarEvent, in workspaceID: UUID) {
-        do {
-            try TimerEngine(context: context).take(meeting, in: workspaceID, at: fixedTime ?? .now)
-        } catch {
-            // The error alone, never the meeting's title.
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not add a meeting: \(error.localizedDescription)")
-        }
-        onChange()
     }
 
     private func delete(_ entry: TimeEntry) {
@@ -299,8 +285,8 @@ private extension DayView {
         }
     }
 
-    /// The active workspaces, in their order, that "Add as meeting" offers for
-    /// a calendar with none, or none once the reason they could not be read is logged.
+    /// The active workspaces, in their order, or none once the reason they
+    /// could not be read is logged.
     var workspaces: [Workspace] {
         do {
             return try WorkspaceRoster(context: context).activeWorkspaces()

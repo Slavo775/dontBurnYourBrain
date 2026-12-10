@@ -2,19 +2,33 @@ import DontBurnCore
 import SwiftData
 import SwiftUI
 
-/// "Add as meeting" on a meeting that was not tracked: one click in its
-/// calendar's workspace, or a menu of workspaces for a calendar with none.
+/// A meeting's button: "Add as meeting" on a meeting that was not tracked,
+/// "Count for Acme" on one that has not started, each one click in its
+/// workspace or a menu of workspaces when it has none, or "Remove from
+/// tracked time" on one that was added or counted, which asks first.
 ///
 /// A small neutral button, as the prototype's `m-btn` on a tinted strip
 /// (`m-ooo`): the surface color, a 1 pt outline, ink text. The menu says so
-/// with a chevron. In a narrow lane it says only "Add", so the title stays.
+/// with a chevron. In a narrow lane it says only "Add", "Count" or
+/// "Remove", so the title stays.
 struct AddMeeting: View {
     let workspace: Workspace?
     let workspaces: [Workspace]
     let add: (UUID) -> Void
     var isCompact = false
+    /// What the button does: add or count in a workspace, or remove.
+    var step = MeetingStep.add
+    /// "Remove from tracked time", which the button asks for on
+    /// ``MeetingStep/remove``, and the item's actions and menu offer beside
+    /// add, or `nil` when there is nothing to take back.
+    var remove: (() -> Void)?
 
-    /// The same, saying only "Add".
+    /// "Remove from tracked time", asked for with `remove`.
+    static func removing(_ remove: @escaping () -> Void) -> Self {
+        Self(workspace: nil, workspaces: [], add: { _ in }, step: .remove, remove: remove)
+    }
+
+    /// The same, saying only "Add", "Count" or "Remove".
     var compact: Self {
         var compact = self
         compact.isCompact = true
@@ -23,7 +37,9 @@ struct AddMeeting: View {
 
     var body: some View {
         Group {
-            if let workspace {
+            if step == .remove {
+                Button { remove?() } label: { label(isMenu: false) }
+            } else if let workspace {
                 Button { add(workspace.id) } label: { label(isMenu: false) }
             } else {
                 Menu {
@@ -40,12 +56,30 @@ struct AddMeeting: View {
         .buttonStyle(.plain)
         .fixedSize()
         // The whole words on the short one, and no tag where the button says them.
-        .help(isCompact ? Text("Add as meeting") : Text(verbatim: ""))
+        .help(isCompact ? fullTitle : Text(verbatim: ""))
+    }
+
+    /// What the button says in full.
+    private var fullTitle: Text {
+        switch step {
+        case .add: Text("Add as meeting")
+        case .count: workspace.map { Text("Count for \($0.name.shownName)") } ?? Text("Count for…")
+        case .remove: Text("Remove from tracked time")
+        }
+    }
+
+    /// What a short button says.
+    private var shortTitle: Text {
+        switch step {
+        case .add: Text("Add")
+        case .count: Text("Count")
+        case .remove: Text("Remove")
+        }
     }
 
     private func label(isMenu: Bool) -> some View {
         HStack(spacing: 4) {
-            Text(isCompact ? "Add" : "Add as meeting")
+            isCompact ? shortTitle : fullTitle
             if isMenu {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .bold))
@@ -54,6 +88,7 @@ struct AddMeeting: View {
         }
         .font(.system(size: 12, weight: .medium))
         .foregroundStyle(Color.ink)
+        .lineLimit(1)
         .padding(.horizontal, 7)
         .frame(height: 16)
         .background(Color.surface, in: .rect(cornerRadius: 5))
@@ -63,16 +98,74 @@ struct AddMeeting: View {
         .contentShape(.rect(cornerRadius: 5))
     }
 
-    /// The same, as VoiceOver's actions on the item, which reads as one.
+    /// The same, as VoiceOver's actions on the item, which reads as one:
+    /// the step, then "Remove from tracked time" when it is offered beside it.
     @ViewBuilder var actions: some View {
-        if let workspace {
-            Button("Add as meeting") { add(workspace.id) }
-        } else {
-            // SwiftUI hands these actions to the accessibility API last first,
-            // so the reversed list reads in the workspaces' order from Settings.
-            ForEach(workspaces.reversed()) { workspace in
-                Button("Add as meeting in \(workspace.name.shownName)") { add(workspace.id) }
+        // SwiftUI hands these actions to the accessibility API last first,
+        // so they are written in reverse, and read in the order of Settings.
+        if let remove, step != .remove {
+            Button("Remove from tracked time", action: remove)
+        }
+        switch step {
+        case .add:
+            if let workspace {
+                Button("Add as meeting") { add(workspace.id) }
+            } else {
+                ForEach(workspaces.reversed()) { workspace in
+                    Button("Add as meeting in \(workspace.name.shownName)") { add(workspace.id) }
+                }
             }
+        case .count:
+            ForEach((workspace.map { [$0] } ?? workspaces).reversed()) { workspace in
+                Button("Count for \(workspace.name.shownName)") { add(workspace.id) }
+            }
+        case .remove:
+            Button("Remove from tracked time") { remove?() }
+        }
+    }
+
+    /// The same, as the item's context menu: each step in the order of
+    /// Settings, then "Remove from tracked time" when it is offered beside it.
+    @ViewBuilder var menuItems: some View {
+        switch step {
+        case .add:
+            if let workspace {
+                Button("Add as meeting") { add(workspace.id) }
+            } else {
+                ForEach(workspaces) { workspace in
+                    Button("Add as meeting in \(workspace.name.shownName)") { add(workspace.id) }
+                }
+            }
+        case .count:
+            ForEach(workspace.map { [$0] } ?? workspaces) { workspace in
+                Button("Count for \(workspace.name.shownName)") { add(workspace.id) }
+            }
+        case .remove:
+            Button("Remove from tracked time…") { remove?() }
+        }
+        if let remove, step != .remove {
+            Button("Remove from tracked time…", action: remove)
+        }
+    }
+}
+
+extension AddMeeting {
+    /// The button `offer` shows, its steps taken by `actions`, or `nil` when
+    /// it offers nothing.
+    init?(_ offer: MeetingOffer, actions: MeetingActions) {
+        let meeting = offer.meeting
+        let remove = offer.canRemove ? { actions.remove(meeting) } : nil
+        switch offer.step {
+        case .add:
+            self.init(workspace: offer.workspace, workspaces: offer.choices, add: { actions.add(meeting, $0) })
+            self.remove = remove
+        case .count:
+            self.init(workspace: offer.workspace, workspaces: offer.choices, add: { actions.count(meeting, $0) })
+            step = .count
+        case .remove:
+            self = .removing { actions.remove(meeting) }
+        case nil:
+            return nil
         }
     }
 }
@@ -87,9 +180,13 @@ struct AddMeeting: View {
         if let acme = workspaces.first {
             AddMeeting(workspace: acme, workspaces: workspaces) { _ in }
             AddMeeting(workspace: acme, workspaces: workspaces) { _ in }.compact
+            AddMeeting(workspace: acme, workspaces: workspaces, add: { _ in }, step: .count)
         }
         AddMeeting(workspace: nil, workspaces: workspaces) { _ in }
         AddMeeting(workspace: nil, workspaces: workspaces) { _ in }.compact
+        AddMeeting(workspace: nil, workspaces: workspaces, add: { _ in }, step: .count)
+        AddMeeting.removing {}
+        AddMeeting.removing {}.compact
     }
     .padding(20)
     .background(Color.muted.opacity(0.14))

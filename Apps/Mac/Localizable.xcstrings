@@ -690,6 +690,9 @@
     "Add as meeting in %@" : {
 
     },
+    "Add as meeting in which workspace?" : {
+
+    },
     "Add block…" : {
 
     },
@@ -994,6 +997,21 @@
 
     },
     "Copy the text for your assistant" : {
+
+    },
+    "Count" : {
+
+    },
+    "Count for %@" : {
+
+    },
+    "Count for which workspace?" : {
+
+    },
+    "Count for…" : {
+
+    },
+    "Counted for %@" : {
 
     },
     "Create a preset" : {
@@ -1329,6 +1347,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Meeting from %1$@ to %2$@, %3$@, %4$@, not counted"
+          }
+        }
+      }
+    },
+    "Meeting from %@ to %@, %@, counted for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Meeting from %1$@ to %2$@, %3$@, counted for %4$@"
           }
         }
       }
@@ -1673,6 +1701,9 @@
     "Page" : {
 
     },
+    "Part of it was already sent as a worklog, and nothing is taken back from the tracker." : {
+
+    },
     "Paste the token" : {
 
     },
@@ -1821,6 +1852,15 @@
 
     },
     "Remove break" : {
+
+    },
+    "Remove from tracked time" : {
+
+    },
+    "Remove from tracked time?" : {
+
+    },
+    "Remove from tracked time…" : {
 
     },
     "Remove this account" : {
@@ -2322,6 +2362,26 @@
     "The last %lld days" : {
 
     },
+    "The meeting from %@ to %@ in %@ is not tracked any longer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The meeting from %1$@ to %2$@ in %3$@ is not tracked any longer."
+          }
+        }
+      }
+    },
+    "The meeting from %@ to %@ is not tracked any longer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The meeting from %1$@ to %2$@ is not tracked any longer."
+          }
+        }
+      }
+    },
     "The plan could not be changed." : {
 
     },
@@ -2478,6 +2538,9 @@
 
     },
     "Time review" : {
+
+    },
+    "Time taken from a block becomes work in it again. The calendar does not change." : {
 
     },
     "Time to stop or start the next one." : {
