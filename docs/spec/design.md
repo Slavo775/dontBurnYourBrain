@@ -575,7 +575,7 @@ Built on card #133, in `Apps/Mac/TodayPlan.swift`, `PlanItems.swift`, `PlannedBl
   - **The Add button** names what happens: "Add and split Acme", "Add and shorten Acme", "Add and replace Acme" or "Add and change 2 blocks".
   - **Refused.** A meeting, a planned break or the running block in the way. For the running block the line reads "Acme is running until 15:44. Use Switch to change to another workspace." A running block is never split.
   - **The workspace the form opens on.** After I, "Insert here…" or "Insert…", the first active workspace other than the block's own, in the order of Settings, and the block's own only when no other active one is left. A workspace that is off at that time still comes first, with its "is off at this time" note. A drag over a block, and free time, keep the first choice above.
-  - **Undo.** ⌘Z, Edit ▸ Undo, undoes an insert. It is the first undo in the app and covers inserts only, and SwiftData's automatic undo stays off. It puts the block back as it was, re-created when it was replaced, and removes the copy and the new item. It is refused, with nothing changed and "The plan changed since, so this can't be undone." in the timeline's refusal line, when the records changed since, when a replaced block's workspace is gone, or when another planned item now sits where the block would go back. The snapshot lives in memory only, and is dropped when Today leaves the main window and when Today shows another day. `PlanChoice.undo(_:planner:now:)` and `DayPlanner.undo(_:now:)` hold the rule.
+  - **Undo.** ⌘Z, Edit ▸ Undo, undoes an insert. It is the first undo in the app and covers inserts only, and SwiftData's automatic undo stays off. It puts the block back as it was, re-created when it was replaced, and removes the copy and the new item. It is refused, with nothing changed and "The plan changed since, so this can't be undone." in the refusal line of the timeline or of the list, when the records changed since, when a replaced block's workspace is gone, or when another planned item now sits where the block would go back. The snapshot lives in memory only, and is dropped when Today leaves the main window and when Today shows another day. The list's form (see "What the list shows") registers the same undo, and `UndoManager.registerInsert` in `Apps/Mac/PlanInsert.swift` holds it for both. `PlanChoice.undo(_:planner:now:)` and `DayPlanner.undo(_:now:)` hold the rule.
   - **Out of scope.** A meeting is never split. Two planned blocks are not merged back by hand: undo covers a mistake.
 - **Planned breaks.** A planned break is a `TimeBlock` of kind break (start, minutes, its name as the note, no workspace), the same model as a block since card #173. A started one is done, never running. It covers its time on the plan and refuses an overlap with a meeting, a block or another break, as a block does.
   - It is drawn muted, with the cup, and its name, or "Break", with its length.
@@ -758,7 +758,7 @@ What card #147 builds. The agents' time on an issue, offered for logging. The ru
 
 ### What phase 1 builds
 
-A list of the day's entries instead of the timeline, and corrections by hand. The rules live in `DayLog` and `EntryEditor` in `DontBurnCore`.
+A list of the day instead of the timeline, and corrections by hand. The rules for the entries live in `DayLog` and `EntryEditor` in `DontBurnCore`. What the list shows lives in `DayList`, see "What the list shows" below.
 
 - **Opening.** ⌘O in the compact panel closes the panel and opens the window, once per press. The right-click menu has "Open the window" on ⌘O. The app stays an accessory app with no Dock icon. The window follows `-DontBurnAppearance`.
 - **The sidebar** is 210 pt and holds Today and History, and since card 110 Time review. Card 60 added last week's totals at its bottom ([below](#what-phase-2-builds)). The timeline came with card 128, see [The timeline in Today](#the-timeline-in-today), and Sessions comes with its phase.
@@ -766,14 +766,43 @@ A list of the day's entries instead of the timeline, and corrections by hand. Th
 - **Lengths** are whole minutes, rounded down per entry, and every total is the sum of the rows.
 - **The running entry** reads "21:31–now" and counts up.
 - **An entry across midnight** shows on both days with its part, "23:30–0:00" and "0:00–0:30", and is stored once.
-- **Nothing on the day:** "Nothing tracked" alone, with no table, as in Week and Month.
+- **Nothing on the day:** the table is left out, as in Week and Month, and one muted line stands in the middle. See "What the list shows" below.
 - **Editing.** A click on a row edits it, and its context menu has Edit…, Split… and Delete…. Split… came with card 60 ([below](#what-phase-2-builds)). The sheet has Start, End, Workspace, Kind and Note. Kind offers work and break, plus meeting for a meeting. The workspace picker lists the active workspaces, plus the entry's own one if it is archived. Changing the workspace clears the entry's project.
 - **Add (+)** stores a manual entry with no block. It starts as the latest free half hour before now on Today, and the latest free hour ending by 10:00 on an earlier day.
 - **Delete** asks once.
 - **Refusals.** Every change is checked, and a refused one shows its sentence in the `bad` color: no workspace, an end not after the start, an end in the future, or an overlap with another entry, the running one counted up to now.
-- **A running block's entries**, paused ones included, take only a note and cannot be deleted until the block ends, because the timer derives the block's end from the gaps between them. This is the owner's decision.
+- **A running block's entries**, paused ones included, take only a note and cannot be deleted until the block ends, because the timer derives the block's end from the gaps between them. This is the owner's decision. Since card #175 the block is one row in the list, in place of its entries, as on the timeline. So on Today their note-only Edit cannot be reached.
 - **A past day** in Today, which History's Day showed before card #174, takes the same corrections.
 - **Without a store** the window says "The data could not be opened".
+
+#### What the list shows
+
+Since card #175 the List shows the same day as the timeline, as rows, in `Apps/Mac/DayListView.swift` and `DayListRow.swift`, fed by `DayList` in `DontBurnCore`. A later day is never an empty page. These are the owner's decisions on card #175.
+
+- **The columns** stay: Time, Workspace, Kind, Length and Note. Each kind of row carries its timeline cue.
+  - An entry is as before.
+  - The running block is one row in place of its own entries. Kind says "running", "paused" or "on a break", and Note says how long is left.
+  - A planned block has a dashed dot and reads "planned", or "missed" once its time has passed. Its length is muted. Its Note shows the project or issue, then the block's note.
+  - A planned break has the cup and reads "planned", or "taken".
+  - A meeting has a grey dot and the calendar's workspace, or a muted "no workspace". It reads "meeting", "not tracked" or "not counted", and a meeting that does not count is hatched. A meeting that is not tracked has "Add as meeting".
+  - Time off for part of a day has the away door, is hatched, and reads "off".
+  - Free time is a quiet, muted "Free" row.
+- **The order** is the timeline's: by start, then by the order the timeline draws its parts in (entries and meetings, time off, then the plan's blocks, breaks and openings). The rule is in `DayList`, next to `DayTimeline`.
+- **The totals table** stays above the rows when the day has tracked time.
+- **An empty day** shows one muted line when it has no rows apart from free time: "Nothing planned for <weekday>. Draw on the timeline." for today and a later day, and "Nothing tracked on <weekday>." for a past day.
+- **Keys.** Return, Space and a click do the same.
+  - On an entry they open Edit.
+  - On a planned block or break they open its form.
+  - On a free row they open the plan form at the start of the opening, with no length drawn.
+  - On a meeting, time off, the running block and a past day's plan they do nothing.
+  - Delete and Fn-Delete ask "Delete this entry?" on an entry, and do nothing on a note-only one. On a planned block or break they remove it at once, and nothing stays chosen. A refused removal says why in one line at the bottom, which VoiceOver reads. Elsewhere they do nothing.
+- **Adding to a planned block.** The list's new-item form adds through `DayPlanner.insert`, as the timeline does. When planned blocks are in the way, the form says "Add and split / shorten / replace …", and Add does that. See [Insert into a planned block](#insert-into-a-planned-block) for the rules.
+- **Undo.** ⌘Z, Edit ▸ Undo Insert, undoes an insert made from the list's form, through the same code as the timeline. It is offered only when the insert cut a planned block. After the undo nothing is chosen. A refused undo says why in the list's refusal line, the one at the bottom that also shows a refused removal. The undo is dropped when the day changes or the list closes, and there is no redo.
+- **A past day** shows its meetings and its plan, and its planned rows are read only. Its entries can still be edited.
+- **No calendar:** there are no meeting rows and no time-off rows.
+- **VoiceOver** reads each row with the timeline's wording, in the same order. A free row has the actions "Add block…" and "Add break…", and a meeting that is not tracked has "Add as meeting" or "Add as meeting in <workspace>".
+- **Without a readable day.** If the day's plan or timeline cannot be read, the page says "The entries could not be read", entries included.
+- **Known limits.** A planned block's note about working hours is not shown in the list, only on the timeline. At 601 pt the list cuts its Length column (card #183). "Insert here…", the key I and VoiceOver's "Insert…" are not offered on the list's rows yet (Backlog card #197).
 
 ### What phase 2 builds
 

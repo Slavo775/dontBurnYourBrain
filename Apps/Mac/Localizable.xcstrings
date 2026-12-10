@@ -125,6 +125,9 @@
         }
       }
     },
+    "%@ left" : {
+
+    },
     "%@ less than tracked" : {
 
     },
@@ -708,9 +711,6 @@
     "Add an account in System Settings → Internet Accounts, with Calendars on." : {
 
     },
-    "Add an entry by hand with the + button." : {
-
-    },
     "Add an issue" : {
 
     },
@@ -1197,6 +1197,9 @@
     "Found in %@" : {
 
     },
+    "Free" : {
+
+    },
     "Free for the rest of the day" : {
 
     },
@@ -1584,6 +1587,9 @@
     "Nothing is running." : {
 
     },
+    "Nothing planned for %@. Draw on the timeline." : {
+
+    },
     "Nothing proposed" : {
 
     },
@@ -1603,6 +1609,9 @@
 
     },
     "Nothing tracked" : {
+
+    },
+    "Nothing tracked on %@." : {
 
     },
     "Nothing was removed from the file" : {
@@ -2935,6 +2944,9 @@
     "macOS runs this copy from a temporary place, so a hook would stop working. Move the app to Applications, then open it again." : {
 
     },
+    "meeting" : {
+
+    },
     "midnight" : {
 
     },
@@ -2951,6 +2963,9 @@
 
     },
     "no breaks" : {
+
+    },
+    "no workspace" : {
 
     },
     "not counted" : {
@@ -2978,6 +2993,9 @@
 
     },
     "now" : {
+
+    },
+    "off" : {
 
     },
     "on a break" : {

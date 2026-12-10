@@ -134,21 +134,7 @@ struct TodayPlan: View {
                 }
                 .overlay(alignment: .bottom) {
                     if let refusal {
-                        Label {
-                            Text(verbatim: refusal)
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Color.bad)
-                        }
-                        .font(.system(size: 12.5))
-                        .lineLimit(1)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(.regularMaterial, in: .capsule)
-                        .overlay {
-                            Capsule().strokeBorder(Color.line)
-                        }
-                        .padding(.bottom, 10)
+                        PlanRefusalLine(reason: refusal)
                     }
                 }
             if let summary {
@@ -176,13 +162,7 @@ struct TodayPlan: View {
                     let insertion = try choice.add(
                         draft, on: planning, planner: DayPlanner(context: context), now: fixedTime ?? .now,
                     )
-                    // ⌘Z undoes an insert that cut a planned block, and nothing else in the app.
-                    if insertion.changesBlocks {
-                        undoManager?.registerUndo(withTarget: choice) { choice in
-                            act { try choice.undo(insertion, planner: $0, now: $1) }
-                        }
-                        undoManager?.setActionName(String(localized: "Insert"))
-                    }
+                    undoManager?.registerInsert(insertion, on: choice, act: act)
                 },
                 onChange: onPlan,
             )

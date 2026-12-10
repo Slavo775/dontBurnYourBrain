@@ -88,7 +88,7 @@ struct OpeningItem: View {
 }
 
 /// How long `interval` is, in whole minutes, as "30 min" or "1 hr, 30 min".
-private func freeLength(_ interval: DateInterval) -> String {
+func freeLength(_ interval: DateInterval) -> String {
     Duration.seconds(Int(interval.duration) / 60 * 60)
         .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
 }
