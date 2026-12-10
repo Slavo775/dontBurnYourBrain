@@ -6,9 +6,11 @@ import SwiftUI
 /// ``EntryColumns``, with its timeline item's cue in the Workspace column
 /// and its timeline words in Kind, so planned and done never look alike:
 ///
-/// - a meeting: a grey dot, its workspace or "no workspace", "meeting",
-///   "not tracked" or "not counted", its title as the note, and "Add as
-///   meeting" at the end where the timeline has it;
+/// - a meeting: a grey dot, its workspace or "no workspace", or "Counted
+///   for Acme" once a meeting slot counts it, "meeting", "not tracked" or
+///   "not counted", its title as the note, and its button at the end as on
+///   the timeline, "Add as meeting", "Count for Acme" or "Remove from
+///   tracked time";
 /// - the running block: its workspace, "running", "paused" or "on a
 ///   break", and the time left as the note;
 /// - a planned block: a dashed dot, "planned" or "missed", its project or
@@ -24,7 +26,7 @@ import SwiftUI
 struct DayListRow: View {
     let row: DayList.Row
     let now: Date
-    /// "Add as meeting" at the row's end, or `nil`.
+    /// A meeting's button at the row's end, Add, Count or Remove, or `nil`.
     let adding: AddMeeting?
 
     var body: some View {
@@ -100,12 +102,16 @@ struct DayListRow: View {
         }
     }
 
-    /// The name in the Workspace column: the workspace's, a break's, or "Free".
+    /// The name in the Workspace column: the workspace's, a break's, or
+    /// "Free". A counted meeting says whose plan counts it, as the timeline does.
     @ViewBuilder
     private var name: some View {
         switch row.kind {
         case let .item(item):
-            if let workspace = item.workspace {
+            if let countedFor = item.offer?.countedFor {
+                Text("Counted for \(countedFor.name.shownName)")
+                    .foregroundStyle(Color.ink)
+            } else if let workspace = item.workspace {
                 Text(verbatim: workspace.name.shownName)
                     .foregroundStyle(Color.ink)
             } else {

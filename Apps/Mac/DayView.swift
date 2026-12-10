@@ -230,8 +230,7 @@ struct DayView: View {
     /// the plan of today or a later day, or `nil` for an earlier day.
     private func list(_ list: DayList, log: DayLog, planning: PlanningDay?, at now: Date) -> DayListView {
         DayListView(
-            list: list, log: log, planning: planning, now: now, workspaces: workspaces, context: context,
-            fixedTime: fixedTime,
+            list: list, log: log, planning: planning, now: now, context: context, fixedTime: fixedTime,
             entries: EntryActions(
                 edit: { form = .edit($0) }, split: { splitting = $0 }, delete: { deleting = $0 },
             ),

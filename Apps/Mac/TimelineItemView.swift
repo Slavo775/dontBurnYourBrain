@@ -20,6 +20,8 @@ struct TimelineItemView: View {
     let height: CGFloat
     /// A meeting's button at its end, Add, Count or Remove, or `nil`.
     let adding: AddMeeting?
+    /// Whether the timeline's keys chose it, which VoiceOver says.
+    var isChosen = false
 
     /// The height of the line of text, at 12.5 pt.
     private static let lineHeight: CGFloat = 15
@@ -97,6 +99,8 @@ struct TimelineItemView: View {
         // The whole note, which the item may cut or have no room for.
         .help(Text(verbatim: note ?? ""))
         .accessibilityElement(children: .ignore)
+        // On the element VoiceOver reads, so it says what the arrow keys chose, as on a planned block.
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
         .accessibilityLabel(spokenLabel(note: note))
         .accessibilityActions {
             if let adding {

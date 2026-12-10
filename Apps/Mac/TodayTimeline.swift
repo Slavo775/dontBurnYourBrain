@@ -117,12 +117,12 @@ struct TodayTimeline: View {
                 let slot = slot(from: item.start, to: ends[index], in: places[index], width: itemWidth(index))
                 let elapsed = elapsed(of: item)
                 let adding = adding(item)
+                let isChosen = isChosen(item)
                 TimelineItemView(
                     item: item, status: status(of: item), elapsed: elapsed, height: slot.height, adding: adding,
+                    isChosen: isChosen,
                 )
-                .overlay { FocusOutline(isFocused: isChosen(item), height: slot.height) }
-                // So VoiceOver says what the arrow keys chose, as on a planned block.
-                .accessibilityAddTraits(isChosen(item) ? .isSelected : [])
+                .overlay { FocusOutline(isFocused: isChosen, height: slot.height) }
                 .contextMenu { adding?.menuItems }
                 .frame(width: slot.width, height: slot.height)
                 .offset(x: slot.minX, y: slot.minY)

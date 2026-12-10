@@ -156,6 +156,8 @@ struct MeetingDesk: ViewModifier {
                         (asking.step == .count ? actions.count : actions.add)(asking.offer.meeting, workspace.id)
                     }
                 }
+                // Without it macOS adds "OK", which reads as a choice.
+                Button("Cancel", role: .cancel) {}
             } message: { asking in
                 // The keys chose the meeting, so the question names it, as the remove confirmation does.
                 let meeting = asking.offer.meeting

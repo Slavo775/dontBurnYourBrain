@@ -184,8 +184,8 @@ public final class PlanChoice {
     /// for the arrow keys and Escape, which act as on any item.
     private static func outcome(of intent: Intent, on meeting: MeetingOffer) -> Outcome? {
         switch intent {
-        case .open: meeting.step.map { $0 == .remove ? .ignored : .meeting($0, meeting) } ?? .ignored
-        case .remove: meeting.canRemove ? .meeting(.remove, meeting) : .ignored
+        case .open: meeting.stepOnReturn.map { .meeting($0, meeting) } ?? .ignored
+        case .remove: meeting.stepOnDelete.map { .meeting($0, meeting) } ?? .ignored
         case .moveEarlier, .moveLater, .shorter, .longer, .insert: .ignored
         case .previous, .next, .dismiss: nil
         }

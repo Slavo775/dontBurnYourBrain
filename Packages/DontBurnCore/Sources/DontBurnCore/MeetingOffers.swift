@@ -43,6 +43,19 @@ public struct MeetingOffer {
     public var canRemove: Bool {
         isAdded || countedFor != nil
     }
+
+    /// What Return takes on the chosen meeting, on the timeline and in its
+    /// list: its button's add or count, or `nil` when its button removes,
+    /// which only Delete asks for, or it offers nothing.
+    public var stepOnReturn: MeetingStep? {
+        step == .remove ? nil : step
+    }
+
+    /// What Delete takes on the chosen meeting: remove from tracked time
+    /// once that takes something back, see ``canRemove``, otherwise `nil`.
+    public var stepOnDelete: MeetingStep? {
+        canRemove ? .remove : nil
+    }
 }
 
 /// What each meeting of one day that counts offers at a moment: "Add as
