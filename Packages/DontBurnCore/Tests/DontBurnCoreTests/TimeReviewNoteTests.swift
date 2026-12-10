@@ -317,7 +317,7 @@ func `a time or a left out he sets while a refused add is out stays, and only th
 
 @MainActor
 @Test(.timeLimit(.minutes(1)))
-func `a comment he changes while a refused add of his own comment is out stays, not the one before`() async throws {
+func `on a change he had, a comment he writes while a refused add is out stays, not the one before`() async throws {
     let desk = try ReviewDesk()
     try desk.entry(0, 60, on: issue412, note: "Review the checkout PR")
     try desk.row("ACM-412").keep(45 * 60, in: desk.context)
