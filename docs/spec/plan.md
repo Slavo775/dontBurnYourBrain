@@ -103,7 +103,7 @@ The owner's decisions are in [decisions.md](decisions.md#phase-6-sync-the-iphone
 - One repository: the iPhone app lives in `Apps/iOS`, and both apps use the model and rules in `DontBurnCore`
 - Sync through SwiftData and CloudKit's private database, one container for Mac and iPhone. Each device reads and writes only its local store, so the app works offline. Plan B is `CKSyncEngine`, chosen by the first measuring card
 - Test sync early in signed builds, because it can work from Xcode and still fail in a distributed build. The same for the Focus button's Apple events, which phase 0 never sent from a signed, hardened build
-- Conflicts: iCloud's last writer wins per field, plus the app's rules: of two running blocks the later start wins, an end wins over an open entry, and records created twice are merged when read
+- Conflicts: iCloud's last writer wins per field, plus the app's rules: of two running blocks the later start wins, an end wins over a resume, and the open entry closes at the block's end; records created twice are merged when read
 - The day's working hours move from the Mac's defaults into synced data
 - iPhone app: Now, Today, History and Log in a tab bar, Settings as a sheet, working offline
 - Live Activity and Dynamic Island with a StandBy layout. Local notifications with actions. Siri and Shortcuts through the same App Intents

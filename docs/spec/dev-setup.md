@@ -23,6 +23,8 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 - Make an app record in App Store Connect for TestFlight. TestFlight builds are uploaded by the maintainer from Xcode, never by agents.
 - Deploy the schema to Production in the CloudKit Console before the first Release build, as [../process/releases.md](../process/releases.md#icloud) says.
 
+A clone without a signing team still builds, passes the check and runs with sync off, as rule 7 of [CLAUDE.md](../../CLAUDE.md) says. Cards #156, #157 and #158 show how, and the Tester checks it.
+
 Agents build and test the iPhone app only in the Simulator. Sync between real devices is the owner's own check, with the Dev build on his iPhone, because it needs his iCloud.
 
 ### Command line tools

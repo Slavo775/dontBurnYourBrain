@@ -101,8 +101,8 @@ The maintainer runs `./scripts/install-release` when a version is tagged, or whe
 
 ## iCloud
 
-- One container for Mac and iPhone. Dev and Release are kept apart by CloudKit's two environments: Dev builds use Development, Release and TestFlight builds use Production.
-- Each variant has its own App Group on the phone, derived from its bundle identifier as `group.<bundle identifier>` ([rules/releases.md](../../rules/releases.md) rule 4). The iPhone's store lives in its container, in the folder named after the bundle identifier, so the app and its Live Activity extension read the same store.
+- One container for Mac and iPhone. Dev and Release are kept apart by CloudKit's two environments: Dev builds use Development, Release and TestFlight builds use Production. Until phase 8, `install-release` signs the Mac's Release build for development, and CloudKit then uses Development unless the entitlement `com.apple.developer.icloud-container-environment` says Production. Cards #157 and #170 make the Mac's Release build use Production, so it meets the TestFlight iPhone.
+- Each variant has its own App Group on the phone, derived from its bundle identifier as `group.<bundle identifier>` ([rules/releases.md](../../rules/releases.md) rule 4). The iPhone's store lives in its container, in the folder named after the app's bundle identifier. The Live Activity extension has its own identifier, but it uses the app's App Group and folder, so the app and its Live Activity extension read the same store.
 - Dev data on the Mac syncs with Dev on the phone, and real data with real data. The two never meet.
 - **Before a release whose data model changed,** the schema is deployed to Production in the CloudKit Console. Production only accepts additions: a field or a model can never be renamed or removed there. The maintainer does this deployment himself.
 
