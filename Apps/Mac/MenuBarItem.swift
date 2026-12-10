@@ -251,13 +251,13 @@ final class Countdown {
     }
 
     /// Starts the planned `plannedBreak` now, through
-    /// ``TimerEngine/start(planned:at:)``: whatever runs ends first, and a
+    /// ``TimerEngine/start(plannedBreak:at:)``: whatever runs ends first, and a
     /// break with nothing running of its planned length starts, counted from
     /// now. A break removed from the plan is refused, which
     /// ``lastStepFailed`` then says. It leaves the remembered length alone.
-    func start(planned plannedBreak: PlannedBreak) {
+    func start(plannedBreak: TimeBlock) {
         act("take a break from the plan") { engine, now in
-            try changeBreak(with: engine, at: now) { $0 = try engine.start(planned: plannedBreak, at: now) }
+            try changeBreak(with: engine, at: now) { $0 = try engine.start(plannedBreak: plannedBreak, at: now) }
         }
         askPermissionInPanel()
     }

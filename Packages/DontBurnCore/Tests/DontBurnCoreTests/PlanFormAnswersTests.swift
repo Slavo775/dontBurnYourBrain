@@ -179,7 +179,7 @@ private func click(_ start: Date, isBreak: Bool = false) -> NewPlanItem {
     let desk = try Desk()
     let lunch = try desk.addBreak(monday(12), 60)
     let before = try desk.planningDay(at: monday(12, 5)).summary()
-    _ = try TimerEngine(context: desk.context).start(planned: lunch, at: monday(12, 5))
+    _ = try TimerEngine(context: desk.context).start(plannedBreak: lunch, at: monday(12, 5))
 
     let day = try desk.planningDay(at: monday(12, 10))
     let summary = try day.summary()

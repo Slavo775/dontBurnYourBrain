@@ -102,12 +102,13 @@ public struct DayPlan {
     public let day: MeetingDay
     /// The moment the plan was read at.
     public let now: Date
-    /// The planned blocks that lie at least partly inside the day, by planned
-    /// start. Missed ones stay, as the plan keeps them.
+    /// The planned blocks of workspaces, kind work, that lie at least partly
+    /// inside the day, by planned start. Missed ones stay, as the plan keeps them.
     public let blocks: [TimeBlock]
-    /// The planned breaks that lie at least partly inside the day, by
-    /// planned start, started ones too, as the plan keeps them.
-    public let breaks: [PlannedBreak]
+    /// The planned breaks, blocks of kind break, that lie at least partly
+    /// inside the day, by planned start, started ones too, as the plan keeps
+    /// them. A block of a kind this version does not know is in neither list.
+    public let breaks: [TimeBlock]
     /// The time the running block takes, from its start to its planned end at
     /// ``now`` as ``TimerEngine`` derives it, so a pause moves its end later,
     /// or `nil` when no block runs.
@@ -121,19 +122,21 @@ public struct DayPlan {
     /// Reading changes nothing: a block past its end is not settled here.
     public init(_ day: MeetingDay, in context: ModelContext, now: Date) throws {
         let planned = TimeBlockState.planned.rawValue
+        let work = TimeEntryKind.work.rawValue
+        let pause = TimeEntryKind.break.rawValue
         let dayStart = day.bounds.start
         let dayEnd = day.bounds.end
         // ponytail: reads every planned block that starts before the day ends,
         // missed ones of earlier days too. Bound the start when they pile up.
         blocks = try context.fetch(FetchDescriptor<TimeBlock>(
-            predicate: #Predicate { $0.stateRaw == planned && $0.plannedStart < dayEnd },
+            predicate: #Predicate { $0.kindRaw == work && $0.stateRaw == planned && $0.plannedStart < dayEnd },
             sortBy: [SortDescriptor(\.plannedStart)],
         )).filter { $0.plannedStart >= dayStart || $0.plannedInterval.end > dayStart }
         // A break lies inside its day, at most 25 hours long, so one that
         // reaches into this day starts less than that before it.
         let earliest = dayStart.addingTimeInterval(-25 * 60 * 60)
-        breaks = try context.fetch(FetchDescriptor<PlannedBreak>(
-            predicate: #Predicate { $0.plannedStart < dayEnd && $0.plannedStart > earliest },
+        breaks = try context.fetch(FetchDescriptor<TimeBlock>(
+            predicate: #Predicate { $0.kindRaw == pause && $0.plannedStart < dayEnd && $0.plannedStart > earliest },
             sortBy: [SortDescriptor(\.plannedStart)],
         )).filter { $0.plannedStart >= dayStart || $0.plannedInterval.end > dayStart }
         let engine = TimerEngine(context: context)
@@ -164,18 +167,13 @@ public struct DayPlan {
         blocks.isEmpty && breaks.isEmpty
     }
 
-    /// What lies in the way of `block`'s planned time: the first meeting that
+    /// What lies in the way of `block`'s planned time, a planned block's or
+    /// a planned break's, leaving the item itself out: the first meeting that
     /// overlaps it, else the running block, else the first other planned
     /// block, else the first planned break, or `nil` when nothing does.
     /// Touching is not overlapping.
     public func obstacle(for block: TimeBlock) -> Obstacle? {
         obstacle(to: block.plannedInterval, ignoring: block.persistentModelID)
-    }
-
-    /// What lies in the way of `plannedBreak`'s planned time, as
-    /// ``obstacle(for:)`` checks a block's, leaving the break itself out.
-    public func obstacle(for plannedBreak: PlannedBreak) -> Obstacle? {
-        obstacle(to: plannedBreak.plannedInterval, ignoring: plannedBreak.persistentModelID)
     }
 
     /// What lies in the way of `interval`, as ``obstacle(for:)`` checks it,
@@ -251,8 +249,9 @@ private func overlap(_ start: Date, _ end: Date, _ interval: DateInterval) -> Bo
 }
 
 public extension TimeBlock {
-    /// Whether the block is planned and due at `moment`: from its planned
-    /// start until its planned end.
+    /// Whether the block, or the break, is planned and due at `moment`: from
+    /// its planned start until its planned end. A break that was started is
+    /// not planned any longer, so it is not due.
     ///
     /// Derived from the times and the stored state, never stored. The app
     /// only asks then. A block started by hand meanwhile leaves this one

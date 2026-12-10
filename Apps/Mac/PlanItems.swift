@@ -178,7 +178,7 @@ struct PlannedItemView: View {
     private var shownName: String {
         switch item {
         case let .block(block): block.workspace?.name.shownName ?? ""
-        case let .plannedBreak(plannedBreak): plannedBreak.shownName
+        case let .plannedBreak(plannedBreak): plannedBreak.breakName
         }
     }
 
@@ -212,8 +212,8 @@ struct PlannedItemView: View {
         case let .plannedBreak(plannedBreak):
             let from = timeOfDay(interval.start), until = timeOfDay(interval.end)
             return plannedBreak.isStarted
-                ? Text("\(plannedBreak.shownName) from \(from) to \(until), taken break")
-                : Text("\(plannedBreak.shownName) from \(from) to \(until), planned break")
+                ? Text("\(plannedBreak.breakName) from \(from) to \(until), taken break")
+                : Text("\(plannedBreak.breakName) from \(from) to \(until), planned break")
         }
     }
 

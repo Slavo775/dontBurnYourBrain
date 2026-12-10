@@ -269,12 +269,12 @@ public struct TimerEngine {
         return (block, status.state)
     }
 
-    /// Running blocks, oldest first. More than one only in a damaged store;
-    /// the newest counts as current and Start ends them all.
+    /// Running blocks of kind work, oldest first. More than one only in a damaged
+    /// store; the newest counts as current and Start ends them all.
     private func runningBlocks() throws -> [TimeBlock] {
-        let running = TimeBlockState.running.rawValue
+        let (running, work) = (TimeBlockState.running.rawValue, TimeEntryKind.work.rawValue)
         return try context.fetch(FetchDescriptor<TimeBlock>(
-            predicate: #Predicate { $0.stateRaw == running },
+            predicate: #Predicate { $0.stateRaw == running && $0.kindRaw == work },
             sortBy: [SortDescriptor(\.plannedStart)],
         ))
     }
@@ -386,11 +386,12 @@ public struct TimerEngine {
         return end
     }
 
-    /// A running entry in `block`, with its workspace and project, and the
-    /// issue of `other` or else the block's, so a break belongs to it too.
+    /// A running entry in `block`, with its workspace, project and, for work, note,
+    /// and the issue of `other` or else the block's, so a break belongs to it too.
     @discardableResult
     func begin(_ kind: TimeEntryKind, in block: TimeBlock, at start: Date, like other: TimeEntry? = nil) -> TimeEntry {
-        let entry = TimeEntry(workspace: block.workspace, start: start, end: nil, kind: kind, block: block)
+        let note = kind == .work ? block.note : ""
+        let entry = TimeEntry(workspace: block.workspace, start: start, end: nil, kind: kind, block: block, note: note)
         context.insert(entry)
         entry.project = block.project
         entry.issueLink = (other == nil ? block.issueLink : other?.issueLink)?.copied()

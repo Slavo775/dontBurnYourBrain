@@ -159,7 +159,7 @@ final class PanelNavigation {
             }
         case let .plannedBreak(plannedBreak):
             page = .main
-            countdown.start(planned: plannedBreak)
+            countdown.start(plannedBreak: plannedBreak)
             planStartFailed = countdown.lastStepFailed
         }
     }

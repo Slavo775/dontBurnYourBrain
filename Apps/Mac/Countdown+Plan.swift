@@ -60,7 +60,7 @@ extension Countdown {
                 alerts?.notifyPlanNotStarted(String(localized: "This block is no longer planned."))
             }
         case let .takeBreak(plannedBreak):
-            start(planned: plannedBreak)
+            start(plannedBreak: plannedBreak)
             if lastStepFailed {
                 alerts?.notifyPlanNotStarted(String(localized: "This break is no longer planned."))
             }

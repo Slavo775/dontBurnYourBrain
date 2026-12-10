@@ -177,7 +177,7 @@ public extension DayTimeline {
         /// A planned block of the day, due or still ahead.
         case planned(TimeBlock)
         /// A planned break of the day, never started, due or still ahead.
-        case plannedBreak(PlannedBreak)
+        case plannedBreak(TimeBlock)
 
         /// Where it starts: the item's start, or the planned start.
         public var start: Date {
@@ -212,7 +212,7 @@ public extension DayTimeline {
     /// planned and not over at `moment`, and the breaks of `breaks` never
     /// started and not over at `moment`, in time order. With no planned item
     /// it is ``ahead(of:)`` alone.
-    func rows(ahead moment: Date, planned: [TimeBlock], breaks: [PlannedBreak] = []) -> [Row] {
+    func rows(ahead moment: Date, planned: [TimeBlock], breaks: [TimeBlock] = []) -> [Row] {
         let blocks = planned.filter { $0.isPlanned && $0.plannedInterval.end > moment }.map(Row.planned)
         let pauses = breaks.filter { !$0.isStarted && $0.plannedInterval.end > moment }.map(Row.plannedBreak)
         return (ahead(of: moment).map(Row.item) + blocks + pauses).sorted { ($0.start, $0.end) < ($1.start, $1.end) }

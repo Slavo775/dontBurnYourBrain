@@ -23,7 +23,7 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 - Make an app record in App Store Connect for TestFlight. TestFlight builds are uploaded by the maintainer from Xcode, never by agents.
 - Deploy the schema to Production in the CloudKit Console before the first Release build, as [../process/releases.md](../process/releases.md#icloud) says.
 
-A clone without a signing team still builds, passes the check and runs with sync off, as rule 7 of [CLAUDE.md](../../CLAUDE.md) says. Cards #156, #157 and #158 show how, and the Tester checks it.
+A clone without a signing team still builds, passes the check and runs with sync off, as rule 7 of [CLAUDE.md](../../CLAUDE.md) says. Card #156 did this for signing, as "Signing with a team" below says. Cards #157 and #158 leave iCloud out of the Mac and the iPhone builds when there is no team, and the Tester checks it.
 
 Agents build and test the iPhone app only in the Simulator. Sync between real devices is the owner's own check, with the Dev build on his iPhone, because it needs his iCloud.
 
@@ -33,6 +33,22 @@ Agents build and test the iPhone app only in the Simulator. Sync between real de
 - `brew install swiftlint swiftformat xcbeautify xcodegen`
 - XcodeGen keeps the project definition in a small YAML file, which avoids merge pain in the generated Xcode project file and suits agent-written code.
 - The generated project stays out of git, so a pull never updates it. Run `xcodegen generate` after every pull or branch switch that adds, removes or renames files, before you build in Xcode or with `xcodebuild`.
+
+### Signing with a team
+
+Phase 6 (iCloud sync) needs a build signed with a paid team. Everything else builds, passes the check and runs without one, with iCloud left out. A clone without a paid team, or without `Local.xcconfig`, is signed to run locally.
+
+The owner puts two lines, always together, in the git-ignored `Local.xcconfig` in the root of the main checkout:
+
+```
+DEVELOPMENT_TEAM = <team ID>
+CODE_SIGN_IDENTITY = Apple Development
+```
+
+- Only builds in the main checkout take the team. A build in a worktree under `.worktrees/` never does, and `./scripts/check` always signs to run locally, whatever `Local.xcconfig` says.
+- The first team-signed build needs Xcode's automatic signing allowed once, to register the identifiers. The owner does that once in Xcode, or with the Dev build command plus `-allowProvisioningUpdates`. Agents never pass `-allowProvisioningUpdates`.
+- Team-signed builds from the main checkout and builds signed to run locally share one bundle identifier. When they take turns, macOS may ask for the Dev build's permissions again.
+- `./scripts/install-release` reads the same file, as [releases.md](../process/releases.md#on-the-mac) says.
 
 ### Launch arguments
 

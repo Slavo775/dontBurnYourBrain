@@ -20,7 +20,7 @@ public struct DuePlan {
         /// Start the block: it is still planned and due.
         case start(TimeBlock)
         /// Start the planned break: it is still on the plan, due and never started.
-        case takeBreak(PlannedBreak)
+        case takeBreak(TimeBlock)
         /// Start nothing: the block was removed, started, or moved so it is not due.
         case notDue
         /// Start nothing: the block's workspace is off now, and only a start
@@ -64,7 +64,7 @@ public struct DuePlan {
     /// The planned item offered, a block or a break: the one due at ``now``,
     /// the earliest when several are, else the next of today that has not
     /// started, or `nil`. A planned break that was started is not offered,
-    /// see ``SchemaV11/PlannedBreak/isDue(at:)``. Starting one early counts
+    /// see ``SchemaV12/TimeBlock/isDue(at:)``. Starting one early counts
     /// its length from the start, a break's too.
     public var offeredItem: PlannedItem? {
         let items = (plan.blocks.map(PlannedItem.block) + breaksOffered.map(PlannedItem.plannedBreak))
@@ -80,12 +80,12 @@ public struct DuePlan {
 
     /// The planned breaks never started that are not over at ``now``, due or
     /// still ahead, by planned start: the expanded panel's "Today" lists them.
-    public var breaksAhead: [PlannedBreak] {
+    public var breaksAhead: [TimeBlock] {
         breaksOffered.filter { $0.plannedInterval.end > now }
     }
 
     /// The planned breaks that may still be offered: those never started.
-    private var breaksOffered: [PlannedBreak] {
+    private var breaksOffered: [TimeBlock] {
         plan.breaks.filter { !$0.isStarted }
     }
 

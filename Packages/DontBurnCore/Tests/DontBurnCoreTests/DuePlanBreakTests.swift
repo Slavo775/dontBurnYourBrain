@@ -47,7 +47,7 @@ private func startLine(_ start: DuePlan.AlertStart) -> String {
     // Over and never started: neither due nor missed, and the next item is offered.
     #expect(try itemLine(duePlan(desk, at: monday(13)).offeredItem) == "Acme 15:00+45")
 
-    _ = try desk.engine.start(planned: lunch, at: monday(12, 5))
+    _ = try desk.engine.start(plannedBreak: lunch, at: monday(12, 5))
     #expect(try itemLine(duePlan(desk, at: monday(12, 6)).offeredItem) == "Acme 15:00+45")
     #expect(try duePlan(desk, at: monday(12, 6)).breaksAhead.isEmpty)
 
@@ -104,7 +104,7 @@ private func startLine(_ start: DuePlan.AlertStart) -> String {
     // Every workspace with a calendar off all day makes the day quiet.
     #expect(try duePlan(desk, [acmeAllDay, globexAllDay], at: monday(9)).announcements.isEmpty)
 
-    _ = try desk.engine.start(planned: lunch, at: monday(11, 50))
+    _ = try desk.engine.start(plannedBreak: lunch, at: monday(11, 50))
     #expect(try duePlan(desk, at: monday(9)).announcements.isEmpty)
 
     let walk = try desk.addBreak(monday(16), 30, "Walk")
@@ -113,7 +113,7 @@ private func startLine(_ start: DuePlan.AlertStart) -> String {
     #expect(try duePlan(desk, at: monday(9)).announcements.isEmpty)
     // The plan keeps it all the same.
     #expect(try breakLines(duePlan(desk, at: monday(9)).plan.breaks) == ["Lunch 12:00+60 started", "Walk 16:00+30"])
-    #expect(walk.startedAt == nil)
+    #expect(walk.state == .planned)
 }
 
 @Test func `a break never started stays on the plan after its end, neither due nor missed nor announced`() throws {
@@ -147,7 +147,7 @@ private func startLine(_ start: DuePlan.AlertStart) -> String {
 
     #expect(try duePlan(desk, at: monday(9)).nextChange(after: monday(9)) == monday(12))
     #expect(try duePlan(desk, at: monday(12)).nextChange(after: monday(12)) == monday(13))
-    _ = try desk.engine.start(planned: lunch, at: monday(12, 5))
+    _ = try desk.engine.start(plannedBreak: lunch, at: monday(12, 5))
     #expect(try duePlan(desk, at: monday(12, 5)).nextChange(after: monday(12, 5)) == nil)
 }
 
@@ -160,7 +160,7 @@ private func startLine(_ start: DuePlan.AlertStart) -> String {
     #expect(try startLine(duePlan(desk, at: monday(11, 59)).start(fromAlertOf: lunch.id)) == "notDue")
     #expect(try startLine(duePlan(desk, at: monday(13)).start(fromAlertOf: lunch.id)) == "notDue")
 
-    _ = try desk.engine.start(planned: lunch, at: monday(12, 5))
+    _ = try desk.engine.start(plannedBreak: lunch, at: monday(12, 5))
     #expect(try startLine(duePlan(desk, at: monday(12, 6)).start(fromAlertOf: lunch.id)) == "notDue")
 
     let walkID = walk.id

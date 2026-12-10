@@ -3,49 +3,27 @@ import SwiftData
 
 public extension DayPlanner {
     /// Plans a break from `start` for `minutes`, named `name`, on `day`, and
-    /// returns it. The name is trimmed, and may be empty.
+    /// returns it: a block of kind break with no workspace, its name as its
+    /// note. The name is trimmed, and may be empty.
     ///
     /// Checked as a block is, see ``add(_:at:minutes:project:issue:rhythm:on:now:)``.
     /// Throws a ``DayPlanError`` before changing anything.
     @discardableResult
     func addBreak(
         at start: Date, minutes: Int, name: String = "", on day: MeetingDay, now: Date,
-    ) throws -> PlannedBreak {
+    ) throws -> TimeBlock {
         try check(start, minutes: minutes, on: day, now: now, ignoring: nil)
-        let plannedBreak = PlannedBreak(plannedStart: start, plannedMinutes: minutes, name: name.trimmed)
+        let plannedBreak = TimeBlock(.break, plannedStart: start, plannedMinutes: minutes, note: name.trimmed)
         context.insert(plannedBreak)
         try context.save()
         return plannedBreak
     }
 
-    /// Moves `plannedBreak` to start at `start`, on `day`, keeping its length,
-    /// as ``move(_:to:on:now:)`` moves a block.
-    func move(_ plannedBreak: PlannedBreak, to start: Date, on day: MeetingDay, now: Date) throws {
-        let plannedBreak = try Self.stored(plannedBreak, in: context)
-        try check(
-            start, minutes: plannedBreak.plannedMinutes, on: day, now: now, ignoring: plannedBreak.persistentModelID,
-        )
-        plannedBreak.plannedStart = start
-        try context.save()
-    }
-
-    /// Changes `plannedBreak`'s length to `minutes`, keeping its start, on
-    /// `day`, as ``changeLength(of:to:on:now:)`` changes a block's.
-    func changeLength(of plannedBreak: PlannedBreak, to minutes: Int, on day: MeetingDay, now: Date) throws {
-        let plannedBreak = try Self.stored(plannedBreak, in: context)
-        try check(
-            plannedBreak.plannedStart, minutes: minutes, on: day, now: now,
-            ignoring: plannedBreak.persistentModelID, keepsStart: true,
-        )
-        plannedBreak.plannedMinutes = minutes
-        try context.save()
-    }
-
     /// Changes `plannedBreak` to the start, the length and the name of
     /// `draft`, on `day`, as ``change(_:to:on:now:)`` changes a block: a start
-    /// left as it was may have passed. The rest of `draft` is left alone.
-    /// Throws a ``DayPlanError`` before changing anything.
-    func change(_ plannedBreak: PlannedBreak, to draft: PlanDraft, on day: MeetingDay, now: Date) throws {
+    /// left as it was may have passed. The name becomes its note. The rest of
+    /// `draft` is left alone. Throws a ``DayPlanError`` before changing anything.
+    func change(_ plannedBreak: TimeBlock, to draft: PlanDraft, on day: MeetingDay, now: Date) throws {
         let plannedBreak = try Self.stored(plannedBreak, in: context)
         try check(
             draft.start, minutes: draft.minutes, on: day, now: now, ignoring: plannedBreak.persistentModelID,
@@ -53,25 +31,27 @@ public extension DayPlanner {
         )
         plannedBreak.plannedStart = draft.start
         plannedBreak.plannedMinutes = draft.minutes
-        plannedBreak.name = draft.name.trimmed
+        plannedBreak.note = draft.name.trimmed
         try context.save()
     }
 
-    /// Removes `plannedBreak` from the store, wherever it lies. A break with
-    /// nothing running that it started goes on. Throws
-    /// ``DayPlanError/breakNotPlanned`` for one already removed.
-    func remove(_ plannedBreak: PlannedBreak) throws {
-        try context.delete(Self.stored(plannedBreak, in: context))
-        try context.save()
+    /// `item` as `context` holds it, read again from the store, while the
+    /// plan may change it: a break, started or not, see ``stored(_:in:)``,
+    /// otherwise a block while it is planned, see ``planned(_:in:)``.
+    internal static func onPlan(_ item: TimeBlock, in context: ModelContext) throws -> TimeBlock {
+        try item.kind == .break ? stored(item, in: context) : planned(item, in: context)
     }
 
-    /// `plannedBreak` as `context` holds it, read again from the store.
-    /// Throws ``DayPlanError/breakNotPlanned`` when it was removed meanwhile, here
-    /// or in another context on this store.
-    internal static func stored(_ plannedBreak: PlannedBreak, in context: ModelContext) throws -> PlannedBreak {
+    /// `plannedBreak` as `context` holds it, read again from the store, when
+    /// it is a block of kind break there. Throws ``DayPlanError/breakNotPlanned``
+    /// when it was removed meanwhile, here or in another context on this store.
+    internal static func stored(_ plannedBreak: TimeBlock, in context: ModelContext) throws -> TimeBlock {
         let id = plannedBreak.id
-        guard let fresh = try context.fetch(FetchDescriptor<PlannedBreak>(predicate: #Predicate { $0.id == id })).first
-        else { throw DayPlanError.breakNotPlanned }
+        let pause = TimeEntryKind.break.rawValue
+        let found = try context.fetch(FetchDescriptor<TimeBlock>(predicate: #Predicate {
+            $0.id == id && $0.kindRaw == pause
+        }))
+        guard let fresh = found.first else { throw DayPlanError.breakNotPlanned }
         return fresh
     }
 }
@@ -81,14 +61,15 @@ public extension TimerEngine {
     /// nothing running it becomes, of its planned length counted from `now`.
     ///
     /// Whatever runs ends first, at the same instant, as a planned block's
-    /// start ends it. The break is marked started, so it is offered no more,
-    /// and stays on the plan. The returned break is the caller's to keep: it
-    /// is never stored as time. Read again from the store first, so one
-    /// removed or started meanwhile, here or in another context on this
-    /// store, is refused with ``DayPlanError/breakNotPlanned``, and one of zero
-    /// minutes or less, or longer than ``IdleBreak/maximumLength``, with
-    /// ``TimerEngineError/invalidMinutes``, both before anything changes.
-    func start(planned plannedBreak: PlannedBreak, at now: Date) throws -> IdleBreak {
+    /// start ends it. The break is marked done, never running, so it is
+    /// offered no more, and stays on the plan. The returned break is the
+    /// caller's to keep: it is never stored as time. Read again from the
+    /// store first, so one removed or started meanwhile, here or in another
+    /// context on this store, is refused with ``DayPlanError/breakNotPlanned``,
+    /// and one of zero minutes or less, or longer than
+    /// ``IdleBreak/maximumLength``, with ``TimerEngineError/invalidMinutes``,
+    /// both before anything changes.
+    func start(plannedBreak: TimeBlock, at now: Date) throws -> IdleBreak {
         let plannedBreak = try DayPlanner.stored(plannedBreak, in: context)
         guard !plannedBreak.isStarted else { throw DayPlanError.breakNotPlanned }
         let end = now.addingTimeInterval(TimeInterval(plannedBreak.plannedMinutes) * 60)
@@ -97,7 +78,7 @@ public extension TimerEngine {
         }
         try settle(at: now)
         _ = try endRunning(at: now)
-        plannedBreak.startedAt = now
+        plannedBreak.state = .done
         try context.save()
         return started
     }

@@ -280,7 +280,7 @@ struct PlannedBlockForm: View {
             }
             countdown.start(planned: block)
         case let .plannedBreak(plannedBreak):
-            countdown.start(planned: plannedBreak)
+            countdown.start(plannedBreak: plannedBreak)
         }
         onChange()
         if countdown.lastStepFailed {
@@ -378,7 +378,8 @@ private func editForm(_ find: (ModelContext, PlanningDay) throws -> PlannedItem?
 
 #Preview("Edit a block") {
     editForm { context, _ in
-        try context.fetch(FetchDescriptor<TimeBlock>()).first { $0.state == .planned }.map(PlannedItem.block)
+        try context.fetch(FetchDescriptor<TimeBlock>()).first { $0.state == .planned && $0.kind == .work }
+            .map(PlannedItem.block)
     }
 }
 
