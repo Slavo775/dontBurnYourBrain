@@ -66,9 +66,9 @@ public extension TimeBlock {
     }
 }
 
-/// A new item on the plan as its form adds it: a block of a workspace, with
-/// its project, issue and rhythm, or a break with its name. See
-/// ``DayPlanner/add(_:on:now:)``.
+/// A new item on the plan as its form adds it, or one on the plan as its
+/// form shows it: a block of a workspace, with its project, issue, rhythm and
+/// note, or a break with its name. See ``DayPlanner/add(_:on:now:)``.
 public struct PlanDraft: Equatable {
     /// Whether it is a break, otherwise a block.
     public var isBreak: Bool
@@ -84,18 +84,18 @@ public struct PlanDraft: Equatable {
     public var issue: Issue?
     /// The rhythm the block follows.
     public var rhythm: BlockRhythm
-    /// The break's name, its note, or empty for none.
+    /// The note: a block's, or a break's name, or empty for none. It stays
+    /// when the form changes the kind.
     public var name: String
 
-    /// The draft of `item` as it is planned: a break, with its note as its
-    /// name, when its kind is break, otherwise a block, following its
-    /// workspace's rhythm.
+    /// The draft of `item` as it is planned, with its note: a break when its
+    /// kind is break, otherwise a block, following its workspace's rhythm.
     public init(_ item: TimeBlock) {
         let isBreak = item.kind == .break
         self.init(
             isBreak: isBreak, start: item.plannedStart, minutes: item.plannedMinutes, workspace: item.workspace,
             project: item.project, issue: item.issueLink?.issue, rhythm: .workspaceDefault,
-            name: isBreak ? item.note : "",
+            name: item.note,
         )
     }
 

@@ -44,7 +44,9 @@ public struct TimeReview {
         public let proposed: TimeInterval?
         /// His own number, or `nil` while he has not changed the rounded one.
         public let ownTime: TimeInterval?
-        /// His comment for the tracker.
+        /// His comment for the tracker, or, while the row was never sent and
+        /// he wrote none, the notes of its work entries, see
+        /// ``TimeReview/prefill(from:)``.
         public let comment: String
         /// Whether he left the row out.
         public let isLeftOut: Bool
@@ -242,15 +244,6 @@ public struct TimeReview {
     static func held(_ time: TimeInterval) -> TimeInterval {
         (min(max(0, time), maximumTime) / 60).rounded(.down) * 60
     }
-
-    /// `text` cut to ``commentLimit`` UTF-16 code units, whole characters only.
-    static func capped(_ text: String) -> String {
-        var count = 0
-        return String(text.prefix { character in
-            count += character.utf16.count
-            return count <= commentLimit
-        })
-    }
 }
 
 extension TimeReview.Row {
@@ -260,7 +253,11 @@ extension TimeReview.Row {
     ///
     /// With no items and nothing accepted, the row of a worklog whose time is
     /// gone, it goes with what was sent until he changes it, so nothing
-    /// changes in the tracker by itself.
+    /// changes in the tracker by itself. A row with no comment of his offers
+    /// its entries' notes, see ``TimeReview/prefill(from:)``, until its push
+    /// holds a worklog, or may, so nothing sent turns changed when a note
+    /// changes. A push that only keeps why a try failed holds none. Sending
+    /// keeps what it sent as his comment.
     init(
         project: Project, day: Date, items: [DayLog.Item], workspace: Workspace, projectKeys: Set<String?>,
         change: ReviewChange?, push: WorklogPush?, pushAccount: TrackerAccount?, accepted: AcceptedProposal? = nil,
@@ -283,7 +280,9 @@ extension TimeReview.Row {
             ? TimeInterval(push?.sentSeconds ?? 0)
             : min(TimeReview.rounded(time.tracked, toStep: stepMinutes) + (proposed ?? 0), TimeReview.maximumTime)
         ownTime = change?.minutes.map { TimeInterval($0 * 60) }
-        comment = change?.comment ?? ""
+        let own = change?.comment ?? ""
+        let holdsWorklog = push.map { $0.worklogID != nil || $0.isOutcomeUnknown } ?? false
+        comment = own.isEmpty && !holdsWorklog ? TimeReview.prefill(from: items) : own
         isLeftOut = change?.isLeftOut ?? false
         self.day = day
         entries = items.map(\.entry)

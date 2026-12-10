@@ -32,8 +32,14 @@ final class PanelNavigation {
     }
 
     var page = Page.main {
-        // A refusal belongs to the page it was made on.
-        didSet { planStartFailed = false }
+        didSet {
+            // A refusal belongs to the page it was made on.
+            planStartFailed = false
+            // "Break for" opens with no note, from its row, its button and B alike.
+            if page == .breakLength, oldValue != .breakLength {
+                breakNote = ""
+            }
+        }
     }
 
     /// Whether the latest start of a planned block or break made in the
@@ -76,7 +82,8 @@ final class PanelNavigation {
     /// The custom block's note, empty for none.
     var customNote = ""
 
-    /// The note "Break for" starts its break with, empty for none.
+    /// The note "Break for" starts its break with, empty for none. Emptied
+    /// when the page opens and after each start.
     var breakNote = ""
 
     /// Whether the custom block form was opened from "Start a block anyway"
@@ -112,7 +119,7 @@ final class PanelNavigation {
         page = .customBlock
     }
 
-    /// Starts the custom block on `countdown` and returns to the main page,
+    /// Starts the custom block with its note on `countdown` and returns to the main page,
     /// or asks first while its workspace is off, see ``start(_:with:_:)``.
     /// Opened from "Start a block anyway", it starts at once and marks the
     /// time off worked anyway.
@@ -122,9 +129,11 @@ final class PanelNavigation {
         let project = customProject.flatMap { ProjectRoster.offered(in: customWorkspace).contains($0) ? $0 : nil }
         // The issue was chosen for that project, so it goes with it.
         let issue = customProject != nil && project == nil ? nil : customIssue
-        let minutes = customMinutes, presetID = customPreset
+        let minutes = customMinutes, presetID = customPreset, note = customNote
         let start = { @MainActor (countdown: Countdown) in
-            countdown.start(customWorkspace, minutes: minutes, presetID: presetID, project: project, issue: issue)
+            countdown.start(
+                customWorkspace, minutes: minutes, presetID: presetID, project: project, issue: issue, note: note,
+            )
         }
         guard isStartingAnyway else { return self.start(customWorkspace, with: countdown, start) }
         isStartingAnyway = false
@@ -243,10 +252,12 @@ final class PanelNavigation {
         }
     }
 
-    /// Starts a break of `minutes` on `countdown` and returns to the main page.
+    /// Starts a break of `minutes` with ``breakNote`` on `countdown`, empties
+    /// the note and returns to the main page.
     func startBreak(minutes: Int, with countdown: Countdown) {
         page = .main
-        countdown.startBreak(minutes: minutes)
+        countdown.startBreak(minutes: minutes, note: breakNote)
+        breakNote = ""
     }
 }
 

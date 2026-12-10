@@ -6,7 +6,7 @@ import SwiftUI
 
 /// The sheet of a planned item, a new one or one on the plan. A block has a
 /// workspace, a project, an issue, a rhythm, a note, a start and a length; a
-/// break has a note, its name, a start and a length. A new item can be either, and opens as
+/// break has a note, which is its name, a start and a length. A new item can be either, and opens as
 /// ``PlanningDay/draft(for:lastBreakMinutes:)`` says; Add, the default
 /// button, adds it. A length that was not drawn follows the kind chosen. One
 /// on the plan keeps its kind, and has Save, Remove and, today, Start now.
@@ -248,6 +248,7 @@ struct PlannedBlockForm: View {
                 change.issue = draft.issue
                 change.start = draft.start
                 change.minutes = draft.minutes
+                change.note = draft.name
                 if presetID != block.focusPreset?.id {
                     change.rhythm = try PresetRoster(context: context).rhythm(ofPreset: presetID)
                 }

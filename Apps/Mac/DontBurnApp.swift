@@ -84,9 +84,9 @@ struct DontBurnApp: App {
 
     /// The countdown of this launch over `container` and `calendars`, at
     /// `now`, with the sample timer's `scenario`, and the settings of its
-    /// question about time away. The sample data keeps its breaks, the
-    /// question's settings and the working hours in memory, so a run with it
-    /// leaves nothing in the defaults.
+    /// question about time away. The sample data keeps its breaks, its break
+    /// notes, the question's settings and the working hours in memory, so a
+    /// run with it leaves nothing in the defaults.
     private static func countdown(
         container: ModelContainer?, calendars: CalendarConnection?, scenario: TimerScenario?, now: Date,
         sampleData: Bool,
@@ -102,6 +102,7 @@ struct DontBurnApp: App {
             alerts: AlertCenter(),
             defaults: defaults,
             idleBreak: scenario?.idleBreak(at: now),
+            breakNotes: sampleData ? SampleData.breakNotes : [],
             awaySettings: awaySettings,
             idleTime: idleCycle.map { SimulatedIdleTime(launch: .now, cycle: $0) } ?? SystemIdleTime(),
             timeAway: scenario?.timeAway(at: now), meetingQuestion: scenario?.meetingQuestion(at: now),

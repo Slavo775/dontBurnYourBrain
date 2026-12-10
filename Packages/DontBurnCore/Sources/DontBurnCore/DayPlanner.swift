@@ -58,11 +58,12 @@ public struct DayPlanner {
     /// Plans a block for `workspace` from `start`, on `day`, and returns it.
     ///
     /// The length is `minutes`, or the workspace's default length when `nil`.
-    /// The block names `project` and `issue` as ``TimerEngine/start(_:minutes:project:issue:rhythm:at:)``
-    /// names them. `rhythm` is settled now: the workspace's default is its
-    /// preset at this moment, or none, so a later change of the workspace's
-    /// default leaves the block alone. Throws a ``DayPlanError``, a
-    /// ``ProjectAssignmentError`` or an ``IssueLinkError`` before changing anything.
+    /// The block names `project` and `issue` as ``TimerEngine/start(_:minutes:project:issue:rhythm:note:at:)``
+    /// names them, and keeps `note` as ``Swift/String/savedNote`` says.
+    /// `rhythm` is settled now: the workspace's default is its preset at this
+    /// moment, or none, so a later change of the workspace's default leaves
+    /// the block alone. Throws a ``DayPlanError``, a ``ProjectAssignmentError``
+    /// or an ``IssueLinkError`` before changing anything.
     @discardableResult
     public func add(
         _ workspace: Workspace,
@@ -71,6 +72,7 @@ public struct DayPlanner {
         project: Project? = nil,
         issue: Issue? = nil,
         rhythm: BlockRhythm = .workspaceDefault,
+        note: String = "",
         on day: MeetingDay,
         now: Date,
     ) throws -> TimeBlock {
@@ -79,6 +81,7 @@ public struct DayPlanner {
         try issue?.checkLinkable(for: project)
         try check(start, minutes: minutes, on: day, now: now, ignoring: nil)
         let block = TimeBlock(workspace: workspace, plannedStart: start, plannedMinutes: minutes)
+        block.note = note.savedNote
         context.insert(block)
         try block.assign(project)
         try block.link(fitting: issue)
@@ -89,10 +92,10 @@ public struct DayPlanner {
         return block
     }
 
-    /// Adds `draft` on `day` at `now`, a block or a break, and returns it, as
-    /// ``add(_:at:minutes:project:issue:rhythm:on:now:)`` and
-    /// ``addBreak(at:minutes:name:on:now:)`` do. A block with no workspace
-    /// is refused with ``DayPlanError/noWorkspace``.
+    /// Adds `draft` on `day` at `now`, a block or a break, with the draft's
+    /// note, and returns it, as ``add(_:at:minutes:project:issue:rhythm:note:on:now:)``
+    /// and ``addBreak(at:minutes:name:on:now:)`` do. A block with no
+    /// workspace is refused with ``DayPlanError/noWorkspace``.
     @discardableResult
     public func add(_ draft: PlanDraft, on day: MeetingDay, now: Date) throws -> PlannedItem {
         if draft.isBreak {
@@ -103,7 +106,7 @@ public struct DayPlanner {
         guard let workspace = draft.workspace else { throw DayPlanError.noWorkspace }
         return try .block(add(
             workspace, at: draft.start, minutes: draft.minutes, project: draft.project, issue: draft.issue,
-            rhythm: draft.rhythm, on: day, now: now,
+            rhythm: draft.rhythm, note: draft.name, on: day, now: now,
         ))
     }
 
@@ -138,13 +141,14 @@ public struct DayPlanner {
 
     /// Changes the planned `block` to `draft`, on `day`, the day it is planned on.
     ///
-    /// Checked as ``add(_:at:minutes:project:issue:rhythm:on:now:)`` checks,
+    /// Checked as ``add(_:at:minutes:project:issue:rhythm:note:on:now:)`` checks,
     /// before anything changes. A start left as it was may have passed, as
     /// with ``changeLength(of:to:on:now:)``. A move to another workspace drops
     /// a project of the old one, and the issue then stays as typed by hand, as
     /// ``EntryEditor/update(_:to:at:)`` does. A rhythm given is settled now,
-    /// as when the block was added. Throws a ``DayPlanError``, a
-    /// ``ProjectAssignmentError`` or an ``IssueLinkError``.
+    /// as when the block was added. The note is kept as ``Swift/String/savedNote``
+    /// says. Throws a ``DayPlanError``, a ``ProjectAssignmentError`` or an
+    /// ``IssueLinkError``.
     public func change(_ block: TimeBlock, to draft: PlannedBlockDraft, on day: MeetingDay, now: Date) throws {
         let block = try Self.planned(block, in: context)
         let movesWorkspace = block.workspace?.id != draft.workspace.id
@@ -169,6 +173,7 @@ public struct DayPlanner {
         }
         block.plannedStart = draft.start
         block.plannedMinutes = draft.minutes
+        block.note = draft.note.savedNote
         try context.save()
     }
 
@@ -236,8 +241,8 @@ public extension TimerEngine {
     /// its length counts from there. The plan as it stood right before is
     /// kept in ``SchemaV9/TimeBlock/keptPlannedStart`` and
     /// ``SchemaV9/TimeBlock/keptPlannedMinutes``, which nothing changes
-    /// after, so History compares it. A work entry starts with its project and
-    /// issue. A block with a preset copies the preset as it is now, and one
+    /// after, so History compares it. A work entry starts with its project,
+    /// issue and note. A block with a preset copies the preset as it is now, and one
     /// whose preset was deleted keeps the copy it has. The block's state is
     /// read again from the store right before the change, so one that was
     /// started or removed meanwhile, here or in another context on this
@@ -263,7 +268,7 @@ public extension TimerEngine {
 }
 
 /// A planned block as its form changes it: its workspace, project, issue,
-/// rhythm, start and length. See ``DayPlanner/change(_:to:on:now:)``.
+/// rhythm, start, length and note. See ``DayPlanner/change(_:to:on:now:)``.
 public struct PlannedBlockDraft: Equatable {
     /// The workspace.
     public var workspace: Workspace
@@ -277,6 +282,8 @@ public struct PlannedBlockDraft: Equatable {
     public var start: Date
     /// The planned length, in minutes.
     public var minutes: Int
+    /// The note, or empty for none.
+    public var note: String
 
     /// The draft of `block` as it is planned, keeping its rhythm, or `nil`
     /// for a block with no workspace.
@@ -288,6 +295,7 @@ public struct PlannedBlockDraft: Equatable {
         rhythm = nil
         start = block.plannedStart
         minutes = block.plannedMinutes
+        note = block.note
     }
 }
 

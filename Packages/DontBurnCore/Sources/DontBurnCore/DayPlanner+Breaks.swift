@@ -4,16 +4,16 @@ import SwiftData
 public extension DayPlanner {
     /// Plans a break from `start` for `minutes`, named `name`, on `day`, and
     /// returns it: a block of kind break with no workspace, its name as its
-    /// note. The name is trimmed, and may be empty.
+    /// note, as ``Swift/String/savedNote`` keeps it. It may be empty.
     ///
-    /// Checked as a block is, see ``add(_:at:minutes:project:issue:rhythm:on:now:)``.
+    /// Checked as a block is, see ``add(_:at:minutes:project:issue:rhythm:note:on:now:)``.
     /// Throws a ``DayPlanError`` before changing anything.
     @discardableResult
     func addBreak(
         at start: Date, minutes: Int, name: String = "", on day: MeetingDay, now: Date,
     ) throws -> TimeBlock {
         try check(start, minutes: minutes, on: day, now: now, ignoring: nil)
-        let plannedBreak = TimeBlock(.break, plannedStart: start, plannedMinutes: minutes, note: name.trimmed)
+        let plannedBreak = TimeBlock(.break, plannedStart: start, plannedMinutes: minutes, note: name.savedNote)
         context.insert(plannedBreak)
         try context.save()
         return plannedBreak
@@ -21,7 +21,8 @@ public extension DayPlanner {
 
     /// Changes `plannedBreak` to the start, the length and the name of
     /// `draft`, on `day`, as ``change(_:to:on:now:)`` changes a block: a start
-    /// left as it was may have passed. The name becomes its note. The rest of
+    /// left as it was may have passed. The name becomes its note, as
+    /// ``Swift/String/savedNote`` keeps it. The rest of
     /// `draft` is left alone. Throws a ``DayPlanError`` before changing anything.
     func change(_ plannedBreak: TimeBlock, to draft: PlanDraft, on day: MeetingDay, now: Date) throws {
         let plannedBreak = try Self.stored(plannedBreak, in: context)
@@ -31,7 +32,7 @@ public extension DayPlanner {
         )
         plannedBreak.plannedStart = draft.start
         plannedBreak.plannedMinutes = draft.minutes
-        plannedBreak.note = draft.name.trimmed
+        plannedBreak.note = draft.name.savedNote
         try context.save()
     }
 
@@ -58,7 +59,8 @@ public extension DayPlanner {
 
 public extension TimerEngine {
     /// Starts the planned `plannedBreak` at `now`, and returns the break with
-    /// nothing running it becomes, of its planned length counted from `now`.
+    /// nothing running it becomes, of its planned length counted from `now`,
+    /// with its note, as ``IdleBreak/init(start:end:note:)`` keeps it.
     ///
     /// Whatever runs ends first, at the same instant, as a planned block's
     /// start ends it. The break is marked done, never running, so it is
@@ -73,20 +75,13 @@ public extension TimerEngine {
         let plannedBreak = try DayPlanner.stored(plannedBreak, in: context)
         guard !plannedBreak.isStarted else { throw DayPlanError.breakNotPlanned }
         let end = now.addingTimeInterval(TimeInterval(plannedBreak.plannedMinutes) * 60)
-        guard plannedBreak.plannedMinutes > 0, let started = IdleBreak(start: now, end: end) else {
-            throw TimerEngineError.invalidMinutes
-        }
+        guard plannedBreak.plannedMinutes > 0,
+              let started = IdleBreak(start: now, end: end, note: plannedBreak.note)
+        else { throw TimerEngineError.invalidMinutes }
         try settle(at: now)
         _ = try endRunning(at: now)
         plannedBreak.state = .done
         try context.save()
         return started
-    }
-}
-
-private extension String {
-    /// The text without the white space at either end.
-    var trimmed: String {
-        trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

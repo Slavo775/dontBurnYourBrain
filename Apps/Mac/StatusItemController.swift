@@ -168,19 +168,22 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     /// working, starts a planned break that is due and ends a break, + adds 15
     /// minutes, S switches and E ends the block. On a break with nothing
     /// running, B ends it, + lengthens it and S switches. In a list of
-    /// workspaces, 1 to 9 start the workspace on that key. In "Break for", 1
-    /// to 4 start a break of that length, and Return or the keypad's Enter the
-    /// preselected one. With nothing running, B opens "Break for", and ⌘N the
-    /// custom block form, where Return starts and Escape goes back. Elsewhere
-    /// Escape closes. ⌘O closes the panel and opens the window, and ⌘E widens
-    /// and collapses the panel, on every page. In the wide panel, ⌘1 to ⌘9
-    /// focus the sessions in the order they are listed under the chosen chip.
-    /// ⌥⌘1 to ⌥⌘9 and the keys of an open issue picker come first, see
-    /// ``SessionColumn/handleIssueKey(_:)``. Returns whether the key was used.
+    /// workspaces, 1 to 9 start the workspace on that key. In "Break for", keys
+    /// without ⌘, ⌃ or ⌥ do as ``BreakLengthKey`` says. With nothing running,
+    /// B opens "Break for", and ⌘N the custom block form, where Return starts
+    /// and Escape goes back. Elsewhere Escape closes. ⌘O closes the panel and
+    /// opens the window, and ⌘E widens and collapses the panel, on every page.
+    /// In the wide panel, ⌘1 to ⌘9 focus the sessions in the order they are
+    /// listed under the chosen chip. ⌥⌘1 to ⌥⌘9 and the keys of an open issue
+    /// picker come first, see ``SessionColumn/handleIssueKey(_:)``. Returns whether the key was used.
     ///
     /// A held key acts once. Repeats would extend again and again, pause and
     /// resume into near-empty entries, or start block after block.
     private func handleKey(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+        if navigation.page == .breakLength, modifiers.isEmpty {
+            return handleBreakLengthKey(event)
+        }
         if event.keyCode == 53 {
             if navigation.page == .customBlock {
                 navigation.page = .main
@@ -189,7 +192,6 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             }
             return true
         }
-        let modifiers = event.modifierFlags.intersection([.command, .control, .option])
         let key = event.charactersIgnoringModifiers?.lowercased()
         if modifiers == .command, key == "n" {
             return openCustomBlock(event)
@@ -217,9 +219,6 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     /// A key without ⌘, ⌃ or ⌥, on the page the panel shows.
     private func handlePlainKey(_ event: NSEvent) -> Bool {
         let isIdle = countdown.panel == nil
-        if navigation.page == .breakLength {
-            return startBreak(event)
-        }
         if isIdle, navigation.page == .customBlock {
             return startCustomBlock(event)
         }
@@ -258,18 +257,18 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         return true
     }
 
-    /// 1 to 4, Return or the keypad's Enter, in "Break for".
-    private func startBreak(_ event: NSEvent) -> Bool {
-        let minutes: Int
-        if event.keyCode == 36 || event.keyCode == 76 {
-            minutes = countdown.breakMinutes
-        } else if let key = event.characters.flatMap({ Int($0) }), let length = TimerEngine.breakLength(onKey: key) {
-            minutes = length
-        } else {
-            return false
-        }
-        if !event.isARepeat {
-            navigation.startBreak(minutes: minutes, with: countdown)
+    /// A key without ⌘, ⌃ or ⌥ in "Break for", as ``BreakLengthKey`` says. The note field has
+    /// the focus while its field editor, a text view, is the panel's first responder.
+    private func handleBreakLengthKey(_ event: NSEvent) -> Bool {
+        let isNoteFocused = panel.firstResponder is NSText
+        let intent = BreakLengthKey(event)
+            .intent(isNoteFocused: isNoteFocused, isRepeat: event.isARepeat, preselected: countdown.breakMinutes)
+        switch intent {
+        case let .start(minutes): navigation.startBreak(minutes: minutes, with: countdown)
+        case .leaveNote: panel.makeFirstResponder(nil)
+        case .closePanel: closePanel()
+        case .held: break
+        case .passOn: return false
         }
         return true
     }

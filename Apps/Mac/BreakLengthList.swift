@@ -1,3 +1,4 @@
+import AppKit
 import DontBurnCore
 import SwiftUI
 
@@ -33,6 +34,18 @@ struct BreakLengthList: View {
                 .accessibilityLabel("\(minutes) minutes")
                 .accessibilityAddTraits(isPreselected ? .isSelected : [])
             }
+        }
+    }
+}
+
+extension BreakLengthKey {
+    /// The key `event` presses on "Break for": Return or the keypad's
+    /// Enter, Escape, a number key, or another.
+    init(_ event: NSEvent) {
+        self = switch event.keyCode {
+        case 36, 76: .return
+        case 53: .escape
+        default: event.characters.flatMap { Int($0) }.map(BreakLengthKey.digit) ?? .other
         }
     }
 }

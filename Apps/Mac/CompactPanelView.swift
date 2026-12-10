@@ -54,7 +54,7 @@ struct TimerPart: View {
             // The list scrolls inside a fixed height, so the panel does not grow with it.
             .frame(height: 360)
         } else if navigation.page == .breakLength {
-            BreakLengthList(countdown: countdown, navigation: navigation)
+            BreakLengthList(countdown: countdown, navigation: navigation, picks: countdown.recentBreakNotes)
         } else if navigation.page == .confirmStart, let pending = navigation.pendingStart {
             ConfirmStartView(pending: pending, countdown: countdown, navigation: navigation)
         } else if let panel = countdown.panel {
@@ -83,7 +83,8 @@ struct TimerPart: View {
 }
 
 /// The header, the countdown, the strip, the four quick actions and End
-/// block. A break with no block has the cup for a header and no End block.
+/// block. A break with no block has the cup and its note, or "Break", for a
+/// header, and no End block.
 private struct RunningBlock: View {
     let panel: CompactPanel
     let countdown: Countdown
@@ -97,8 +98,17 @@ private struct RunningBlock: View {
                 Image(systemName: "cup.and.heat.waves")
                     .foregroundStyle(Color.muted)
                     .accessibilityHidden(true)
-                Text("Break")
-                    .font(.system(size: 15, weight: .semibold))
+                if let note = panel.note.shownNote {
+                    // One line, cut, with the whole note on hover and to VoiceOver.
+                    Text(verbatim: note)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                        .help(Text(verbatim: note))
+                        .accessibilityLabel(Text("Break, \(note)"))
+                } else {
+                    Text("Break")
+                        .font(.system(size: 15, weight: .semibold))
+                }
             } else {
                 WorkspaceDot(color: panel.color)
                 VStack(alignment: .leading, spacing: 1) {

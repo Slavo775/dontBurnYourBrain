@@ -126,7 +126,8 @@ public final class WorklogSender {
     /// after an earlier send of the same steps. Before an add goes out, its
     /// row is saved as maybe sent, so a quit before the answer leaves an add
     /// that the next try looks for first. A failure that proves nothing was
-    /// made clears that again.
+    /// made clears that again. Its comment is kept as his own then, so a
+    /// comment the row offered from its entries' notes stays what was sent.
     public func send(_ steps: [WorklogStep], at now: () -> Date) async throws {
         try start(.sending)
         defer { work = nil }
@@ -137,6 +138,7 @@ public final class WorklogSender {
                 // In the tracker, or maybe, since the sheet: another add could make a second worklog.
                 guard push.worklogID == nil, !push.isOutcomeUnknown else { continue }
                 push.markAdding(step)
+                try keepComment(of: step)
                 try context.save()
             }
             do {
@@ -278,6 +280,22 @@ public final class WorklogSender {
             $0.day == day && $0.projectID == projectID && $0.issueKey == key
         })).first
         return found ?? insertedPush(day: day, projectID: projectID, key: key, accountID: step.accountID)
+    }
+
+    /// Keeps the comment `step` sends as the row's own, see
+    /// ``TimeReview/Row/keep(comment:in:)``. An empty one keeps nothing.
+    private func keepComment(of step: WorklogStep) throws {
+        guard !step.comment.isEmpty else { return }
+        let (day, projectID, key) = (step.day, step.projectID, Optional(step.issueKey))
+        // ponytail: the first of several. Only sync can make a second one; merge them when it arrives.
+        let found = try context.fetch(FetchDescriptor<ReviewChange>(predicate: #Predicate {
+            $0.day == day && $0.projectID == projectID && $0.issueKey == key
+        })).first
+        let change = found ?? ReviewChange(day: day, projectID: projectID, issueKey: key)
+        if found == nil {
+            context.insert(change)
+        }
+        change.comment = step.comment
     }
 
     private func insertedPush(day: Date, projectID: UUID, key: String, accountID: UUID) -> WorklogPush {
