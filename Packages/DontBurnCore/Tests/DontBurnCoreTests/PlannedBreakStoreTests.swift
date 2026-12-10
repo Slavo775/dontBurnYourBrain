@@ -165,6 +165,21 @@ private func writeV9Store(in folder: URL) throws -> [String] {
     }
 }
 
+/// Card #173: the step from 0.5.0 crosses versions 12 and 13 in one launch.
+@Test func `a store from 0.5.0 opens with every block of kind work and an empty note, its entries unchanged`() throws {
+    try withTemporaryFolder { folder in
+        let written = try writeV9Store(in: folder.url)
+
+        let context = try ModelContext(ModelStore.onDisk(in: folder.url))
+        let all = try context.fetch(FetchDescriptor<TimeBlock>())
+        #expect(all.count == 3)
+        #expect(all.allSatisfy { $0.kindRaw == "work" && $0.kind == .work && $0.note.isEmpty })
+        #expect(try entries(context).map(\.note) == ["", ""])
+        #expect(try planLines(context).filter { $0.hasPrefix("entry ") } == written.filter { $0.hasPrefix("entry ") })
+        #expect(try TimerEngine(context: context).runningBlock()?.keptPlannedStart == local(12, 7, 15))
+    }
+}
+
 @Test func `a break planned in a migrated store survives closing and reopening it, beside the old plan`() throws {
     let now = local(12, 7, 16)
     let day = MeetingDay(now, in: prague, events: [], choices: CalendarChoices([]))
