@@ -49,6 +49,3 @@ public enum SchemaV11: VersionedSchema {
         }
     }
 }
-
-/// A break planned on the day plan. See ``SchemaV11/PlannedBreak``.
-public typealias PlannedBreak = SchemaV11.PlannedBreak

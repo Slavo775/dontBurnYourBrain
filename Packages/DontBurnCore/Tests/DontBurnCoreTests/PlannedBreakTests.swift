@@ -18,7 +18,7 @@ import Testing
     try desk.addBreak(monday(16), 15, "")
     let plan = try desk.dayPlan(at: morning)
 
-    #expect(lunch.name == "Lunch")
+    #expect(lunch.note == "Lunch")
     #expect(blockLines(plan.blocks) == ["Acme 9:00+60"])
     #expect(breakLines(plan.breaks) == ["Lunch 12:00+60", "- 16:00+15"])
     #expect(!plan.isEmpty)
@@ -139,8 +139,8 @@ import Testing
         try desk.planner.changeLength(of: lunch, to: 30, on: mondayMeetings, now: morning)
     }
     #expect(throws: DayPlanError.breakNotPlanned) { try desk.planner.remove(lunch) }
-    #expect(throws: DayPlanError.breakNotPlanned) { try desk.engine.start(planned: lunch, at: monday(12)) }
-    #expect(try desk.restarted().context.fetchCount(FetchDescriptor<PlannedBreak>()) == 0)
+    #expect(throws: DayPlanError.breakNotPlanned) { try desk.engine.start(plannedBreak: lunch, at: monday(12)) }
+    #expect(try plannedBreaks(desk.restarted().context).isEmpty)
 }
 
 @Test func `a draft adds a break or a block, and a block with no workspace is refused`() throws {
@@ -188,11 +188,11 @@ import Testing
     let desk = try Desk()
     let lunch = try desk.addBreak(monday(12), 60)
 
-    let started = try desk.engine.start(planned: lunch, at: monday(12, 5))
+    let started = try desk.engine.start(plannedBreak: lunch, at: monday(12, 5))
 
     #expect(started.start == monday(12, 5))
     #expect(started.end == monday(13, 5))
-    #expect(lunch.startedAt == monday(12, 5))
+    #expect(lunch.state == .done)
     #expect(!lunch.isDue(at: monday(12, 6)))
     #expect(try desk.engine.settle(at: monday(12, 6)) == .idle)
     // Never stored as time: no entry, no block.
@@ -207,11 +207,11 @@ import Testing
     let desk = try Desk()
     let lunch = try desk.addBreak(monday(12), 60)
 
-    let started = try desk.engine.start(planned: lunch, at: monday(11, 50))
+    let started = try desk.engine.start(plannedBreak: lunch, at: monday(11, 50))
 
     #expect(started.start == monday(11, 50))
     #expect(started.end == monday(12, 50))
-    #expect(lunch.startedAt == monday(11, 50))
+    #expect(lunch.state == .done)
 }
 
 @Test func `with a block running, starting the break ends the block at that moment, then the break runs`() throws {
@@ -219,7 +219,7 @@ import Testing
     let lunch = try desk.addBreak(monday(12), 60)
     try desk.engine.start(desk.acme, minutes: 120, at: monday(11))
 
-    let started = try desk.engine.start(planned: lunch, at: monday(12))
+    let started = try desk.engine.start(plannedBreak: lunch, at: monday(12))
 
     #expect(try desk.engine.runningBlock() == nil)
     #expect(try blocks(desk.context).map(\.state) == [.done])
@@ -232,14 +232,14 @@ import Testing
 @Test func `a break started already is refused and what runs meanwhile goes on`() throws {
     let desk = try Desk()
     let lunch = try desk.addBreak(monday(12), 60)
-    _ = try desk.engine.start(planned: lunch, at: monday(12, 5))
+    _ = try desk.engine.start(plannedBreak: lunch, at: monday(12, 5))
     // The break ended early, at 12:20, and he went back to work.
     try desk.engine.start(desk.acme, minutes: 60, at: monday(12, 20))
 
-    #expect(throws: DayPlanError.breakNotPlanned) { try desk.engine.start(planned: lunch, at: monday(12, 25)) }
+    #expect(throws: DayPlanError.breakNotPlanned) { try desk.engine.start(plannedBreak: lunch, at: monday(12, 25)) }
     #expect(try desk.engine.runningBlock()?.workspace === desk.acme)
     #expect(try entries(desk.context).map(\.end) == [nil])
-    #expect(lunch.startedAt == monday(12, 5))
+    #expect(lunch.state == .done)
 }
 
 @Test func `a break started in another context, as from a stale snapshot, is refused here`() throws {
@@ -249,10 +249,10 @@ import Testing
     #expect(lunch.isDue(at: monday(12, 5)))
     let (other, otherContext) = desk.restarted()
 
-    _ = try other.start(planned: foundBreak(lunch, in: otherContext), at: monday(12, 5))
+    _ = try other.start(plannedBreak: foundBreak(lunch, in: otherContext), at: monday(12, 5))
 
-    #expect(throws: DayPlanError.breakNotPlanned) { try desk.engine.start(planned: lunch, at: monday(12, 6)) }
-    #expect(try foundBreak(lunch, in: desk.restarted().context).startedAt == monday(12, 5))
+    #expect(throws: DayPlanError.breakNotPlanned) { try desk.engine.start(plannedBreak: lunch, at: monday(12, 6)) }
+    #expect(try foundBreak(lunch, in: desk.restarted().context).state == .done)
 }
 
 @Test func `a break of no length or longer than a break may last is refused before anything changes`() throws {
@@ -261,20 +261,20 @@ import Testing
     let endless = try desk.storedBreak(monday(13), 24 * 60 + 1)
     try desk.engine.start(desk.acme, minutes: 60, at: monday(11, 30))
 
-    #expect(throws: TimerEngineError.invalidMinutes) { try desk.engine.start(planned: none, at: monday(12)) }
-    #expect(throws: TimerEngineError.invalidMinutes) { try desk.engine.start(planned: endless, at: monday(12)) }
-    #expect(none.startedAt == nil)
-    #expect(endless.startedAt == nil)
+    #expect(throws: TimerEngineError.invalidMinutes) { try desk.engine.start(plannedBreak: none, at: monday(12)) }
+    #expect(throws: TimerEngineError.invalidMinutes) { try desk.engine.start(plannedBreak: endless, at: monday(12)) }
+    #expect(none.state == .planned)
+    #expect(endless.state == .planned)
     #expect(try desk.engine.runningBlock()?.workspace === desk.acme)
     // A whole day is the longest a break may last.
     let day = try desk.storedBreak(monday(14), 24 * 60)
-    #expect(try desk.engine.start(planned: day, at: monday(14)).end == monday(14).addingTimeInterval(86400))
+    #expect(try desk.engine.start(plannedBreak: day, at: monday(14)).end == monday(14).addingTimeInterval(86400))
 }
 
 @Test func `a break removed while the break it started runs leaves that break as it is`() throws {
     let desk = try Desk()
     let lunch = try desk.addBreak(monday(12), 60)
-    let started = try desk.engine.start(planned: lunch, at: monday(12, 5))
+    let started = try desk.engine.start(plannedBreak: lunch, at: monday(12, 5))
 
     try desk.planner.remove(lunch)
 

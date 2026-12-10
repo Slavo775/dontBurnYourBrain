@@ -100,22 +100,24 @@ public struct PastPlan {
 
     /// The blocks that may lie on the plan of `interval`: those started from
     /// the plan, and those still planned, whose planned start lies before
-    /// its end and at most a day before its start.
+    /// its end and at most a day before its start. Only blocks of kind work,
+    /// so a planned break never counts.
     static func blocks(touching interval: DateInterval, in context: ModelContext) throws -> [TimeBlock] {
         // ponytail: a plan lies inside its day, so a day before is room enough.
         // Widen it if blocks may ever be planned across midnight.
         let from = interval.start.addingTimeInterval(-86400)
         let until = interval.end
         let planned = TimeBlockState.planned.rawValue
+        let work = TimeEntryKind.work.rawValue
         let started = try context.fetch(FetchDescriptor<TimeBlock>(predicate: #Predicate { block in
             if let start = block.keptPlannedStart {
-                start < until && start > from
+                block.kindRaw == work && start < until && start > from
             } else {
                 false
             }
         }))
         let still = try context.fetch(FetchDescriptor<TimeBlock>(predicate: #Predicate {
-            $0.stateRaw == planned && $0.plannedStart < until && $0.plannedStart > from
+            $0.kindRaw == work && $0.stateRaw == planned && $0.plannedStart < until && $0.plannedStart > from
         }))
         return started + still
     }

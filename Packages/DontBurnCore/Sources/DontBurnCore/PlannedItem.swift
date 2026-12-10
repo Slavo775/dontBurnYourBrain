@@ -2,12 +2,13 @@ import Foundation
 import SwiftData
 
 /// An item on the day plan: a planned block of a workspace, or a planned
-/// break, which names none and is never time worked.
+/// break, which names none and is never time worked. Both are a
+/// ``SchemaV12/TimeBlock``, of kind work or break.
 public enum PlannedItem: Hashable, Identifiable {
-    /// A planned block, a ``SchemaV10/TimeBlock`` whose state is planned.
+    /// A planned block, a ``SchemaV12/TimeBlock`` of kind work whose state is planned.
     case block(TimeBlock)
-    /// A planned break.
-    case plannedBreak(PlannedBreak)
+    /// A planned break, a ``SchemaV12/TimeBlock`` of kind break.
+    case plannedBreak(TimeBlock)
 
     /// The record's identifier in the store.
     public var id: PersistentIdentifier {
@@ -39,8 +40,7 @@ public enum PlannedItem: Hashable, Identifiable {
         DateInterval(start: plannedStart, duration: max(0, TimeInterval(plannedMinutes) * 60))
     }
 
-    /// Whether it is due at `moment`: a block as ``SchemaV10/TimeBlock/isDue(at:)``
-    /// says, a break as ``SchemaV11/PlannedBreak/isDue(at:)`` does.
+    /// Whether it is due at `moment`, see ``SchemaV12/TimeBlock/isDue(at:)``.
     public func isDue(at moment: Date) -> Bool {
         switch self {
         case let .block(block): block.isDue(at: moment)
@@ -49,30 +49,20 @@ public enum PlannedItem: Hashable, Identifiable {
     }
 
     /// Whether it is a block missed by `moment`, see
-    /// ``SchemaV10/TimeBlock/isMissed(at:)``. A break is never missed.
+    /// ``SchemaV12/TimeBlock/isMissed(at:)``. A break is never missed.
     public func isMissed(at moment: Date) -> Bool {
         guard case let .block(block) = self else { return false }
         return block.isMissed(at: moment)
     }
 }
 
-public extension PlannedBreak {
-    /// Its time, from its planned start for its planned minutes, none when
-    /// they are zero or less.
-    var plannedInterval: DateInterval {
-        DateInterval(start: plannedStart, duration: max(0, TimeInterval(plannedMinutes) * 60))
-    }
-
-    /// Whether it was started, so it is offered and announced no more.
+public extension TimeBlock {
+    /// Whether it left the planned state, as a planned break does when it
+    /// is started, marked done and never running. A started break stays on
+    /// the plan, is offered and announced no more, and after its planned end
+    /// is neither due nor missed.
     var isStarted: Bool {
-        startedAt != nil
-    }
-
-    /// Whether it is due at `moment`: never started, and from its planned
-    /// start until its planned end. After that it is neither due nor missed:
-    /// it stays on the plan, and nothing asks about it.
-    func isDue(at moment: Date) -> Bool {
-        !isStarted && plannedStart <= moment && moment < plannedInterval.end
+        !isPlanned
     }
 }
 
@@ -94,22 +84,18 @@ public struct PlanDraft: Equatable {
     public var issue: Issue?
     /// The rhythm the block follows.
     public var rhythm: BlockRhythm
-    /// The break's name, or empty for none.
+    /// The break's name, its note, or empty for none.
     public var name: String
 
-    /// The draft of `block` as it is planned, following its workspace's rhythm.
-    public init(_ block: TimeBlock) {
+    /// The draft of `item` as it is planned: a break, with its note as its
+    /// name, when its kind is break, otherwise a block, following its
+    /// workspace's rhythm.
+    public init(_ item: TimeBlock) {
+        let isBreak = item.kind == .break
         self.init(
-            isBreak: false, start: block.plannedStart, minutes: block.plannedMinutes, workspace: block.workspace,
-            project: block.project, issue: block.issueLink?.issue, rhythm: .workspaceDefault, name: "",
-        )
-    }
-
-    /// The draft of `plannedBreak` as it is planned.
-    public init(_ plannedBreak: PlannedBreak) {
-        self.init(
-            isBreak: true, start: plannedBreak.plannedStart, minutes: plannedBreak.plannedMinutes, workspace: nil,
-            project: nil, issue: nil, rhythm: .workspaceDefault, name: plannedBreak.name,
+            isBreak: isBreak, start: item.plannedStart, minutes: item.plannedMinutes, workspace: item.workspace,
+            project: item.project, issue: item.issueLink?.issue, rhythm: .workspaceDefault,
+            name: isBreak ? item.note : "",
         )
     }
 

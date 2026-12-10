@@ -65,7 +65,7 @@ Sync arrives in phase 6, and the model has to be ready for it from the first ver
 - Every relationship is optional and has an inverse.
 - No unique constraints.
 - After sync goes live, fields and models are only ever added.
-- The store has an explicit path inside a folder named after the bundle identifier. Never the default location.
+- The store has an explicit path inside a folder named after the bundle identifier. Never the default location. On the iPhone that folder sits in the variant's App Group container.
 
 ## Machine-specific notes
 

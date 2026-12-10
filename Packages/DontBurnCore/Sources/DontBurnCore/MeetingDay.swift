@@ -241,7 +241,7 @@ public enum FooterNext: Equatable {
     case planned(TimeBlock, isDue: Bool)
     /// The planned break offered, see ``DuePlan/offeredItem``, due at the
     /// moment when `isDue`, otherwise still ahead.
-    case plannedBreak(PlannedBreak, isDue: Bool)
+    case plannedBreak(TimeBlock, isDue: Bool)
 
     /// What the footer names at `moment` while a block runs in `state`,
     /// working, paused or on a break: whichever comes first of the next

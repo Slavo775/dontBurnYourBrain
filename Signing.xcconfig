@@ -1,0 +1,6 @@
+// Signing for both configurations: sign to run locally, unless the git-ignored
+// Local.xcconfig next to this file names a team, which then wins. ./scripts/check
+// always signs to run locally.
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+#include? "Local.xcconfig"

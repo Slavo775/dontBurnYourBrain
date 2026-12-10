@@ -73,7 +73,7 @@ private func columnLines(_ summary: DayPlan.Summary) -> [String] {
     let desk = try Desk()
     let lunch = try desk.addBreak(monday(12), 60)
     try desk.storedBreak(monday(12, 30), 60, "Walk")
-    _ = try desk.engine.start(planned: lunch, at: monday(12))
+    _ = try desk.engine.start(plannedBreak: lunch, at: monday(12))
 
     let summary = try desk.mondayPlanning(at: monday(12)).summary()
 
@@ -132,7 +132,7 @@ private func columnLines(_ summary: DayPlan.Summary) -> [String] {
     try desk.add(desk.acme, monday(11), 60)
     let lunch = try desk.addBreak(monday(12), 60)
     try desk.addBreak(monday(16), 30, "Walk")
-    _ = try desk.engine.start(planned: lunch, at: monday(12))
+    _ = try desk.engine.start(plannedBreak: lunch, at: monday(12))
     let now = tuesday(9)
     let log = try DayLog(day: monday(0), in: desk.context, now: now, calendar: prague)
 
