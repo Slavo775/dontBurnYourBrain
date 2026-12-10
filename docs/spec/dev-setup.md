@@ -36,7 +36,7 @@ Agents build and test the iPhone app only in the Simulator. Sync between real de
 
 ### Signing with a team
 
-Phase 6 (iCloud sync) needs a build signed with a paid team. Everything else builds, passes the check and runs without one, with iCloud left out. A clone without a paid team, or without `Local.xcconfig`, is signed to run locally.
+Phase 6 (iCloud sync) needs a build signed with a paid team. Everything else builds, passes the check and runs without one, with iCloud left out. What decides the signing is a team named in `Local.xcconfig`, any team, a free Personal Team included. A clone with no team there, or without `Local.xcconfig`, is signed to run locally.
 
 The owner puts two lines, always together, in the git-ignored `Local.xcconfig` in the root of the main checkout:
 
