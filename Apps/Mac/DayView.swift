@@ -62,7 +62,9 @@ struct DayView: View {
         // follow the calendars, and a later day's are read by `LaterMeetings`.
         let pastBounds = isPast ? MeetingDay.bounds(ofDayContaining: shownDay(at: now), in: .current) : nil
         TimeOffReader(context: context, interval: pastBounds) { timeOff, meetings in
-            page(past: isPast ? pastDay(meetings: meetings) : nil, timeOff: timeOff.first?.notes ?? [])
+            // The shown day's alone: until its read ends, the reader still holds the day just left.
+            let notes = timeOff.first { $0.day == pastBounds?.start }?.notes ?? []
+            page(past: isPast ? pastDay(meetings: meetings) : nil, timeOff: notes)
         }
         // A change of the plan moves its blocks at once, and smoothly.
         .animation(.snappy, value: planChanges)
