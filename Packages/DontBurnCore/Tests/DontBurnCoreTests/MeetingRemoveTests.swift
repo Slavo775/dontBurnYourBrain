@@ -1,0 +1,203 @@
+@testable import DontBurnCore
+import Foundation
+import SwiftData
+import Testing
+
+// Card #176: "Remove from tracked time" takes a meeting back. Its entries in
+// a block become that block's work again, its entries with no block and
+// every slot with its key are deleted, and nothing is taken back from the
+// tracker. Times are minutes after nine, and the meeting is the Acme
+// calendar's design review from 20 to 40 unless a test says otherwise.
+
+private let review = meetingEvent(20, 40)
+
+/// Acme's Web shop block of two hours from nine on `ACM-412`, with the note
+/// "Checkout", and the review taken from it at 50 in `workspace`.
+private func reviewTakenFromWebShop(in workspace: (IssueDesk) -> Workspace = { $0.desk.acme }) throws -> IssueDesk {
+    let issues = try IssueDesk()
+    try issues.engine.start(
+        issues.desk.acme, minutes: 120, project: issues.webShop, issue: issue412, rhythm: .none, at: nine,
+    )
+    try issues.block().note = "Checkout"
+    try issues.engine.take(review, in: workspace(issues).id, at: at(50))
+    return issues
+}
+
+/// The offer of the review at `now`, as ``offerLine(_:)`` writes it.
+private func reviewOffer(_ desk: Desk, at now: Date) throws -> String {
+    let offers = try desk.meetingOffers([review], on: nine, at: now)
+    return try offerLine(#require(offers.offer(for: review)))
+}
+
+@Test func `a meeting's time in a block is its work again, with its project, note and the issue before`() throws {
+    let issues = try reviewTakenFromWebShop()
+    // The work before the review moved to ACM-415, so the piece takes that, not the block's issue.
+    try entries(issues.context)[0].link(fitting: issue415)
+    try issues.context.save()
+    let links = try linkCount(issues.context)
+    #expect(try entryLines(issues.context) == ["work 0–20 ACM-415", "meeting 20–40 ACM-412", "work 40–… ACM-412"])
+
+    try issues.engine.removeFromTrackedTime(review, at: at(60))
+
+    // Not joined back into one entry, a known limit.
+    #expect(try entryLines(issues.context) == ["work 0–20 ACM-415", "work 20–40 ACM-415", "work 40–… ACM-412"])
+    let piece = try entries(issues.context)[1]
+    #expect(try piece.block === issues.block())
+    #expect(piece.workspace === issues.desk.acme)
+    #expect(piece.project === issues.webShop)
+    #expect(piece.note == "Checkout")
+    #expect(piece.source == .timer)
+    #expect(piece.calendarEventKey == nil)
+    // The piece's own link went with it, so no link is left without an owner.
+    #expect(try linkCount(issues.context) == links)
+    #expect(try !issues.engine.isTaken(review))
+    #expect(try reviewOffer(issues.desk, at: at(60)) == "add Acme [Acme Globex Personal]")
+    try expectHistoryKeepsRules(issues.context)
+}
+
+@Test func `a meeting of another workspace in a block goes back to the block's workspace, project and issue`() throws {
+    let issues = try reviewTakenFromWebShop { $0.desk.globex }
+    let taken = try #require(try entries(carrying: review, in: issues.context).first)
+    #expect(taken.workspace === issues.desk.globex)
+    #expect(taken.project == nil)
+
+    try issues.engine.removeFromTrackedTime(review, at: at(60))
+
+    #expect(try entryLines(issues.context) == ["work 0–20 ACM-412", "work 20–40 ACM-412", "work 40–… ACM-412"])
+    let piece = try entries(issues.context)[1]
+    #expect(piece.workspace === issues.desk.acme)
+    #expect(piece.project === issues.webShop)
+    #expect(piece.note == "Checkout")
+    try expectHistoryKeepsRules(issues.context)
+}
+
+@Test func `a meeting with no block is deleted, and so is every slot with its key`() throws {
+    let desk = try Desk()
+    try desk.engine.count(review, for: desk.acme.id, at: at(0))
+    // A second slot with the same key, as another Mac can sync in.
+    let synced = TimeBlock(.meeting, plannedStart: review.start, plannedMinutes: 20, note: "")
+    desk.context.insert(synced)
+    synced.workspace = desk.globex
+    synced.calendarEventKey = review.key
+    try desk.engine.take(review, in: desk.acme.id, at: at(50))
+    #expect(try inBlock(desk.context) == [false])
+
+    let tracked = try #require(try desk.engine.trackedTime(of: review, in: prague))
+    #expect(tracked.workspace === desk.acme)
+    #expect(!tracked.wasSent)
+    try desk.engine.removeFromTrackedTime(review, at: at(60))
+
+    #expect(try entries(desk.context).isEmpty)
+    #expect(try desk.context.fetchCount(FetchDescriptor<TimeBlock>()) == 0)
+    #expect(try desk.engine.trackedTime(of: review, in: prague) == nil)
+    #expect(try reviewOffer(desk, at: at(60)) == "add Acme [Acme Globex Personal]")
+}
+
+@Test func `a counted meeting that was never added loses its slot and offers Count again`() throws {
+    let desk = try Desk()
+    try desk.engine.count(review, for: desk.acme.id, at: at(0))
+    #expect(try reviewOffer(desk, at: at(10)) == "remove - [] counted for Acme")
+    let tracked = try #require(try desk.engine.trackedTime(of: review, in: prague))
+    #expect(tracked.workspace === desk.acme)
+
+    try desk.engine.removeFromTrackedTime(review, at: at(10))
+
+    #expect(try desk.context.fetchCount(FetchDescriptor<TimeBlock>()) == 0)
+    #expect(try reviewOffer(desk, at: at(10)) == "count Acme [Acme]")
+}
+
+@Test func `pieces split by hand, with and without a block, are all taken back together`() throws {
+    // A block from 30 to 70, and the review from 10 to 50 taken after the block ended.
+    let desk = try acmeBlock(from: 30, minutes: 40)
+    let long = meetingEvent(10, 50)
+    try desk.engine.take(long, in: desk.acme.id, at: at(80))
+    let inside = try #require(try entries(carrying: long, in: desk.context).first { $0.block != nil })
+    try EntryEditor(context: desk.context).split(inside, at: at(40), now: at(80), calendar: prague)
+    #expect(try pieces(desk.context) == [meeting(10, 30), meeting(30, 40), meeting(40, 50), work(50, 70)])
+    try expectMade(from: long, count: 3, in: desk.context)
+
+    try desk.engine.removeFromTrackedTime(long, at: at(80))
+
+    #expect(try pieces(desk.context) == [work(30, 40), work(40, 50), work(50, 70)])
+    #expect(try inBlock(desk.context) == [true, true, true])
+    #expect(try entries(carrying: long, in: desk.context).isEmpty)
+    try expectHistoryKeepsRules(desk.context)
+}
+
+/// A worklog of Web shop's `ACM-412` on nine's day: sent as `id`, lost
+/// with no answer when `isUnknown`, or failed with neither.
+private func push(_ issues: IssueDesk, id: String?, isUnknown: Bool = false) throws -> WorklogPush {
+    let push = WorklogPush(
+        day: prague.startOfDay(for: nine), projectID: issues.webShop.id, issueKey: issue412.key,
+        trackerAccountID: issues.jira.id,
+    )
+    push.worklogID = id
+    push.isOutcomeUnknown = isUnknown
+    push.sentSeconds = 2400
+    issues.context.insert(push)
+    try issues.context.save()
+    return push
+}
+
+/// A worklog as sending left it, and whether the confirmation names it as sent.
+struct SentWorklogCase: Sendable, CustomTestStringConvertible {
+    let id: String?
+    let isUnknown: Bool
+    let wasSent: Bool
+
+    var testDescription: String {
+        id.map { "sent as \($0)" } ?? (isUnknown ? "no answer" : "failed")
+    }
+}
+
+@Test(arguments: [
+    SentWorklogCase(id: "10001", isUnknown: false, wasSent: true),
+    SentWorklogCase(id: nil, isUnknown: true, wasSent: true),
+    SentWorklogCase(id: nil, isUnknown: false, wasSent: false),
+])
+func `a sent worklog is named, kept, and the piece that becomes work keeps its project and issue`(
+    sent: SentWorklogCase,
+) throws {
+    let issues = try reviewTakenFromWebShop()
+    let worklog = try push(issues, id: sent.id, isUnknown: sent.isUnknown)
+
+    let tracked = try #require(try issues.engine.trackedTime(of: review, in: prague))
+    #expect(tracked.wasSent == sent.wasSent)
+    #expect(tracked.workspace === issues.desk.acme)
+    try issues.engine.removeFromTrackedTime(review, at: at(60))
+
+    // Nothing is taken back from the tracker, and the time still counts on the issue it was sent for.
+    let pushes = try issues.context.fetch(FetchDescriptor<WorklogPush>())
+    #expect(pushes.count == 1)
+    #expect(pushes.first?.worklogID == sent.id)
+    #expect(pushes.first?.sentSeconds == 2400)
+    #expect(worklog.isOutcomeUnknown == sent.isUnknown)
+    let piece = try entries(issues.context)[1]
+    #expect(piece.project === issues.webShop)
+    #expect(piece.issueLink?.key == issue412.key)
+}
+
+@Test func `a worklog of another day or issue is not named as sent`() throws {
+    let issues = try reviewTakenFromWebShop()
+    let dayBefore = prague.startOfDay(for: at(-24 * 60))
+    for (day, key) in [(dayBefore, issue412.key), (prague.startOfDay(for: nine), "ACM-415")] {
+        let other = WorklogPush(day: day, projectID: issues.webShop.id, issueKey: key, trackerAccountID: issues.jira.id)
+        other.worklogID = "10002"
+        issues.context.insert(other)
+    }
+    try issues.context.save()
+
+    #expect(try issues.engine.trackedTime(of: review, in: prague)?.wasSent == false)
+}
+
+@Test func `removing a meeting that holds nothing changes nothing`() throws {
+    let desk = try acmeBlock()
+    try desk.engine.settle(at: at(50))
+    let before = try pieces(desk.context)
+
+    #expect(try desk.engine.trackedTime(of: review, in: prague) == nil)
+    try desk.engine.removeFromTrackedTime(review, at: at(50))
+
+    #expect(try pieces(desk.context) == before)
+    #expect(try reviewOffer(desk, at: at(50)) == "add Acme [Acme Globex Personal]")
+}
