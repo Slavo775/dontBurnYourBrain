@@ -151,3 +151,30 @@ func `with no calendar the list has no meetings and no time off, and every other
     #expect(rowLines(of: list) == timelineLines(day.timeline, planning: planning))
     #expect(rowLines(of: list)[1 ... 2] == ["10:00–11:00 meeting Acme weekly", "10:00–10:30 planned Acme"])
 }
+
+@Test func `after an insert splits a block the list holds the timeline's rows, after its undo the old ones`() throws {
+    // The list's form adds through `insert`: Globex 11:45 for 30 minutes inside Acme's block from 11 to 13.
+    let desk = try Desk()
+    let events = [calendarEvent("Acme weekly", monday(10), monday(11))]
+    try desk.planner.add(desk.acme, at: monday(11), minutes: 120, on: desk.day(events), now: monday(8))
+    let before = try rowLines(of: plannedList(desk, events, at: monday(8)))
+    let draft = PlanDraft(
+        isBreak: false, start: monday(11, 45), minutes: 30, workspace: desk.globex, project: nil, issue: nil,
+        rhythm: .workspaceDefault, name: "",
+    )
+    let insertion = try desk.planner.insert(draft, on: desk.day(events), now: monday(8))
+    let day = try DeskDay(desk, events, at: monday(8))
+    let planning = try PlanningDay(day.meetings, workingHours: nineToFive, in: desk.context, now: monday(8))
+    let list = DayList(day.timeline, planning: planning)
+
+    #expect(rowLines(of: list) == timelineLines(day.timeline, planning: planning))
+    #expect(rowLines(of: list).filter { $0.contains("planned") } == [
+        "11:00–11:45 planned Acme", "11:45–12:15 planned Globex", "12:15–13:00 planned Acme",
+    ])
+    // The row the list chooses after Add is the new item's.
+    let chosen = try #require(list.rows.firstIndex { $0.id == DayList.rowID(of: insertion.item) })
+    #expect(rowLines(of: list)[chosen] == "11:45–12:15 planned Globex")
+
+    try desk.planner.undo(insertion, now: monday(8))
+    #expect(try rowLines(of: plannedList(desk, events, at: monday(8))) == before)
+}
