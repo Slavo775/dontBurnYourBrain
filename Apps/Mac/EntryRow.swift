@@ -1,9 +1,12 @@
 import DontBurnCore
 import SwiftUI
 
-/// One entry's part of the day: time range, workspace, kind, length and note.
+/// One entry's part of the day: time range, workspace, kind, length and
+/// note, and "logged" at its end when its row of the day's review is in the
+/// tracker as it is here.
 struct EntryRow: View {
     let item: DayLog.Item
+    var isLogged = false
 
     var body: some View {
         HStack(spacing: EntryColumns.spacing) {
@@ -28,6 +31,9 @@ struct EntryRow: View {
                 .lineLimit(1)
                 .foregroundStyle(Color.muted)
             Spacer(minLength: 0)
+            if isLogged {
+                LoggedMark()
+            }
         }
         .frame(minHeight: 30)
     }

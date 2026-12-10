@@ -11,7 +11,9 @@ import SwiftUI
 /// day as rows, see ``DayListView``. Today and a later day open on the
 /// timeline while a calendar counts or the day has a planned block,
 /// otherwise on the list, as before the plan. Its heading names the shown
-/// day, see ``DayHeading``.
+/// day, see ``DayHeading``. Today and an earlier day with time for a
+/// tracker that keeps time have a line under it that opens their Time
+/// review, and their entries "Log to KEY…", see ``DayReview``.
 ///
 /// An earlier day is over. It opens on its read-only timeline, see
 /// ``HistoryPlanView``, when its plan compares, see ``PastPlan/compares``,
@@ -22,6 +24,9 @@ struct DayView: View {
     let context: ModelContext
     let fixedTime: Date?
     let onChange: () -> Void
+    /// Opens Time review on a day, narrowed to a row, or whole with `nil`, or
+    /// `nil` for no line under the heading and nothing to log, see ``DayReview``.
+    var openReview: ((Date, TimeReview.RowID?) -> Void)?
 
     @State private var form: EntryForm.Mode?
     @State private var splitting: TimeEntry?
@@ -43,12 +48,17 @@ struct DayView: View {
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     @Environment(Countdown.self) private var countdown: Countdown?
+    @Environment(\.trackers) private var trackers
 
     /// Today, or the day that holds `day`.
-    init(context: ModelContext, fixedTime: Date?, day: Date? = nil, onChange: @escaping () -> Void) {
+    init(
+        context: ModelContext, fixedTime: Date?, day: Date? = nil, onChange: @escaping () -> Void,
+        openReview: ((Date, TimeReview.RowID?) -> Void)? = nil,
+    ) {
         self.context = context
         self.fixedTime = fixedTime
         self.onChange = onChange
+        self.openReview = openReview
         let shown = day.map { ShownDay(showing: $0, at: fixedTime ?? .now, in: .current) }
         _shown = State(initialValue: shown ?? ShownDay())
     }
@@ -123,7 +133,9 @@ struct DayView: View {
             let saved = savedAt
             let now = fixedTime ?? (ticks ? timeline.date : max(.now, saved))
             let day = shownDay(at: now)
+            let review = dayReview(of: day, at: now)
             content(day: day, now: now, past: past)
+                .environment(\.dayReview, review)
                 // The whole height, so the heading stays at the top over an empty day's line too.
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .navigationTitle(dayTitle(of: day, now: now))
@@ -134,6 +146,9 @@ struct DayView: View {
                 .safeAreaInset(edge: .top, spacing: 0) {
                     VStack(spacing: 0) {
                         DayHeading(day: day, now: now)
+                        if let review, let line = review.review.dayLine {
+                            DayReviewLine(line: line) { review.open(nil) }
+                        }
                         if past != nil {
                             DayTimeOffBands(notes: timeOff)
                         } else {
@@ -307,6 +322,26 @@ private extension DayView {
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
                 .error("Could not read a day's entries: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// The review of `day` at `now`, which logs from the day view, or `nil`
+    /// with no trackers, for a later day, which has nothing to log, or once
+    /// the reason it could not be read is logged. With no tracker that keeps
+    /// time it has no rows, so nothing of it shows.
+    func dayReview(of day: Date, at now: Date) -> DayReview? {
+        guard let openReview, let trackers, day <= now else { return nil }
+        do {
+            // ponytail: one review per draw, and today draws every second, each reading the day's entries,
+            // changes and pushes again. Hand it the day's log if that ever shows in a profile.
+            let review = try TimeReview(
+                day: day, in: context, now: now, calendar: .current, keepsTime: { trackers.keepsTime($0) },
+            )
+            return DayReview(review: review) { openReview(day, $0) }
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
+                .error("Could not read a day's review: \(error.localizedDescription)")
             return nil
         }
     }

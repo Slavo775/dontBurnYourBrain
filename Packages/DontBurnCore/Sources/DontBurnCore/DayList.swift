@@ -176,6 +176,17 @@ public struct DayList {
         }
     }
 
+    /// The entry that L asks to log on the row `id`: an entry's, or `nil`
+    /// on any other row and with no row chosen. Whether its time can be
+    /// logged is the day's review's to say, see ``TimeReview/entryLog(for:)``,
+    /// so L on an entry that review offers nothing for does nothing.
+    public func entryToLog(on id: Row.ID?) -> TimeEntry? {
+        guard let row = rows.first(where: { $0.id == id }), case let .item(item) = row.kind,
+              case let .entry(entry) = item.kind
+        else { return nil }
+        return entry.entry
+    }
+
     /// The meeting `row` offers to add as meeting entries: a meeting that is
     /// over and not tracked, see ``DayTimeline/Item/isNotTracked``, on a day
     /// that can be planned. A past day offers none, as its timeline does not.

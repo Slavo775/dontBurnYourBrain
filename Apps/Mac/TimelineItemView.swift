@@ -12,6 +12,10 @@ import SwiftUI
 /// Where only one line fits, it follows the issue on that line, and goes
 /// first when the lane is narrow. Too short for a line, it shows only on
 /// hover and to VoiceOver, which read it whole.
+///
+/// An entry whose row of the day's review has an issue offers "Log to
+/// KEY…" in its context menu and to VoiceOver, and says "logged" at its end
+/// while that row is in the tracker as it is here, see ``DayReview``.
 struct TimelineItemView: View {
     let item: DayTimeline.Item
     let status: Text?
@@ -20,6 +24,9 @@ struct TimelineItemView: View {
     let height: CGFloat
     /// "Add as meeting" at its end, or `nil`.
     let adding: AddMeeting?
+
+    /// The shown day's review, which marks an entry "logged" and offers "Log to KEY…".
+    @Environment(\.dayReview) private var dayReview
 
     /// The height of the line of text, at 12.5 pt.
     private static let lineHeight: CGFloat = 15
@@ -55,6 +62,7 @@ struct TimelineItemView: View {
 
     var body: some View {
         let note = item.note
+        let log = dayReview?.entryLog(for: item)
         // The note under the title where two lines fit, in the running item on one side of now.
         let twoLinesTop = note == nil ? nil : Self.runningTextTop(height: height, elapsed: elapsed, lines: 2)
         let notesBelow = note != nil && height >= Self.twoLines && (elapsed == 0 || twoLinesTop != nil)
@@ -77,7 +85,7 @@ struct TimelineItemView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
             if height >= 14 {
                 VStack(alignment: .leading, spacing: 0) {
-                    line(inlineNote: notesBelow ? nil : note)
+                    line(inlineNote: notesBelow ? nil : note, isLogged: log?.isLogged == true)
                     if notesBelow, let note {
                         Text(verbatim: note)
                             .foregroundStyle(Color.muted)
@@ -97,18 +105,23 @@ struct TimelineItemView: View {
         // The whole note, which the item may cut or have no room for.
         .help(Text(verbatim: note ?? ""))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenLabel(note: note))
+        .accessibilityLabel(spokenLabel(note: note, isLogged: log?.isLogged == true))
         .accessibilityActions {
             if let adding {
                 adding.actions
             }
+            if let log, let dayReview {
+                dayReview.logButton(log)
+            }
         }
+        // Done entries have no other menu: Edit, Split and Delete stay in the list.
+        .logMenu(log, from: dayReview)
     }
 
-    /// The title, what it is, then `inlineNote` when given, and the status.
-    /// In a narrow lane the detail gives way first, then the status, and the
-    /// title last.
-    private func line(inlineNote: String?) -> some View {
+    /// The title, what it is, then `inlineNote` when given, the status, and
+    /// "logged" when `isLogged`. In a narrow lane the detail gives way first,
+    /// then the status, and the title last.
+    private func line(inlineNote: String?, isLogged: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: item.title)
                 .fontWeight(item.isCounted ? .semibold : .medium)
@@ -158,13 +171,20 @@ struct TimelineItemView: View {
                     .foregroundStyle(Color.muted)
                     .layoutPriority(1)
             }
+            if isLogged {
+                LoggedMark()
+                    .layoutPriority(1)
+            }
         }
     }
 
     /// What VoiceOver reads: the item, ", not tracked" for a meeting that can
-    /// be added, and the whole `note` at the end.
-    private func spokenLabel(note: String?) -> Text {
-        let label = item.isNotTracked ? Text("\(item.spokenLabel), not tracked") : item.spokenLabel
+    /// be added, ", logged" when `isLogged`, and the whole `note` at the end.
+    private func spokenLabel(note: String?, isLogged: Bool) -> Text {
+        var label = item.isNotTracked ? Text("\(item.spokenLabel), not tracked") : item.spokenLabel
+        if isLogged {
+            label = Text("\(label), logged")
+        }
         return note.map { Text("\(label), \($0)") } ?? label
     }
 }

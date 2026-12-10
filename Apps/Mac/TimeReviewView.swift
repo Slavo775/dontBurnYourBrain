@@ -11,16 +11,25 @@ import SwiftUI
 /// ``DontBurnCore/WorklogSender``.
 ///
 /// It opens on today, and goes back with previous, next and a picker, never
-/// past today. The rules live in ``DontBurnCore/TimeReview``. The look is the
+/// past today. Opened from a day, it opens on that day with "Back to" it,
+/// and from an entry's "Log to KEY…" with that entry's row alone, so Send
+/// sends only that row, until "Show the whole day" or another day. The
+/// rules live in ``DontBurnCore/TimeReview``. The look is the
 /// prototype's review screen: a header row, one row per issue with a line
 /// above it, and the totals under the last row.
 struct TimeReviewView: View {
     let context: ModelContext
     let fixedTime: Date?
     let onChange: () -> Void
+    /// The day view it was opened from, which "Back to" returns to, or `nil`
+    /// when the sidebar opened it.
+    let back: (day: Date, go: () -> Void)?
 
     @Environment(\.trackers) private var trackers
     @State private var day: Date
+    /// The one row shown and sent, as an entry's "Log to KEY…" asked, or
+    /// `nil` for the whole day.
+    @State private var narrowing: TimeReview.RowID?
     /// The row whose issue is being chosen, with its picker, or `nil`.
     @State private var picking: Picking?
     /// Why a row's issue was not changed, by row, on the day shown.
@@ -30,11 +39,19 @@ struct TimeReviewView: View {
     /// The steps the sheet asks him to confirm, or `nil` while it is closed.
     @State private var confirming: Confirming?
 
-    init(context: ModelContext, fixedTime: Date?, onChange: @escaping () -> Void) {
+    /// The review of the day that holds `day`, or of today, narrowed to the
+    /// row `narrowedTo` or whole with `nil`, with `back` to the day view it
+    /// was opened from, or none.
+    init(
+        context: ModelContext, fixedTime: Date?, day: Date? = nil, narrowedTo row: TimeReview.RowID? = nil,
+        back: (day: Date, go: () -> Void)? = nil, onChange: @escaping () -> Void,
+    ) {
         self.context = context
         self.fixedTime = fixedTime
         self.onChange = onChange
-        _day = State(initialValue: Calendar.current.startOfDay(for: fixedTime ?? .now))
+        self.back = back
+        _day = State(initialValue: Calendar.current.startOfDay(for: day ?? fixedTime ?? .now))
+        _narrowing = State(initialValue: row)
     }
 
     var body: some View {
@@ -46,11 +63,17 @@ struct TimeReviewView: View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             content(now: fixedTime ?? timeline.date, savedAt: saved, work: work)
         }
+        // Above the rows, since the toolbar has no room left at the window's narrowest.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            openingBar
+        }
         // Rows of another day are other rows, so nothing half typed in one
         // shows in the row with the same issue on the next day.
         .id(day)
         .onChange(of: day) {
             refusals = [:]
+            // Another day has another row on the issue, or none.
+            narrowing = nil
         }
         .navigationTitle("Time review")
         .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
@@ -99,17 +122,51 @@ struct TimeReviewView: View {
         }
     }
 
-    /// The day's rows and totals as the store stood at `savedAt`, and the
-    /// footer's button as `work` leaves it.
+    /// "Back to" the day it was opened from, also with ⌘[, and "Show the
+    /// whole day" while one row shows, also with Escape, or nothing for
+    /// neither. Their keys work with Keyboard navigation off too.
+    @ViewBuilder
+    private var openingBar: some View {
+        if back != nil || narrowing != nil {
+            HStack(spacing: 12) {
+                if let back {
+                    Button {
+                        back.go()
+                    } label: {
+                        Label(
+                            "Back to \(back.day.formatted(.dateTime.weekday(.wide).day().month(.wide)))",
+                            systemImage: "chevron.left",
+                        )
+                    }
+                    .keyboardShortcut("[")
+                }
+                Spacer(minLength: 0)
+                if narrowing != nil {
+                    Button("Show the whole day") {
+                        narrowing = nil
+                    }
+                    .keyboardShortcut(.cancelAction)
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.top, 12)
+        }
+    }
+
+    /// The day's rows and totals as the store stood at `savedAt`, only the
+    /// row of ``narrowing`` while it is set, and the footer's button as
+    /// `work` leaves it, which sends only the rows shown.
     @ViewBuilder
     private func content(now: Date, savedAt _: Date, work: ReviewWork?) -> some View {
         // A failed read shows a note instead of the rows; the log has the reason.
-        if let review = review(at: now) {
+        if let review = review(at: now).map({ review in narrowing.map(review.narrowed(to:)) ?? review }) {
             if review.workspaces.isEmpty {
                 ContentUnavailableView(
                     "Nothing to review",
                     systemImage: "checkmark",
-                    description: Text("No time on this day went to a project whose tracker keeps time."),
+                    // Narrowed, the row is gone, and "Show the whole day" above shows the others.
+                    description: narrowing == nil
+                        ? Text("No time on this day went to a project whose tracker keeps time.") : nil,
                 )
             } else {
                 // The prototype's main area: 24 pt above, 28 pt at the sides and below.
@@ -197,6 +254,10 @@ struct TimeReviewView: View {
         do {
             try row.relink(to: issue, in: context, at: fixedTime ?? .now)
             refusals[row.id] = nil
+            // The row shown alone moves to its new issue, and stays the one shown.
+            if narrowing == row.id {
+                narrowing = row.id.relinked(to: issue)
+            }
             onChange()
         } catch EntryChangeError.runningBlock {
             // The entry sheet's sentence speaks of a note, which the review has none of.

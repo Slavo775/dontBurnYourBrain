@@ -77,12 +77,23 @@ private enum WindowPage: Hashable {
     case proposed
 }
 
+/// Time review as a day opened it: on that day, narrowed to one row or
+/// whole, with "Back to" that day.
+private struct ReviewOpening: Hashable {
+    /// The day it was opened from, which "Back to" returns to.
+    let day: Date
+    /// The row "Log to KEY…" narrowed it to, or `nil` for the whole day.
+    let row: TimeReview.RowID?
+}
+
 /// The sidebar with Today, History, Time review and Proposed and last
 /// week's totals, and the chosen page. Time review shows only while a
 /// project's tracker keeps time, with the count of today's rows that wait
 /// for their tracker. Proposed shows only with it, while proposals are on
 /// and the hook brought agent time that could still be proposed, with the
-/// count of open proposals.
+/// count of open proposals. A day's review line and its entries' "Log to
+/// KEY…" open Time review on that day, whole or narrowed to one row, with
+/// "Back to" the day, see ``DayReview``.
 struct MainWindowView: View {
     let container: ModelContainer?
     let fixedTime: Date?
@@ -100,6 +111,9 @@ struct MainWindowView: View {
     /// The day a bar in History opened Today on, or `nil` for today. A choice
     /// in the sidebar opens Today on today again.
     @State private var openedDay: Date?
+    /// How the day view opened Time review, or `nil`. A choice in the
+    /// sidebar opens it on today again, with no way back.
+    @State private var reviewing: ReviewOpening?
     /// The latest save of the store or change of day, so a tracker added or
     /// removed in Settings shows or hides Time review at once, and agent time
     /// that grew old hides Proposed.
@@ -112,6 +126,7 @@ struct MainWindowView: View {
             List(selection: Binding(get: { page }, set: {
                 page = $0
                 openedDay = nil
+                reviewing = nil
             })) {
                 // The prototype's icons: a clock for Today, bars for History, a check for Time review.
                 Label("Today", systemImage: "clock").tag(WindowPage.today)
@@ -165,13 +180,28 @@ struct MainWindowView: View {
                             page = .today
                         }
                     case .review where isReviewOffered:
-                        TimeReviewView(context: context, fixedTime: fixedTime, onChange: onChange)
+                        TimeReviewView(
+                            context: context, fixedTime: fixedTime, day: reviewing?.day, narrowedTo: reviewing?.row,
+                            back: reviewing.map { opening in
+                                (opening.day, {
+                                    openedDay = opening.day
+                                    reviewing = nil
+                                    page = .today
+                                })
+                            },
+                            onChange: onChange,
+                        )
+                        // Another opening is another page, with its own day and row.
+                        .id(reviewing)
                     case .proposed where proposed != nil:
                         if let sessions {
                             ProposedView(context: context, monitor: sessions, fixedTime: fixedTime, onChange: onChange)
                         }
                     default:
-                        DayView(context: context, fixedTime: fixedTime, day: openedDay, onChange: onChange)
+                        DayView(context: context, fixedTime: fixedTime, day: openedDay, onChange: onChange) {
+                            reviewing = ReviewOpening(day: $0, row: $1)
+                            page = .review
+                        }
                     }
                 } else {
                     ContentUnavailableView(
