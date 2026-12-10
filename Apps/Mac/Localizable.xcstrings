@@ -166,6 +166,16 @@
         }
       }
     },
+    "%@'s %@ before and %@ after are dropped, each shorter than %lld min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@'s %2$@ before and %3$@ after are dropped, each shorter than %4$lld min"
+          }
+        }
+      }
+    },
     "%@'s %@ left over is dropped, shorter than %lld min" : {
       "localizations" : {
         "en" : {

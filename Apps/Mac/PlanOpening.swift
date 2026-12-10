@@ -55,8 +55,9 @@ struct OpeningItem: View {
             Button("Add block…") { plan.add(plan.choice.ask(opening, isBreak: false)) }
         }
         // A drag may reach over a planned block into the next free stretch, so
-        // the time it draws lies above that stretch's dashed outline and words.
-        .zIndex(drawing == nil ? 0 : 1)
+        // the time it draws, and the selection it leaves chosen, lie above that
+        // stretch's dashed outline and words.
+        .zIndex(drawing != nil || isChosen ? 1 : 0)
     }
 
     /// "2 hours free, from 15:00 to 17:00", and the keys' selection when there is one.

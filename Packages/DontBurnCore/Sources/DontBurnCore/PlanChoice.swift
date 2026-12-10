@@ -196,7 +196,7 @@ public final class PlanChoice {
     /// another workspace than the block's, see ``PlanningDay/draft(for:lastBreakMinutes:)``.
     public func insert(into block: TimeBlock, at moment: Date? = nil, now: Date) -> NewPlanItem? {
         let time = block.plannedInterval
-        guard block.isPlanned, block.kind == .work, now < time.end else { return nil }
+        guard Self.takesInsert(.block(block), now: now) else { return nil }
         open(.block(block))
         let earliest = time.start >= now ? time.start : PlanningDay.start(in: DateInterval(start: now, end: time.end))
         let step = TimeInterval(DayPlanner.step * 60)
@@ -208,6 +208,14 @@ public final class PlanChoice {
         let start = min(max(quarter ?? earliest, earliest), time.end)
         guard start < time.end else { return nil }
         return NewPlanItem(start: start, minutes: nil, end: time.end, blockWorkspaceID: block.workspace?.id)
+    }
+
+    /// Whether `item` takes a new item inside it at `now`, see
+    /// ``insert(into:at:now:)``: a planned block whose end lies after `now`,
+    /// so neither a break nor a missed block.
+    public static func takesInsert(_ item: PlannedItem, now: Date) -> Bool {
+        guard case let .block(block) = item else { return false }
+        return block.isPlanned && block.kind == .work && now < block.plannedInterval.end
     }
 
     /// Adds `draft` on `day` at `now`, splitting what planned blocks lie in

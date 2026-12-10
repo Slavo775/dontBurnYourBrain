@@ -132,11 +132,23 @@ struct PlannedBlockNotes: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
         }
-        ForEach(cuts.filter { $0.droppedMinutes > 0 }, id: \.block.id) { cut in
-            let name = cut.block.workspace?.name.shownName ?? "", dropped = blockLength(cut.droppedMinutes)
-            Text("\(name)'s \(dropped) left over is dropped, shorter than \(DayPlanner.step) min")
+        ForEach(cuts.filter { $0.droppedBefore > 0 || $0.droppedAfter > 0 }, id: \.block.id) { cut in
+            droppedNote(cut)
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
         }
+    }
+
+    /// "Acme's 10 min left over is dropped, shorter than 15 min" for one
+    /// part, or "Acme's 10 min before and 10 min after are dropped, each
+    /// shorter than 15 min" for both.
+    private func droppedNote(_ cut: PlanCut) -> Text {
+        let name = cut.block.workspace?.name.shownName ?? "", step = DayPlanner.step
+        guard cut.droppedBefore > 0, cut.droppedAfter > 0 else {
+            let dropped = blockLength(max(cut.droppedBefore, cut.droppedAfter))
+            return Text("\(name)'s \(dropped) left over is dropped, shorter than \(step) min")
+        }
+        let before = blockLength(cut.droppedBefore), after = blockLength(cut.droppedAfter)
+        return Text("\(name)'s \(before) before and \(after) after are dropped, each shorter than \(step) min")
     }
 }

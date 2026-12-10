@@ -3,7 +3,7 @@ import SwiftData
 
 /// What adding an item over a planned block does to that block, see
 /// ``DayPlan/cuts(by:)``: the parts of it that stay, before and after the
-/// new item, and the minutes of the parts dropped for being shorter than
+/// new item, and the minutes of each part dropped for being shorter than
 /// ``DayPlanner/step``.
 public struct PlanCut {
     /// What becomes of the block.
@@ -22,8 +22,11 @@ public struct PlanCut {
     public let before: DateInterval?
     /// The part after the new item that stays, to the block's planned end, or `nil`.
     public let after: DateInterval?
-    /// The minutes of the parts dropped for being shorter than ``DayPlanner/step``, 0 for none.
-    public let droppedMinutes: Int
+    /// The minutes of the part before the new item, dropped for being
+    /// shorter than ``DayPlanner/step``, or 0 when it stays or there is none.
+    public let droppedBefore: Int
+    /// The minutes of the part after the new item, dropped as ``droppedBefore`` is.
+    public let droppedAfter: Int
 
     /// Split when both parts stay, shortened when one does, otherwise replaced.
     public var effect: Effect {
@@ -48,10 +51,11 @@ public extension DayPlan {
             let time = block.plannedInterval
             let before = DateInterval(start: time.start, end: max(time.start, interval.start))
             let after = DateInterval(start: min(interval.end, time.end), end: time.end)
-            let dropped = [before, after].filter { $0.duration < least }.reduce(0) { $0 + $1.duration }
+            let isKept = { (part: DateInterval) in part.duration >= least }
             return PlanCut(
-                block: block, before: before.duration >= least ? before : nil,
-                after: after.duration >= least ? after : nil, droppedMinutes: Int((dropped / 60).rounded()),
+                block: block, before: isKept(before) ? before : nil, after: isKept(after) ? after : nil,
+                droppedBefore: isKept(before) ? 0 : DayPlanner.minutes(of: before),
+                droppedAfter: isKept(after) ? 0 : DayPlanner.minutes(of: after),
             )
         }
     }
@@ -237,7 +241,7 @@ public extension DayPlanner {
     }
 
     /// The whole minutes `interval` lasts, rounded.
-    private static func minutes(of interval: DateInterval) -> Int {
+    internal static func minutes(of interval: DateInterval) -> Int {
         Int((interval.duration / 60).rounded())
     }
 }

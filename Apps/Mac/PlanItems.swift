@@ -18,6 +18,8 @@ struct PlannedItemView: View {
     let item: PlannedItem
     let plan: TimelinePlan
     let isMissed: Bool
+    /// Whether it takes a new item inside it, see ``PlanChoice/takesInsert(_:now:)``.
+    let takesInsert: Bool
     let height: CGFloat
     /// The time at its top, where it is drawn from.
     let top: Date
@@ -84,7 +86,7 @@ struct PlannedItemView: View {
 
     /// The block, when it takes a new item inside it: not a break, and not missed.
     private var insertable: TimeBlock? {
-        guard !isMissed, case let .block(block) = item else { return nil }
+        guard takesInsert, case let .block(block) = item else { return nil }
         return block
     }
 
@@ -295,7 +297,8 @@ extension TodayTimeline {
             let span = plan.span(of: item, in: timeline.bounds)
             let slot = slot(from: span.start, to: span.end, in: place, width: width)
             PlannedItemView(
-                item: item, plan: plan, isMissed: item.isMissed(at: now), height: slot.height, top: span.start,
+                item: item, plan: plan, isMissed: item.isMissed(at: now),
+                takesInsert: PlanChoice.takesInsert(item, now: now), height: slot.height, top: span.start,
             )
             .frame(width: slot.width, height: slot.height, alignment: .top)
             .offset(x: slot.minX, y: slot.minY)
