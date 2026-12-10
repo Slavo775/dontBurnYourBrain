@@ -16,7 +16,7 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 
 ### What the owner sets up once for phase 6
 
-- Put the new team's ID into `Local.xcconfig` in place of the Personal Team ([../process/releases.md](../process/releases.md)).
+- Put the paid team's two lines into `Local.xcconfig`, as [Signing with a team](#signing-with-a-team) says.
 - Make the App IDs for Mac and iPhone, Dev and Release, with these capabilities: iCloud (CloudKit), Push Notifications, App Groups and, on the iPhone, Time Sensitive Notifications. The first card that needs them prepares the exact list.
 - Make one App Group for each variant, named `group.<bundle identifier>`, so Dev and Release never share a folder.
 - Make one iCloud container for Mac and iPhone, such as `iCloud.<the Release bundle identifier>`. Dev and Release are kept apart by CloudKit's two environments ([../process/releases.md](../process/releases.md#icloud)).
