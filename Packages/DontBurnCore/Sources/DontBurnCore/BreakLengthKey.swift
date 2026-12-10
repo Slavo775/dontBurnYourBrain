@@ -10,6 +10,8 @@ import Foundation
 /// into it, Return or Enter starts the preselected length with the note, and
 /// Escape takes the focus out of the field, so a second Escape closes the
 /// panel. A key that acts does so once per press: its repeats do nothing.
+/// While an input method composes text in the field, as for an accent or a
+/// word in Japanese, every key goes to it, Return and Escape too.
 public enum BreakLengthKey: Equatable, Sendable {
     /// A number key, from 0 to 9, on the row or the keypad.
     case digit(Int)
@@ -34,10 +36,12 @@ public enum BreakLengthKey: Equatable, Sendable {
         case passOn
     }
 
-    /// What the key does when the note field `isNoteFocused`, on its first
-    /// press or, when `isRepeat`, held down, with `preselected` the length
-    /// in minutes that Return starts.
-    public func intent(isNoteFocused: Bool, isRepeat: Bool, preselected: Int) -> Intent {
+    /// What the key does when the note field `isNoteFocused`, while an input
+    /// method `isComposing` text in it or not, on its first press or, when
+    /// `isRepeat`, held down, with `preselected` the length in minutes that
+    /// Return starts.
+    public func intent(isNoteFocused: Bool, isComposing: Bool = false, isRepeat: Bool, preselected: Int) -> Intent {
+        guard !isComposing else { return .passOn }
         let intent: Intent = switch (self, isNoteFocused) {
         case (.return, _): .start(minutes: preselected)
         case (.escape, true): .leaveNote

@@ -219,6 +219,12 @@ final class KeyPanel: NSPanel {
         true
     }
 
+    /// Whether an input method composes text in the focused field, as for an
+    /// accent or a word in Japanese: its field editor shows that text marked.
+    var isComposing: Bool {
+        (firstResponder as? NSTextView)?.hasMarkedText() == true
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, onKey?(event) == true {
             return

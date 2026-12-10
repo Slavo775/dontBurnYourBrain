@@ -73,7 +73,8 @@ extension TimeReview {
     /// work entries among `items`, as ``Swift/String/savedNote`` gives them,
     /// each one that is not empty once, in the order of the entries' starts,
     /// joined by "; ", cut to ``commentLimit``. Meetings, whose note is the
-    /// calendar's title, and breaks give none.
+    /// calendar's title, entries made from the calendar, even when changed
+    /// to work later, and breaks give none.
     ///
     /// ponytail: what he typed and the offer share one field and one stored
     /// comment, so an unsent row whose work entries have notes cannot be
@@ -81,7 +82,8 @@ extension TimeReview {
     /// again. Keep a "cleared" flag on ``SchemaV4/ReviewChange`` if he needs that.
     static func prefill(from items: [DayLog.Item]) -> String {
         var notes: [String] = []
-        for entry in items.map(\.entry).filter({ $0.kind == .work }).sorted(by: { $0.start < $1.start }) {
+        let entries = items.map(\.entry).filter { $0.kind == .work && $0.calendarEventKey == nil }
+        for entry in entries.sorted(by: { $0.start < $1.start }) {
             let note = entry.note.savedNote
             if !note.isEmpty, !notes.contains(note) {
                 notes.append(note)

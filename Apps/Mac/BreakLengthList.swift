@@ -50,6 +50,18 @@ extension BreakLengthKey {
     }
 }
 
+extension CustomBlockKey {
+    /// The key `event` presses on the custom block form: Return or the
+    /// keypad's Enter, Escape, or another.
+    init(_ event: NSEvent) {
+        self = switch event.keyCode {
+        case 36, 76: .return
+        case 53: .escape
+        default: .other
+        }
+    }
+}
+
 /// "Break for"'s note: a field in an outlined row, quieter than the lengths
 /// below it, and under it up to three of the last break notes as quick
 /// picks, each cut to share the row. A pick fills the field, and a click on

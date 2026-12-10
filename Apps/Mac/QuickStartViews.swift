@@ -190,7 +190,7 @@ struct KeyCap: View {
 /// The custom block form: a workspace, a project, an issue, a length, a rhythm and a note, then Start.
 /// Without a tracked project in the workspace, or without any preset, that row is left out. The
 /// issue opens on the one of the project's session that waits or works, and a click on it opens
-/// the picker. Return starts, Escape goes back to the list; the panel's keys handle both.
+/// the picker. Return starts, Escape goes back to the list: the panel's keys, as ``CustomBlockKey`` says.
 struct CustomBlockForm: View {
     let countdown: Countdown
     @Bindable var navigation: PanelNavigation

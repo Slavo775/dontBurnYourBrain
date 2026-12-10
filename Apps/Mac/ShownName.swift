@@ -8,9 +8,10 @@ extension String {
         isBlank ? String(localized: "Unnamed") : self
     }
 
-    /// A note as one line, its line breaks shown as spaces, or `nil` for a
-    /// blank one, which shows nothing.
+    /// A note as it is saved, see ``Swift/String/savedNote``: one line, its
+    /// line breaks as spaces, or `nil` for a blank one, which shows nothing.
     var shownNote: String? {
-        isBlank ? nil : split(whereSeparator: \.isNewline).joined(separator: " ")
+        let note = savedNote
+        return note.isEmpty ? nil : note
     }
 }
