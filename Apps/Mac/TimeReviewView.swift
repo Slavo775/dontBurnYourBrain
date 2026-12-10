@@ -65,7 +65,9 @@ struct TimeReviewView: View {
         }
         // Above the rows, since the toolbar has no room left at the window's narrowest.
         .safeAreaInset(edge: .top, spacing: 0) {
-            openingBar
+            ReviewOpeningBar(back: back, isNarrowed: narrowing != nil) {
+                narrowing = nil
+            }
         }
         // Rows of another day are other rows, so nothing half typed in one
         // shows in the row with the same issue on the next day.
@@ -119,37 +121,6 @@ struct TimeReviewView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
             savedAt = .now
-        }
-    }
-
-    /// "Back to" the day it was opened from, also with ⌘[, and "Show the
-    /// whole day" while one row shows, also with Escape, or nothing for
-    /// neither. Their keys work with Keyboard navigation off too.
-    @ViewBuilder
-    private var openingBar: some View {
-        if back != nil || narrowing != nil {
-            HStack(spacing: 12) {
-                if let back {
-                    Button {
-                        back.go()
-                    } label: {
-                        Label(
-                            "Back to \(back.day.formatted(.dateTime.weekday(.wide).day().month(.wide)))",
-                            systemImage: "chevron.left",
-                        )
-                    }
-                    .keyboardShortcut("[")
-                }
-                Spacer(minLength: 0)
-                if narrowing != nil {
-                    Button("Show the whole day") {
-                        narrowing = nil
-                    }
-                    .keyboardShortcut(.cancelAction)
-                }
-            }
-            .padding(.horizontal, 28)
-            .padding(.top, 12)
         }
     }
 

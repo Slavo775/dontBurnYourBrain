@@ -120,7 +120,7 @@ struct TimelineItemView: View {
 
     /// The title, what it is, then `inlineNote` when given, the status, and
     /// "logged" when `isLogged`. In a narrow lane the detail gives way first,
-    /// then the status, and the title last.
+    /// then the status and "logged", and the title last.
     private func line(inlineNote: String?, isLogged: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: item.title)
@@ -172,7 +172,8 @@ struct TimelineItemView: View {
                     .layoutPriority(1)
             }
             if isLogged {
-                LoggedMark()
+                // VoiceOver says ", logged" either way, and an item too short for its line has none.
+                LoggedMark.onTimeline
                     .layoutPriority(1)
             }
         }
