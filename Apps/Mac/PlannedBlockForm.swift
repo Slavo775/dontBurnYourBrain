@@ -102,7 +102,7 @@ struct PlannedBlockForm: View {
             }
             DatePicker("Start", selection: $draft.start, displayedComponents: .hourAndMinute)
             lengthRow
-            PlannedBlockNotes(draft: draft, planning: planning)
+            PlannedBlockNotes(draft: draft, planning: planning, cuts: subject.isNew ? planning.cuts(of: draft) : [])
             if let refusal {
                 Text(verbatim: refusal)
                     .foregroundStyle(Color.bad)
@@ -156,7 +156,7 @@ struct PlannedBlockForm: View {
             }
             .keyboardShortcut(.cancelAction)
             if case .new = subject {
-                Button("Add", action: save)
+                Button(action: save) { planning.cuts(of: draft).addTitle }
                     .keyboardShortcut(.defaultAction)
             } else {
                 Button("Save", action: save)
@@ -256,7 +256,7 @@ struct PlannedBlockForm: View {
             }
             return true
         } catch {
-            refusal = planRefusal(error)
+            refusal = subject.isNew ? insertRefusal(error, running: planning.plan.runningWorkspace) : planRefusal(error)
             return false
         }
     }
