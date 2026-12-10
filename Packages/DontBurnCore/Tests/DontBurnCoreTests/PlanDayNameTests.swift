@@ -32,12 +32,14 @@ func `the next weekday is the next day from Monday to Thursday, and Monday from 
     #expect(weekday(afterSpring) == 2)
 }
 
-@Test func `today, an earlier day, tomorrow and a later day each have their name`() {
+@Test func `yesterday, today, tomorrow and any other day each have their name`() {
     let now = local(12, 8, 9, 5)
 
     #expect(DayPlan.name(of: local(12, 8, 23, 59), now: now, in: prague) == .today)
     #expect(DayPlan.name(of: local(12, 8), now: now, in: prague) == .today)
-    #expect(DayPlan.name(of: local(12, 7, 12), now: now, in: prague) == .today)
+    #expect(DayPlan.name(of: local(12, 7, 12), now: now, in: prague) == .yesterday)
+    #expect(DayPlan.name(of: local(12, 7), now: now, in: prague) == .yesterday)
+    #expect(DayPlan.name(of: local(12, 6, 23, 59), now: now, in: prague) == .weekday)
     #expect(DayPlan.name(of: local(12, 9), now: now, in: prague) == .tomorrow)
     #expect(DayPlan.name(of: local(12, 9, 23, 59), now: now, in: prague) == .tomorrow)
     #expect(DayPlan.name(of: local(12, 10), now: now, in: prague) == .weekday)
