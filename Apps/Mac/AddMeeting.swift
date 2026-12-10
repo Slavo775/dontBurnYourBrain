@@ -147,6 +147,23 @@ struct AddMeeting: View {
             Button("Remove from tracked time…", action: remove)
         }
     }
+
+    /// The same menu behind a muted "more" button, for the panel's "Today",
+    /// where a labelled button such as "Count for Acme" would leave a title
+    /// about 100 pt of the 320 pt column.
+    var more: some View {
+        Menu { menuItems } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: 14))
+                .foregroundStyle(Color.muted)
+                .contentShape(.circle)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(Text("Meeting actions"))
+    }
 }
 
 extension AddMeeting {

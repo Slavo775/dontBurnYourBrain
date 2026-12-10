@@ -143,15 +143,18 @@ struct PanelTodayList: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Color.muted)
                         .padding(.vertical, 5)
-                }
-                ForEach(rows.prefix(Self.rowLimit)) { row in
-                    switch row {
-                    case let .item(item):
-                        PanelTodayRow(item: item, actions: actions(in: context))
-                    case let .planned(block):
-                        PanelPlannedRow(item: .block(block), countdown: countdown, navigation: navigation)
-                    case let .plannedBreak(plannedBreak):
-                        PanelPlannedRow(item: .plannedBreak(plannedBreak), countdown: countdown, navigation: navigation)
+                } else {
+                    ForEach(rows.prefix(Self.rowLimit)) { row in
+                        switch row {
+                        case let .item(item):
+                            PanelTodayRow(item: item, actions: actions(in: context))
+                        case let .planned(block):
+                            PanelPlannedRow(item: .block(block), countdown: countdown, navigation: navigation)
+                        case let .plannedBreak(plannedBreak):
+                            PanelPlannedRow(
+                                item: .plannedBreak(plannedBreak), countdown: countdown, navigation: navigation,
+                            )
+                        }
                     }
                 }
             }
@@ -189,7 +192,8 @@ struct PanelTodayList: View {
 /// One row of the panel's "Today", as the prototype's `m-ev`: the start, a
 /// bar in the workspace's color or grey for a meeting, the title over what it
 /// is, and the length. Times are muted at 12 pt, the title at 13 pt. A
-/// meeting's steps are in its menu and its VoiceOver actions.
+/// meeting's steps are in its context menu, its VoiceOver actions and
+/// ``AddMeeting/more``, as a labelled button would leave the title too little room.
 private struct PanelTodayRow: View {
     let item: DayTimeline.Item
     let actions: MeetingActions
@@ -215,6 +219,8 @@ private struct PanelTodayRow: View {
             }
             .lineLimit(1)
             Spacer(minLength: 0)
+            // Before the length, so the lengths of every row stay in one column.
+            button?.more
             Text(MenuBarLabel.hoursAndMinutes(item.length))
                 .font(.system(size: 12))
                 .monospacedDigit()

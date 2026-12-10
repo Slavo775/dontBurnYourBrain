@@ -60,6 +60,16 @@
         }
       }
     },
+    "%@ from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@ to %3$@"
+          }
+        }
+      }
+    },
     "%@ from %@ to %@, %@" : {
       "localizations" : {
         "en" : {
@@ -762,6 +772,9 @@
     "Another file stands at this path since the install, so another app may have written it." : {
 
     },
+    "Any time it took from a block becomes work in that block again. The calendar does not change." : {
+
+    },
     "Anywhere in the tracker" : {
 
     },
@@ -1319,6 +1332,9 @@
 
     },
     "Meeting" : {
+
+    },
+    "Meeting actions" : {
 
     },
     "Meeting from %@ to %@, %@" : {
@@ -2362,26 +2378,6 @@
     "The last %lld days" : {
 
     },
-    "The meeting from %@ to %@ in %@ is not tracked any longer." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The meeting from %1$@ to %2$@ in %3$@ is not tracked any longer."
-          }
-        }
-      }
-    },
-    "The meeting from %@ to %@ is not tracked any longer." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The meeting from %1$@ to %2$@ is not tracked any longer."
-          }
-        }
-      }
-    },
     "The plan could not be changed." : {
 
     },
@@ -2538,9 +2534,6 @@
 
     },
     "Time review" : {
-
-    },
-    "Time taken from a block becomes work in it again. The calendar does not change." : {
 
     },
     "Time to stop or start the next one." : {
@@ -2977,6 +2970,9 @@
     "not tracked" : {
 
     },
+    "not tracked any longer" : {
+
+    },
     "nothing changes" : {
 
     },
@@ -3085,6 +3081,26 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "“%1$@” already belongs to %2$@."
+          }
+        }
+      }
+    },
+    "“%@” from %@ to %@ in %@ is not tracked any longer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” from %2$@ to %3$@ in %4$@ is not tracked any longer."
+          }
+        }
+      }
+    },
+    "“%@” from %@ to %@ is not tracked any longer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” from %2$@ to %3$@ is not tracked any longer."
           }
         }
       }

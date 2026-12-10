@@ -121,6 +121,8 @@ struct TodayTimeline: View {
                     item: item, status: status(of: item), elapsed: elapsed, height: slot.height, adding: adding,
                 )
                 .overlay { FocusOutline(isFocused: isChosen(item), height: slot.height) }
+                // So VoiceOver says what the arrow keys chose, as on a planned block.
+                .accessibilityAddTraits(isChosen(item) ? .isSelected : [])
                 .contextMenu { adding?.menuItems }
                 .frame(width: slot.width, height: slot.height)
                 .offset(x: slot.minX, y: slot.minY)
@@ -241,7 +243,7 @@ private struct TimelineItemView: View {
     /// The running block's part above now, drawn stronger.
     let elapsed: CGFloat
     let height: CGFloat
-    /// "Add as meeting" at its end, or `nil`.
+    /// A meeting's button at its end, Add, Count or Remove, or `nil`.
     let adding: AddMeeting?
 
     /// The height of the line of text, at 12.5 pt.
@@ -332,7 +334,7 @@ private struct TimelineItemView: View {
                         }
                         .layoutPriority(1)
                     } else if item.isNotTracked {
-                        // A past day has no "Add as meeting", and "not tracked" still goes whole.
+                        // Without the window's meeting steps there is no button, and "not tracked" still goes whole.
                         ViewThatFits(in: .horizontal) {
                             status?.foregroundStyle(Color.muted)
                             Color.clear.frame(width: 0, height: 0)

@@ -156,19 +156,27 @@ struct MeetingDesk: ViewModifier {
                         (asking.step == .count ? actions.count : actions.add)(asking.offer.meeting, workspace.id)
                     }
                 }
+            } message: { asking in
+                // The keys chose the meeting, so the question names it, as the remove confirmation does.
+                let meeting = asking.offer.meeting
+                Text("\(meeting.title.shownName) from \(timeOfDay(meeting.start)) to \(timeOfDay(meeting.end))")
             }
     }
 }
 
 /// What the confirmation before "Remove from tracked time" says of
-/// `tracked`: its time and workspace, what happens to its time, and when a
-/// worklog was sent, that the tracker keeps it.
+/// `tracked`: the meeting by its title, its time and workspace, what
+/// happens to its time, and when a worklog was sent, that the tracker keeps
+/// it. It names the meeting, so it is shown only, never logged.
 func removalMessage(_ tracked: TrackedMeeting) -> String {
+    let title = tracked.meeting.title.shownName
     let from = timeOfDay(tracked.meeting.start), until = timeOfDay(tracked.meeting.end)
     let what = tracked.workspace.map {
-        String(localized: "The meeting from \(from) to \(until) in \($0.name.shownName) is not tracked any longer.")
-    } ?? String(localized: "The meeting from \(from) to \(until) is not tracked any longer.")
-    let rest = String(localized: "Time taken from a block becomes work in it again. The calendar does not change.")
+        String(localized: "“\(title)” from \(from) to \(until) in \($0.name.shownName) is not tracked any longer.")
+    } ?? String(localized: "“\(title)” from \(from) to \(until) is not tracked any longer.")
+    let rest = String(
+        localized: "Any time it took from a block becomes work in that block again. The calendar does not change.",
+    )
     guard tracked.wasSent else { return "\(what) \(rest)" }
     let sent = String(
         localized: "Part of it was already sent as a worklog, and nothing is taken back from the tracker.",
@@ -177,7 +185,9 @@ func removalMessage(_ tracked: TrackedMeeting) -> String {
 }
 
 /// The question before a meeting leaves tracked time, in place of the
-/// panel's "Today": its time and workspace, what happens, and Remove or Cancel.
+/// panel's "Today", drawn like the panel's other questions, see
+/// ``MeetingQuestionView``: a title, what it takes back, muted, and two
+/// outlined rows with no keys, Remove and Cancel.
 struct PanelRemoveQuestion: View {
     let tracked: TrackedMeeting
     let remove: () -> Void
@@ -185,16 +195,19 @@ struct PanelRemoveQuestion: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Remove from tracked time?")
-                .font(.system(size: 13, weight: .semibold))
-            Text(removalMessage(tracked))
-                .font(.system(size: 12))
-                .foregroundStyle(Color.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Button("Cancel", action: cancel)
-                Button("Remove", role: .destructive, action: remove)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Remove from tracked time?")
+                    .font(.system(size: 15, weight: .semibold))
+                Text(removalMessage(tracked))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.bottom, 4)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            QuestionRow(title: "Remove", effect: "not tracked any longer", action: remove)
+            QuestionRow(title: "Cancel", effect: "nothing changes", action: cancel)
         }
         .padding(.vertical, 5)
     }
