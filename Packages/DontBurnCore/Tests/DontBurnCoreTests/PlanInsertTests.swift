@@ -91,11 +91,12 @@ private func clock(_ date: Date) -> String {
     return String(format: "%ld:%02ld", parts.hour ?? 0, parts.minute ?? 0)
 }
 
-/// `cut` as `Acme split 11:00–11:45 12:15–13:00 dropped 0`, `-` for a part that does not stay.
+/// `cut` as `Acme split 11:00–11:45 12:15–13:00 dropped 0+0`, `-` for a part that does not stay, then
+/// the minutes dropped before and after the new item.
 func cutLine(_ cut: PlanCut) -> String {
     let parts = [cut.before, cut.after].map { $0.map { "\(clock($0.start))–\(clock($0.end))" } ?? "-" }
     let name = cut.block.workspace?.name ?? "-"
-    return "\(name) \(cut.effect) \(parts.joined(separator: " ")) dropped \(cut.droppedMinutes)"
+    return "\(name) \(cut.effect) \(parts.joined(separator: " ")) dropped \(cut.droppedBefore)+\(cut.droppedAfter)"
 }
 
 // MARK: - The two examples of the card
@@ -107,7 +108,7 @@ func cutLine(_ cut: PlanCut) -> String {
     #expect(try splitting.summary() == "210/270/0, Acme 120")
 
     #expect(try splitting.cuts(splitting.desk.globex, monday(11, 45), 30)
-        == ["Acme split 11:00–11:45 12:15–13:00 dropped 0"])
+        == ["Acme split 11:00–11:45 12:15–13:00 dropped 0+0"])
     let insertion = try splitting.insert(splitting.desk.globex, monday(11, 45), 30)
 
     #expect(try splitting.lines() == ["Acme 11:00+45", "Globex 11:45+30", "Acme 12:15+45"])
@@ -127,7 +128,7 @@ func cutLine(_ cut: PlanCut) -> String {
     let splitting = try Splitting()
     try splitting.plan(splitting.desk.acme, monday(11), 120)
 
-    #expect(try splitting.cuts(nil, monday(11, 45), 30) == ["Acme split 11:00–11:45 12:15–13:00 dropped 0"])
+    #expect(try splitting.cuts(nil, monday(11, 45), 30) == ["Acme split 11:00–11:45 12:15–13:00 dropped 0+0"])
     let insertion = try splitting.insert(nil, monday(11, 45), 30)
 
     #expect(try splitting.lines() == ["Acme 11:00+45", "Walk 11:45+30", "Acme 12:15+45"])
@@ -181,9 +182,9 @@ func cutLine(_ cut: PlanCut) -> String {
     let splitting = try Splitting()
     let acme = try splitting.plan(splitting.desk.acme, monday(11), 120)
 
-    #expect(try splitting.cuts(splitting.desk.globex, monday(11), 30) == ["Acme shorten - 11:30–13:00 dropped 0"])
+    #expect(try splitting.cuts(splitting.desk.globex, monday(11), 30) == ["Acme shorten - 11:30–13:00 dropped 0+0"])
     #expect(try splitting.cuts(splitting.desk.globex, monday(11, 10), 30)
-        == ["Acme shorten - 11:40–13:00 dropped 10"])
+        == ["Acme shorten - 11:40–13:00 dropped 10+0"])
     try splitting.insert(splitting.desk.globex, monday(11, 10), 30)
 
     #expect(try splitting.lines() == ["Globex 11:10+30", "Acme 11:40+80"])
@@ -197,8 +198,8 @@ func cutLine(_ cut: PlanCut) -> String {
     let splitting = try Splitting()
     let acme = try splitting.plan(splitting.desk.acme, monday(11), 120)
 
-    #expect(try splitting.cuts(nil, monday(12, 30), 30) == ["Acme shorten 11:00–12:30 - dropped 0"])
-    #expect(try splitting.cuts(nil, monday(12), 50) == ["Acme shorten 11:00–12:00 - dropped 10"])
+    #expect(try splitting.cuts(nil, monday(12, 30), 30) == ["Acme shorten 11:00–12:30 - dropped 0+0"])
+    #expect(try splitting.cuts(nil, monday(12), 50) == ["Acme shorten 11:00–12:00 - dropped 0+10"])
     try splitting.insert(nil, monday(12), 50)
 
     #expect(try splitting.lines() == ["Acme 11:00+60", "Walk 12:00+50"])
@@ -210,15 +211,17 @@ func cutLine(_ cut: PlanCut) -> String {
 @Test func `over the whole block, or leaving two parts under 15 minutes, the block is replaced`() throws {
     let whole = try Splitting()
     try whole.plan(whole.desk.acme, monday(11), 120)
-    #expect(try whole.cuts(whole.desk.globex, monday(11), 120) == ["Acme replace - - dropped 0"])
+    #expect(try whole.cuts(whole.desk.globex, monday(11), 120) == ["Acme replace - - dropped 0+0"])
     // Longer than the block too.
-    #expect(try whole.cuts(whole.desk.globex, monday(11), 150) == ["Acme replace - - dropped 0"])
+    #expect(try whole.cuts(whole.desk.globex, monday(11), 150) == ["Acme replace - - dropped 0+0"])
     try whole.insert(whole.desk.globex, monday(11), 150)
     #expect(try whole.lines() == ["Globex 11:00+150"])
 
     let both = try Splitting()
     try both.plan(both.desk.acme, monday(11), 120)
-    #expect(try both.cuts(both.desk.personal, monday(11, 10), 100) == ["Acme replace - - dropped 20"])
+    #expect(try both.cuts(both.desk.personal, monday(11, 10), 100) == ["Acme replace - - dropped 10+10"])
+    // Each part is named on its own, never as a sum.
+    #expect(try both.cuts(both.desk.personal, monday(11, 5), 105) == ["Acme replace - - dropped 5+10"])
     try both.insert(both.desk.personal, monday(11, 10), 100)
     #expect(try both.lines() == ["Personal 11:10+100"])
     #expect(try both.summary() == "190/290/0, Personal 100")
@@ -231,10 +234,10 @@ func cutLine(_ cut: PlanCut) -> String {
     try splitting.plan(splitting.desk.globex, monday(12), 60)
 
     #expect(try splitting.cuts(splitting.desk.personal, monday(11, 30), 60) == [
-        "Acme shorten 11:00–11:30 - dropped 0", "Globex shorten - 12:30–13:00 dropped 0",
+        "Acme shorten 11:00–11:30 - dropped 0+0", "Globex shorten - 12:30–13:00 dropped 0+0",
     ])
     #expect(try splitting.cuts(splitting.desk.personal, monday(11, 5), 110) == [
-        "Acme replace - - dropped 5", "Globex replace - - dropped 5",
+        "Acme replace - - dropped 5+0", "Globex replace - - dropped 0+5",
     ])
     try splitting.insert(splitting.desk.personal, monday(11, 30), 60)
 
@@ -274,7 +277,7 @@ func cutLine(_ cut: PlanCut) -> String {
     var early = try Splitting()
     let block = try early.plan(early.desk.acme, monday(11), 120)
     early.now = monday(11, 2)
-    #expect(try early.cuts(early.desk.globex, monday(11, 5), 30) == ["Acme shorten - 11:35–13:00 dropped 5"])
+    #expect(try early.cuts(early.desk.globex, monday(11, 5), 30) == ["Acme shorten - 11:35–13:00 dropped 5+0"])
     try early.insert(early.desk.globex, monday(11, 5), 30)
     #expect(try early.lines() == ["Globex 11:05+30", "Acme 11:35+85"])
     #expect(!block.isDue(at: early.now))

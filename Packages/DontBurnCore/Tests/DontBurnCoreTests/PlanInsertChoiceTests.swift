@@ -60,7 +60,7 @@ private func isIgnored(_ outcome: PlanChoice.Outcome) -> Bool {
     // Globex's own 45 minutes, so Add shortens Acme.
     #expect(try splitting.draftLine(item) == "Block Globex 11:00+45")
     #expect(try splitting.day().cuts(of: splitting.day().draft(for: item)).map(cutLine)
-        == ["Acme shorten - 11:45–13:00 dropped 0"])
+        == ["Acme shorten - 11:45–13:00 dropped 0+0"])
     // VoiceOver's "Insert…" asks the same, with no time.
     #expect(splitting.choice.insert(into: acme, now: splitting.now) == item)
 }
@@ -111,6 +111,31 @@ private func isIgnored(_ outcome: PlanChoice.Outcome) -> Bool {
 
     #expect(splitting.choice.insert(into: running, now: splitting.now) == nil)
     #expect(splitting.choice.insert(into: running, at: monday(11, 30), now: splitting.now) == nil)
+}
+
+// MARK: - Which planned item takes an insert
+
+@MainActor
+@Test func `a planned or due block takes an insert, and a missed block, a break or the running block none`() throws {
+    let splitting = try Splitting()
+    let acme = try splitting.plan(splitting.desk.acme, monday(11), 60)
+    let lunch = try splitting.desk.addBreak(monday(12), 30, on: splitting.meetings)
+    let walk = try splitting.desk.addBreak(monday(13), 15, "Walk", on: splitting.meetings)
+
+    #expect(PlanChoice.takesInsert(.block(acme), now: morning))
+    // Due from 11:00 to its last minute, missed at its end.
+    #expect(PlanChoice.takesInsert(.block(acme), now: monday(11, 30)))
+    #expect(PlanChoice.takesInsert(.block(acme), now: monday(11, 59)))
+    #expect(!PlanChoice.takesInsert(.block(acme), now: monday(12)))
+    #expect(!PlanChoice.takesInsert(.plannedBreak(lunch), now: morning))
+    // A break's record named as a block takes none either.
+    #expect(!PlanChoice.takesInsert(.block(lunch), now: morning))
+    _ = try splitting.desk.engine.start(plannedBreak: walk, at: monday(13))
+    #expect(walk.isStarted)
+    #expect(!PlanChoice.takesInsert(.plannedBreak(walk), now: monday(13, 5)))
+    try splitting.desk.engine.start(splitting.desk.globex, minutes: 60, at: monday(14, 30))
+    let running = try #require(try splitting.desk.engine.runningBlock())
+    #expect(!PlanChoice.takesInsert(.block(running), now: monday(14, 40)))
 }
 
 // MARK: - A right-click's "Insert here…"
