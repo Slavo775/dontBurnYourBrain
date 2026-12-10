@@ -192,7 +192,8 @@ public final class PlanChoice {
     /// VoiceOver's "Insert…" ask, at the block's start. Never before the
     /// block's start, and, for a due block, never before the next quarter
     /// hour after `now`, see ``PlanningDay/Opening/earliestStart``. Its
-    /// default length is cut at the block's end.
+    /// default length is cut at the block's end, and its form opens on
+    /// another workspace than the block's, see ``PlanningDay/draft(for:lastBreakMinutes:)``.
     public func insert(into block: TimeBlock, at moment: Date? = nil, now: Date) -> NewPlanItem? {
         let time = block.plannedInterval
         guard block.isPlanned, block.kind == .work, now < time.end else { return nil }
@@ -206,7 +207,7 @@ public final class PlanChoice {
         }
         let start = min(max(quarter ?? earliest, earliest), time.end)
         guard start < time.end else { return nil }
-        return NewPlanItem(start: start, minutes: nil, end: time.end)
+        return NewPlanItem(start: start, minutes: nil, end: time.end, blockWorkspaceID: block.workspace?.id)
     }
 
     /// Adds `draft` on `day` at `now`, splitting what planned blocks lie in

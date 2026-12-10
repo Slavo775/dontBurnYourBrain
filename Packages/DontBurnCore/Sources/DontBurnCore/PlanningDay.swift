@@ -186,11 +186,15 @@ public struct PlanningDay {
     /// ``offers(from:until:)`` gives at its start, or of the first active one
     /// when every one is off, with no project, no issue and the workspace's
     /// rhythm, or a break with no name when `item` asks for one or there is
-    /// no workspace. Its length is the one drawn, else as
+    /// no workspace. An item inserted into a planned block, see
+    /// ``NewPlanItem/blockWorkspaceID``, skips the block's own workspace in
+    /// that order, and opens on it only when no other active one is left.
+    /// Its length is the one drawn, else as
     /// ``defaultMinutes(isBreak:of:from:until:lastBreakMinutes:)`` says, with
     /// `lastBreakMinutes`, the last break length used, or `nil` for none.
     public func draft(for item: NewPlanItem, lastBreakMinutes: Int? = nil) -> PlanDraft {
-        let workspace = offers(from: item.start, until: item.end).first?.workspace ?? workspaces.first
+        let choices = offers(from: item.start, until: item.end).map(\.workspace) + workspaces
+        let workspace = choices.first { $0.id != item.blockWorkspaceID } ?? choices.first
         let isBreak = item.isBreak || workspace == nil
         let minutes = item.minutes ?? defaultMinutes(
             isBreak: isBreak, of: workspace, from: item.start, until: item.end, lastBreakMinutes: lastBreakMinutes,
