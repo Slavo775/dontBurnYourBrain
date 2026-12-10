@@ -10,9 +10,22 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 
 - A Mac on a current macOS, and Xcode from the Mac App Store (free, large download). The current line is Xcode 27. The app targets the two latest major versions of macOS and iOS, today 26 and 27.
 - An Apple ID. Enough to build and run on your own Mac for phases 0 to 5.
-- Apple Developer Program, 99 USD per year. Not joined yet. It is needed for CloudKit, TestFlight and notarized builds, so join at phase 6 or when the first build goes to someone else, whichever comes first. The fee applies even though the app is free.
+- Apple Developer Program, 99 USD per year. Not joined yet. It is needed for CloudKit, TestFlight and notarized builds. Joining is the owner's own step, done under card #157, the first card of phase 6 to need it. The fee applies even though the app is free.
 - An iPhone with Developer Mode switched on, for phase 6.
 - Git repo on GitHub, public under the MIT license from the first commit.
+
+### What the owner sets up once for phase 6
+
+- Put the paid team's two lines into `Local.xcconfig`, as [Signing with a team](#signing-with-a-team) says.
+- Make the App IDs for Mac and iPhone, Dev and Release, with these capabilities: iCloud (CloudKit), Push Notifications, App Groups and, on the iPhone, Time Sensitive Notifications. The first card that needs them prepares the exact list.
+- Make one App Group for each variant, named `group.<bundle identifier>`, so Dev and Release never share a folder.
+- Make one iCloud container for Mac and iPhone, such as `iCloud.<the Release bundle identifier>`. Dev and Release are kept apart by CloudKit's two environments ([../process/releases.md](../process/releases.md#icloud)).
+- Make an app record in App Store Connect for TestFlight. TestFlight builds are uploaded by the maintainer from Xcode, never by agents.
+- Deploy the schema to Production in the CloudKit Console before the first Release build, as [../process/releases.md](../process/releases.md#icloud) says.
+
+A clone without a signing team still builds, passes the check and runs with sync off, as rule 7 of [CLAUDE.md](../../CLAUDE.md) says. Card #156 did this for signing, as "Signing with a team" below says. Cards #157 and #158 leave iCloud out of the Mac and the iPhone builds when there is no team, and the Tester checks it.
+
+Agents build and test the iPhone app only in the Simulator. Sync between real devices is the owner's own check, with the Dev build on his iPhone, because it needs his iCloud.
 
 ### Command line tools
 
@@ -23,7 +36,7 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 
 ### Signing with a team
 
-Phase 6 (iCloud sync) needs a build signed with a paid team. Everything else builds, passes the check and runs without one, with iCloud left out. A clone without a paid team, or without `Local.xcconfig`, is signed to run locally.
+Phase 6 (iCloud sync) needs a build signed with a paid team. Everything else builds, passes the check and runs without one, with iCloud left out. What decides the signing is a team named in `Local.xcconfig`, any team, a free Personal Team included. A clone with no team there, or without `Local.xcconfig`, is signed to run locally.
 
 The owner puts two lines, always together, in the git-ignored `Local.xcconfig` in the root of the main checkout:
 
@@ -121,7 +134,7 @@ How light and dark are checked is in "Checking a screen" of [../../rules/testing
 
 - `Packages/DontBurnCore` shared logic and models, with tests
 - `Apps/Mac` menu bar app and Mac-only services
-- `Apps/iOS` iPhone app, widget and Live Activity
+- `Apps/iOS` iPhone app, its Live Activity extension (and the widget extension in phase 7) and its tests. In `project.yml` these are three targets, and the check runs the iPhone tests in the Simulator. SwiftLint already covers all of `Apps`, SwiftFormat runs in the pre-commit hook, and nothing new is installed
 - `Tools/dontburn-hook` the hook CLI
 - `project.yml` XcodeGen definition
 - `docs/` the spec, the design prototype and the process notes

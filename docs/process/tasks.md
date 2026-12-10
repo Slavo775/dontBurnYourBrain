@@ -49,7 +49,7 @@ Reports and requests from other people arrive from phase 8 on as GitHub issues. 
 
 ## The cards of each phase
 
-The cards of phases 0 to 3, in the order they were written. Cards with other numbers are follow-ups, work on the flow itself, or wait in Backlog. The board has them all.
+The cards of phases 0 to 3 and phase 6, in the order they were written. Cards with other numbers are follow-ups, work on the flow itself, or wait in Backlog. The board has them all.
 
 ### Phase 0: setup and risk spikes
 
@@ -115,3 +115,30 @@ Phase 3 ends when the maintainer has used the Release build from card 55 for a w
 Phase 2 ends when the maintainer has used the Release build from card 63 for a few working days and said what got in his way.
 
 Whichever of cards 55 and 63 comes first takes the next version, and the other takes the one after.
+
+### Phase 6: iCloud sync and the iPhone app
+
+The owner's decisions are in [../spec/decisions.md](../spec/decisions.md#phase-6-sync-the-iphone-app-and-live-activity). The cards are in board order. "Blocked by" is the card's own line. Cards #160 and #161 are schema changes, so step 4 of [How a version is released](releases.md#how-a-version-is-released) applies.
+
+| # | Title | Blocked by |
+|---|---|---|
+| 155 | Phase 6 spec: write the owner's decisions on sync, the iPhone app and Live Activity into the docs | none |
+| 156 | Sign Dev builds in the main checkout with the team from `Local.xcconfig`, and keep a clone without one signing as before | none |
+| 157 | The Mac app syncs its data through iCloud, and Settings shows the sync's state. First, the owner joins the Apple Developer Program and signs a Dev build with the team | #155, #156 |
+| 88 | The session column never reads a project that sync removed | #50, #157 |
+| 158 | The iPhone app's skeleton: Apps/iOS, its store in an App Group, synced, with today's blocks listed | #155, #156 |
+| 159 | Spike: measure sync between the Mac and the iPhone in signed builds, and choose SwiftData's sync or CKSyncEngine | #157, #158 |
+| 160 | Two running blocks after sync: the one started later wins, and both devices say so | #155 |
+| 161 | The day's working hours move from the Mac's defaults into synced data | #155 |
+| 162 | iPhone: the Now page starts, switches, pauses and ends a block, and works offline | #158, #160 |
+| 163 | iPhone: the Today page shows the day and starts a planned block with one tap | #158, #161 |
+| 164 | iPhone: the History page shows days, weeks and months, and edits entries | #158 |
+| 165 | iPhone: the Log page shows the day's hours by issue, read only | #158 |
+| 166 | iPhone: Settings shows iCloud's state and edits the synced workspaces, projects, presets and working hours | #158, #161 |
+| 167 | Live Activity and Dynamic Island for the running block, with Pause and Break, and a StandBy layout | #162, #166 |
+| 168 | iPhone notifications: only one device rings, block and break ends are Time Sensitive, and alerts carry actions | #160, #162, #166 |
+| 169 | Siri and Shortcuts on the iPhone: start a workspace, take a break, pause and end by voice | #167 |
+| 170 | TestFlight: the release steps for the iPhone app, and the first build on the owner's phone | #159, #160, #161, #162, #173 |
+| 171 | Release phase 6: the Mac syncs, the iPhone app comes through TestFlight, and the owner uses both for a week | #157 to #170 and #88 |
+
+Phase 6 ends when the owner has used the synced Mac and the TestFlight iPhone app for a week.

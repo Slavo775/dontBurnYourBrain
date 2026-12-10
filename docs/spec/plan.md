@@ -97,11 +97,19 @@ Length: 2 weeks.
 
 Length: 2 to 3 weeks.
 
-- Join the Apple Developer Program, enable CloudKit
-- Sync between two installs, conflict rule for the running entry
-- Test sync early in a signed and notarized build, because it can work from Xcode and still fail in a distributed build. The same for the Focus button's Apple events, which phase 0 never sent from a signed, hardened build
-- iPhone app: timer, today, history, Live Activity
-- Install on your phone through TestFlight
+The owner's decisions are in [decisions.md](decisions.md#phase-6-sync-the-iphone-app-and-live-activity). The cards are in [../process/tasks.md](../process/tasks.md#phase-6-icloud-sync-and-the-iphone-app).
+
+- Join the Apple Developer Program and sign the Dev builds with the new team
+- One repository: the iPhone app lives in `Apps/iOS`, and both apps use the model and rules in `DontBurnCore`
+- Sync through SwiftData and CloudKit's private database, one container for Mac and iPhone. Each device reads and writes only its local store, so the app works offline. Plan B is `CKSyncEngine`, chosen by the first measuring card
+- Test sync early in signed builds, because it can work from Xcode and still fail in a distributed build. The same for the Focus button's Apple events, which phase 0 never sent from a signed, hardened build
+- Conflicts: iCloud's last writer wins per field, plus the app's rules: of two running blocks the later start wins, an end wins over a resume, and the open entry closes at the block's end; records created twice are merged when read
+- The day's working hours move from the Mac's defaults into synced data
+- iPhone app: Now, Today, History and Log in a tab bar, Settings as a sheet, working offline
+- Live Activity and Dynamic Island with a StandBy layout. Local notifications with actions. Siri and Shortcuts through the same App Intents
+- Install on your phone through TestFlight. Not on the iPhone in this phase: calendars, sessions, sending worklogs, terminal focus, hooks, the command bar, shortcuts, outside commands and home screen widgets
+
+Exit: the owner has used the synced Mac and the TestFlight iPhone app for a week.
 
 ### Phase 7: insight-flow and polish
 
@@ -132,4 +140,4 @@ Exit: a colleague installs it from a link and is tracking time within ten minute
 
 Phase 0 measured only the focus command, sent from a script: 120 of 120 per terminal app, and 10 of 10 per editor when the session's folder is exactly the window's folder. It did not measure the button in the app, with live sessions, or over a month of use. Card 51 measured the button in the Dev build with live sessions: 20 of 20 in iTerm2 and in Terminal ([../spikes/terminal-focus.md](../spikes/terminal-focus.md#card-51-focus-from-the-menu-bar-app)). Card 52 measured it for the editors: 10 of 10 in VS Code and in Cursor when the session's repository is a window's own folder ([../spikes/editor-focus.md](../spikes/editor-focus.md#card-52-focus-from-the-menu-bar-app)). Elsewhere the editor comes forward with its last active window, or a folder no window has opens a second one, so for the editors the line can hold only as often as a session's folder is its window's folder.
 
-The tasks of phases 0 to 3 are cards on the Trello board. [../process/tasks.md](../process/tasks.md) lists them and says when later phases get theirs.
+The tasks of phases 0 to 3 and phase 6 are cards on the Trello board. [../process/tasks.md](../process/tasks.md) lists them and says when later phases get theirs.
