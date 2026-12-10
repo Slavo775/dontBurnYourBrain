@@ -16,17 +16,17 @@ struct PastDay {
     let meetings: [MeetingDay]
     let workingHours: WorkingHours
 
-    /// The day of `log` on its read-only timeline at `now`, with its plan
-    /// behind what was tracked, or `nil` once the reason it could not be
-    /// read is logged. The numbers show only when the plan compares.
-    func view(of log: DayLog, at now: Date) -> HistoryPlanView? {
+    /// The day of `log` at `now`: its timeline and its plan, which its
+    /// read-only timeline draws behind what was tracked and its list shows
+    /// among the rows, or `nil` once the reason it could not be read is logged.
+    func read(_ log: DayLog, at now: Date) -> (timeline: DayTimeline, plan: PastPlan)? {
         guard let (past, day) = plan(of: log, at: now) else { return nil }
         do {
             let timeline = try DayTimeline(
                 day: log.day, entries: log.items, meetings: day, choices: day.choices, in: context, now: now,
                 calendar: .current, workingHours: workingHours,
             )
-            return HistoryPlanView(timeline: timeline, past: past, now: now)
+            return (timeline, past)
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
                 .error("Could not read a past day's timeline: \(error.localizedDescription)")
