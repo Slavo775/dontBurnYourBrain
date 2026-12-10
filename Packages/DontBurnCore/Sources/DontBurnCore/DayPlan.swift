@@ -113,8 +113,9 @@ public struct DayPlan {
     /// ``now`` as ``TimerEngine`` derives it, so a pause moves its end later,
     /// or `nil` when no block runs.
     public let running: DateInterval?
-    /// The running block's workspace, whose planned time counts ``running``.
-    let runningWorkspace: Workspace?
+    /// The running block's workspace, whose planned time counts ``running``,
+    /// or `nil` when no block runs.
+    public let runningWorkspace: Workspace?
     let context: ModelContext
 
     /// The plan of `day`, read from `context` as it stands at `now`.
@@ -177,15 +178,18 @@ public struct DayPlan {
     }
 
     /// What lies in the way of `interval`, as ``obstacle(for:)`` checks it,
-    /// leaving the planned item `ignored` out.
-    func obstacle(to interval: DateInterval, ignoring ignored: PersistentIdentifier?) -> Obstacle? {
+    /// leaving the planned item `ignored` out, and every planned block when
+    /// it `passesBlocks`, as an insert does.
+    func obstacle(
+        to interval: DateInterval, ignoring ignored: PersistentIdentifier?, passesBlocks: Bool = false,
+    ) -> Obstacle? {
         if let meeting = day.meetings.first(where: { overlap($0.start, $0.end, interval) }) {
             return .meeting(DateInterval(start: meeting.start, end: meeting.end))
         }
         if let running, overlap(running.start, running.end, interval) {
             return .runningBlock(running)
         }
-        let other = blocks.first { other in
+        let other = passesBlocks ? nil : blocks.first { other in
             other.persistentModelID != ignored && overlap(other.plannedStart, other.plannedInterval.end, interval)
         }
         if let other {
@@ -203,6 +207,11 @@ public struct DayPlan {
     ///
     /// The working day is clipped to the day. A day that is over has none.
     public func gaps(in workingDay: DateInterval) -> [DateInterval] {
+        gaps(in: workingDay, outside: taken)
+    }
+
+    /// The stretches of `workingDay` from ``now`` on that none of `taken` overlaps, as ``gaps(in:)`` gives them.
+    func gaps(in workingDay: DateInterval, outside taken: [DateInterval]) -> [DateInterval] {
         let window = clipped(workingDay)
         let from = max(now, window.start)
         guard from < window.end else { return [] }
@@ -211,7 +220,13 @@ public struct DayPlan {
 
     /// The times a meeting, a planned item or the running block takes.
     var taken: [DateInterval] {
-        day.busy + blocks.map(\.plannedInterval) + breaks.map(\.plannedInterval) + (running.map { [$0] } ?? [])
+        fixed + blocks.map(\.plannedInterval)
+    }
+
+    /// The times a meeting, a planned break or the running block takes,
+    /// which an insert never passes, unlike a planned block.
+    var fixed: [DateInterval] {
+        day.busy + breaks.map(\.plannedInterval) + (running.map { [$0] } ?? [])
     }
 
     /// `workingDay` clipped to the day, empty at the nearer end when it lies outside.
@@ -244,7 +259,7 @@ public struct DayPlan {
 }
 
 /// Whether the time from `start` to `end` overlaps `interval`. Touching is not overlapping.
-private func overlap(_ start: Date, _ end: Date, _ interval: DateInterval) -> Bool {
+func overlap(_ start: Date, _ end: Date, _ interval: DateInterval) -> Bool {
     start < interval.end && interval.start < end
 }
 
