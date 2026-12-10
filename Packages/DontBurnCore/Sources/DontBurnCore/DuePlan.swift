@@ -117,7 +117,8 @@ public struct DuePlan {
     /// passes ``PlannedLength/pauseLimit`` while a block is due, and, after
     /// such a pause, each time the due block's planned end comes a minute nearer.
     private var lengthChanges: [Date] {
-        let pauseEnd = lastWorked.map { $0.addingTimeInterval(PlannedLength.pauseLimit) }
+        // Work still open reads as ``now``, and its pause starts only once it ends, which reads the plan again.
+        let pauseEnd = lastWorked.flatMap { $0 == now ? nil : $0.addingTimeInterval(PlannedLength.pauseLimit) }
         let pauseEnds = pauseEnd.map { end in plan.blocks.contains { $0.isDue(at: end) } ? [end] : [] } ?? []
         guard let due = plan.due, PlannedLength.isLongPause(since: lastWorked, at: now) else { return pauseEnds }
         let minutes = length(of: due).minutes
