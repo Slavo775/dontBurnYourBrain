@@ -114,7 +114,7 @@ private func draftLine(_ draft: PlanDraft) -> String {
 }
 
 @MainActor
-@Test func `a drag stops at a planned block, a planned break and the running block next to it`() throws {
+@Test func `a drag passes over a planned block and stops at a planned break and the running block next to it`() throws {
     var drawing = try Drawing()
     try drawing.desk.add(drawing.desk.acme, monday(12), 30)
     try drawing.desk.addBreak(monday(13), 30)
@@ -125,7 +125,8 @@ private func draftLine(_ draft: PlanDraft) -> String {
     // The running block takes 9:50–10:50.
     #expect(day.openings.map { spanLine($0.interval) } == ["10:50–12:00", "12:30–13:00", "13:30–0:00"])
     #expect(spanLine(day.openings[0].span(from: monday(11, 30), to: monday(10))) == "11:00–11:45")
-    #expect(spanLine(day.openings[0].span(from: monday(11, 30), to: monday(13))) == "11:30–12:00")
+    // Over the planned Acme block at 12:00–12:30, up to the planned break at 13:00.
+    #expect(spanLine(day.openings[0].span(from: monday(11, 30), to: monday(13))) == "11:30–13:00")
     #expect(spanLine(day.openings[1].span(from: monday(12, 40), to: monday(13, 30))) == "12:30–13:00")
     #expect(spanLine(day.openings[2].span(from: monday(13, 40), to: monday(13))) == "13:30–13:45")
 }
