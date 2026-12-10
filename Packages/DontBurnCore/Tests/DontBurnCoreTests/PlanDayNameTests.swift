@@ -57,6 +57,21 @@ func `the next weekday is the next day from Monday to Thursday, and Monday from 
     #expect(DayPlan.name(of: local(3, 30), now: local(3, 28, 12), in: prague) == .weekday)
 }
 
+@Test func `yesterday is the whole day before today when the clocks change on it or today`() {
+    // Card #174. The long Sunday of 25 hours as yesterday, and as today.
+    #expect(DayPlan.name(of: local(10, 25), now: local(10, 26, 9), in: prague) == .yesterday)
+    #expect(DayPlan.name(of: local(10, 25, 23, 59), now: local(10, 26, 0, 30), in: prague) == .yesterday)
+    #expect(DayPlan.name(of: local(10, 24, 23, 59), now: local(10, 26, 9), in: prague) == .weekday)
+    #expect(DayPlan.name(of: local(10, 24), now: local(10, 25, 23, 30), in: prague) == .yesterday)
+    #expect(DayPlan.name(of: local(10, 23, 23, 59), now: local(10, 25, 23, 30), in: prague) == .weekday)
+    // The short Sunday of 23 hours as yesterday, and as today.
+    #expect(DayPlan.name(of: local(3, 29), now: local(3, 30, 9), in: prague) == .yesterday)
+    #expect(DayPlan.name(of: local(3, 29, 23, 30), now: local(3, 30), in: prague) == .yesterday)
+    #expect(DayPlan.name(of: local(3, 28, 23, 59), now: local(3, 30, 9), in: prague) == .weekday)
+    #expect(DayPlan.name(of: local(3, 28, 12), now: local(3, 29, 23, 30), in: prague) == .yesterday)
+    #expect(DayPlan.name(of: local(3, 27, 23, 59), now: local(3, 29, 23, 30), in: prague) == .weekday)
+}
+
 @Test(arguments: [
     (local(12, 7), PlanDayName.tomorrow), (local(12, 8, 23, 59), .tomorrow), (local(12, 9, 12), .tomorrow),
     (local(12, 10, 23, 59), .tomorrow), (local(12, 11), .weekday), (local(12, 12, 12), .weekday),
