@@ -196,3 +196,51 @@ func `a counted meeting offers its removal until it is over, then Add as meeting
     #expect(offers.offers.map(offerLine) == ["add Acme [Acme Globex Personal]", "count Acme [Acme]"])
     #expect(offers.offer(for: globex) == nil)
 }
+
+// MARK: - What Return and Delete take
+
+/// What Return and Delete take on the offer of `meeting` alone on its day at
+/// `now`, as `return / delete`, `-` for nothing.
+private func keySteps(
+    _ desk: Desk, _ meeting: CalendarEvent, choices: CalendarChoices? = nil, at now: Date = noon,
+) throws -> String {
+    let offers = try desk.meetingOffers([meeting], on: meeting.start, choices: choices, at: now)
+    let offer = try #require(offers.offer(for: meeting))
+    return "\(offer.stepOnReturn.map { "\($0)" } ?? "-") / \(offer.stepOnDelete.map { "\($0)" } ?? "-")"
+}
+
+@Test func `the Return key adds a meeting not tracked or counts one not started, and Delete does nothing yet`() throws {
+    let desk = try Desk()
+    let yesterday = calendarEvent("Yesterday's review", local(12, 6, 10), local(12, 6, 11))
+    let earlier = calendarEvent("Morning review", monday(9), monday(10))
+    let later = calendarEvent("Design review", monday(14), monday(15))
+    let tomorrow = calendarEvent("Planning", tuesday(10), tuesday(11))
+    let underWay = calendarEvent("Standup", monday(11, 30), monday(12, 30))
+
+    // With the calendar's one workspace, and with none, which the dialog asks for.
+    for choices in [desk.calendars, acmeWithNoWorkspace(desk)] {
+        #expect(try keySteps(desk, yesterday, choices: choices) == "add / -")
+        #expect(try keySteps(desk, earlier, choices: choices) == "add / -")
+        #expect(try keySteps(desk, later, choices: choices) == "count / -")
+        #expect(try keySteps(desk, tomorrow, choices: choices) == "count / -")
+        // Under way it offers nothing, so neither key takes anything.
+        #expect(try keySteps(desk, underWay, choices: choices) == "- / -")
+    }
+}
+
+@Test func `the Delete key removes an added or counted meeting, and Return adds a counted one once it ends`() throws {
+    let desk = try Desk()
+    let earlier = calendarEvent("Morning review", monday(9), monday(10))
+    let review = calendarEvent("Design review", monday(14), monday(15))
+    try desk.engine.take(earlier, in: desk.acme.id, at: noon)
+    try desk.engine.count(review, for: desk.acme.id, at: noon)
+
+    #expect(try keySteps(desk, earlier) == "- / remove")
+    #expect(try keySteps(desk, review) == "- / remove")
+    // Under way, its slot keeps counting it, so Delete still takes it back.
+    #expect(try keySteps(desk, review, at: monday(14, 30)) == "- / remove")
+    // Over and not taken: Return adds it, and Delete still takes the count back.
+    #expect(try keySteps(desk, review, at: monday(16)) == "add / remove")
+    try desk.engine.take(review, in: desk.acme.id, at: monday(16))
+    #expect(try keySteps(desk, review, at: monday(16)) == "- / remove")
+}

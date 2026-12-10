@@ -16,7 +16,7 @@ private let drawMeetings = [
 ]
 
 @MainActor
-private struct Drawing {
+struct Drawing {
     let desk: Desk
     let choice = PlanChoice()
     var now = morning
@@ -242,27 +242,29 @@ private func draftLine(_ draft: PlanDraft) -> String {
 }
 
 @MainActor
-@Test func `the arrow keys go through breaks too, and the keys move, stretch and remove a break`() throws {
+@Test func `the arrow keys go through breaks and meetings too, and the keys move, stretch and remove a break`() throws {
     let drawing = try Drawing()
     let lunch = try drawing.desk.addBreak(monday(12), 60)
     try drawing.desk.add(drawing.desk.acme, monday(15), 45)
 
     var chosen: [PlanChoice.Item?] = []
-    for _ in 0 ..< 7 {
+    for _ in 0 ..< 9 {
         try drawing.press(.next)
         chosen.append(drawing.choice.item)
     }
-    #expect(chosen.count == 7)
-    #expect(chosen[2] == .plannedBreak(lunch.id))
+    #expect(chosen.count == 9)
+    #expect(chosen[3] == .plannedBreak(lunch.id))
+    // Acme weekly and Globex sync have not started at 8:00, so each offers "Count for".
     let kinds = chosen.map { item -> String in
-        if case .opening = item {
-            return "free"
+        switch item {
+        case .opening: "free"
+        case .meeting: "meeting"
+        default: "item"
         }
-        return "item"
     }
-    #expect(kinds == ["free", "free", "item", "free", "free", "item", "free"])
+    #expect(kinds == ["free", "meeting", "free", "item", "free", "meeting", "free", "item", "free"])
 
-    try drawing.press(.previous, times: 4)
+    try drawing.press(.previous, times: 5)
     #expect(drawing.choice.item == .plannedBreak(lunch.id))
     guard case .planned = try drawing.press(.moveLater) else {
         Issue.record("⌥↓ on a break changed no plan")
@@ -287,7 +289,7 @@ private func draftLine(_ draft: PlanDraft) -> String {
 @Test func `a break moved by the keys into a meeting is refused, stays as it was and stays chosen`() throws {
     let drawing = try Drawing()
     let walk = try drawing.desk.addBreak(monday(11), 30, "Walk")
-    try drawing.press(.next, times: 2)
+    try drawing.press(.next, times: 3) // Past Acme weekly, which offers "Count for".
     #expect(drawing.choice.item == .plannedBreak(walk.id))
 
     #expect(throws: DayPlanError.inTheWay(.meeting(stretch(monday(10), monday(11))))) {
@@ -363,38 +365,4 @@ private func draftLine(_ draft: PlanDraft) -> String {
     // A break needs no workspace.
     try DayPlanner(context: empty).add(draft, on: day.plan.day, now: morning)
     #expect(try plannedBreaks(empty).map(breakLine) == ["- 11:00+20"])
-}
-
-// MARK: - Outside the working hours
-
-@MainActor
-@Test func `a block partly or wholly outside the working hours is outside, and one inside them is not`() throws {
-    let day = try Drawing().day()
-
-    #expect(!day.isOutsideHours(stretch(monday(9), monday(10)), of: nil))
-    #expect(!day.isOutsideHours(stretch(monday(16), monday(17)), of: nil))
-    #expect(!day.isOutsideHours(stretch(monday(9), monday(17)), of: nil))
-    #expect(day.isOutsideHours(stretch(monday(8, 45), monday(9, 15)), of: nil))
-    #expect(day.isOutsideHours(stretch(monday(16, 30), monday(17, 30)), of: nil))
-    #expect(day.isOutsideHours(stretch(monday(19), monday(20)), of: nil))
-    #expect(day.hours(for: nil) == nineToFive)
-}
-
-@MainActor
-@Test func `a block is added, moved and stretched outside the working hours, and nothing refuses it`() throws {
-    let drawing = try Drawing()
-    let opening = try drawing.opening(endingAt: MeetingDay.bounds(ofDayContaining: monday(12), in: prague).end)
-    let item = drawing.choice.click(at: monday(19), in: opening)
-    try drawing.add(item)
-    let evening = try #require(try drawing.day().plan.blocks.first)
-
-    try drawing.press(.moveLater)
-    try drawing.press(.longer)
-    try drawing.press(.moveEarlier, times: 2)
-
-    #expect(blockLine(evening) == "Acme 18:45+75")
-    #expect(try drawing.day().isOutsideHours(PlannedItem.block(evening).plannedInterval, of: evening.workspace))
-    // Early in the morning too.
-    try drawing.desk.add(drawing.desk.globex, monday(8), 45)
-    #expect(try blockLines(drawing.day().plan.blocks) == ["Globex 8:00+45", "Acme 18:45+75"])
 }

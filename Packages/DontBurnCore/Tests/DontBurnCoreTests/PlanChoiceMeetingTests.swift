@@ -6,7 +6,7 @@ import Testing
 // Card #176: what Today's keys do with a chosen meeting, on Monday 7
 // December 2026 in Prague at noon, with the working day from 9:00 to 17:00.
 // Return adds or counts it, Delete asks to remove it once there is
-// something to take back, and the keys that move or stretch do nothing.
+// something to take back, and the keys that move or stretch, and I, do nothing.
 
 private let noon = monday(12)
 private let weekly = calendarEvent("Acme weekly", monday(9), monday(10))
@@ -123,6 +123,22 @@ private struct MeetingKeys {
     #expect(try keys.desk.context.fetchCount(FetchDescriptor<TimeBlock>()) == 1)
     #expect(try keys.press(.dismiss, on: review) == "something else")
     #expect(keys.choice.item == nil)
+}
+
+@MainActor
+@Test func `the key I on a chosen meeting opens no insert, whatever it offers, and the meeting stays chosen`() throws {
+    let keys = try MeetingKeys()
+    try keys.desk.engine.count(planning, for: keys.desk.globex.id, at: noon)
+    let day = try keys.day()
+    let steps = [weekly, review, planning].map { PlanChoice.meeting(.meeting($0.key), in: day)?.step }
+    #expect(steps == [.add, .count, .remove])
+
+    for meeting in [weekly, review, planning] {
+        #expect(try keys.press(.insert, on: meeting) == "ignored", "\(meeting.title)")
+        #expect(keys.choice.item == .meeting(meeting.key))
+    }
+    #expect(try blocks(keys.desk.context).isEmpty)
+    #expect(try keys.desk.storedBreaks().isEmpty)
 }
 
 @MainActor

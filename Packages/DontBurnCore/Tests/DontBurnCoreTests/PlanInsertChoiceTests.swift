@@ -50,6 +50,9 @@ private func isIgnored(_ outcome: PlanChoice.Outcome) -> Bool {
     let acme = try splitting.plan(splitting.desk.acme, monday(11), 120)
     try splitting.press(.next)
     try splitting.press(.next)
+    // Acme weekly at 10:00 has not started at 8:00, so it offers "Count for" and the arrows stop at it first.
+    #expect(try splitting.choice.item == .meeting(#require(splitting.meetings.meetings.first).key))
+    try splitting.press(.next)
     #expect(splitting.choice.item == .block(acme.id))
 
     let item = try #require(try opened(splitting.press(.insert)))

@@ -137,6 +137,51 @@ func `a piece with no issue takes the work before's, else the block's`(fallback:
     #expect(try reviewOffer(desk, at: at(60)) == "add Acme [Acme Globex Personal]")
 }
 
+/// Each entry that carries `meeting`'s key, as `kind start–end workspace` with
+/// `block` when it lies in one, then each meeting slot with its key, as
+/// `slot workspace start+minutes`.
+private func heldLines(of meeting: CalendarEvent, in context: ModelContext) throws -> [String] {
+    let kind = TimeEntryKind.meeting.rawValue
+    let key: String? = meeting.key
+    let slots = try context.fetch(FetchDescriptor<TimeBlock>(
+        predicate: #Predicate { $0.kindRaw == kind && $0.calendarEventKey == key },
+        sortBy: [SortDescriptor(\.plannedStart)],
+    ))
+    func minutes(_ date: Date?) -> String {
+        date.map { "\(Int($0.timeIntervalSince(nine) / 60))" } ?? "…"
+    }
+    return try entries(carrying: meeting, in: context).map { entry in
+        "\(entry.kind.rawValue) \(minutes(entry.start))–\(minutes(entry.end)) \(entry.workspace?.name ?? "-")"
+            + (entry.block == nil ? "" : " block")
+    } + slots.map { "slot \($0.workspace?.name ?? "-") \(minutes($0.plannedStart))+\($0.plannedMinutes)" }
+}
+
+@Test func `removing one meeting leaves another's entries, in a block or not, and its slot as they were`() throws {
+    // Both counted before they start, then a block from 30 to 70, the review
+    // from 20 to 40 and Planning from 60 to 80, each half in it, both added after.
+    let desk = try Desk()
+    let planning = meetingEvent(60, 80, title: "Planning")
+    try desk.engine.count(review, for: desk.acme.id, at: at(0))
+    try desk.engine.count(planning, for: desk.globex.id, at: at(0))
+    try desk.engine.start(desk.acme, minutes: 40, rhythm: .none, at: at(30))
+    try desk.engine.take(review, in: desk.acme.id, at: at(90))
+    try desk.engine.take(planning, in: desk.globex.id, at: at(90))
+    let held = try heldLines(of: planning, in: desk.context)
+    #expect(held == ["meeting 60–70 Globex block", "meeting 70–80 Globex", "slot Globex 60+20"])
+    #expect(try heldLines(of: review, in: desk.context) == [
+        "meeting 20–30 Acme", "meeting 30–40 Acme block", "slot Acme 20+20",
+    ])
+
+    try desk.engine.removeFromTrackedTime(review, at: at(90))
+
+    #expect(try heldLines(of: review, in: desk.context).isEmpty)
+    #expect(try heldLines(of: planning, in: desk.context) == held)
+    try expectMade(from: planning, count: 2, in: desk.context)
+    #expect(try pieces(desk.context) == [work(30, 40), work(40, 60), meeting(60, 70), meeting(70, 80)])
+    let offers = try desk.meetingOffers([review, planning], on: nine, at: at(90))
+    #expect(try offerLine(#require(offers.offer(for: planning))) == "remove - [] counted for Globex added")
+}
+
 @Test func `a counted meeting that was never added loses its slot and offers Count again`() throws {
     let desk = try Desk()
     try desk.engine.count(review, for: desk.acme.id, at: at(0))
