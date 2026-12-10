@@ -21,6 +21,22 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 - XcodeGen keeps the project definition in a small YAML file, which avoids merge pain in the generated Xcode project file and suits agent-written code.
 - The generated project stays out of git, so a pull never updates it. Run `xcodegen generate` after every pull or branch switch that adds, removes or renames files, before you build in Xcode or with `xcodebuild`.
 
+### Signing with a team
+
+Phase 6 (iCloud sync) needs a build signed with a paid team. Everything else builds, passes the check and runs without one, with iCloud left out. A clone without a paid team, or without `Local.xcconfig`, is signed to run locally.
+
+The owner puts two lines, always together, in the git-ignored `Local.xcconfig` in the root of the main checkout:
+
+```
+DEVELOPMENT_TEAM = <team ID>
+CODE_SIGN_IDENTITY = Apple Development
+```
+
+- Only builds in the main checkout take the team. A build in a worktree under `.worktrees/` never does, and `./scripts/check` always signs to run locally, whatever `Local.xcconfig` says.
+- The first team-signed build needs Xcode's automatic signing allowed once, to register the identifiers. The owner does that once in Xcode, or with the Dev build command plus `-allowProvisioningUpdates`. Agents never pass `-allowProvisioningUpdates`.
+- Team-signed builds from the main checkout and builds signed to run locally share one bundle identifier. When they take turns, macOS may ask for the Dev build's permissions again.
+- `./scripts/install-release` reads the same file, as [releases.md](../process/releases.md#on-the-mac) says.
+
 ### Launch arguments
 
 The app reads these arguments from the command line, so a check or a screenshot looks the same on every run. A value saved with `defaults write` is never used. They work only in the Dev build. A Release build ignores all of them: it runs a live clock, follows the system's appearance, opens the store on disk and looks for Claude Code profiles in the home folder.
