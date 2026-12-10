@@ -175,8 +175,10 @@ public enum SchemaV12 {
         public internal(set) var kindRaw = TimeEntryKind.work.rawValue
         /// A free note, such as a break's name, or empty for none. Each work
         /// entry the block opens starts with the note it has then. Editing
-        /// either later leaves the other alone. Never sent to a tracker and
-        /// never written to a log.
+        /// either later leaves the other alone. Never written to a log. The
+        /// block's own note is never sent to a tracker, but the copies on its
+        /// work entries may be offered as the worklog comment, which he sees
+        /// before Send.
         public internal(set) var note = ""
 
         /// The workspace the block belongs to.

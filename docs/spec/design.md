@@ -138,7 +138,7 @@ How the panel behaves today, in phase 1:
 - The countdown shows `h:mm` large and `:ss` small from one hour left on, and `m` with `:ss` below that. During a break the strip is filled in the muted color.
 - The End block row is drawn like the outlined "Custom block" row, 8 pt under the four actions: a small muted stop icon, "End block", and the key hint E on the right. It shows only while a block runs, is paused or is on a break, so not on a break with nothing running. VoiceOver reads it as one element, "End block".
 - "Break for" opens from Break or B while working with no planned break due, and from "Take a break" with nothing running. Like Switch, it has a title, a Back button and rows: 5, 15, 30 and 60 min on the keys 1 to 4. There is no typed length. The last length used is preselected: its row has a 2 pt ink outline and the Return key ↵ beside its number, and Return or keypad Enter starts it. VoiceOver reads the rows as "5 minutes" to "60 minutes", the preselected one as selected. The length is remembered across launches. It is 5 min at first, and a stored value outside the list becomes 5.
-- Keys: P pauses and resumes, B opens "Break for" while working, starts a planned break that is due and ends a break, + adds 15 minutes, S opens Switch, E ends the block, Escape closes the panel. On a break with nothing running, B ends it, + lengthens it and S opens Switch, and P and E do nothing. P, B, +, S and E act on the running block or break, and not in Switch or "Break for". With nothing running only B is taken, and it opens "Break for" when there is a store. 1 to 9 start a workspace in the "Nothing running" list and in Switch. In "Break for", 1 to 4 start a break of that length, Return or keypad Enter starts the preselected one, and Escape closes the panel, as in Switch. ⌘N opens the custom block form, but not from "Break for". In the form, Return or keypad Enter starts, and Escape goes back to the list instead of closing the panel. Each key acts once per press, and a held key does not repeat. ⌘O closes the panel and opens [the window](#the-window). Since card 50, ⌘E widens and collapses the panel on every page ([Expanded panel on the Mac](#expanded-panel-on-the-mac)). ⌘N, ⌘O and ⌘E are the only keys with ⌘, ⌃ or ⌥ that are taken, each with ⌘ alone; the others are ignored.
+- Keys: P pauses and resumes, B opens "Break for" while working, starts a planned break that is due and ends a break, + adds 15 minutes, S opens Switch, E ends the block, Escape closes the panel. On a break with nothing running, B ends it, + lengthens it and S opens Switch, and P and E do nothing. P, B, +, S and E act on the running block or break, and not in Switch or "Break for". With nothing running only B is taken, and it opens "Break for" when there is a store. 1 to 9 start a workspace in the "Nothing running" list and in Switch. In "Break for", 1 to 4 start a break of that length, Return or keypad Enter starts the preselected one, and Escape closes the panel, as in Switch. While its note field has the focus, the keys type instead and Escape leaves the field, see [A break with nothing running](#a-break-with-nothing-running). ⌘N opens the custom block form, but not from "Break for". In the form, Return or keypad Enter starts, and Escape goes back to the list instead of closing the panel. Each key acts once per press, and a held key does not repeat. While an input method composes text in a note field, as for an accent or a word in Japanese, every key goes to it, Return and Escape too. ⌘O closes the panel and opens [the window](#the-window). Since card 50, ⌘E widens and collapses the panel on every page ([Expanded panel on the Mac](#expanded-panel-on-the-mac)). ⌘N, ⌘O and ⌘E are the only keys with ⌘, ⌃ or ⌥ that are taken, each with ⌘ alone; the others are ignored.
 - Switch uses the same rows as "Nothing running": every active workspace in the order from Settings, the running one included, with the dot, the name, the default length and the number key. Back returns to the running block.
 - The panel closes on Escape, on a second click on the item, on a right-click, on the item's "Show menu" action, and when it loses focus, such as on a click elsewhere or when the [command bar](#command-bar) opens.
 - The countdown ticks every second only while the panel is open.
@@ -216,7 +216,7 @@ What card #134 builds, in `Apps/Mac/PanelPlan.swift`, `AlertCenter+Plan.swift` a
 - Title "Nothing running", and below it "Free until 11:30" when the calendar knows. Since card 128 it shows, see [Meetings in the panel](#meetings-in-the-panel).
 - Since card #134, above those rows, the plan line: the due block, or else today's next planned one. See [The plan in the panel](#the-plan-in-the-panel).
 - One row per workspace, in the order from Settings: the dot, the name, the default block length, the last issue, and a number key. A click or the number starts the block.
-- "Custom block", ⌘N, opens a short form: workspace, length, rhythm, issue.
+- "Custom block", ⌘N, opens a short form: workspace, length, rhythm, issue, and since card #177 a note.
 - The needs-you strip when an agent is waiting, as while a block runs. Sessions need no block.
 - Footer: "Today: 0:10 tracked".
 - On a day off, since card #131, a workspace that is off has its row hatched and outlined, with "Out of office all day" in place of its length, and the whole day off has its own page. See [Out of office](#out-of-office).
@@ -251,21 +251,48 @@ What card 109 builds: a block can start on an issue, and its entries carry it. T
 - **The CSV file** has the columns `issue` (the key) and `issue title` after `project`, with the same formula guard as the other text.
 - **The command bar** reads a Jira key after the length, since card #118, and starts the block on that issue and its project without asking the tracker. See [Command bar](#command-bar).
 
+### Notes on blocks, breaks and entries
+
+What card #177 builds. These are the owner's decisions on card #177, 10 Dec, see [decisions.md](decisions.md). A short note on anything on his day, such as "lunch" or "review the checkout PR". It is one line, with no checklist, and `TimeBlock.note` and `TimeEntry.note` already existed, so no schema changed. The rule is `String.savedNote` in `Notes.swift` in `DontBurnCore`: line breaks become spaces and the ends are trimmed. A note is personal, so it stays out of logs, Lock Screen notifications and card comments, like a meeting's title.
+
+- **Where a note is written.**
+  - The planned item form has one "Note" row, with the prompt "Add a note", for a block and for a break alike. It stands where a break had its "Name", so the text stays when the kind changes. A break's note is its name.
+  - The custom block form has a "Note" row, the last one, so the rows above keep their places. It is drawn like the other rows, with the field at the right.
+  - "Break for" has an optional note, see [A break with nothing running](#a-break-with-nothing-running).
+  - The entry sheet's Note row is as before.
+- **What a note does.** A block started with a note, from the custom block form or from the plan, keeps it, and each work entry it opens starts with it, as card #173 sets. The work entry after a break starts with the block's note again. A break started inside a running block takes the note given to "Break for". A note survives start, pause, switch and end.
+- **Where a note shows.** On [Today's timeline](#the-timeline-in-today), in the day's list as the entry's Note column, in a past day, in the panel's header for a break with nothing running, and to VoiceOver everywhere. A long note never makes an item taller than its time: it is cut, and hover and VoiceOver give the whole note.
+- **With no note,** nothing changes in how an item looks.
+- **Time review** offers the notes of an issue's work entries as the worklog comment, see [Time review: the hours are yours to change](#time-review-the-hours-are-yours-to-change).
+- **Out of scope.** A checklist of tasks. A note on a meeting from the calendar: its title stays its title, and the timeline draws no note on a meeting.
+- **Known limits, open on the Backlog.**
+  - Card #194: in the day's list, an older note with several lines shows only its first line, VoiceOver reads its raw line break, and there is no hover. A note saved since card #177 is one line.
+  - Card #195: a split made by time away or a meeting answer gives the new work part the block's note, not the note the entry was edited to.
+  - Card #196: at 601 pt, three lanes squeeze the meeting suggestions.
+  - Card #193: card #175 puts the day's planned items in the list as rows. Until its follow-up applies the one-line rule, those rows show a block's raw note. Without card #175, the list holds entries only, and shows each entry's note in its Note column, cut by the column.
+
 ### A break with nothing running
 
 A break of the length the owner needs, such as lunch, also when no block runs. This is the owner's decision on card 44. For lunch during a block, he ends the block first. The prototype draws neither this break nor "Break for".
 
 - **Planned.** Since card #153 a break can also be planned on Today, see [Today: plan the whole day](#today-plan-the-whole-day). Its start in the panel is one click, and it is not stored as time.
 - **Starting.** From the "Take a break" row in "Nothing running" or under "No workspaces yet", which opens "Break for", or from the "Take a break" submenu in the right-click menu. Both offer 5, 15, 30 and 60 min, and both need a store.
+- **"Break for" and its note.** Since card #177, a Note field stands above the lengths, in an outlined row quieter than theirs, with the prompt "Add a note". It is optional, and nothing gives it the focus when the page opens, so the number keys work at once. A click in it does.
+  - **Recent picks.** Under the field, up to three of the last notes used, newest first, as capsules with the note cut to fit. A pick fills the field, and the chosen one is outlined in ink. A click on the chosen pick empties the field. With no recent note, the row is left out. A note that is not empty and starts a break joins the picks, once, and a started planned break adds its name.
+  - **Keys.** With the field not focused, 1 to 4 start a break of that length, Return or keypad Enter the preselected one, and Escape closes the panel. Other keys pass on, so Tab puts the focus in the field. With the field focused, digits and letters type, Return or keypad Enter starts the preselected length with the note, Escape leaves the field, and a second Escape closes the panel. While an input method composes text in the field, Return and Escape go to it. A key that acts does so once per press. The rule is `BreakLengthKey` in `DontBurnCore`.
+  - **Emptied.** The note is emptied when the page opens, from its row, its button or B, and after each start.
+  - **No note.** B, the command bar, the right-click menu and `dontburn-hook run` start a break with no note. A planned break carries its name.
+  - **In a block.** The same page, opened with B while working, gives the break entry the note.
 - **Not stored.** It is not a time entry, names no workspace and counts toward nothing, so Today and History stay as they are. It is left out of untracked time, as the [Menu bar item](#menu-bar-item) says.
 - **The menu bar item** shows the cup and the time left as `m:ss`, as on a break in a block.
-- **The panel** has a muted cup and "Break" for a header, the countdown, "No block running" under it, the strip, which fills in the muted color as the break is used up, the four actions and the footer. Pause is disabled. End break ends it with no sound and returns to "Nothing running". +15 lengthens it, but a break never runs longer than a day from its start: past that, +15 is refused. Switch opens the start list, and choosing a workspace ends the break and starts that block. With no workspaces, Switch is disabled. There is no End block row.
+- **The panel** has a muted cup and "Break", or the break's note in its place, for a header, the countdown, "No block running" under it, the strip, which fills in the muted color as the break is used up, the four actions and the footer. Pause is disabled. End break ends it with no sound and returns to "Nothing running". +15 lengthens it and keeps its note, but a break never runs longer than a day from its start: past that, +15 is refused. A new break without a note replaces the note. Switch opens the start list, and choosing a workspace ends the break and starts that block. With no workspaces, Switch is disabled. There is no End block row.
 - **The right-click menu** holds End break and Add 15 minutes, with no Pause and no End block.
+- **Its note** shows in the panel's header in place of "Break", on one line and cut, with the whole note on hover. VoiceOver reads "Break, <note>". It is never in the menu bar or in a notification: the item shows the cup and the time, and the alert says "Break is over".
 - **When it runs out,** the break-end alert plays its sound and shows "Break is over" and "Start a block when you're ready." The panel returns to "Nothing running", and nothing starts by itself. A break asks for the notification permission under the same rule as a block, see [Sounds and notifications](#sounds-and-notifications).
 - **Starting a block** in any way ends the break first, with no sound.
 - **Restarts.** It survives quitting the app. A break that ended while the app was quit plays no sound at launch.
-- **Where it is kept.** The app's own defaults hold the latest break with nothing running, running or finished, as `break.idle.start` and `break.idle.end`, and the last length used as `break.lastMinutes`. None of it is in SwiftData, so the data model did not change. Under `-DontBurnSampleData` all three stay in memory, and the defaults are never read or written.
-- **Checked when read.** A stored break counts only when both values are dates, in order, at most a day long, started by now and ending at most a day after now. Anything else is dropped and removed from the defaults. Every time shown is capped, so no stored value can crash the app.
+- **Where it is kept.** The app's own defaults hold the latest break with nothing running, running or finished, as `break.idle.start` and `break.idle.end`, and the last length used as `break.lastMinutes`. Since card #177 they also hold the break's note as `break.idle.note`, removed when it has none, and the recent picks as `break.recentNotes`, a list of text. None of it is in SwiftData, so the data model did not change, and the notes stay on this Mac and are not synced. Under `-DontBurnSampleData` all of it stays in memory, and the defaults are never read or written. The picks then start as "Lunch" and "Walk".
+- **Checked when read.** A stored break counts only when both values are dates, in order, at most a day long, started by now and ending at most a day after now. Anything else is dropped and removed from the defaults. Every time shown is capped, so no stored value can crash the app. A stored note counts as text only: anything else is no note, and text is made one line and cut to 200 characters. The picks are read back the same way, each checked, with empty and repeated ones dropped and the first three kept.
 - **A known limit.** If the clock moves back to between a finished break's start and its end, that break runs again until its end. A `ponytail:` comment in `IdleBreak.swift` names it.
 - The rules live in `IdleBreak` and `QuickAction` in `DontBurnCore`.
 
@@ -562,25 +589,45 @@ Built on card #133, in `Apps/Mac/TodayPlan.swift`, `PlanItems.swift`, `PlannedBl
   - The length is cut to the free stretch. A drawn length stays when the kind changes. A length that was not drawn takes the new kind's default, a block's workspace default or a break's. The rule is `PlanningDay.minutes(choosing:in:for:lastBreakMinutes:)`.
   - A new break's default length is the last "Break for" length used (5, 15, 30 or 60 min, `Countdown.lastBreakMinutes`), or 30 min when there is none.
   - A refusal is said in words in the form and names what is in the way by its times.
-- **Drawing.** Press on free time and drag, up or down, in steps of 15 minutes. The times show while dragging, and the drag stops at a meeting's or a planned item's edge. Release opens the form with that start and length.
+- **Drawing.** Press on free time and drag, up or down, in steps of 15 minutes. The times show while dragging, and the drag stops at a meeting's edge, a planned break's edge and the running block's edge. Since card #178 it passes over planned blocks, and release then opens the form with that start and length, see [Insert into a planned block](#insert-into-a-planned-block). The drag preview stays opaque over a block, so it hides the block while dragging.
+- **Notes on planned items.** Since card #177 a planned block or break has a note, written in the form's "Note" row, see [Notes on blocks, breaks and entries](#notes-on-blocks-breaks-and-entries). A planned block shows it in its slot, and a planned break's note is its name, so it has no line of its own.
+  - About 55 minutes and taller, a muted line under the title, and a block's note comes before its "Outside … hours" line, as many lines as fit. From about 19 to 55 minutes the note follows the detail after " · ", and is cut first. In the compact line under about 19 minutes it shows only on hover and to VoiceOver.
+  - The tooltip gives the whole note, then the outside-hours line, then the keys. VoiceOver reads the note at the end of the block's label.
+  - On a past day's plan, [History compares the plan with what happened](#history-compares-the-plan-with-what-happened), the note is in the tooltip and VoiceOver only.
+  - Starting a planned block keeps its note, and its entries get it.
 - **Notes in the form.**
   - A block outside its workspace's hours says "Outside Acme's hours (7:00 to 9:00)" when the workspace has hours of its own, and "Outside your working hours (9:00 to 17:00)", the day's hours, when it has none. The rule is `PlanningDay.outsideHours`, which returns `OutsideHours.ownHours` or `.dayHours`. A break gets no such note.
   - A block planned in a workspace's time off (Out of office or a day off) is allowed, and the form says "Acme is off at this time". Starting that block later still asks "Start Acme anyway?".
+  - An insert that drops a leftover part says so, and its Add button names the effect, see [Insert into a planned block](#insert-into-a-planned-block).
+- **Insert into a planned block.** Since card #178, a block of another workspace or a break can go inside a planned block, and the planned block splits around it. These are the owner's decisions on card #178, 10 Dec. The rule is `DayPlanner.insert(_:on:now:)` in `DayPlanner+Insert.swift`, with `DayPlan.cuts(by:)` and `PlanningDay.cuts(of:)` saying what a new item would cut. Nothing in `DontBurnCore` reads the clock, and no schema changed.
+  - **Ways in.** Draw over a planned block. Right-click a planned block for "Insert here…", at the clicked time snapped down to the quarter hour. Choose a planned block and press **I**. Or use the VoiceOver action "Insert…". I and "Insert…" open the form at the block's start, or for a due block at the next quarter hour when that leaves 15 minutes, otherwise the next minute. The default length is cut at the block's end.
+  - **Which item takes an insert.** One rule, `PlanChoice.takesInsert(_:now:)`, used by the right-click menu, "Insert…", the key I and the help text. A missed block and a break take none, and a right-click on them opens no menu.
+  - **What is stored.** N is the new item and B the planned block. In the middle, B keeps its id and start and ends at N's start, and a copy starts at N's end. At the start edge, or when the part before is under 15 minutes, B moves to N's end. At the end edge, or when the part after is under 15 minutes, B ends at N's start. Over the whole block, or when both parts are under 15 minutes, B is deleted. A due block's part before keeps its start and stays due, and N cannot start before now. A missed block cannot be reached. Two overlapped blocks are both cut.
+  - **The parts keep everything.** Both keep B's workspace, project, issue (the copy gets its own link, as `EntryEditor.split` does), rhythm (the settled fields, never worked out again from the workspace default) and note.
+  - **Notes.** Since card #177 the insert form opens with an empty Note, never the block's. The new item's note, or a break's name, is saved on one line. Each part shows the block's note by the timeline's note rules, so a part under about 19 minutes shows it only on hover and to VoiceOver. Undo brings the note back, and is refused, as when the records changed, when a part's note changed since.
+  - **Leftovers.** A part under 15 minutes is dropped, and the form says so before Add, such as "Acme's 10 min left over is dropped, shorter than 15 min" or "Acme's 10 min before and 10 min after are dropped, each shorter than 15 min". With nothing dropped, the summary's totals stay the same. A dropped part lowers them by its minutes.
+  - **The Add button** names what happens: "Add and split Acme", "Add and shorten Acme", "Add and replace Acme" or "Add and change 2 blocks".
+  - **Refused.** A meeting, a planned break or the running block in the way. For the running block the line reads "Acme is running until 15:44. Use Switch to change to another workspace." A running block is never split.
+  - **The workspace the form opens on.** After I, "Insert here…" or "Insert…", the first active workspace other than the block's own, in the order of Settings, and the block's own only when no other active one is left. A workspace that is off at that time still comes first, with its "is off at this time" note. A drag over a block, and free time, keep the first choice above.
+  - **Undo.** ⌘Z, Edit ▸ Undo, undoes an insert. It is the first undo in the app and covers inserts only, and SwiftData's automatic undo stays off. It puts the block back as it was, re-created when it was replaced, and removes the copy and the new item. It is refused, with nothing changed and "The plan changed since, so this can't be undone." in the refusal line of the timeline or of the list, when the records changed since, when a replaced block's workspace is gone, or when another planned item now sits where the block would go back. The snapshot lives in memory only, and is dropped when Today leaves the main window and when Today shows another day. The list's form (see "What the list shows") registers the same undo, and `UndoManager.registerInsert` in `Apps/Mac/PlanInsert.swift` holds it for both. `PlanChoice.undo(_:planner:now:)` and `DayPlanner.undo(_:now:)` hold the rule.
+  - **Out of scope.** A meeting is never split. Two planned blocks are not merged back by hand: undo covers a mistake.
 - **Planned breaks.** A planned break is a `TimeBlock` of kind break (start, minutes, its name as the note, no workspace), the same model as a block since card #173. A started one is done, never running. It covers its time on the plan and refuses an overlap with a meeting, a block or another break, as a block does.
   - It is drawn muted, with the cup, and its name, or "Break", with its length.
   - It counts in "Planned" and in its own "Breaks" row in the summary. It is never work: it is not in History, the time review, worklogs or the workspace columns.
   - When it is due, the panel's plan line reads "Start Lunch, due now, since 12:00". One click starts a break of the planned length, counted from now, and ends a running block first. The notification reads "Break is due", without the name.
   - A break that has been started reads "taken", or "taken, 1 h", and is tinted like done work. It is never offered again and never reads "missed".
 - **Planned blocks** show their workspace color and name, and "planned, 1 h 15" or "missed, 2 h". The running block reads "running, 1:24 left".
+- **Help text.** A planned block that takes an insert reads: "Drag to move, drag the bottom edge to change the length, right-click to insert here. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, I inserts a block or a break, Delete removes it."
 - **Move and resize.** Drag a block to move it, and drag its edge to change its length, in steps of 15 minutes. A refused move, resize or form change snaps back and names what is in the way by its times, such as "A meeting from 10:30 to 11:30 is in the way."
 - **The block's form** (the Edit… entry sheet's look): workspace, project, issue, rhythm, start and length, with Remove block, Cancel and Save. Remove asks nothing. For a block of today there is a **Start now** button, since card #134, named apart from the block's Start time. It saves any change first, then starts the block, with its length counted from now. A block of a workspace that is off asks "Start anyway" first, as everywhere. A start the plan refuses, such as one that is in the way of the edit, is said in words in the form.
 - **Keys,** which work with macOS Keyboard navigation off. The timeline is one focus stop and takes the focus when it shows, with nothing chosen.
   - ↑/↓ choose the item or the free stretch before or after. ⇧↑/⇧↓ stretch the choice, and ⌥↑/⌥↓ move it by 15 minutes. On a chosen block or break, ⌥ moves it and ⇧ changes its length.
   - Return or Space opens the form for a chosen free stretch, or the edit form for a chosen item. Escape clears the choice.
+  - **I** on a chosen planned block opens the form to insert a block or a break into it, see [Insert into a planned block](#insert-into-a-planned-block). A missed block and a break take no I.
   - Delete or Fn-Delete removes the chosen item, and nothing is chosen after.
   - The chosen free stretch draws exactly like the drag preview: a white fill, a dashed ink outline of 1.5 pt, and the times. It shows whether or not the window is key.
   - After an add the new item is chosen. After a move or a length change it stays chosen.
-- **VoiceOver** has the actions Move earlier, Move later, Shorter, Longer and Remove on a block, and "Add … block" on a gap, one per workspace in the order of Settings, with the same 15-minute step. A planned break has the same actions as a block. The chosen gap or block reads as selected.
+- **VoiceOver** has the actions Move earlier, Move later, Shorter, Longer and Remove on a block, and "Add … block" on a gap, one per workspace in the order of Settings, with the same 15-minute step. A planned block that takes an insert also has "Insert…". A planned break has the same actions as a block, without it. The chosen gap or block reads as selected.
 - **Days.** Today's ‹ and › go to any day, one day at a time, so a weekend day or a day long past can be shown. "Plan tomorrow" goes to the next weekday, and reads "Plan Monday" on Friday, Saturday and Sunday, and its button shows only while today shows. Every day has the same target. Since card #174 the day lives in one view: a past day shows in Today too, and nothing is planned into the past.
 - **The title** is a large heading, the shown day in bold type such as "Thursday 10 December". Beside it, in the accent colour, stands "Today", "Tomorrow" or "Yesterday". An older day or a later one has the date alone. When the line is too narrow, the word goes under the date. Today has no small toolbar title or subtitle. VoiceOver reads the heading as one element with the heading trait.
 - **The buttons.** ‹ and › sit in the toolbar, ‹ first. Their tooltip and VoiceOver name say the target day, such as "Previous day, Wednesday, 9 December". "Back to today" is a plain button, shown only while another day shows, and never looks selected.
@@ -602,6 +649,10 @@ Built on card #133, in `Apps/Mac/TodayPlan.swift`, `PlanItems.swift`, `PlannedBl
   - The per-workspace rows can add up to more than "Planned" when the running block overlaps meetings, because "Planned" counts each moment once.
   - The chosen block's or break's outline shows only while the window is the key window. A chosen free stretch's selection always shows.
   - A free stretch's VoiceOver label reads "to 0:00" at midnight. Open.
+  - Card #178's ⌘Z, right-click menu and drag preview were not checked by an agent. Agents never bring the Dev app forward, so the Edit menu's Undo is not refreshed for them, there is no accessibility action that shows a menu, and agents never drag. The owner checks them by hand. The undo rule itself has 7 tests.
+  - `Apps/Mac/PlanInsert.swift` is not in a test target, so the text of the Add title and the refusal was checked by hand. The choice of effect is in the core and tested.
+  - A 45-minute part shows one line without the "Outside Acme's hours" note. Its VoiceOver label still carries it.
+  - The main window is never released, so `.onDisappear` may not fire when it closes. ⌘Z cannot reach a closed window, so nothing is undone out of sight.
   - On a day off set by hand, a notification's Start still takes a break. Open.
   - Today rebuilds the plan and the summary every second, and reads every planned block of the day, missed ones included. This is the ceiling card #132 noted, and it is fine at today's sizes.
 - **Still to come:** dragging a meeting, and a week view.
@@ -640,6 +691,7 @@ What card 128 builds, in `Apps/Mac/TodayTimeline.swift`, fed by `DayTimeline` in
 - **Meetings** are grey and fixed, with their title and "Acme calendar", or "Meeting" for a calendar with no workspace. The day's entries and the running block show in their workspace colors.
 - **The running block** is shown whole, from its start to its planned end, in place of its own entries. It reads "running, 1:24 left", "paused, 1:24 left" or "on a break, 0:04 left", and keeps its real end and time left past midnight.
 - **Overlap.** Overlapping items share the width in lanes. A done entry, a meeting or the running block under about 19 minutes shows only its bar. A planned block or a free gap that short shows one compact 9 pt line in its own slot, see [Today: plan the whole day](#today-plan-the-whole-day). A line marks now, and the running item's text never sits under it. A title too long for its lane wraps to a second line when the item is about 55 minutes or taller and is not the running block, in Today and in History. Otherwise the title stays on one line and is cut.
+- **Notes (card #177).** A work entry, a break entry and the running block show their note, as far as it fits, and a meeting entry shows none: the calendar's title stays its title. The running block shows its block's note. About 55 minutes and taller, a muted line under the title. From about 19 to 55 minutes, the note follows the detail after " · " on the one line, and is cut first. Shorter, only hover and VoiceOver show it. The whole note is the tooltip, and VoiceOver reads it after the item. An item with no note looks as before.
 - **VoiceOver** reads the items in time order, such as "Meeting from 9:30 to 10:00, Acme weekly, Acme".
 - **Not tracked (card 129).** A counted meeting that is over and not taken is marked "not tracked", with a small neutral "Add as meeting" button at its end. For a calendar with no workspace the button is a menu of workspaces. A short one is drawn at least 30 minutes tall until it is added. In a narrow lane "not tracked" goes whole before the title is cut, then the button reads "Add", and it never goes. VoiceOver adds ", not tracked". Since card #176 the button shows on any day, and a meeting that has not started or an added one has its own action, see [Meetings on any day](#meetings-on-any-day).
 - **A source label** such as "Acme calendar" is shown whole or not at all, never cut. This holds for meeting items from card 128 too.
@@ -690,7 +742,12 @@ Since card 110 any day can be reviewed. It opens on today, with previous, next a
 - a switch to leave the row out, the issue and its title
 - **Tracked:** what the timer measured. Breaks count by each workspace's switch.
 - **Goes to the tracker:** the tracked time rounded by the workspace's step, with − and + to change it in steps, or a typed value. Each row rounds to the nearest step on its own, a tie goes up, and less than half a step is 0:00. Rows are not balanced against each other. A half-typed number stays on its day.
-- **Comment for the tracker:** at most 32,767 characters, Jira's maximum.
+- **Comment for the tracker:** at most 32,767 characters, Jira's maximum. Since card #177 a row with no comment of his offers one, made from the notes of its work entries.
+  - **The offer.** Each note once, in the order of the entries' starts, joined by "; ", and cut to the maximum. It is editable.
+  - **Never offered from** meetings, entries made from the calendar, even after being changed to work, breaks and accepted proposals. A meeting's title is never sent to a tracker.
+  - **Sent text is his.** The comment an add sends is kept as his own, so it stays what was sent. A refused add puts the row back as it was, but keeps any comment, time or left-out he set while the add was out. An unknown outcome keeps the sent comment.
+  - **Rows that hold a worklog,** or may hold one, keep what they had, so nothing sent turns "changed" when a note changes. A row whose only push is a failed send still gets the offer.
+  - **Known limit.** Such a row cannot be sent with an empty comment: emptying the field offers the notes again. A flag would need a schema field, which the owner declined for now.
 - the issue can be changed from a picker headed "Recent", with the project's recent issues.
 
 The panel's "Log time" button comes later. See [Sending](#time-review-sending) below for the footer, the Send button and the states after it.
@@ -754,7 +811,7 @@ What card #147 builds. The agents' time on an issue, offered for logging. The ru
 
 ### What phase 1 builds
 
-A list of the day's entries instead of the timeline, and corrections by hand. The rules live in `DayLog` and `EntryEditor` in `DontBurnCore`.
+A list of the day instead of the timeline, and corrections by hand. The rules for the entries live in `DayLog` and `EntryEditor` in `DontBurnCore`. What the list shows lives in `DayList`, see "What the list shows" below.
 
 - **Opening.** ⌘O in the compact panel closes the panel and opens the window, once per press. The right-click menu has "Open the window" on ⌘O. The app stays an accessory app with no Dock icon. The window follows `-DontBurnAppearance`.
 - **The sidebar** is 210 pt and holds Today and History, and since card 110 Time review. Card 60 added last week's totals at its bottom ([below](#what-phase-2-builds)). The timeline came with card 128, see [The timeline in Today](#the-timeline-in-today), and Sessions comes with its phase.
@@ -762,14 +819,43 @@ A list of the day's entries instead of the timeline, and corrections by hand. Th
 - **Lengths** are whole minutes, rounded down per entry, and every total is the sum of the rows.
 - **The running entry** reads "21:31–now" and counts up.
 - **An entry across midnight** shows on both days with its part, "23:30–0:00" and "0:00–0:30", and is stored once.
-- **Nothing on the day:** "Nothing tracked" alone, with no table, as in Week and Month.
+- **Nothing on the day:** the table is left out, as in Week and Month, and one muted line stands in the middle. See "What the list shows" below.
 - **Editing.** A click on a row edits it, and its context menu has Edit…, Split… and Delete…. Split… came with card 60 ([below](#what-phase-2-builds)). The sheet has Start, End, Workspace, Kind and Note. Kind offers work and break, plus meeting for a meeting. The workspace picker lists the active workspaces, plus the entry's own one if it is archived. Changing the workspace clears the entry's project.
 - **Add (+)** stores a manual entry with no block. It starts as the latest free half hour before now on Today, and the latest free hour ending by 10:00 on an earlier day.
 - **Delete** asks once.
 - **Refusals.** Every change is checked, and a refused one shows its sentence in the `bad` color: no workspace, an end not after the start, an end in the future, or an overlap with another entry, the running one counted up to now.
-- **A running block's entries**, paused ones included, take only a note and cannot be deleted until the block ends, because the timer derives the block's end from the gaps between them. This is the owner's decision.
+- **A running block's entries**, paused ones included, take only a note and cannot be deleted until the block ends, because the timer derives the block's end from the gaps between them. This is the owner's decision. Since card #175 the block is one row in the list, in place of its entries, as on the timeline. So on Today their note-only Edit cannot be reached.
 - **A past day** in Today, which History's Day showed before card #174, takes the same corrections.
 - **Without a store** the window says "The data could not be opened".
+
+#### What the list shows
+
+Since card #175 the List shows the same day as the timeline, as rows, in `Apps/Mac/DayListView.swift` and `DayListRow.swift`, fed by `DayList` in `DontBurnCore`. A later day is never an empty page. These are the owner's decisions on card #175.
+
+- **The columns** stay: Time, Workspace, Kind, Length and Note. Each kind of row carries its timeline cue.
+  - An entry is as before.
+  - The running block is one row in place of its own entries. Kind says "running", "paused" or "on a break", and Note says how long is left.
+  - A planned block has a dashed dot and reads "planned", or "missed" once its time has passed. Its length is muted. Its Note shows the project or issue, then the block's note.
+  - A planned break has the cup and reads "planned", or "taken".
+  - A meeting has a grey dot and the calendar's workspace, or a muted "no workspace". It reads "meeting", "not tracked" or "not counted", and a meeting that does not count is hatched. A meeting that is not tracked has "Add as meeting".
+  - Time off for part of a day has the away door, is hatched, and reads "off".
+  - Free time is a quiet, muted "Free" row.
+- **The order** is the timeline's: by start, then by the order the timeline draws its parts in (entries and meetings, time off, then the plan's blocks, breaks and openings). The rule is in `DayList`, next to `DayTimeline`.
+- **The totals table** stays above the rows when the day has tracked time.
+- **An empty day** shows one muted line when it has no rows apart from free time: "Nothing planned for <weekday>. Draw on the timeline." for today and a later day, and "Nothing tracked on <weekday>." for a past day.
+- **Keys.** Return, Space and a click do the same.
+  - On an entry they open Edit.
+  - On a planned block or break they open its form.
+  - On a free row they open the plan form at the start of the opening, with no length drawn.
+  - On a meeting, time off, the running block and a past day's plan they do nothing.
+  - Delete and Fn-Delete ask "Delete this entry?" on an entry, and do nothing on a note-only one. On a planned block or break they remove it at once, and nothing stays chosen. A refused removal says why in one line at the bottom, which VoiceOver reads. Elsewhere they do nothing.
+- **Adding to a planned block.** The list's new-item form adds through `DayPlanner.insert`, as the timeline does. When planned blocks are in the way, the form says "Add and split / shorten / replace …", and Add does that. See [Insert into a planned block](#insert-into-a-planned-block) for the rules.
+- **Undo.** ⌘Z, Edit ▸ Undo Insert, undoes an insert made from the list's form, through the same code as the timeline. It is offered only when the insert cut a planned block. After the undo nothing is chosen. A refused undo says why in the list's refusal line, the one at the bottom that also shows a refused removal. The undo is dropped when the day changes or the list closes, and there is no redo.
+- **A past day** shows its meetings and its plan, and its planned rows are read only. Its entries can still be edited.
+- **No calendar:** there are no meeting rows and no time-off rows.
+- **VoiceOver** reads each row with the timeline's wording, in the same order. A free row has the actions "Add block…" and "Add break…", and a meeting that is not tracked has "Add as meeting" or "Add as meeting in <workspace>".
+- **Without a readable day.** If the day's plan or timeline cannot be read, the page says "The entries could not be read", entries included.
+- **Known limits.** A planned block's note about working hours is not shown in the list, only on the timeline. At 601 pt the list cuts its Length column (card #183). "Insert here…", the key I and VoiceOver's "Insert…" are not offered on the list's rows yet (Backlog card #197).
 
 ### What phase 2 builds
 

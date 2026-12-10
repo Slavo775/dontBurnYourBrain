@@ -107,14 +107,15 @@ public struct EntryEditor {
     }
 
     /// Adds a manual entry from `draft` and returns it. It names no project,
-    /// so its issue is kept as typed by hand, see ``Issue/linkable(for:)``.
+    /// so its issue is kept as typed by hand, see ``Issue/linkable(for:)``,
+    /// and keeps the note as ``Swift/String/savedNote`` says.
     @discardableResult
     public func add(_ draft: EntryDraft, at now: Date) throws -> TimeEntry {
         try TimerEngine(context: context).settle(at: now)
         try check(draft, replacing: nil, at: now)
         let entry = TimeEntry(
             workspace: draft.workspace, start: draft.start, end: draft.end, kind: draft.kind, source: .manual,
-            note: draft.note,
+            note: draft.note.savedNote,
         )
         try entry.link(fitting: draft.issue)
         context.insert(entry)
@@ -127,7 +128,9 @@ public struct EntryEditor {
     /// A changed issue is linked as the entry's project takes it, see
     /// ``Issue/linkable(for:)``. A move to another workspace clears the
     /// project, and the issue then stays as typed by hand. An issue left as
-    /// it was is kept as it was linked.
+    /// it was is kept as it was linked. A changed note is kept as
+    /// ``Swift/String/savedNote`` says, and one left as it was stays as it
+    /// is, over several lines too.
     public func update(_ entry: TimeEntry, to draft: EntryDraft, at now: Date) throws {
         try TimerEngine(context: context).settle(at: now)
         let movesWorkspace = draft.movesWorkspace(of: entry)
@@ -135,7 +138,7 @@ public struct EntryEditor {
             let unchanged = draft.start == entry.start && draft.kind == entry.kind && !movesWorkspace
                 && (entry.end == nil || draft.end == entry.end) && draft.issue == entry.issueLink?.issue
             guard unchanged else { throw EntryChangeError.runningBlock }
-            entry.note = draft.note
+            entry.keep(note: draft.note)
             try context.save()
             return
         }
@@ -148,7 +151,7 @@ public struct EntryEditor {
         entry.start = draft.start
         entry.end = draft.end
         entry.kind = draft.kind
-        entry.note = draft.note
+        entry.keep(note: draft.note)
         if movesWorkspace {
             entry.workspace = draft.workspace
             entry.project = nil
@@ -316,5 +319,14 @@ public struct EntryEditor {
             }
         }
         return nil
+    }
+}
+
+private extension TimeEntry {
+    /// Keeps `note`, as ``Swift/String/savedNote`` says, when it changed.
+    func keep(note: String) {
+        if note != self.note {
+            self.note = note.savedNote
+        }
     }
 }

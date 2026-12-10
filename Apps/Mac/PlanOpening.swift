@@ -54,6 +54,10 @@ struct OpeningItem: View {
             Button("Add break…") { plan.add(plan.choice.ask(opening, isBreak: true)) }
             Button("Add block…") { plan.add(plan.choice.ask(opening, isBreak: false)) }
         }
+        // A drag may reach over a planned block into the next free stretch, so
+        // the time it draws, and the selection it leaves chosen, lie above that
+        // stretch's dashed outline and words.
+        .zIndex(drawing != nil || isChosen ? 1 : 0)
     }
 
     /// "2 hours free, from 15:00 to 17:00", and the keys' selection when there is one.
@@ -84,7 +88,7 @@ struct OpeningItem: View {
 }
 
 /// How long `interval` is, in whole minutes, as "30 min" or "1 hr, 30 min".
-private func freeLength(_ interval: DateInterval) -> String {
+func freeLength(_ interval: DateInterval) -> String {
     Duration.seconds(Int(interval.duration) / 60 * 60)
         .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
 }
@@ -142,5 +146,34 @@ private struct SelectionView: View {
             .frame(height: height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// The timeline's 12.5 pt line, or a 9 pt one in a plan's item too short
+    /// for it, under about 19 minutes, so a 15-minute block or gap still says
+    /// what it is in its own place, and nothing moves on screen. Raised a
+    /// point, so its descenders stay inside the item as its capitals do.
+    func planLine(height: CGFloat) -> some View {
+        let isCompact = height < 14
+        return font(.system(size: isCompact ? 9 : 12.5)).offset(y: isCompact ? -1 : 0)
+    }
+}
+
+/// The keyboard focus on a plan's item, drawn in the item's own shape, and
+/// only in the key window, as the system draws its ring. The system's ring
+/// kept an earlier size after the plan changed, so it stood taller than the
+/// gap it marked.
+struct FocusOutline: View {
+    let isFocused: Bool
+    let height: CGFloat
+
+    @Environment(\.controlActiveState) private var activeState
+
+    var body: some View {
+        if isFocused, activeState == .key {
+            RoundedRectangle(cornerRadius: min(8, height / 2))
+                .strokeBorder(Color.accentColor, lineWidth: 2)
+        }
     }
 }

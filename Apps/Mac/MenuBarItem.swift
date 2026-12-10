@@ -10,11 +10,11 @@ import SwiftUI
 /// Each tick settles the timer engine, so a block whose time is up closes and
 /// the item returns to the outline dot. The item and the panel read the same
 /// settled state. Beside the engine it keeps the latest break with nothing
-/// running (``IdleBreak``) and the last break length, which no store holds. While
-/// the panel is open the countdown ticks every second, and otherwise only as
-/// often as the item needs. A `TimelineView` in a menu bar label kept the
-/// main thread busy updating the item from launch on, so the countdown ticks
-/// on a timer instead.
+/// running (``IdleBreak``), the last break length and the last break notes,
+/// which no store holds. While the panel is open the countdown ticks every
+/// second, and otherwise only as often as the item needs. A `TimelineView` in
+/// a menu bar label kept the main thread busy updating the item from launch
+/// on, so the countdown ticks on a timer instead.
 @MainActor
 @Observable
 final class Countdown {
@@ -38,6 +38,10 @@ final class Countdown {
     /// The last break length used, one "Break for" offers, in minutes, or
     /// `nil` when none was. The day plan's new break opens with it.
     private(set) var lastBreakMinutes: Int?
+
+    /// The notes of the last breaks started with one, newest first, which
+    /// "Break for" offers as quick picks, see ``BreakNote/recent(_:adding:)``.
+    private(set) var recentBreakNotes: [String]
 
     /// The workspaces to start or switch to, in their order. Empty without a store.
     ///
@@ -117,8 +121,8 @@ final class Countdown {
     /// `nil`. A finished one keeps the end it really had, where untracked time
     /// starts. The views read it through ``panel`` and ``label``.
     @ObservationIgnored private(set) var idleBreak: IdleBreak?
-    /// Where the break with nothing running and the last break length are
-    /// kept across launches, or `nil` to keep them in memory only.
+    /// Where the break with nothing running, the last break length and
+    /// notes are kept across launches, or `nil` to keep them in memory only.
     let defaults: UserDefaults?
     /// Whether a refresh is under way. Saving to the defaults posts a change,
     /// which would otherwise refresh again inside it.
@@ -130,9 +134,9 @@ final class Countdown {
     /// instant, acts at that instant, never ticks and gives no alerts.
     ///
     /// `defaults` keeps the latest break with nothing running, the last
-    /// break length and the working hours across launches. Without it, as
-    /// for the sample data, they stay in memory and start from `idleBreak`,
-    /// the default length and 9:00 to 17:00.
+    /// break length, the last break notes and the working hours across
+    /// launches. Without it, as for the sample data, they stay in memory and
+    /// start from `idleBreak`, the default length, `breakNotes` and 9:00 to 17:00.
     ///
     /// The question about time away follows `awaySettings`, and notices time
     /// away through `idleTime` unless the countdown is frozen. `timeAway` and
@@ -146,6 +150,7 @@ final class Countdown {
         alerts: AlertCenter? = nil,
         defaults: UserDefaults? = nil,
         idleBreak: IdleBreak? = nil,
+        breakNotes: [String] = [],
         awaySettings: AwaySettings = AwaySettings(defaults: nil),
         idleTime: (any IdleTimeReading)? = nil,
         timeAway: TimeAway? = nil,
@@ -167,11 +172,9 @@ final class Countdown {
         }
         lastBreakMinutes = (defaults?.integer(forKey: Self.breakMinutesKey))
             .flatMap { TimerEngine.breakLengthChoices.contains($0) ? $0 : nil }
-        if let defaults {
-            self.idleBreak = Self.storedIdleBreak(in: defaults)
-        } else {
-            self.idleBreak = idleBreak
-        }
+        // With defaults, only what they keep, even none.
+        self.idleBreak = defaults.map { Self.storedIdleBreak(in: $0) } ?? idleBreak
+        recentBreakNotes = defaults.map { Self.storedBreakNotes(in: $0) } ?? BreakNote.recent(readBack: breakNotes)
         appStart = fixedTime ?? .now
         now = appStart
         self.meetingQuestion = meetingQuestion ?? MeetingQuestion(askedAfter: appStart)
@@ -226,18 +229,19 @@ final class Countdown {
         }
     }
 
-    /// Starts a break of `minutes` now, inside the running block or with
-    /// nothing running, and remembers the length for next time when "Break
-    /// for" offers it.
-    func startBreak(minutes: Int) {
+    /// Starts a break of `minutes` with `note` now, inside the running block
+    /// or with nothing running, and remembers the length for next time when
+    /// "Break for" offers it, and a note that is not empty among the last ones.
+    func startBreak(minutes: Int, note: String = "") {
         act("start a break") { engine, now in
             try changeBreak(with: engine, at: now) {
-                try QuickAction.startBreak(minutes: minutes, with: engine, idleBreak: &$0, at: now)
+                try QuickAction.startBreak(minutes: minutes, note: note, with: engine, idleBreak: &$0, at: now)
             }
             // Only a break that started moves the preselection, and only to a row of "Break for".
             if TimerEngine.breakLengthChoices.contains(minutes) {
                 lastBreakMinutes = minutes
             }
+            recentBreakNotes = BreakNote.recent(recentBreakNotes, adding: note)
         }
         // Its end is announced too, so a break asks as a block's start does.
         askPermissionInPanel()
@@ -252,12 +256,14 @@ final class Countdown {
 
     /// Starts the planned `plannedBreak` now, through
     /// ``TimerEngine/start(plannedBreak:at:)``: whatever runs ends first, and a
-    /// break with nothing running of its planned length starts, counted from
-    /// now. A break removed from the plan is refused, which
-    /// ``lastStepFailed`` then says. It leaves the remembered length alone.
+    /// break with nothing running of its planned length and with its note
+    /// starts, counted from now. A break removed from the plan is refused,
+    /// which ``lastStepFailed`` then says. It leaves the remembered length
+    /// alone, and remembers a note that is not empty among the last ones.
     func start(plannedBreak: TimeBlock) {
         act("take a break from the plan") { engine, now in
             try changeBreak(with: engine, at: now) { $0 = try engine.start(plannedBreak: plannedBreak, at: now) }
+            recentBreakNotes = BreakNote.recent(recentBreakNotes, adding: plannedBreak.note)
         }
         askPermissionInPanel()
     }

@@ -113,37 +113,6 @@ struct TakeABreakRow: View {
     }
 }
 
-/// "Break for": one row per break length on the keys 1 to 4, with Back. The
-/// last length used is preselected, and Return starts it; the panel's keys
-/// handle both.
-struct BreakLengthList: View {
-    let countdown: Countdown
-    let navigation: PanelNavigation
-
-    var body: some View {
-        PanelTitle("Break for") {
-            PanelBackButton { navigation.page = .main }
-        }
-
-        VStack(spacing: 8) {
-            ForEach(Array(TimerEngine.breakLengthChoices.enumerated()), id: \.element) { position, minutes in
-                let isPreselected = minutes == countdown.breakMinutes
-                Button {
-                    navigation.startBreak(minutes: minutes, with: countdown)
-                } label: {
-                    StartRow(key: "\(position + 1)", isDefault: isPreselected) {
-                        Text("\(minutes) min")
-                            .fontWeight(.semibold)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(minutes) minutes")
-                .accessibilityAddTraits(isPreselected ? .isSelected : [])
-            }
-        }
-    }
-}
-
 /// A sunken row: its content on the left and a key on the right. A ghost row
 /// is outlined instead of filled, for a quieter, secondary action. The default
 /// row, the one Return starts, gets a 2 pt ink outline and the Return key
@@ -218,10 +187,10 @@ struct KeyCap: View {
     }
 }
 
-/// The custom block form: a workspace, a project, an issue, a length and a rhythm, then Start.
+/// The custom block form: a workspace, a project, an issue, a length, a rhythm and a note, then Start.
 /// Without a tracked project in the workspace, or without any preset, that row is left out. The
 /// issue opens on the one of the project's session that waits or works, and a click on it opens
-/// the picker. Return starts, Escape goes back to the list; the panel's keys handle both.
+/// the picker. Return starts, Escape goes back to the list: the panel's keys, as ``CustomBlockKey`` says.
 struct CustomBlockForm: View {
     let countdown: Countdown
     @Bindable var navigation: PanelNavigation
@@ -309,6 +278,12 @@ struct CustomBlockForm: View {
                     .buttonStyle(.borderless)
                     .buttonSizing(.fitted)
                 }
+            }
+            // Last, so the rows above keep their places.
+            StartRow(key: nil) {
+                Text("Note")
+                    .foregroundStyle(Color.muted)
+                NoteField(note: $navigation.customNote)
             }
             MeetingNote(now: countdown.now, minutes: navigation.customMinutes, dayOff: countdown.dayOff)
         }

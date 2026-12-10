@@ -32,6 +32,9 @@ struct TimelinePlan {
     let remove: (PlannedItem) -> Void
     /// Opens an item's form.
     let open: (PlannedItem) -> Void
+    /// Opens the form of a new item inside a planned block, at a moment
+    /// clicked, or `nil` for its start, see ``PlanChoice/insert(into:at:now:)``.
+    let insert: (TimeBlock, Date?) -> Void
     /// What the keys, clicks and drags have chosen.
     let choice: PlanChoice
     /// Whether the timeline has the keyboard focus, so the chosen item is outlined.
@@ -99,6 +102,8 @@ struct TodayPlan: View {
 
     @Environment(Countdown.self) private var countdown: Countdown?
     @Environment(\.meetingActions) private var meetingActions
+    /// The window's, where ⌘Z, Edit ▸ Undo, finds an insert to undo.
+    @Environment(\.undoManager) private var undoManager
     @State private var refusal: String?
     /// The open form, of a planned item or of a new one, or `nil`.
     @State private var form: PlannedBlockForm.Subject?
@@ -117,34 +122,22 @@ struct TodayPlan: View {
                 // leaves the sidebar, so the timeline takes the focus when it shows and when its day
                 // changes, and keeps it: the day changes within the same timeline. Nothing is chosen
                 // then, so no key acts on a block before an arrow key, and no refusal of the day
-                // before stays.
+                // before stays, nor an insert's undo, so ⌘Z never changes the plan out of sight.
                 .focusable(interactions: .edit)
                 .focused($isFocused)
                 .focusEffectDisabled()
                 .onKeyPress(phases: [.down, .repeat], action: press)
                 .onAppear { isFocused = true }
+                .onDisappear { undoManager?.removeAllActions(withTarget: choice) }
                 .onChange(of: timeline.bounds.start) {
+                    undoManager?.removeAllActions(withTarget: choice)
                     choice.clear()
                     refusal = nil
                     isFocused = true
                 }
                 .overlay(alignment: .bottom) {
                     if let refusal {
-                        Label {
-                            Text(verbatim: refusal)
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Color.bad)
-                        }
-                        .font(.system(size: 12.5))
-                        .lineLimit(1)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(.regularMaterial, in: .capsule)
-                        .overlay {
-                            Capsule().strokeBorder(Color.line)
-                        }
-                        .padding(.bottom, 10)
+                        PlanRefusalLine(reason: refusal)
                     }
                 }
             if let summary {
@@ -169,7 +162,10 @@ struct TodayPlan: View {
                 subject: subject, planning: planning, context: context, fixedTime: fixedTime,
                 lastBreakMinutes: countdown?.lastBreakMinutes,
                 add: { draft in
-                    try choice.add(draft, on: planning, planner: DayPlanner(context: context), now: fixedTime ?? .now)
+                    let insertion = try choice.add(
+                        draft, on: planning, planner: DayPlanner(context: context), now: fixedTime ?? .now,
+                    )
+                    undoManager?.registerInsert(insertion, on: choice, act: act)
                 },
                 onChange: onPlan,
             )
@@ -205,6 +201,11 @@ struct TodayPlan: View {
             open: { item in
                 choice.open(item)
                 form = .edit(item)
+            },
+            insert: { block, moment in
+                if let item = choice.insert(into: block, at: moment, now: fixedTime ?? .now) {
+                    form = .new(item)
+                }
             },
             choice: choice, isFocused: isFocused, press: press,
         )
@@ -277,6 +278,8 @@ extension PlanChoice.Intent {
             self = .remove
         case .return, .space:
             self = .open
+        case KeyEquivalent("i"), KeyEquivalent("I"):
+            self = .insert
         case .escape:
             self = .dismiss
         default:
@@ -330,6 +333,8 @@ extension DayPlanError {
             String(localized: "This break is no longer planned.")
         case .noWorkspace:
             String(localized: "A block needs a workspace. Add one in Settings, or plan a break.")
+        case .insertChanged:
+            String(localized: "The plan changed since, so this can't be undone.")
         }
     }
 }

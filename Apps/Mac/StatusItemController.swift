@@ -164,23 +164,23 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         mainWindow.show()
     }
 
-    /// While a block runs: P pauses and resumes, B opens "Break for" while
-    /// working, starts a planned break that is due and ends a break, + adds 15
-    /// minutes, S switches and E ends the block. On a break with nothing
-    /// running, B ends it, + lengthens it and S switches. In a list of
-    /// workspaces, 1 to 9 start the workspace on that key. In "Break for", 1
-    /// to 4 start a break of that length, and Return or the keypad's Enter the
-    /// preselected one. With nothing running, B opens "Break for", and ⌘N the
-    /// custom block form, where Return starts and Escape goes back. Elsewhere
-    /// Escape closes. ⌘O closes the panel and opens the window, and ⌘E widens
-    /// and collapses the panel, on every page. In the wide panel, ⌘1 to ⌘9
-    /// focus the sessions in the order they are listed under the chosen chip.
-    /// ⌥⌘1 to ⌥⌘9 and the keys of an open issue picker come first, see
-    /// ``SessionColumn/handleIssueKey(_:)``. Returns whether the key was used.
+    /// While a block runs: P pauses and resumes, B opens "Break for" while working, starts a planned
+    /// break that is due and ends a break, + adds 15 minutes, S switches and E ends the block. On a
+    /// break with nothing running, B ends it, + lengthens it and S switches. In a list of workspaces,
+    /// 1 to 9 start the workspace on that key. With nothing running, B opens "Break for", and ⌘N the
+    /// custom block form, where keys without ⌘, ⌃ or ⌥ do as ``BreakLengthKey`` and ``CustomBlockKey``
+    /// say. Elsewhere Escape closes. ⌘O closes the panel and opens the window, and ⌘E widens and
+    /// collapses the panel, on every page. In the wide panel, ⌘1 to ⌘9 focus the sessions in the order
+    /// they are listed under the chosen chip. ⌥⌘1 to ⌥⌘9 and the keys of an open issue picker come
+    /// first, see ``SessionColumn/handleIssueKey(_:)``. Returns whether the key was used.
     ///
     /// A held key acts once. Repeats would extend again and again, pause and
     /// resume into near-empty entries, or start block after block.
     private func handleKey(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+        if modifiers.isEmpty, let used = handleFormKey(event) {
+            return used
+        }
         if event.keyCode == 53 {
             if navigation.page == .customBlock {
                 navigation.page = .main
@@ -189,7 +189,6 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             }
             return true
         }
-        let modifiers = event.modifierFlags.intersection([.command, .control, .option])
         let key = event.charactersIgnoringModifiers?.lowercased()
         if modifiers == .command, key == "n" {
             return openCustomBlock(event)
@@ -217,12 +216,6 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     /// A key without ⌘, ⌃ or ⌥, on the page the panel shows.
     private func handlePlainKey(_ event: NSEvent) -> Bool {
         let isIdle = countdown.panel == nil
-        if navigation.page == .breakLength {
-            return startBreak(event)
-        }
-        if isIdle, navigation.page == .customBlock {
-            return startCustomBlock(event)
-        }
         if isIdle, countdown.hasStore, event.characters?.lowercased() == "b" {
             if !event.isARepeat {
                 navigation.page = .breakLength
@@ -249,27 +242,34 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         return true
     }
 
-    /// Return or the keypad's Enter, in the custom block form.
-    private func startCustomBlock(_ event: NSEvent) -> Bool {
-        guard event.keyCode == 36 || event.keyCode == 76 else { return false }
-        if !event.isARepeat {
-            navigation.startCustomBlock(with: countdown)
+    /// A key without ⌘, ⌃ or ⌥ in "Break for", or on the custom block form with nothing running, as
+    /// ``CustomBlockKey`` says, or `nil` on another page.
+    private func handleFormKey(_ event: NSEvent) -> Bool? {
+        if navigation.page == .breakLength {
+            return handleBreakLengthKey(event)
+        }
+        guard navigation.page == .customBlock, countdown.panel == nil else { return nil }
+        switch CustomBlockKey(event).intent(isComposing: panel.isComposing, isRepeat: event.isARepeat) {
+        case .start: navigation.startCustomBlock(with: countdown)
+        case .goBack: navigation.page = .main
+        case .held: break
+        case .passOn: return false
         }
         return true
     }
 
-    /// 1 to 4, Return or the keypad's Enter, in "Break for".
-    private func startBreak(_ event: NSEvent) -> Bool {
-        let minutes: Int
-        if event.keyCode == 36 || event.keyCode == 76 {
-            minutes = countdown.breakMinutes
-        } else if let key = event.characters.flatMap({ Int($0) }), let length = TimerEngine.breakLength(onKey: key) {
-            minutes = length
-        } else {
-            return false
-        }
-        if !event.isARepeat {
-            navigation.startBreak(minutes: minutes, with: countdown)
+    /// A key without ⌘, ⌃ or ⌥ in "Break for", as ``BreakLengthKey`` says. The note field has
+    /// the focus while its field editor, a text view, is the panel's first responder.
+    private func handleBreakLengthKey(_ event: NSEvent) -> Bool {
+        switch BreakLengthKey(event).intent(
+            isNoteFocused: panel.firstResponder is NSText, isComposing: panel.isComposing,
+            isRepeat: event.isARepeat, preselected: countdown.breakMinutes,
+        ) {
+        case let .start(minutes): navigation.startBreak(minutes: minutes, with: countdown)
+        case .leaveNote: panel.makeFirstResponder(nil)
+        case .closePanel: closePanel()
+        case .held: break
+        case .passOn: return false
         }
         return true
     }

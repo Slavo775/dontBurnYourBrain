@@ -68,6 +68,38 @@ extension TimeReview {
             }
         }
     }
+
+    /// The comment a row offers before he writes one: the notes of its
+    /// work entries among `items`, as ``Swift/String/savedNote`` gives them,
+    /// each one that is not empty once, in the order of the entries' starts,
+    /// joined by "; ", cut to ``commentLimit``. Meetings, whose note is the
+    /// calendar's title, entries made from the calendar, even when changed
+    /// to work later, and breaks give none.
+    ///
+    /// ponytail: what he typed and the offer share one field and one stored
+    /// comment, so an unsent row whose work entries have notes cannot be
+    /// sent with an empty comment: emptying the field offers the notes
+    /// again. Keep a "cleared" flag on ``SchemaV4/ReviewChange`` if he needs that.
+    static func prefill(from items: [DayLog.Item]) -> String {
+        var notes: [String] = []
+        let entries = items.map(\.entry).filter { $0.kind == .work && $0.calendarEventKey == nil }
+        for entry in entries.sorted(by: { $0.start < $1.start }) {
+            let note = entry.note.savedNote
+            if !note.isEmpty, !notes.contains(note) {
+                notes.append(note)
+            }
+        }
+        return capped(notes.joined(separator: "; "))
+    }
+
+    /// `text` cut to ``commentLimit`` UTF-16 code units, whole characters only.
+    static func capped(_ text: String) -> String {
+        var count = 0
+        return String(text.prefix { character in
+            count += character.utf16.count
+            return count <= commentLimit
+        })
+    }
 }
 
 public extension TimeReview {

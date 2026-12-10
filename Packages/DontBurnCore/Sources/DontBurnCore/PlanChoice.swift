@@ -10,7 +10,8 @@ import SwiftData
 /// after, in time order, free stretches outside the working hours too. ⌥ and
 /// an arrow key move the chosen item by ``DayPlanner/step``, ⇧ and an arrow
 /// key change its length by as much, and Delete removes it. Return opens the
-/// chosen item's form. Escape chooses nothing.
+/// chosen item's form. I on a chosen planned block opens the form of a new
+/// item inside it, see ``insert(into:at:now:)``. Escape chooses nothing.
 ///
 /// A chosen free stretch holds a ``selection``: a step long at first, at its
 /// earliest start, see ``PlanningDay/Opening/earliestStart``. ⇧ and an arrow
@@ -65,6 +66,9 @@ public final class PlanChoice {
         /// Return or Space: the chosen item's form, the form of a new item
         /// on the selection, or the chosen meeting added or counted.
         case open
+        /// I: the form of a new item inside the chosen planned block, see
+        /// ``PlanChoice/insert(into:at:now:)``.
+        case insert
         /// Escape: nothing chosen.
         case dismiss
     }
@@ -155,13 +159,8 @@ public final class PlanChoice {
             }
             guard let opening, intent != .remove else { return .ignored }
             reselect(as: intent, in: opening)
-        case .open:
-            if let planned = Self.planned(chosen, in: day) {
-                open(planned)
-                return .edit(planned)
-            }
-            guard let opening else { return .ignored }
-            return .add(newItem(in: opening))
+        case .open, .insert:
+            return form(as: intent, chosen: chosen, in: opening, on: day, now: now)
         case .dismiss:
             guard chosen != nil else { return .ignored }
             clear()
@@ -187,9 +186,26 @@ public final class PlanChoice {
         switch intent {
         case .open: meeting.step.map { $0 == .remove ? .ignored : .meeting($0, meeting) } ?? .ignored
         case .remove: meeting.canRemove ? .meeting(.remove, meeting) : .ignored
-        case .moveEarlier, .moveLater, .shorter, .longer: .ignored
+        case .moveEarlier, .moveLater, .shorter, .longer, .insert: .ignored
         case .previous, .next, .dismiss: nil
         }
+    }
+
+    /// The form `intent` opens at `now`: Return's, of the `chosen` item or
+    /// of a new item on the selection in `opening`, or I's, of a new item
+    /// inside the chosen planned block.
+    private func form(
+        as intent: Intent, chosen: Item?, in opening: PlanningDay.Opening?, on day: PlanningDay, now: Date,
+    ) -> Outcome {
+        if intent == .insert {
+            return Self.block(chosen, in: day).flatMap { insert(into: $0, now: now) }.map(Outcome.add) ?? .ignored
+        }
+        if let planned = Self.planned(chosen, in: day) {
+            open(planned)
+            return .edit(planned)
+        }
+        guard let opening else { return .ignored }
+        return .add(newItem(in: opening))
     }
 
     /// Chooses the part of `opening` a click at `moment` lies in, a step
@@ -215,12 +231,6 @@ public final class PlanChoice {
         var item = newItem(in: opening)
         item.isBreak = isBreak
         return item
-    }
-
-    /// Adds `draft` on `day` at `now`, and chooses the new item.
-    public func add(_ draft: PlanDraft, on day: PlanningDay, planner: DayPlanner, now: Date) throws {
-        let added = try planner.add(draft, on: day.plan.day, now: now)
-        open(added)
     }
 
     /// Chooses `item` and moves it by `minutes` on `day` at `now`, later when positive.
@@ -311,8 +321,12 @@ public final class PlanChoice {
 
     /// The selection in `opening`, or its first one when the selection no
     /// longer lies inside it, as after ``DayPlan/now`` moved past its start.
-    private func currentSelection(in opening: PlanningDay.Opening) -> DateInterval {
-        if let selection, selection.start >= opening.earliestStart, selection.end <= opening.interval.end {
+    /// A drawn one may lie over the planned blocks in its ``PlanningDay/Opening/reach``
+    /// when it `reaches`.
+    private func currentSelection(in opening: PlanningDay.Opening, reaches: Bool = false) -> DateInterval {
+        let low = reaches ? opening.earliestReach : opening.earliestStart
+        let high = reaches ? opening.reach.end : opening.interval.end
+        if let selection, selection.start >= low, selection.end <= high {
             return selection
         }
         choose(opening)
@@ -342,18 +356,20 @@ public final class PlanChoice {
         case .longer:
             end = min(end + step, high)
             isStretched = true
-        case .previous, .next, .remove, .open, .dismiss:
+        case .previous, .next, .remove, .open, .insert, .dismiss:
             break
         }
         selection = DateInterval(start: start, end: end)
     }
 
     /// The new item the selection in `opening` adds: as a click at its start,
-    /// or, once stretched, of its length.
+    /// or, once stretched, of its length, which a drag may have drawn over a
+    /// planned block.
     private func newItem(in opening: PlanningDay.Opening) -> NewPlanItem {
-        let span = currentSelection(in: opening)
+        let span = currentSelection(in: opening, reaches: true)
         return NewPlanItem(
-            start: span.start, minutes: isStretched ? Int(span.duration / 60) : nil, end: opening.interval.end,
+            start: span.start, minutes: isStretched ? Int(span.duration / 60) : nil,
+            end: max(opening.interval.end, span.end),
         )
     }
 
@@ -375,7 +391,7 @@ public final class PlanChoice {
             try changeLength(of: item, by: minutes, on: day, planner: planner, now: now)
         case .remove:
             try remove(item, planner: planner)
-        case .previous, .next, .open, .dismiss:
+        case .previous, .next, .open, .insert, .dismiss:
             break
         }
     }

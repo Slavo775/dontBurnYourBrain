@@ -42,14 +42,18 @@ extension SessionColumn {
 
 extension Countdown {
     /// Starts a block for `workspace` now, of `minutes`, following the preset with `presetID`,
-    /// or no rhythm for `nil`, and naming `project` and `issue`, or none for `nil`. Otherwise as ``start(_:)``.
+    /// or no rhythm for `nil`, naming `project` and `issue`, or none for `nil`, with `note`,
+    /// which each of its work entries takes. Otherwise as ``start(_:)``.
     func start(
         _ workspace: Workspace, minutes: Int, presetID: FocusPreset.ID?, project: Project? = nil, issue: Issue? = nil,
+        note: String = "",
     ) {
         guard let context else { return }
         startBlock { engine, now in
             let rhythm = try PresetRoster(context: context).rhythm(ofPreset: presetID)
-            try engine.start(workspace, minutes: minutes, project: project, issue: issue, rhythm: rhythm, at: now)
+            try engine.start(
+                workspace, minutes: minutes, project: project, issue: issue, rhythm: rhythm, note: note, at: now,
+            )
         }
     }
 

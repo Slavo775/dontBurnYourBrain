@@ -7,4 +7,11 @@ extension String {
     var shownName: String {
         isBlank ? String(localized: "Unnamed") : self
     }
+
+    /// A note as it is saved, see ``Swift/String/savedNote``: one line, its
+    /// line breaks as spaces, or `nil` for a blank one, which shows nothing.
+    var shownNote: String? {
+        let note = savedNote
+        return note.isEmpty ? nil : note
+    }
 }

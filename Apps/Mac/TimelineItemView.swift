@@ -1,0 +1,195 @@
+import DontBurnCore
+import SwiftUI
+
+/// One item on the timeline, as the prototype's `b`: a 4 pt bar in its
+/// color on a pale tint of it, and one line with the title, what it is, and
+/// its status at the end. A short item centres the line, and one too short
+/// for it shows the bar and the tint alone. A meeting that offers "Add as
+/// meeting" is never drawn that short, so its button always shows.
+///
+/// An entry's or the running block's note is a muted line under the title
+/// where two lines fit, and in the running item only on one side of now.
+/// Where only one line fits, it follows the issue on that line, and goes
+/// first when the lane is narrow. Too short for a line, it shows only on
+/// hover and to VoiceOver, which read it whole.
+struct TimelineItemView: View {
+    let item: DayTimeline.Item
+    let status: Text?
+    /// The running block's part above now, drawn stronger.
+    let elapsed: CGFloat
+    let height: CGFloat
+    /// A meeting's button at its end, Add, Count or Remove, or `nil`.
+    let adding: AddMeeting?
+
+    /// The height of the line of text, at 12.5 pt.
+    private static let lineHeight: CGFloat = 15
+    /// The least room between the text and the line at now, or the item's edge.
+    private static let margin: CGFloat = 3
+    /// The least height whose title may wrap: two lines and a top-aligned item's room, about 55 minutes.
+    private static let twoLines: CGFloat = 40
+
+    /// Where the running item's text, `lines` lines of it, starts, so the
+    /// line at now never crosses it: below the part that is over, as the
+    /// prototype puts it, or above that part when there is no room below,
+    /// centred in it. `nil` when neither part has room, and for an item with
+    /// no part over.
+    static func runningTextTop(height: CGFloat, elapsed: CGFloat, lines: CGFloat = 1) -> CGFloat? {
+        guard elapsed > 0 else { return nil }
+        let text = lines * lineHeight
+        let below = height - elapsed - 1
+        let above = elapsed - 1
+        if below >= text + 2 * margin {
+            return elapsed + 1 + min(9, (below - text) / 2)
+        }
+        if above >= text + 2 * margin {
+            return min(8, (above - text) / 2)
+        }
+        return nil
+    }
+
+    /// Whether a running item shows its text but has no room for it on
+    /// either side of now, so it is drawn over the line at now.
+    static func coversNow(height: CGFloat, elapsed: CGFloat) -> Bool {
+        elapsed > 0 && height >= 14 && runningTextTop(height: height, elapsed: elapsed) == nil
+    }
+
+    var body: some View {
+        let note = item.note
+        // The note under the title where two lines fit, in the running item on one side of now.
+        let twoLinesTop = note == nil ? nil : Self.runningTextTop(height: height, elapsed: elapsed, lines: 2)
+        let notesBelow = note != nil && height >= Self.twoLines && (elapsed == 0 || twoLinesTop != nil)
+        let runningTop = notesBelow ? twoLinesTop : Self.runningTextTop(height: height, elapsed: elapsed)
+        // Meetings centre their line in the prototype, whatever their length. A running item
+        // centres it only when it has no room on either side of now, and then covers the line.
+        let isCentred = elapsed > 0 ? runningTop == nil : height < 32 || item.isMeeting
+        let corner = min(8, height / 2)
+        ZStack(alignment: isCentred ? .leading : .topLeading) {
+            // The tint is the item's own view, so one too short for its line still shows.
+            Color.surface
+            if item.isCounted {
+                item.barColor.opacity(0.14)
+            } else {
+                // A meeting of a workspace that is off, hatched as the prototype's `b.off`. Its words say so too.
+                Hatching(color: item.barColor)
+            }
+            item.barColor.opacity(0.2)
+                .frame(height: elapsed)
+                .frame(maxHeight: .infinity, alignment: .top)
+            if height >= 14 {
+                VStack(alignment: .leading, spacing: 0) {
+                    line(inlineNote: notesBelow ? nil : note)
+                    if notesBelow, let note {
+                        Text(verbatim: note)
+                            .foregroundStyle(Color.muted)
+                    }
+                }
+                .font(.system(size: 12.5))
+                .lineLimit(1)
+                .padding(.leading, 14)
+                .padding(.trailing, 10)
+                .padding(.top, runningTop ?? (isCentred ? 0 : max(8, min(10, height - 24))))
+            }
+        }
+        .overlay(alignment: .leading) {
+            item.barColor.frame(width: 4)
+        }
+        .clipShape(.rect(cornerRadius: corner))
+        // The whole note, which the item may cut or have no room for.
+        .help(Text(verbatim: note ?? ""))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel(note: note))
+        .accessibilityActions {
+            if let adding {
+                adding.actions
+            }
+        }
+    }
+
+    /// The title, what it is, then `inlineNote` when given, and the status.
+    /// In a narrow lane the detail gives way first, then the status, and the
+    /// title last.
+    private func line(inlineNote: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: item.title)
+                .fontWeight(item.isCounted ? .semibold : .medium)
+                .foregroundStyle(item.isCounted ? Color.ink : Color.muted)
+                // Too long for its lane, it wraps where two lines fit, but not in the running item, nor over a note.
+                .lineLimit(elapsed == 0 && height >= Self.twoLines && item.note == nil ? 2 : 1)
+                .layoutPriority(2)
+            if item.isMeeting {
+                // A meeting's source is a short label, so it shows whole or not at all. One
+                // that is not counted keeps "not counted", so the hatching never speaks alone.
+                ViewThatFits(in: .horizontal) {
+                    item.timelineDetail?
+                        .foregroundStyle(Color.muted)
+                    if !item.isCounted {
+                        Text("not counted")
+                            .foregroundStyle(Color.muted)
+                    }
+                    Color.clear.frame(width: 0, height: 0)
+                }
+            } else {
+                withNote(item.timelineDetail, inlineNote)?
+                    .foregroundStyle(Color.muted)
+            }
+            Spacer(minLength: 0)
+            if let adding {
+                // "not tracked" goes whole before the title is cut, then the button
+                // shortens to "Add", and it never goes.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        status?
+                            .foregroundStyle(Color.muted)
+                        adding
+                    }
+                    adding
+                    adding.compact
+                }
+                .layoutPriority(1)
+            } else if item.isNotTracked {
+                // Without the window's meeting steps there is no button, and "not tracked" still goes whole.
+                ViewThatFits(in: .horizontal) {
+                    status?.foregroundStyle(Color.muted)
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .layoutPriority(1)
+            } else {
+                status?
+                    .foregroundStyle(Color.muted)
+                    .layoutPriority(1)
+            }
+        }
+    }
+
+    /// What VoiceOver reads: the item, ", not tracked" for a meeting that can
+    /// be added, and the whole `note` at the end.
+    private func spokenLabel(note: String?) -> Text {
+        let label = item.isNotTracked ? Text("\(item.spokenLabel), not tracked") : item.spokenLabel
+        return note.map { Text("\(label), \($0)") } ?? label
+    }
+}
+
+/// A timeline item's `detail`, such as its issue, then `note` after a dot,
+/// or either alone, or `nil` for neither.
+func withNote(_ detail: Text?, _ note: String?) -> Text? {
+    switch (detail, note) {
+    case let (detail?, note?): Text("\(detail) · \(note)")
+    case let (detail?, nil): detail
+    case let (nil, note?): Text(verbatim: note)
+    case (nil, nil): nil
+    }
+}
+
+private extension DayTimeline.Item {
+    /// The note the timeline shows: an entry's, or the running block's, as
+    /// one line, or `nil` for none. A meeting has none, and neither has a
+    /// meeting entry, whose note is the meeting's title, which the meeting
+    /// beside it shows.
+    var note: String? {
+        switch kind {
+        case .meeting: nil
+        case let .runningBlock(block, _): block.note.shownNote
+        case let .entry(entry): entry.entry.kind == .meeting ? nil : entry.entry.note.shownNote
+        }
+    }
+}

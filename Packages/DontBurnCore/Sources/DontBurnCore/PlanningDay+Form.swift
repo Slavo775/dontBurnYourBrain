@@ -40,6 +40,13 @@ public extension PlanningDay {
         return .ownHours(name: workspace.name, hours)
     }
 
+    /// What adding `draft` does to each planned block in its way, as
+    /// ``DayPlan/cuts(by:)`` says, which its form names before Add. Empty
+    /// when none is in the way.
+    func cuts(of draft: PlanDraft) -> [PlanCut] {
+        plan.cuts(by: DateInterval(start: draft.start, duration: TimeInterval(max(draft.minutes, 0) * 60)))
+    }
+
     /// The hours the item `draft` sets up lies outside of, as
     /// ``outsideHours(_:of:)`` says for a block. `nil` for a break, which
     /// never gets the note.

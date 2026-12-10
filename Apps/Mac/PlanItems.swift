@@ -6,20 +6,29 @@ import SwiftUI
 
 /// A planned block or break on the timeline. A block shows its workspace's
 /// color, its name, its project or issue, "planned" or "missed", its length,
-/// and its note when it lies outside its workspace's hours. A break is drawn
-/// the same way in the muted break color, with the cup and its name, reads
+/// its note, and the line that says it lies outside its workspace's hours.
+/// A break is drawn the same way in the muted break color, with the cup and
+/// its name, which is its note, reads
 /// "taken" once started, filled then with the muted tint as done work is, and
 /// is never missed. Drag it to move it, drag its bottom edge to
 /// change its length, each by ``DayPlanner/step``; a click opens its form. The timeline's keys change
-/// it once chosen, see ``TodayPlan``. VoiceOver offers the same as actions.
+/// it once chosen, see ``TodayPlan``. VoiceOver offers the same as actions. A block that is not
+/// missed offers "Insert here…" in its right-click menu, at the time clicked, and VoiceOver's
+/// "Insert…", at its start, each opening the form of a new item inside it.
 struct PlannedItemView: View {
     let item: PlannedItem
     let plan: TimelinePlan
     let isMissed: Bool
+    /// Whether it takes a new item inside it, see ``PlanChoice/takesInsert(_:now:)``.
+    let takesInsert: Bool
     let height: CGFloat
+    /// The time at its top, where it is drawn from.
+    let top: Date
 
     @GestureState private var moving: CGFloat = 0
     @GestureState private var resizing: CGFloat = 0
+    /// Where the pointer last was over it, from its top, which a right-click's "Insert here…" takes.
+    @State private var pointer: CGFloat?
 
     var body: some View {
         let perMinute = TodayTimeline.hourHeight / 60
@@ -51,6 +60,12 @@ struct PlannedItemView: View {
                 change(plan.move, by: Self.minutes(value.translation.height))
             })
             .onTapGesture { plan.open(item) }
+            .onContinuousHover { phase in
+                if case let .active(location) = phase {
+                    pointer = location.y
+                }
+            }
+            .modifier(InsertMenu(block: insertable) { plan.insert($0, pointer.map(time(at:))) })
             .help(help)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
@@ -63,17 +78,40 @@ struct PlannedItemView: View {
             .accessibilityAction(named: Text("Shorter")) { plan.resize(item, -DayPlanner.step) }
             .accessibilityAction(named: Text("Longer")) { plan.resize(item, DayPlanner.step) }
             .accessibilityAction(named: Text("Remove")) { plan.remove(item) }
+            .accessibilityActions {
+                if let block = insertable {
+                    Button("Insert…") { plan.insert(block, nil) }
+                }
+            }
+    }
+
+    /// The block, when it takes a new item inside it: not a break, and not missed.
+    private var insertable: TimeBlock? {
+        guard takesInsert, case let .block(block) = item else { return nil }
+        return block
+    }
+
+    /// The time at `offset` points below its top, which lies 1 pt below where it is drawn from,
+    /// as on a free stretch.
+    private func time(at offset: CGFloat) -> Date {
+        top.addingTimeInterval(TimeInterval((offset + 1) / TodayTimeline.hourHeight * 3600))
     }
 
     /// The prototype's `b plan`: the surface with a hairline, the bar in the
     /// workspace's color or the muted break color, and one line with the
-    /// name, the project or issue, then the state and the length. A block
-    /// outside the working hours has its note on a second line where it
-    /// fits. Untinted, unlike done work, and the words say so too. A taken
-    /// break is tinted instead, as done work is.
+    /// name, the project or issue, then the state and the length. Under it,
+    /// as far as they fit, a block's own note, then its note when it lies
+    /// outside the working hours. Where only one line fits, its own note
+    /// follows the project or issue on it, and in the compact line it shows
+    /// only on hover. Untinted, unlike done work, and the words say so too. A
+    /// taken break is tinted instead, as done work is. A break's note is its
+    /// name, so it has no line of its own.
     private var label: some View {
         let isShort = height < 32
         let length = blockLength(item.plannedMinutes)
+        let lines = notesBelow
+        // On the one line only where no line under it shows it, and never in the compact line.
+        let inlineNote = lines.isEmpty && height >= 14 ? note : nil
         // The surface alone sets the size: a 15-minute item's line is taller
         // than the item, and the item must end where its time does. The
         // hairline goes under the line, which a 15-minute item's letters reach.
@@ -92,15 +130,15 @@ struct PlannedItemView: View {
                         // In a narrow lane the detail goes first, then the length. The state
                         // stays whole, and the name is cut only when nothing else is left.
                         ViewThatFits(in: .horizontal) {
-                            line(state: stateWord(length: length))
-                            line(state: stateWord(length: nil))
+                            line(state: stateWord(length: length), note: inlineNote)
+                            line(state: stateWord(length: nil), note: inlineNote)
                             HStack(spacing: 8) {
                                 name
                                 state.fixedSize()
                             }
                         }
-                        if let note, height >= 40 {
-                            Text(verbatim: note)
+                        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                            Text(verbatim: line)
                                 .foregroundStyle(Color.muted)
                         }
                     }
@@ -117,10 +155,11 @@ struct PlannedItemView: View {
 
     /// The name and the state whole, with the detail between them taking
     /// what room is left, cut, so it never decides whether the line fits.
-    private func line(state: Text) -> some View {
+    /// `note` follows the detail after a dot, and is cut first.
+    private func line(state: Text, note: String?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             name.fixedSize()
-            Text(verbatim: detail ?? "")
+            (withNote(detail.map { Text(verbatim: $0) }, note) ?? Text(verbatim: ""))
                 .foregroundStyle(Color.muted)
                 .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
             state
@@ -187,19 +226,44 @@ struct PlannedItemView: View {
         return plannedDetail(of: block)
     }
 
-    /// A block's note when it lies outside the working hours, or `nil`.
+    /// A block's own note as one line, or `nil` for none and for a break, whose note is its name.
     private var note: String? {
+        guard case let .block(block) = item else { return nil }
+        return block.note.shownNote
+    }
+
+    /// A block's note when it lies outside the working hours, or `nil`.
+    private var outsideNote: String? {
         guard case let .block(block) = item else { return nil }
         return plan.outsideNote(block)
     }
 
+    /// The lines under the first, each 17 pt with its gap: the block's own
+    /// note, then its note outside the working hours, as many as fit.
+    private var notesBelow: [String] {
+        let room = Int((height - 23) / 17)
+        return Array([note, outsideNote].compactMap(\.self).prefix(max(room, 0)))
+    }
+
+    /// The block's own note and its note outside the working hours, whole, then the mouse and the
+    /// keys, and, on a block that takes one, the ways to insert an item inside it.
     private var help: Text {
-        let keys = Text("""
+        let keys = insertable == nil ? Text("""
         Drag to move, drag the bottom edge to change the length. Once chosen with the arrow keys, \
         Option and an arrow key move it, Shift and an arrow key change the length, Delete removes it.
+        """) : Text("""
+        Drag to move, drag the bottom edge to change the length, right-click to insert here. Once chosen \
+        with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, \
+        I inserts a block or a break, Delete removes it.
         """)
-        guard let note else { return keys }
-        return Text("\(note). \(keys)")
+        var help = keys
+        if let outsideNote {
+            help = Text("\(outsideNote). \(help)")
+        }
+        if let note {
+            help = Text("\(note). \(help)")
+        }
+        return help
     }
 
     private var spokenLabel: Text {
@@ -207,8 +271,8 @@ struct PlannedItemView: View {
         switch item {
         case let .block(block):
             let label = plannedSpokenLabel(block, from: interval.start, to: interval.end, isMissed: isMissed)
-            guard let note else { return label }
-            return Text("\(label), \(note)")
+            guard let outsideNote else { return label }
+            return Text("\(label), \(outsideNote)")
         case let .plannedBreak(plannedBreak):
             let from = timeOfDay(interval.start), until = timeOfDay(interval.end)
             return plannedBreak.isStarted
@@ -239,13 +303,15 @@ func plannedDetail(of block: TimeBlock) -> String? {
 }
 
 /// What VoiceOver reads of a block planned from `start` to `end`, such as
-/// "Acme from 11:30 to 13:00, Web shop, planned", or "missed".
+/// "Acme from 11:30 to 13:00, Web shop, planned", or "missed", with the
+/// block's whole note at the end.
 func plannedSpokenLabel(_ block: TimeBlock, from start: Date, to end: Date, isMissed: Bool) -> Text {
     let name = block.workspace?.name.shownName ?? ""
     let from = timeOfDay(start), until = timeOfDay(end)
     let state = isMissed ? Text("missed") : Text("planned")
-    guard let detail = plannedDetail(of: block) else { return Text("\(name) from \(from) to \(until), \(state)") }
-    return Text("\(name) from \(from) to \(until), \(detail), \(state)")
+    let label = plannedDetail(of: block).map { Text("\(name) from \(from) to \(until), \($0), \(state)") }
+        ?? Text("\(name) from \(from) to \(until), \(state)")
+    return block.note.shownNote.map { Text("\(label), \($0)") } ?? label
 }
 
 extension TodayTimeline {
@@ -260,10 +326,13 @@ extension TodayTimeline {
             let place = places[first + index]
             let span = plan.span(of: item, in: timeline.bounds)
             let slot = slot(from: span.start, to: span.end, in: place, width: width)
-            PlannedItemView(item: item, plan: plan, isMissed: item.isMissed(at: now), height: slot.height)
-                .frame(width: slot.width, height: slot.height, alignment: .top)
-                .offset(x: slot.minX, y: slot.minY)
-                .accessibilitySortPriority(place.priority)
+            PlannedItemView(
+                item: item, plan: plan, isMissed: item.isMissed(at: now),
+                takesInsert: PlanChoice.takesInsert(item, now: now), height: slot.height, top: span.start,
+            )
+            .frame(width: slot.width, height: slot.height, alignment: .top)
+            .offset(x: slot.minX, y: slot.minY)
+            .accessibilitySortPriority(place.priority)
         }
         ForEach(Array(plan.openings.enumerated()), id: \.element.id) { index, opening in
             let place = places[first + items.count + index]
@@ -325,34 +394,5 @@ extension TodayTimeline {
         }
         closeGroup(before: items.count)
         return places
-    }
-}
-
-extension View {
-    /// The timeline's 12.5 pt line, or a 9 pt one in a plan's item too short
-    /// for it, under about 19 minutes, so a 15-minute block or gap still says
-    /// what it is in its own place, and nothing moves on screen. Raised a
-    /// point, so its descenders stay inside the item as its capitals do.
-    func planLine(height: CGFloat) -> some View {
-        let isCompact = height < 14
-        return font(.system(size: isCompact ? 9 : 12.5)).offset(y: isCompact ? -1 : 0)
-    }
-}
-
-/// The keyboard focus on a plan's item, drawn in the item's own shape, and
-/// only in the key window, as the system draws its ring. The system's ring
-/// kept an earlier size after the plan changed, so it stood taller than the
-/// gap it marked.
-struct FocusOutline: View {
-    let isFocused: Bool
-    let height: CGFloat
-
-    @Environment(\.controlActiveState) private var activeState
-
-    var body: some View {
-        if isFocused, activeState == .key {
-            RoundedRectangle(cornerRadius: min(8, height / 2))
-                .strokeBorder(Color.accentColor, lineWidth: 2)
-        }
     }
 }

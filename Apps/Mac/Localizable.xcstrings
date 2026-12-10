@@ -125,6 +125,19 @@
     "%@ is out of office now. Start it in the panel to work anyway." : {
 
     },
+    "%@ is running until %@. Use Switch to change to another workspace." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ is running until %2$@. Use Switch to change to another workspace."
+          }
+        }
+      }
+    },
+    "%@ left" : {
+
+    },
     "%@ less than tracked" : {
 
     },
@@ -162,6 +175,26 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@'s %@ before and %@ after are dropped, each shorter than %lld min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@'s %2$@ before and %3$@ after are dropped, each shorter than %4$lld min"
+          }
+        }
+      }
+    },
+    "%@'s %@ left over is dropped, shorter than %lld min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@'s %2$@ left over is dropped, shorter than %3$lld min"
           }
         }
       }
@@ -688,10 +721,19 @@
     "Add an account in System Settings → Internet Accounts, with Calendars on." : {
 
     },
-    "Add an entry by hand with the + button." : {
+    "Add an issue" : {
 
     },
-    "Add an issue" : {
+    "Add and change %lld blocks" : {
+
+    },
+    "Add and replace %@" : {
+
+    },
+    "Add and shorten %@" : {
+
+    },
+    "Add and split %@" : {
 
     },
     "Add as meeting" : {
@@ -840,6 +882,9 @@
 
     },
     "Break" : {
+
+    },
+    "Break, %@" : {
 
     },
     "Break for" : {
@@ -1084,6 +1129,9 @@
     "Dismiss %@" : {
 
     },
+    "Drag to move, drag the bottom edge to change the length, right-click to insert here. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, I inserts a block or a break, Delete removes it." : {
+
+    },
     "Drag to move, drag the bottom edge to change the length. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, Delete removes it." : {
 
     },
@@ -1183,6 +1231,9 @@
     "Found in %@" : {
 
     },
+    "Free" : {
+
+    },
     "Free for the rest of the day" : {
 
     },
@@ -1223,6 +1274,15 @@
 
     },
     "Indigo" : {
+
+    },
+    "Insert" : {
+
+    },
+    "Insert here…" : {
+
+    },
+    "Insert…" : {
 
     },
     "Install" : {
@@ -1574,6 +1634,9 @@
     "Nothing is running." : {
 
     },
+    "Nothing planned for %@. Draw on the timeline." : {
+
+    },
     "Nothing proposed" : {
 
     },
@@ -1593,6 +1656,9 @@
 
     },
     "Nothing tracked" : {
+
+    },
+    "Nothing tracked on %@." : {
 
     },
     "Nothing was removed from the file" : {
@@ -1831,6 +1897,9 @@
 
     },
     "Recent" : {
+
+    },
+    "Recent notes" : {
 
     },
     "Release" : {
@@ -2376,6 +2445,9 @@
 
     },
     "The last %lld days" : {
+
+    },
+    "The plan changed since, so this can't be undone." : {
 
     },
     "The plan could not be changed." : {
@@ -2934,6 +3006,9 @@
     "macOS runs this copy from a temporary place, so a hook would stop working. Move the app to Applications, then open it again." : {
 
     },
+    "meeting" : {
+
+    },
     "midnight" : {
 
     },
@@ -2950,6 +3025,9 @@
 
     },
     "no breaks" : {
+
+    },
+    "no workspace" : {
 
     },
     "not counted" : {
@@ -2980,6 +3058,9 @@
 
     },
     "now" : {
+
+    },
+    "off" : {
 
     },
     "on a break" : {
