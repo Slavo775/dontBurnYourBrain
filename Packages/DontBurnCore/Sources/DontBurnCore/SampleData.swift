@@ -200,9 +200,9 @@ public enum SampleData {
 
     /// The planned break "Lunch" of ``lunch(on:in:)``, or none without a
     /// `calendar` or such a time.
-    private static func lunchBreak(on now: Date, in calendar: Calendar?) -> [PlannedBreak] {
+    private static func lunchBreak(on now: Date, in calendar: Calendar?) -> [TimeBlock] {
         guard let lunch = calendar.flatMap({ lunch(on: now, in: $0) }) else { return [] }
-        return [PlannedBreak(plannedStart: lunch.start, plannedMinutes: Int(lunch.duration / 60), name: "Lunch")]
+        return [TimeBlock(.break, plannedStart: lunch.start, plannedMinutes: Int(lunch.duration / 60), note: "Lunch")]
     }
 
     /// The sample accounts, given to their projects: Acme's Jira to `webShop`,

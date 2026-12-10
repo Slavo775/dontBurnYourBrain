@@ -47,22 +47,28 @@ public enum SamplePlan: String, Sendable {
     /// ``TimerScenario`` or a meeting, as an item planned before them does.
     public func apply(to context: ModelContext, now: Date) throws {
         let planned = TimeBlockState.planned.rawValue
+        let work = TimeEntryKind.work.rawValue
+        let pause = TimeEntryKind.break.rawValue
         switch self {
         case .history, .evening:
             return
         case .empty, .lunch:
             if self == .empty {
-                let blocks = FetchDescriptor<TimeBlock>(predicate: #Predicate { $0.stateRaw == planned })
+                let blocks = FetchDescriptor<TimeBlock>(predicate: #Predicate {
+                    $0.kindRaw == work && $0.stateRaw == planned
+                })
                 for block in try context.fetch(blocks) {
                     context.delete(block)
                 }
             }
-            for plannedBreak in try context.fetch(FetchDescriptor<PlannedBreak>()) {
+            let breaks = FetchDescriptor<TimeBlock>(predicate: #Predicate { $0.kindRaw == pause })
+            for plannedBreak in try context.fetch(breaks) {
                 context.delete(plannedBreak)
             }
             if self == .lunch {
-                context.insert(PlannedBreak(
-                    plannedStart: Self.wholeSecond(now.addingTimeInterval(-10 * 60)), plannedMinutes: 60, name: "Lunch",
+                context.insert(TimeBlock(
+                    .break, plannedStart: Self.wholeSecond(now.addingTimeInterval(-10 * 60)), plannedMinutes: 60,
+                    note: "Lunch",
                 ))
             }
             return try context.save()

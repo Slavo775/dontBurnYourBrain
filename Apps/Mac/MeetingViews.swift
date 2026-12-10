@@ -61,10 +61,10 @@ struct PanelFooter: View {
                 Text("Next: \(block.workspace?.name.shownName ?? "") block at \(timeOfDay(block.plannedStart))")
                     .truncationMode(.middle)
             case let .plannedBreak(plannedBreak, isDue: true):
-                Text("Due now: \(plannedBreak.shownName)")
+                Text("Due now: \(plannedBreak.breakName)")
                     .truncationMode(.middle)
             case let .plannedBreak(plannedBreak, isDue: false):
-                Text("Next: \(plannedBreak.shownName) at \(timeOfDay(plannedBreak.plannedStart))")
+                Text("Next: \(plannedBreak.breakName) at \(timeOfDay(plannedBreak.plannedStart))")
                     .truncationMode(.middle)
             case nil:
                 Text("Today: \(tracked) tracked")

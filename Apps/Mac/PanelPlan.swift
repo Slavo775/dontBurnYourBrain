@@ -59,7 +59,7 @@ struct PanelPlanLine: View {
         )
     }
 
-    private func breakLine(_ plannedBreak: PlannedBreak) -> some View {
+    private func breakLine(_ plannedBreak: TimeBlock) -> some View {
         Button {
             navigation.startPlanned(.plannedBreak(plannedBreak), with: countdown)
         } label: {
@@ -69,7 +69,7 @@ struct PanelPlanLine: View {
                     .foregroundStyle(Color.muted)
                     .accessibilityHidden(true)
                 rowText(
-                    name: plannedBreak.shownName, minutes: plannedBreak.plannedMinutes,
+                    name: plannedBreak.breakName, minutes: plannedBreak.plannedMinutes,
                     state: plannedState(plannedBreak, at: countdown.now),
                 )
                 Spacer(minLength: 0)
@@ -77,7 +77,7 @@ struct PanelPlanLine: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("Start \(plannedBreak.shownName), \(plannedWhen(plannedBreak, at: countdown.now))"))
+        .accessibilityLabel(Text("Start \(plannedBreak.breakName), \(plannedWhen(plannedBreak, at: countdown.now))"))
     }
 
     /// The name and the length over the state, as a quick start row has them.
@@ -170,7 +170,7 @@ struct PanelPlannedRow: View {
     private var name: String {
         switch item {
         case let .block(block): block.workspace?.name.shownName ?? ""
-        case let .plannedBreak(plannedBreak): plannedBreak.shownName
+        case let .plannedBreak(plannedBreak): plannedBreak.breakName
         }
     }
 
@@ -186,7 +186,7 @@ struct PanelPlannedRow: View {
         case let .block(block):
             Text("Start the planned \(name) block, \(plannedWhen(block, at: countdown.now))")
         case let .plannedBreak(plannedBreak):
-            Text("Start \(plannedBreak.shownName), \(plannedWhen(plannedBreak, at: countdown.now))")
+            Text("Start \(plannedBreak.breakName), \(plannedWhen(plannedBreak, at: countdown.now))")
         }
     }
 }
@@ -201,16 +201,17 @@ extension PlannedItem {
     }
 }
 
-extension PlannedBreak {
-    /// Its name as typed, or "Break" for one with none.
-    var shownName: String {
-        name.isBlank ? String(localized: "Break") : name.shownName
+extension TimeBlock {
+    /// A planned break's name, its note as typed, or "Break" for one with none.
+    var breakName: String {
+        note.isBlank ? String(localized: "Break") : note.shownName
     }
 }
 
 /// What the planned `block` is at `now`, after its issue's key when it has
 /// one, as the prototype's planned row says it: "ACM-412, due now" while it
-/// is due, otherwise "ACM-412, planned".
+/// is due, otherwise "ACM-412, planned". A planned break has no issue, so it
+/// is "due now" or "planned".
 func plannedState(_ block: TimeBlock, at now: Date) -> String {
     let isDue = block.isDue(at: now)
     guard let key = block.issueLink?.issue.key else {
@@ -219,15 +220,10 @@ func plannedState(_ block: TimeBlock, at now: Date) -> String {
     return isDue ? String(localized: "\(key), due now") : String(localized: "\(key), planned")
 }
 
-/// What the planned `plannedBreak` is at `now`: "due now" while it is due,
-/// otherwise "planned".
-func plannedState(_ plannedBreak: PlannedBreak, at now: Date) -> String {
-    plannedBreak.isDue(at: now) ? String(localized: "due now") : String(localized: "planned")
-}
-
 /// When the planned `block` is, as the panel and the command bar say it at
 /// `now`, after its issue's key when it has one: "ACM-412, due now, since
-/// 10:30" while it is due, otherwise "ACM-412, planned at 10:30".
+/// 10:30" while it is due, otherwise "ACM-412, planned at 10:30". A planned
+/// break has no issue, so it is "due now, since 12:00" or "planned at 12:00".
 func plannedWhen(_ block: TimeBlock, at now: Date) -> String {
     let start = timeOfDay(block.plannedStart)
     let isDue = block.isDue(at: now)
@@ -237,14 +233,6 @@ func plannedWhen(_ block: TimeBlock, at now: Date) -> String {
     return isDue
         ? String(localized: "\(key), due now, since \(start)")
         : String(localized: "\(key), planned at \(start)")
-}
-
-/// When the planned `plannedBreak` is, as the panel says it at `now`: "due
-/// now, since 12:00" while it is due, otherwise "planned at 12:00".
-func plannedWhen(_ plannedBreak: PlannedBreak, at now: Date) -> String {
-    let start = timeOfDay(plannedBreak.plannedStart)
-    return plannedBreak.isDue(at: now)
-        ? String(localized: "due now, since \(start)") : String(localized: "planned at \(start)")
 }
 
 #Preview("Plan line") {

@@ -361,7 +361,7 @@ private func draftLine(_ draft: PlanDraft) -> String {
     #expect(day.openings.map(\.workingParts.count) == [1, 1, 1])
     // A break needs no workspace.
     try DayPlanner(context: empty).add(draft, on: day.plan.day, now: morning)
-    #expect(try empty.fetch(FetchDescriptor<PlannedBreak>()).map(breakLine) == ["- 11:00+20"])
+    #expect(try plannedBreaks(empty).map(breakLine) == ["- 11:00+20"])
 }
 
 // MARK: - Outside the working hours
