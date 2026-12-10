@@ -525,7 +525,7 @@ Built on card #133, in `Apps/Mac/TodayPlan.swift`, `PlanItems.swift`, `PlannedBl
 - **Notes in the form.**
   - A block outside its workspace's hours says "Outside Acme's hours (7:00 to 9:00)" when the workspace has hours of its own, and "Outside your working hours (9:00 to 17:00)", the day's hours, when it has none. The rule is `PlanningDay.outsideHours`, which returns `OutsideHours.ownHours` or `.dayHours`. A break gets no such note.
   - A block planned in a workspace's time off (Out of office or a day off) is allowed, and the form says "Acme is off at this time". Starting that block later still asks "Start Acme anyway?".
-- **Planned breaks.** A planned break is its own model, `PlannedBreak` (start, minutes, optional name, `startedAt`), added in `SchemaV11`. It covers its time on the plan and refuses an overlap with a meeting, a block or another break, as a block does.
+- **Planned breaks.** A planned break is a `TimeBlock` of kind break (start, minutes, its name as the note, no workspace), the same model as a block since card #173. A started one is done, never running. It covers its time on the plan and refuses an overlap with a meeting, a block or another break, as a block does.
   - It is drawn muted, with the cup, and its name, or "Break", with its length.
   - It counts in "Planned" and in its own "Breaks" row in the summary. It is never work: it is not in History, the time review, worklogs or the workspace columns.
   - When it is due, the panel's plan line reads "Start Lunch, due now, since 12:00". One click starts a break of the planned length, counted from now, and ends a running block first. The notification reads "Break is due", without the name.
