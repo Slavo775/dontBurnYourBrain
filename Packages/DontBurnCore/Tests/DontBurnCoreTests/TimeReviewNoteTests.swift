@@ -245,3 +245,99 @@ func `an add whose outcome is unknown keeps the comment as sent`(error: IssueTra
     try desk.entry(60, 70, on: issue412, note: "Something else")
     #expect(try desk.row("ACM-412").comment == "Review the checkout PR")
 }
+
+// Round 3: rows stay open to edits while "Sending…" shows. The undo of a
+// refused add reads the row again, so an edit he made while the add was out
+// stays.
+
+/// Sends nine's day with the add of ACM-412 held, runs `edit` while it is
+/// held, as he would while "Sending…" shows, and then lets the add end with
+/// `error`. The fake takes the add before it throws, but for the sender a
+/// refusal proves nothing was made, so it undoes the comment it kept.
+@MainActor
+private func sendDay(_ desk: ReviewDesk, editingWhileAdding edit: () throws -> Void) async throws {
+    let tracker = WorklogTracker()
+    let sender = desk.sender(tracker)
+    let steps = try await sender.prepare(desk.review())
+    #expect(steps.map(\.comment) == ["Review the checkout PR"])
+    tracker.hold("add ACM-412")
+    tracker.loseAnswer(toAdd: "ACM-412", with: IssueTrackerError.notFound)
+
+    let sending = Task { @MainActor in try await sender.send(steps) { sentTime } }
+    try await tracker.waitUntilHolding("add ACM-412")
+    try edit()
+    tracker.release("add ACM-412")
+    try await sending.value
+
+    #expect(try desk.push("ACM-412").failure == .unknownIssue)
+    #expect(try !desk.push("ACM-412").isOutcomeUnknown)
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1)))
+func `a comment he writes while a refused add is out stays, and the change it made is kept`() async throws {
+    let desk = try ReviewDesk()
+    try desk.entry(0, 60, on: issue412, note: "Review the checkout PR")
+
+    try await sendDay(desk) {
+        try desk.row("ACM-412").keep(comment: "Checkout fixed", in: desk.context)
+    }
+
+    #expect(try storedChanges(desk) == ["- Checkout fixed"])
+    #expect(try desk.row("ACM-412").comment == "Checkout fixed")
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1)), arguments: [false, true])
+func `a time or a left out he sets while a refused add is out stays, and only the sent comment goes`(
+    isLeftOut: Bool,
+) async throws {
+    let desk = try ReviewDesk()
+    try desk.entry(0, 60, on: issue412, note: "Review the checkout PR")
+
+    try await sendDay(desk) {
+        if isLeftOut {
+            try desk.row("ACM-412").keep(isLeftOut: true, in: desk.context)
+        } else {
+            try desk.row("ACM-412").keep(45 * 60, in: desk.context)
+        }
+    }
+
+    // Kept while its models are read: they need their context.
+    let fresh = ModelContext(desk.issues.desk.container)
+    let stored = try fresh.fetch(FetchDescriptor<ReviewChange>())
+    #expect(stored.map(\.comment) == [""])
+    #expect(stored.map(\.minutes) == [isLeftOut ? nil : 45])
+    #expect(stored.map(\.isLeftOut) == [isLeftOut])
+    let row = try desk.row("ACM-412")
+    #expect(row.comment == "Review the checkout PR")
+    #expect(row.isLeftOut == isLeftOut)
+    #expect(row.ownTime == (isLeftOut ? nil : TimeInterval(45 * 60)))
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1)))
+func `a comment he changes while a refused add of his own comment is out stays, not the one before`() async throws {
+    let desk = try ReviewDesk()
+    try desk.entry(0, 60, on: issue412, note: "Review the checkout PR")
+    try desk.row("ACM-412").keep(45 * 60, in: desk.context)
+
+    try await sendDay(desk) {
+        try desk.row("ACM-412").keep(comment: "Checkout fixed", in: desk.context)
+    }
+
+    #expect(try storedChanges(desk) == ["45 Checkout fixed"])
+    #expect(try desk.row("ACM-412").comment == "Checkout fixed")
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1)))
+func `with no edit while a refused add is out, the change it made goes, as before`() async throws {
+    let desk = try ReviewDesk()
+    try desk.entry(0, 60, on: issue412, note: "Review the checkout PR")
+
+    try await sendDay(desk) {}
+
+    #expect(try storedChanges(desk).isEmpty)
+    #expect(try desk.row("ACM-412").comment == "Review the checkout PR")
+}
