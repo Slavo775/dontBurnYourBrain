@@ -123,8 +123,8 @@ The owner's decisions are in [../spec/decisions.md](../spec/decisions.md#phase-6
 | # | Title | Blocked by |
 |---|---|---|
 | 155 | Phase 6 spec: write the owner's decisions on sync, the iPhone app and Live Activity into the docs | none |
-| 156 | Owner: join the Apple Developer Program and sign Dev builds with the new team | none |
-| 157 | The Mac app syncs its data through iCloud, and Settings shows the sync's state | #155, #156 |
+| 156 | Sign Dev builds in the main checkout with the team from `Local.xcconfig`, and keep a clone without one signing as before | none |
+| 157 | The Mac app syncs its data through iCloud, and Settings shows the sync's state. First, the owner joins the Apple Developer Program and signs a Dev build with the team | #155, #156 |
 | 88 | The session column never reads a project that sync removed | #50, #157 |
 | 158 | The iPhone app's skeleton: Apps/iOS, its store in an App Group, synced, with today's blocks listed | #155, #156 |
 | 159 | Spike: measure sync between the Mac and the iPhone in signed builds, and choose SwiftData's sync or CKSyncEngine | #157, #158 |

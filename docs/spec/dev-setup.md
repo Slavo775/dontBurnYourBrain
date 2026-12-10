@@ -10,7 +10,7 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 
 - A Mac on a current macOS, and Xcode from the Mac App Store (free, large download). The current line is Xcode 27. The app targets the two latest major versions of macOS and iOS, today 26 and 27.
 - An Apple ID. Enough to build and run on your own Mac for phases 0 to 5.
-- Apple Developer Program, 99 USD per year. Not joined yet. It is needed for CloudKit, TestFlight and notarized builds. Joining is card #156, the first step of phase 6. The fee applies even though the app is free.
+- Apple Developer Program, 99 USD per year. Not joined yet. It is needed for CloudKit, TestFlight and notarized builds. Joining is the owner's own step, done under card #157, the first card of phase 6 to need it. The fee applies even though the app is free.
 - An iPhone with Developer Mode switched on, for phase 6.
 - Git repo on GitHub, public under the MIT license from the first commit.
 
