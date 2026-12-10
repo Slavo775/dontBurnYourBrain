@@ -148,3 +148,32 @@ private struct SelectionView: View {
             .accessibilityHidden(true)
     }
 }
+
+extension View {
+    /// The timeline's 12.5 pt line, or a 9 pt one in a plan's item too short
+    /// for it, under about 19 minutes, so a 15-minute block or gap still says
+    /// what it is in its own place, and nothing moves on screen. Raised a
+    /// point, so its descenders stay inside the item as its capitals do.
+    func planLine(height: CGFloat) -> some View {
+        let isCompact = height < 14
+        return font(.system(size: isCompact ? 9 : 12.5)).offset(y: isCompact ? -1 : 0)
+    }
+}
+
+/// The keyboard focus on a plan's item, drawn in the item's own shape, and
+/// only in the key window, as the system draws its ring. The system's ring
+/// kept an earlier size after the plan changed, so it stood taller than the
+/// gap it marked.
+struct FocusOutline: View {
+    let isFocused: Bool
+    let height: CGFloat
+
+    @Environment(\.controlActiveState) private var activeState
+
+    var body: some View {
+        if isFocused, activeState == .key {
+            RoundedRectangle(cornerRadius: min(8, height / 2))
+                .strokeBorder(Color.accentColor, lineWidth: 2)
+        }
+    }
+}

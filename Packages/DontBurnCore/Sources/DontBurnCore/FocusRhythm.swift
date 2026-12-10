@@ -54,7 +54,7 @@ public struct FocusRhythm: Equatable, Sendable {
     /// fits before the block's end. Never the break being taken.
     public let nextBreak: FocusInterval?
     /// The planned length of ``nextBreak``, in minutes: the one to pass to
-    /// ``TimerEngine/startBreak(minutes:at:)``.
+    /// ``TimerEngine/startBreak(minutes:note:at:)``.
     public let nextBreakMinutes: Int?
     /// How many rounds are done: one for each break taken or due, skipped ones included.
     public let roundsDone: Int

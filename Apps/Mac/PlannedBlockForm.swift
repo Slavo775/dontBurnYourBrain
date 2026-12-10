@@ -5,8 +5,8 @@ import SwiftData
 import SwiftUI
 
 /// The sheet of a planned item, a new one or one on the plan. A block has a
-/// workspace, a project, an issue, a rhythm, a start and a length; a break
-/// has a name, a start and a length. A new item can be either, and opens as
+/// workspace, a project, an issue, a rhythm, a note, a start and a length; a
+/// break has a note, which is its name, a start and a length. A new item can be either, and opens as
 /// ``PlanningDay/draft(for:lastBreakMinutes:)`` says; Add, the default
 /// button, adds it. A length that was not drawn follows the kind chosen. One
 /// on the plan keeps its kind, and has Save, Remove and, today, Start now.
@@ -93,13 +93,14 @@ struct PlannedBlockForm: View {
                 }
                 .pickerStyle(.segmented)
             }
-            if draft.isBreak {
-                TextField("Name", text: $draft.name, prompt: Text("Break"))
-            } else {
+            if !draft.isBreak {
                 PlannedBlockRows(
                     draft: $draft, presetID: $presetID, picker: $picker, isNew: subject.isNew, context: context,
                 )
             }
+            // One row for both kinds, where a break had its name, so a note stays when the kind
+            // changes. A break's note is its name. A prompt, as the entry sheet's, so it shows while empty.
+            TextField("Note", text: $draft.name, prompt: Text("Add a note"))
             DatePicker("Start", selection: $draft.start, displayedComponents: .hourAndMinute)
             lengthRow
             PlannedBlockNotes(draft: draft, planning: planning, cuts: subject.isNew ? planning.cuts(of: draft) : [])
@@ -247,6 +248,7 @@ struct PlannedBlockForm: View {
                 change.issue = draft.issue
                 change.start = draft.start
                 change.minutes = draft.minutes
+                change.note = draft.name
                 if presetID != block.focusPreset?.id {
                     change.rhythm = try PresetRoster(context: context).rhythm(ofPreset: presetID)
                 }

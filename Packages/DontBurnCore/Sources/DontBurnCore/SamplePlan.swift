@@ -29,7 +29,7 @@ public enum SamplePlan: String, Sendable {
     /// so it is due at once.
     case lunch
     /// Today's plan as it was, and an Acme block on Web shop from 19:00 for
-    /// an hour, see ``seedEvening(into:now:calendar:)``.
+    /// an hour, with a note, see ``seedEvening(into:now:calendar:)``.
     case evening
 
     /// The case `raw` names, or `nil` for any other value, or one longer
@@ -115,7 +115,8 @@ public enum SamplePlan: String, Sendable {
 public extension SamplePlan {
     /// For ``evening``, gives the sample set in `context`, seeded at `now`,
     /// an Acme block on Web shop from 19:00 for an hour on the day of `now`
-    /// in `calendar`, outside the working hours of 9:00 to 17:00, and saves
+    /// in `calendar`, outside the working hours of 9:00 to 17:00, with the
+    /// note "Review the checkout PR", and saves
     /// it. Every other case changes nothing. It is added as it is, as
     /// ``apply(to:now:)`` adds its block, so after 19:00 it is missed.
     func seedEvening(into context: ModelContext, now: Date, calendar: Calendar) throws {
@@ -123,6 +124,7 @@ public extension SamplePlan {
               let acme = try WorkspaceRoster(context: context).activeWorkspaces().first(where: { $0.name == "Acme" })
         else { return }
         let block = TimeBlock(workspace: acme, plannedStart: start, plannedMinutes: 60)
+        block.note = "Review the checkout PR"
         context.insert(block)
         try block.assign(acme.projects?.first { $0.name == "Web shop" })
         try context.save()

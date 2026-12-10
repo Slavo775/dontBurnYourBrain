@@ -12,6 +12,10 @@ public enum SampleData {
         return ["yes", "true", "1"].contains(raw.lowercased())
     }
 
+    /// His last break notes with the sample data, newest first, which
+    /// "Break for" offers as quick picks. See ``BreakNote``.
+    public static let breakNotes = ["Lunch", "Walk"]
+
     /// The sample issues, all in Acme's Jira, which ``SampleIssueTracker`` serves.
     public static let issues = [
         Issue(

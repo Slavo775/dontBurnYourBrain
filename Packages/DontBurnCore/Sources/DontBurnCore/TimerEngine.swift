@@ -142,8 +142,10 @@ public struct TimerEngine {
     /// `minutes`, or the workspace's default length when `nil`. The block copies
     /// the `rhythm` it is given, when there is one, and keeps it. The block
     /// and its entries name `issue` as `project` takes it, see
-    /// ``Issue/linkable(for:)``. Throws ``TimerEngineError/invalidMinutes``,
-    /// a ``ProjectAssignmentError`` or an ``IssueLinkError`` before changing
+    /// ``Issue/linkable(for:)``. The block keeps `note` as
+    /// ``Swift/String/savedNote`` says, and each of its work entries starts
+    /// with it. Throws ``TimerEngineError/invalidMinutes``, a
+    /// ``ProjectAssignmentError`` or an ``IssueLinkError`` before changing
     /// anything.
     public func start(
         _ workspace: Workspace,
@@ -151,6 +153,7 @@ public struct TimerEngine {
         project: Project? = nil,
         issue: Issue? = nil,
         rhythm: BlockRhythm = .workspaceDefault,
+        note: String = "",
         at now: Date,
     ) throws {
         let minutes = minutes ?? workspace.defaultBlockMinutes
@@ -162,6 +165,7 @@ public struct TimerEngine {
         let block = TimeBlock(workspace: workspace, plannedStart: start, plannedMinutes: minutes, state: .running)
         context.insert(block)
         block.project = project
+        block.note = note.savedNote
         try block.link(fitting: issue)
         if let preset = rhythm.preset(for: workspace) {
             block.follow(preset)
@@ -195,13 +199,17 @@ public struct TimerEngine {
         try context.save()
     }
 
-    /// Ends the work entry and starts a break of `minutes` inside the block.
-    /// The block's end does not move. Allowed only while working.
-    public func startBreak(minutes: Int = defaultBreakMinutes, at now: Date) throws {
+    /// Ends the work entry and starts a break of `minutes` inside the block,
+    /// with `note` as ``Swift/String/savedNote`` says. The work entry after
+    /// it starts with the block's note again. The block's end does not move.
+    /// Allowed only while working.
+    public func startBreak(minutes: Int = defaultBreakMinutes, note: String = "", at now: Date) throws {
         guard minutes > 0 else { throw TimerEngineError.invalidMinutes }
         let (block, _) = try current(at: now, allowed: [.working])
         guard let open = openEntry(of: block) else { return }
-        begin(.break, in: block, at: close(open, at: now)).plannedMinutes = minutes
+        let started = begin(.break, in: block, at: close(open, at: now))
+        started.plannedMinutes = minutes
+        started.note = note.savedNote
         try context.save()
     }
 
@@ -234,18 +242,6 @@ public struct TimerEngine {
         }
         block.plannedMinutes = length
         try context.save()
-    }
-
-    /// The length of a break, in minutes, read back from outside, such as
-    /// the last one used: `minutes` when it is one of
-    /// ``breakLengthChoices``, otherwise ``defaultBreakMinutes``.
-    public static func breakLength(remembered minutes: Int) -> Int {
-        breakLengthChoices.contains(minutes) ? minutes : defaultBreakMinutes
-    }
-
-    /// The break length on number `key`, 1 for the shortest, or `nil` when no length is on it.
-    public static func breakLength(onKey key: Int) -> Int? {
-        (1 ... breakLengthChoices.count).contains(key) ? breakLengthChoices[key - 1] : nil
     }
 
     /// Ends the running entry and the block now. Allowed while a block runs, paused or not.
