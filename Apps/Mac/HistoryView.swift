@@ -5,68 +5,39 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// What History shows.
-enum HistoryMode: Hashable {
-    case day
-    case week
-    case month
-}
-
-/// History: an earlier day, or a week or a month as a chart and totals, with
-/// a switch between them and Export….
+/// History: a week or a month as a chart and totals, with a switch between
+/// them and Export…. A day shows in Today, see ``DayView``.
 struct HistoryView: View {
     let context: ModelContext
     let fixedTime: Date?
-    let onChange: () -> Void
-    /// Opens Today, for a click on today's bar.
-    let openToday: () -> Void
+    /// Opens Today on a day, for a click on a day's bar in Week.
+    let openDay: (Date) -> Void
 
-    @State private var mode: HistoryMode
-    @State private var day: Date
     @State private var range: HistoryRange
     @State private var exportFailed = false
 
-    /// History on yesterday, or with `mode` on the current week or month.
+    /// History on the current week, or with `span` on the current month.
     init(
-        context: ModelContext, fixedTime: Date?, mode: HistoryMode = .day,
-        onChange: @escaping () -> Void, openToday: @escaping () -> Void,
+        context: ModelContext, fixedTime: Date?, span: HistoryRange.Span = .week, openDay: @escaping (Date) -> Void,
     ) {
         self.context = context
         self.fixedTime = fixedTime
-        self.onChange = onChange
-        self.openToday = openToday
-        let now = fixedTime ?? .now
-        _mode = State(initialValue: mode)
-        _day = State(initialValue: DayLog.day(before: now, calendar: .current))
-        _range = State(initialValue: HistoryRange(mode == .month ? .month : .week, containing: now, calendar: .current))
+        self.openDay = openDay
+        _range = State(initialValue: HistoryRange(span, containing: fixedTime ?? .now, calendar: .current))
     }
 
     var body: some View {
         TimeOffReader(context: context, interval: shownInterval) { timeOff, meetings in
-            switch mode {
-            case .day:
-                DayView(
-                    context: context, fixedTime: fixedTime, historyDay: $day, historyMeetings: meetings,
-                    onChange: onChange,
-                )
-                // Above the day, so its own parts keep their places.
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    DayTimeOffBands(notes: timeOff.first?.notes ?? [])
-                }
-            case .week, .month:
-                RangeView(
-                    context: context, fixedTime: fixedTime, range: $range, timeOff: timeOff, meetings: meetings,
-                    open: open,
-                )
-            }
+            RangeView(
+                context: context, fixedTime: fixedTime, range: $range, timeOff: timeOff, meetings: meetings, open: open,
+            )
         }
         .toolbar {
             // At the right of the header, after the title, as in the prototype.
             ToolbarItem {
-                Picker("Show", selection: modeChoice) {
-                    Text("Day").tag(HistoryMode.day)
-                    Text("Week").tag(HistoryMode.week)
-                    Text("Month").tag(HistoryMode.month)
+                Picker("Show", selection: spanChoice) {
+                    Text("Week").tag(HistoryRange.Span.week)
+                    Text("Month").tag(HistoryRange.Span.month)
                 }
                 .pickerStyle(.segmented)
             }
@@ -87,48 +58,35 @@ struct HistoryView: View {
 
     /// What Export… saves, as its tooltip.
     private var exportHelp: Text {
-        switch mode {
-        case .day: Text("Save this day's entries as a CSV file")
+        switch range.span {
         case .week: Text("Save this week's entries as a CSV file")
         case .month: Text("Save this month's entries as a CSV file")
         }
     }
 
-    /// The mode, where a week or a month opens on the current one.
-    private var modeChoice: Binding<HistoryMode> {
-        Binding(get: { mode }, set: { choice in
-            switch choice {
-            case .day: break
-            case .week: range = HistoryRange(.week, containing: fixedTime ?? .now, calendar: .current)
-            case .month: range = HistoryRange(.month, containing: fixedTime ?? .now, calendar: .current)
-            }
-            mode = choice
+    /// Week or Month, each opening on the current one.
+    private var spanChoice: Binding<HistoryRange.Span> {
+        Binding(get: { range.span }, set: { span in
+            range = HistoryRange(span, containing: fixedTime ?? .now, calendar: .current)
         })
     }
 
-    /// Opens a bar: a week's day in Day, today in Today, a month's week in Week.
+    /// Opens a bar: a week's day, today's or an earlier one, in Today, and a month's week in Week.
     private func open(_ bar: RangeTotals.Bar) {
-        let calendar = Calendar.current
-        let now = fixedTime ?? .now
         switch range.span {
         case .week:
-            if calendar.isDate(bar.start, inSameDayAs: now) {
-                openToday()
-            } else if bar.start < now {
-                day = bar.start
-                mode = .day
+            // A bar after now is disabled.
+            if bar.start < fixedTime ?? .now {
+                openDay(bar.start)
             }
         case .month:
-            range = HistoryRange(.week, containing: bar.start, calendar: calendar)
-            mode = .week
+            range = HistoryRange(.week, containing: bar.start, calendar: .current)
         }
     }
 
-    /// The day, the week or the month shown.
+    /// The week or the month shown.
     private var shownInterval: DateInterval {
-        mode == .day
-            ? Calendar.current.dateInterval(of: .day, for: day) ?? DateInterval(start: day, duration: 86400)
-            : DateInterval(start: range.start, end: range.end)
+        DateInterval(start: range.start, end: range.end)
     }
 
     /// Asks where to save the shown range's entries as CSV, then writes them there once.
@@ -168,12 +126,10 @@ struct HistoryView: View {
         }
     }
 
-    /// `2026-01-12–2026-01-18.csv`, or `2026-01-14.csv` for one day.
+    /// `2026-01-12–2026-01-18.csv`.
     private static func fileName(for interval: DateInterval, calendar: Calendar) -> String {
         let format = Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day()
-        let first = interval.start.formatted(format)
-        let last = interval.end.addingTimeInterval(-1).formatted(format)
-        return first == last ? "\(first).csv" : "\(first)–\(last).csv"
+        return "\(interval.start.formatted(format))–\(interval.end.addingTimeInterval(-1).formatted(format)).csv"
     }
 
     /// The folder the save panel opens in with `-DontBurnExportFolder <path>`,
@@ -191,20 +147,16 @@ struct HistoryView: View {
 
 #Preview("Week") {
     if let container = ModelContainer.sample {
-        HistoryView(
-            context: container.mainContext, fixedTime: Date(timeIntervalSince1970: 1_768_466_490), mode: .week,
-            onChange: {}, openToday: {},
-        )
-        .frame(width: 700, height: 600)
+        HistoryView(context: container.mainContext, fixedTime: Date(timeIntervalSince1970: 1_768_466_490)) { _ in }
+            .frame(width: 700, height: 600)
     }
 }
 
 #Preview("Month") {
     if let container = ModelContainer.sample {
         HistoryView(
-            context: container.mainContext, fixedTime: Date(timeIntervalSince1970: 1_768_466_490), mode: .month,
-            onChange: {}, openToday: {},
-        )
-        .frame(width: 700, height: 600)
+            context: container.mainContext, fixedTime: Date(timeIntervalSince1970: 1_768_466_490), span: .month,
+        ) { _ in }
+            .frame(width: 700, height: 600)
     }
 }

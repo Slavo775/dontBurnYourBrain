@@ -267,17 +267,6 @@ private func hours(_ value: Double, from date: Date) -> Date {
     #expect(DayLog.day(before: hours(-0.001, from: midnight), calendar: utc) == hours(-48, from: midnight))
 }
 
-@Test func `the next earlier day stops before today`() {
-    let yesterday = hours(-24, from: midnight)
-    let twoDaysAgo = hours(-48, from: midnight)
-
-    #expect(DayLog.earlierDay(after: twoDaysAgo, now: nine, calendar: utc) == yesterday)
-    #expect(DayLog.earlierDay(after: hours(5, from: twoDaysAgo), now: nine, calendar: utc) == yesterday)
-    #expect(DayLog.earlierDay(after: yesterday, now: nine, calendar: utc) == nil)
-    #expect(DayLog.earlierDay(after: midnight, now: nine, calendar: utc) == nil)
-    #expect(DayLog.earlierDay(after: yesterday, now: midnight, calendar: utc) == nil)
-}
-
 @Test func `an earlier day can be corrected and gets an entry added by hand`() throws {
     let desk = try Desk()
     let yesterday = hours(-24, from: midnight)

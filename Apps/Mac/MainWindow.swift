@@ -97,6 +97,9 @@ struct MainWindowView: View {
     var sessions: SessionMonitor?
 
     @State private var page: WindowPage? = .today
+    /// The day a bar in History opened Today on, or `nil` for today. A choice
+    /// in the sidebar opens Today on today again.
+    @State private var openedDay: Date?
     /// The latest save of the store or change of day, so a tracker added or
     /// removed in Settings shows or hides Time review at once, and agent time
     /// that grew old hides Proposed.
@@ -106,7 +109,10 @@ struct MainWindowView: View {
         let isReviewOffered = isReviewOffered(at: savedAt)
         let proposed = isReviewOffered ? proposedCount(at: savedAt) : nil
         NavigationSplitView {
-            List(selection: $page) {
+            List(selection: Binding(get: { page }, set: {
+                page = $0
+                openedDay = nil
+            })) {
                 // The prototype's icons: a clock for Today, bars for History, a check for Time review.
                 Label("Today", systemImage: "clock").tag(WindowPage.today)
                 Label("History", systemImage: "chart.bar").tag(WindowPage.history)
@@ -154,7 +160,8 @@ struct MainWindowView: View {
                 if let context = container?.mainContext {
                     switch page {
                     case .history:
-                        HistoryView(context: context, fixedTime: fixedTime, onChange: onChange) {
+                        HistoryView(context: context, fixedTime: fixedTime) { day in
+                            openedDay = day
                             page = .today
                         }
                     case .review where isReviewOffered:
@@ -164,7 +171,7 @@ struct MainWindowView: View {
                             ProposedView(context: context, monitor: sessions, fixedTime: fixedTime, onChange: onChange)
                         }
                     default:
-                        DayView(context: context, fixedTime: fixedTime, historyDay: nil, onChange: onChange)
+                        DayView(context: context, fixedTime: fixedTime, day: openedDay, onChange: onChange)
                     }
                 } else {
                     ContentUnavailableView(
