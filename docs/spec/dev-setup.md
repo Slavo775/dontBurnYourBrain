@@ -12,6 +12,7 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 - An Apple ID. Enough to build and run on your own Mac for phases 0 to 5.
 - Apple Developer Program, 99 USD per year. Not joined yet. It is needed for CloudKit, TestFlight and notarized builds. Joining is card #156, the first step of phase 6. The fee applies even though the app is free.
 - An iPhone with Developer Mode switched on, for phase 6.
+- Git repo on GitHub, public under the MIT license from the first commit.
 
 ### What the owner sets up once for phase 6
 
@@ -23,7 +24,6 @@ Part of the product spec. First written as draft 13 of the product spec, 15 Nove
 - Deploy the schema to Production in the CloudKit Console before the first Release build, as [../process/releases.md](../process/releases.md#icloud) says.
 
 Agents build and test the iPhone app only in the Simulator. Sync between real devices is the owner's own check, with the Dev build on his iPhone, because it needs his iCloud.
-- Git repo on GitHub, public under the MIT license from the first commit.
 
 ### Command line tools
 

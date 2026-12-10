@@ -70,7 +70,7 @@ iCloud's own rule, last writer wins per field, is accepted for edits to the same
 | +15 on both at once | The last write wins, so the block grows by 15 minutes, not 30. Left alone. One more +15 fixes it |
 | One device ends a block while the other resumes it | The end wins: an open entry in an ended block is closed at the block's end |
 | A delete against an edit | Left to iCloud. It is rare and History shows the result |
-| Records both devices create, such as a day off | Merged when read, or given a fixed ID, as [code-style.md](../../rules/code-style.md) says |
+| Records both devices create, such as a day off | Merged when read, as [code-style.md](../../rules/code-style.md) says. The owner's document also names a fixed ID for such a record, as a phase 6 option |
 | Clocks that differ by a few seconds | The start time decides which block is later, and a few seconds change nothing |
 
 ### Offline and iCloud states
@@ -92,7 +92,7 @@ iCloud's own rule, last writer wins per field, is accepted for edits to the same
 
 ### Who checks what
 
-Agents build and test the iPhone app only in the Simulator, and the check runs its tests there. Sync between real devices is the owner's own check, with the Dev build on his iPhone, because it needs his iCloud, as for the "Calendar" row. TestFlight builds are uploaded by the maintainer from Xcode, never by agents. What the owner sets up once is in [dev-setup.md](dev-setup.md#machine-and-accounts).
+Agents build and test the iPhone app only in the Simulator, and the check runs its tests there. Sync between real devices is the owner's own check, with the Dev build on his iPhone, because it needs his iCloud, as for the "Calendar" row. TestFlight builds are uploaded by the maintainer from Xcode, never by agents. What the owner sets up once is in [dev-setup.md](dev-setup.md#what-the-owner-sets-up-once-for-phase-6).
 
 ## Still assumptions
 
