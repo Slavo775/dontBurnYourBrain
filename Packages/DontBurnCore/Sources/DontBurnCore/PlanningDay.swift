@@ -30,6 +30,11 @@ public struct PlanningDay {
         /// each at least ``DayPlanner/step`` long, in order: where Today draws
         /// it dashed. The rest takes a click or a drag as well, undrawn.
         public let workingParts: [DateInterval]
+        /// Where a drag from it may draw: the stretch around it, from
+        /// ``DayPlan/now`` on, that no meeting, planned break or running block
+        /// takes, so it passes over the planned blocks next to it, which the
+        /// new item then splits, see ``DayPlanner/insert(_:on:now:)``.
+        public let reach: DateInterval
 
         /// Its end, which stays while ``DayPlan/now`` moves its start on.
         public var id: Date {
@@ -42,16 +47,22 @@ public struct PlanningDay {
             PlanningDay.start(in: interval)
         }
 
+        /// Where a drag over the ``reach`` may start first, as ``earliestStart`` says for the reach.
+        var earliestReach: Date {
+            PlanningDay.start(in: reach)
+        }
+
         /// The time a press at `press` dragged to `pointer` chooses: from the
         /// quarter hour the press lies in, down or up to the quarter hour
         /// nearest the pointer, at least ``DayPlanner/step`` long, and never
-        /// past the opening, so it stops at the edge of the meeting, the
-        /// planned item or the running block next to it, either way. A press
-        /// that did not move chooses its own quarter hour, as a click does.
-        /// Where the opening leaves less than a step, it chooses all it has.
+        /// past the ``reach``, so it passes over a planned block and stops at
+        /// the edge of the meeting, the planned break or the running block
+        /// next to it, either way. A press that did not move chooses its own
+        /// quarter hour, as a click does. Where the reach leaves less than a
+        /// step, it chooses all it has.
         public func span(from press: Date, to pointer: Date) -> DateInterval {
             let step = TimeInterval(DayPlanner.step * 60)
-            let low = earliestStart, high = interval.end
+            let low = earliestReach, high = reach.end
             func clamped(_ date: Date) -> Date {
                 min(max(date, low), high)
             }
@@ -133,6 +144,7 @@ public struct PlanningDay {
     /// Today draws.
     public var openings: [Opening] {
         let least = TimeInterval(DayPlanner.step * 60)
+        let reaches = plan.gaps(in: plan.day.bounds, outside: plan.fixed)
         return plan.gaps(in: plan.day.bounds)
             .filter { $0.duration >= least }
             .map { free in
@@ -140,6 +152,7 @@ public struct PlanningDay {
                     interval: free,
                     workingParts: workingStretches.compactMap { $0.intersection(with: free) }
                         .filter { $0.duration >= least },
+                    reach: reaches.first { $0.start <= free.start && free.end <= $0.end } ?? free,
                 )
             }
     }

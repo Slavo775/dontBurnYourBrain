@@ -32,6 +32,9 @@ struct TimelinePlan {
     let remove: (PlannedItem) -> Void
     /// Opens an item's form.
     let open: (PlannedItem) -> Void
+    /// Opens the form of a new item inside a planned block, at a moment
+    /// clicked, or `nil` for its start, see ``PlanChoice/insert(into:at:now:)``.
+    let insert: (TimeBlock, Date?) -> Void
     /// What the keys, clicks and drags have chosen.
     let choice: PlanChoice
     /// Whether the timeline has the keyboard focus, so the chosen item is outlined.
@@ -98,6 +101,8 @@ struct TodayPlan: View {
     let onPlan: () -> Void
 
     @Environment(Countdown.self) private var countdown: Countdown?
+    /// The window's, where ⌘Z, Edit ▸ Undo, finds an insert to undo.
+    @Environment(\.undoManager) private var undoManager
     @State private var refusal: String?
     /// The open form, of a planned item or of a new one, or `nil`.
     @State private var form: PlannedBlockForm.Subject?
@@ -166,7 +171,16 @@ struct TodayPlan: View {
                 subject: subject, planning: planning, context: context, fixedTime: fixedTime,
                 lastBreakMinutes: countdown?.lastBreakMinutes,
                 add: { draft in
-                    try choice.add(draft, on: planning, planner: DayPlanner(context: context), now: fixedTime ?? .now)
+                    let insertion = try choice.add(
+                        draft, on: planning, planner: DayPlanner(context: context), now: fixedTime ?? .now,
+                    )
+                    // ⌘Z undoes an insert that cut a planned block, and nothing else in the app.
+                    if insertion.changesBlocks {
+                        undoManager?.registerUndo(withTarget: choice) { choice in
+                            act { try choice.undo(insertion, planner: $0, now: $1) }
+                        }
+                        undoManager?.setActionName(String(localized: "Insert"))
+                    }
                 },
                 onChange: onPlan,
             )
@@ -202,6 +216,11 @@ struct TodayPlan: View {
             open: { item in
                 choice.open(item)
                 form = .edit(item)
+            },
+            insert: { block, moment in
+                if let item = choice.insert(into: block, at: moment, now: fixedTime ?? .now) {
+                    form = .new(item)
+                }
             },
             choice: choice, isFocused: isFocused, press: press,
         )
@@ -272,6 +291,8 @@ extension PlanChoice.Intent {
             self = .remove
         case .return, .space:
             self = .open
+        case KeyEquivalent("i"), KeyEquivalent("I"):
+            self = .insert
         case .escape:
             self = .dismiss
         default:
@@ -325,6 +346,8 @@ extension DayPlanError {
             String(localized: "This break is no longer planned.")
         case .noWorkspace:
             String(localized: "A block needs a workspace. Add one in Settings, or plan a break.")
+        case .insertChanged:
+            String(localized: "The plan changed since, so this can't be undone.")
         }
     }
 }

@@ -115,6 +115,16 @@
     "%@ is out of office now. Start it in the panel to work anyway." : {
 
     },
+    "%@ is running until %@. Use Switch to change to another workspace." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ is running until %2$@. Use Switch to change to another workspace."
+          }
+        }
+      }
+    },
     "%@ less than tracked" : {
 
     },
@@ -130,6 +140,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ needs you, %2$@"
+          }
+        }
+      }
+    },
+    "%@ of %@ is dropped, shorter than %lld min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@ is dropped, shorter than %3$lld min"
           }
         }
       }
@@ -684,6 +704,18 @@
     "Add an issue" : {
 
     },
+    "Add and change %lld blocks" : {
+
+    },
+    "Add and replace %@" : {
+
+    },
+    "Add and shorten %@" : {
+
+    },
+    "Add and split %@" : {
+
+    },
     "Add as meeting" : {
 
     },
@@ -1192,6 +1224,15 @@
 
     },
     "Indigo" : {
+
+    },
+    "Insert" : {
+
+    },
+    "Insert here…" : {
+
+    },
+    "Insert…" : {
 
     },
     "Install" : {
@@ -2320,6 +2361,9 @@
 
     },
     "The last %lld days" : {
+
+    },
+    "The plan changed since, so this can't be undone." : {
 
     },
     "The plan could not be changed." : {

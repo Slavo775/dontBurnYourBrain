@@ -11,15 +11,21 @@ import SwiftUI
 /// "taken" once started, filled then with the muted tint as done work is, and
 /// is never missed. Drag it to move it, drag its bottom edge to
 /// change its length, each by ``DayPlanner/step``; a click opens its form. The timeline's keys change
-/// it once chosen, see ``TodayPlan``. VoiceOver offers the same as actions.
+/// it once chosen, see ``TodayPlan``. VoiceOver offers the same as actions. A block that is not
+/// missed offers "Insert here…" in its right-click menu, at the time clicked, and VoiceOver's
+/// "Insert…", at its start, each opening the form of a new item inside it.
 struct PlannedItemView: View {
     let item: PlannedItem
     let plan: TimelinePlan
     let isMissed: Bool
     let height: CGFloat
+    /// The time at its top, where it is drawn from.
+    let top: Date
 
     @GestureState private var moving: CGFloat = 0
     @GestureState private var resizing: CGFloat = 0
+    /// Where the pointer last was over it, from its top, which a right-click's "Insert here…" takes.
+    @State private var pointer: CGFloat?
 
     var body: some View {
         let perMinute = TodayTimeline.hourHeight / 60
@@ -51,6 +57,16 @@ struct PlannedItemView: View {
                 change(plan.move, by: Self.minutes(value.translation.height))
             })
             .onTapGesture { plan.open(item) }
+            .onContinuousHover { phase in
+                if case let .active(location) = phase {
+                    pointer = location.y
+                }
+            }
+            .contextMenu {
+                if let block = insertable {
+                    Button("Insert here…") { plan.insert(block, pointer.map(time(at:))) }
+                }
+            }
             .help(help)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
@@ -63,6 +79,23 @@ struct PlannedItemView: View {
             .accessibilityAction(named: Text("Shorter")) { plan.resize(item, -DayPlanner.step) }
             .accessibilityAction(named: Text("Longer")) { plan.resize(item, DayPlanner.step) }
             .accessibilityAction(named: Text("Remove")) { plan.remove(item) }
+            .accessibilityActions {
+                if let block = insertable {
+                    Button("Insert…") { plan.insert(block, nil) }
+                }
+            }
+    }
+
+    /// The block, when it takes a new item inside it: not a break, and not missed.
+    private var insertable: TimeBlock? {
+        guard !isMissed, case let .block(block) = item else { return nil }
+        return block
+    }
+
+    /// The time at `offset` points below its top, which lies 1 pt below where it is drawn from,
+    /// as on a free stretch.
+    private func time(at offset: CGFloat) -> Date {
+        top.addingTimeInterval(TimeInterval((offset + 1) / TodayTimeline.hourHeight * 3600))
     }
 
     /// The prototype's `b plan`: the surface with a hairline, the bar in the
@@ -260,10 +293,12 @@ extension TodayTimeline {
             let place = places[first + index]
             let span = plan.span(of: item, in: timeline.bounds)
             let slot = slot(from: span.start, to: span.end, in: place, width: width)
-            PlannedItemView(item: item, plan: plan, isMissed: item.isMissed(at: now), height: slot.height)
-                .frame(width: slot.width, height: slot.height, alignment: .top)
-                .offset(x: slot.minX, y: slot.minY)
-                .accessibilitySortPriority(place.priority)
+            PlannedItemView(
+                item: item, plan: plan, isMissed: item.isMissed(at: now), height: slot.height, top: span.start,
+            )
+            .frame(width: slot.width, height: slot.height, alignment: .top)
+            .offset(x: slot.minX, y: slot.minY)
+            .accessibilitySortPriority(place.priority)
         }
         ForEach(Array(plan.openings.enumerated()), id: \.element.id) { index, opening in
             let place = places[first + items.count + index]

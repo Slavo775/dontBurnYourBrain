@@ -111,11 +111,14 @@ struct PlannedBlockRows: View {
 /// The notes under a planned block's time in its form: "Outside Acme's hours
 /// (7:00 to 9:00)", see ``PlanningDay/outsideHours(of:)``, and "Acme is
 /// off at this time", see ``PlanningDay/isOff(_:at:)``. Neither refuses the
-/// block. A break has none. Muted 12 pt lines, as the custom block form's
-/// ``MeetingNote``.
+/// block. A break has none. A new item over planned blocks says which of
+/// their parts are dropped for being too short, see ``PlanCut``. Muted 12 pt
+/// lines, as the custom block form's ``MeetingNote``.
 struct PlannedBlockNotes: View {
     let draft: PlanDraft
     let planning: PlanningDay
+    /// What a new item does to the planned blocks in its way, empty for none.
+    var cuts: [PlanCut] = []
 
     var body: some View {
         if let outside = planning.outsideHours(of: draft) {
@@ -125,6 +128,12 @@ struct PlannedBlockNotes: View {
         }
         if !draft.isBreak, let workspace = draft.workspace, planning.isOff(workspace, at: draft.start) {
             Text("\(workspace.name.shownName) is off at this time")
+                .font(.system(size: 12))
+                .foregroundStyle(Color.muted)
+        }
+        ForEach(cuts.filter { $0.droppedMinutes > 0 }, id: \.block.id) { cut in
+            let name = cut.block.workspace?.name.shownName ?? ""
+            Text("\(blockLength(cut.droppedMinutes)) of \(name) is dropped, shorter than \(DayPlanner.step) min")
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
         }
