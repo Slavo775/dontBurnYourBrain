@@ -119,15 +119,15 @@ struct TodayPlan: View {
                 // leaves the sidebar, so the timeline takes the focus when it shows and when its day
                 // changes, and keeps it: the day changes within the same timeline. Nothing is chosen
                 // then, so no key acts on a block before an arrow key, and no refusal of the day
-                // before stays.
+                // before stays, nor an insert's undo, so ⌘Z never changes the plan out of sight.
                 .focusable(interactions: .edit)
                 .focused($isFocused)
                 .focusEffectDisabled()
                 .onKeyPress(phases: [.down, .repeat], action: press)
                 .onAppear { isFocused = true }
-                // ⌘Z undoes an insert only while Today shows it, never out of sight.
                 .onDisappear { undoManager?.removeAllActions(withTarget: choice) }
                 .onChange(of: timeline.bounds.start) {
+                    undoManager?.removeAllActions(withTarget: choice)
                     choice.clear()
                     refusal = nil
                     isFocused = true
