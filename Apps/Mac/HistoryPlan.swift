@@ -3,23 +3,24 @@ import os
 import SwiftData
 import SwiftUI
 
-// History compares a past day's plan with what happened: Today's timeline,
-// read-only, with each planned block an outline at its planned time behind
-// what was tracked, and the numbers beside it. Nothing here changes the plan.
+// A past day in Today compares its plan with what happened: Today's
+// timeline, read-only, with each planned block an outline at its planned
+// time behind what was tracked, and the numbers beside it. Nothing here
+// changes the plan.
 
-/// History's past day, for ``DayView``: its plan against what happened.
+/// A past day in ``DayView``: its plan against what happened.
 @MainActor
 struct PastDay {
     let context: ModelContext
-    /// The days History read, with their meetings and Out of office entries.
+    /// The days read for it, with their meetings and Out of office entries, see ``TimeOffReader``.
     let meetings: [MeetingDay]
     let workingHours: WorkingHours
 
-    /// The day of `log` on its timeline at `now`, with its plan behind what
-    /// was tracked, when the plan compares, or `nil`. Also `nil` once the
-    /// reason it could not be read is logged.
+    /// The day of `log` on its read-only timeline at `now`, with its plan
+    /// behind what was tracked, or `nil` once the reason it could not be
+    /// read is logged. The numbers show only when the plan compares.
     func view(of log: DayLog, at now: Date) -> HistoryPlanView? {
-        guard let (past, day) = plan(of: log, at: now), past.compares else { return nil }
+        guard let (past, day) = plan(of: log, at: now) else { return nil }
         do {
             let timeline = try DayTimeline(
                 day: log.day, entries: log.items, meetings: day, choices: day.choices, in: context, now: now,
@@ -33,15 +34,15 @@ struct PastDay {
         }
     }
 
-    /// Whether the plan of the day of `log` compares at `now`, so its header
-    /// has the Timeline/List switch.
+    /// Whether the plan of the day of `log` compares at `now`, so the day
+    /// opens on its timeline.
     func compares(_ log: DayLog, at now: Date) -> Bool {
         plan(of: log, at: now)?.0.compares == true
     }
 
     /// The plan of the day of `log` at `now`, with the day's meetings as
-    /// History read them, or none for a day it has not read, as without a
-    /// calendar, or `nil` once the reason it could not be read is logged.
+    /// read, or none for a day not read yet, as without a calendar, or
+    /// `nil` once the reason it could not be read is logged.
     private func plan(of log: DayLog, at now: Date) -> (PastPlan, MeetingDay)? {
         let day = meetings.first { $0.bounds.start == log.day }
             ?? MeetingDay(log.day, in: .current, events: [], choices: CalendarChoices([]))
@@ -55,8 +56,9 @@ struct PastDay {
     }
 }
 
-/// A past day with a plan: its timeline with the plan behind what was
-/// tracked, and its numbers beside it, or below it while the window is narrow.
+/// A past day: its timeline with the plan behind what was tracked, and,
+/// when the plan compares, its numbers beside it, or below it while the
+/// window is narrow.
 struct HistoryPlanView: View {
     let timeline: DayTimeline
     let past: PastPlan
@@ -73,16 +75,18 @@ struct HistoryPlanView: View {
                 // The narrow layout kept the wide one's offset, and showed the night.
                 .id(isNarrow)
             // As Today's summary: beside the timeline, or below it under a hairline.
-            rail
-                .padding(isNarrow ? EdgeInsets(top: 14, leading: 20, bottom: 16, trailing: 28)
-                    : EdgeInsets(top: 10, leading: 16, bottom: 20, trailing: 28))
-                .frame(width: isNarrow ? nil : PlanSummaryRail.width + 16 + 28, alignment: .topLeading)
-                .frame(maxWidth: isNarrow ? .infinity : nil, alignment: .leading)
-                .overlay(alignment: .top) {
-                    if isNarrow {
-                        Color.line.frame(height: 1)
+            if past.compares {
+                rail
+                    .padding(isNarrow ? EdgeInsets(top: 14, leading: 20, bottom: 16, trailing: 28)
+                        : EdgeInsets(top: 10, leading: 16, bottom: 20, trailing: 28))
+                    .frame(width: isNarrow ? nil : PlanSummaryRail.width + 16 + 28, alignment: .topLeading)
+                    .frame(maxWidth: isNarrow ? .infinity : nil, alignment: .leading)
+                    .overlay(alignment: .top) {
+                        if isNarrow {
+                            Color.line.frame(height: 1)
+                        }
                     }
-                }
+            }
         }
         .onGeometryChange(for: Bool.self) { $0.size.width < 620 } action: { isNarrow = $0 }
     }
@@ -116,27 +120,6 @@ struct HistoryPlanView: View {
                 numbers
             }
         }
-    }
-}
-
-/// History's Timeline/List switch for a day whose plan compares, at the top
-/// of the day, since History's toolbar has no room left for it down to the
-/// smallest window.
-struct PastDaySwitch: View {
-    @Binding var showsList: Bool
-
-    var body: some View {
-        // Named apart from History's Day, Week and Month, which VoiceOver reads as "Show".
-        Picker("Timeline or list", selection: $showsList) {
-            Text("Timeline").tag(false)
-            Text("List").tag(true)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.horizontal, 28)
-        .padding(.vertical, 8)
     }
 }
 

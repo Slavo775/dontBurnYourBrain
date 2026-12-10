@@ -59,9 +59,10 @@ struct DayTimeOff: Identifiable {
     }
 }
 
-/// Reads History's time off in `interval` and hands `content` one
-/// ``DayTimeOff`` per day that has any, in day order, and each day of
-/// `interval` with its meetings and Out of office entries as read.
+/// Reads the time off in `interval`, History's range or a past day of Today,
+/// and hands `content` one ``DayTimeOff`` per day that has any, in day order,
+/// and each day of `interval` with its meetings and Out of office entries as
+/// read. With no `interval` it reads nothing and hands none.
 ///
 /// The Out of office entries of the range are read from the calendars once
 /// for it and never kept, see ``CalendarConnection/days(in:calendar:)``, and
@@ -69,7 +70,7 @@ struct DayTimeOff: Identifiable {
 /// it cannot be read, only days off by hand show.
 struct TimeOffReader<Content: View>: View {
     let context: ModelContext
-    let interval: DateInterval
+    let interval: DateInterval?
     @ViewBuilder let content: ([DayTimeOff], [MeetingDay]) -> Content
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
@@ -88,6 +89,10 @@ struct TimeOffReader<Content: View>: View {
     /// Reads the days of `interval` with their entries, or without any once
     /// the reason they could not be read is logged.
     private func read() async {
+        guard let interval else {
+            days = []
+            return
+        }
         let withoutCalendar = MeetingDay.days(
             in: interval, calendar: .current, events: [], choices: CalendarChoices([]),
         )
@@ -134,8 +139,8 @@ struct TimeOffReader<Content: View>: View {
     }
 }
 
-/// A day in History: one hatched band per workspace with time off, as
-/// Today's, with no button. Nothing on a day without.
+/// A past day in Today: one hatched band per workspace with time off, as
+/// today's, with no button. Nothing on a day without.
 struct DayTimeOffBands: View {
     let notes: [DayTimeOff.Note]
 

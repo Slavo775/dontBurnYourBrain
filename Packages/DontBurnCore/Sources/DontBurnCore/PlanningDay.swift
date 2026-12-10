@@ -275,20 +275,24 @@ public struct PlanningDay {
 
 /// What Today calls the day it shows, see ``DayPlan/name(of:now:in:)``.
 public enum PlanDayName: Equatable, Sendable {
+    /// "Yesterday".
+    case yesterday
     /// "Today".
     case today
     /// "Tomorrow".
     case tomorrow
-    /// A later day, by its weekday's name, such as "Saturday".
+    /// Any other day, earlier or later, by its weekday's name, such as "Saturday".
     case weekday
 }
 
 public extension DayPlan {
     /// What Today calls the day that holds `day` at `now`, both read in
-    /// `calendar`: today, tomorrow, or a later day by its weekday. An earlier
-    /// day, which Today never shows, is today too.
+    /// `calendar`: yesterday, today, tomorrow, or any other day by its weekday.
     static func name(of day: Date, now: Date, in calendar: Calendar) -> PlanDayName {
         let today = MeetingDay.bounds(ofDayContaining: now, in: calendar)
+        if day < today.start {
+            return day >= DayLog.day(before: now, calendar: calendar) ? .yesterday : .weekday
+        }
         guard day >= today.end else { return .today }
         return day < MeetingDay.bounds(ofDayContaining: today.end, in: calendar).end ? .tomorrow : .weekday
     }
@@ -315,61 +319,5 @@ public extension DayPlan {
             day = MeetingDay.bounds(ofDayContaining: day, in: calendar).end
         }
         return day
-    }
-}
-
-/// The day Today shows and plans: today, or a later day its day buttons
-/// and their keys chose. A later day that the clock reaches shows as today.
-public struct ShownDay: Equatable, Sendable {
-    /// A press of one of Today's day buttons, or of its keys.
-    public enum Intent: Sendable {
-        /// "Plan tomorrow" or "Plan Monday", ⇧⌘→: the next weekday after
-        /// today, see ``DayPlan/nextWeekday(after:in:)``. Only while today
-        /// shows, as the button does.
-        case planNextWeekday
-        /// ›, ⌘→: the day after the shown one.
-        case nextDay
-        /// "Today", ⌘T: today again.
-        case today
-
-        /// What ⌘→ asks, with ⇧ or without, whichever day button's shortcut
-        /// took the key: ⇧⌘→ the next weekday, ⌘→ the day after the shown one.
-        public init(rightArrowWithShift shift: Bool) {
-            self = shift ? .planNextWeekday : .nextDay
-        }
-    }
-
-    /// The later day chosen, from its midnight, or `nil` for today.
-    private var later: Date?
-
-    /// Today.
-    public init() {}
-
-    /// The later day shown at `now`, from its midnight, or `nil` while today
-    /// shows. Both are read in `calendar`.
-    public func laterDay(at now: Date, in calendar: Calendar) -> Date? {
-        later.flatMap { $0 >= MeetingDay.bounds(ofDayContaining: now, in: calendar).end ? $0 : nil }
-    }
-
-    /// The day shown at `now`: the later day, or `now` itself while today shows.
-    public func day(at now: Date, in calendar: Calendar) -> Date {
-        laterDay(at: now, in: calendar) ?? now
-    }
-
-    /// Takes `intent` at `now`, the days read in `calendar`, and returns
-    /// whether it took it. ``Intent/planNextWeekday`` does nothing while a
-    /// later day shows.
-    @discardableResult
-    public mutating func press(_ intent: Intent, at now: Date, in calendar: Calendar) -> Bool {
-        switch intent {
-        case .planNextWeekday:
-            guard laterDay(at: now, in: calendar) == nil else { return false }
-            later = DayPlan.nextWeekday(after: now, in: calendar)
-        case .nextDay:
-            later = MeetingDay.bounds(ofDayContaining: day(at: now, in: calendar), in: calendar).end
-        case .today:
-            later = nil
-        }
-        return true
     }
 }

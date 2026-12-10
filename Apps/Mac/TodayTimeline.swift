@@ -11,8 +11,8 @@ import SwiftUI
 /// meeting", which asks for a workspace when its calendar has none.
 ///
 /// VoiceOver reads the items alone, in time order. With a plan, the day's
-/// planned blocks and breaks and its free time show too, see ``TimelinePlan``. History
-/// shows a past day's plan read-only, behind what was tracked, see ``past``.
+/// planned blocks and breaks and its free time show too, see ``TimelinePlan``. A past
+/// day shows its plan read-only, behind what was tracked, see ``past``.
 struct TodayTimeline: View {
     let timeline: DayTimeline
     let now: Date
@@ -22,7 +22,7 @@ struct TodayTimeline: View {
     let addMeeting: (CalendarEvent, UUID) -> Void
     /// The day's plan, or `nil` for none.
     var plan: TimelinePlan?
-    /// A past day's plan, which History draws behind what was tracked and
+    /// A past day's plan, which Today draws behind what was tracked and
     /// never changes, or `nil`. With it, "Add as meeting" never shows.
     var past: PastPlan?
 
@@ -184,7 +184,7 @@ struct TodayTimeline: View {
     }
 
     /// "Add as meeting" for a meeting that is not tracked, or `nil`, as on a
-    /// past day's plan, which History shows read-only.
+    /// past day's plan, which Today shows read-only.
     private func adding(_ item: DayTimeline.Item) -> AddMeeting? {
         guard past == nil, item.isNotTracked, case let .meeting(meeting) = item.kind else { return nil }
         return AddMeeting(workspace: item.workspace, workspaces: workspaces) { addMeeting(meeting, $0) }
