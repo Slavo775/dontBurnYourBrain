@@ -50,7 +50,12 @@ struct DayListView: View {
     var body: some View {
         Group {
             if let empty = list.empty {
-                ContentUnavailableView(emptyLine(empty), systemImage: "clock")
+                // One quiet line, in the middle of the page under the day's heading.
+                Text(verbatim: emptyLine(empty))
+                    .foregroundStyle(Color.muted)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 rows
             }
@@ -68,19 +73,6 @@ struct DayListView: View {
                     onChange: onPlan,
                 )
             }
-        }
-        .alert(
-            "The plan was not changed",
-            isPresented: Binding(get: { refusal != nil }, set: {
-                if !$0 {
-                    refusal = nil
-                }
-            }),
-            presenting: refusal,
-        ) { _ in
-            Button("OK") {}
-        } message: { reason in
-            Text(verbatim: reason)
         }
     }
 
@@ -107,11 +99,23 @@ struct DayListView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        // The day's heading has no background, so rows that scroll up would stand behind it,
+        // as the timeline's hours would. They stop at its edge instead.
+        .clipped()
         // With Keyboard navigation off Tab never leaves the sidebar, so the list takes the focus when
         // it shows, as the timeline does. A row chosen on another day is not chosen on this one.
         .focused($isFocused)
         .onAppear { isFocused = true }
-        .onChange(of: list.bounds.start) { chosen = nil }
+        .onChange(of: list.bounds.start) {
+            chosen = nil
+            refusal = nil
+        }
+        // As on the timeline: one line at the bottom, until the next change or day.
+        .overlay(alignment: .bottom) {
+            if let refusal {
+                PlanRefusalLine(reason: refusal)
+            }
+        }
         .onKeyPress(keys: [.return, .space], phases: .down) { _ in
             press(.open, on: chosen) ? .handled : .ignored
         }
@@ -140,6 +144,8 @@ struct DayListView: View {
                             offer.actions
                         }
                     }
+                    // A meeting of a workspace that is off, hatched as on the timeline. Its words say so too.
+                    .listRowBackground(item.isCounted ? nil : Hatching(color: item.barColor))
             }
         case .planned:
             button(row) {
@@ -196,15 +202,19 @@ struct DayListView: View {
         return true
     }
 
-    /// Removes `item` from the plan, or says why the plan refused.
+    /// Removes `item` from the plan, or says why the plan refused, in a line
+    /// that VoiceOver reads out, as the timeline does.
     private func remove(_ item: PlannedItem) {
         do {
             switch item {
             case let .block(block), let .plannedBreak(block):
                 try DayPlanner(context: context).remove(block)
             }
+            refusal = nil
         } catch {
-            refusal = planRefusal(error)
+            let reason = planRefusal(error)
+            refusal = reason
+            AccessibilityNotification.Announcement(reason).post()
         }
         onPlan()
     }

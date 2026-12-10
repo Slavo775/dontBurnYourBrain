@@ -38,7 +38,8 @@ enum EntryColumns {
     static let spacing: CGFloat = 16
     static let time: CGFloat = 130
     static let workspace: CGFloat = 130
-    static let kind: CGFloat = 70
+    /// Wide enough for the plan's and the meetings' words, "not counted" the widest.
+    static let kind: CGFloat = 80
     static let length: CGFloat = 50
 
     static var header: some View {

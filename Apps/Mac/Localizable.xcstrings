@@ -115,6 +115,9 @@
     "%@ is out of office now. Start it in the panel to work anyway." : {
 
     },
+    "%@ left" : {
+
+    },
     "%@ less than tracked" : {
 
     },
@@ -2331,9 +2334,6 @@
     "The plan could not be changed." : {
 
     },
-    "The plan was not changed" : {
-
-    },
     "The profile has no settings.json." : {
 
     },
@@ -2908,6 +2908,9 @@
     "no breaks" : {
 
     },
+    "no workspace" : {
+
+    },
     "not counted" : {
 
     },
@@ -2933,6 +2936,9 @@
 
     },
     "now" : {
+
+    },
+    "off" : {
 
     },
     "on a break" : {
