@@ -237,7 +237,7 @@ private func syncViolations(in schema: Schema) -> [String] {
     #expect(syncViolations(in: ModelStore.schema) == [])
 }
 
-@Test func `the schema holds exactly the eleven models of version 13, with no planned break`() {
+@Test func `the schema holds exactly the eleven models of version 14, with no planned break`() {
     let names = Set(ModelStore.schema.entities.map(\.name))
     #expect(names == [
         "Workspace", "Project", "TimeBlock", "TimeEntry", "FocusPreset", "TrackerAccount", "IssueLink",
@@ -256,13 +256,15 @@ private func syncViolations(in schema: Schema) -> [String] {
     #expect(SchemaV11.versionIdentifier == Schema.Version(11, 0, 0))
     #expect(SchemaV12.versionIdentifier == Schema.Version(12, 0, 0))
     #expect(SchemaV13.versionIdentifier == Schema.Version(13, 0, 0))
+    #expect(SchemaV14.versionIdentifier == Schema.Version(14, 0, 0))
     let schemas = DontBurnMigrationPlan.schemas.map { ObjectIdentifier($0) }
     let expected: [any VersionedSchema.Type] = [
         SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
         SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self, SchemaV12.self, SchemaV13.self,
+        SchemaV14.self,
     ]
     #expect(schemas == expected.map { ObjectIdentifier($0) })
-    #expect(DontBurnMigrationPlan.stages.count == 12)
+    #expect(DontBurnMigrationPlan.stages.count == 13)
 }
 
 // MARK: - No secret reaches the store

@@ -247,21 +247,22 @@ private func draftLine(_ draft: PlanDraft) -> String {
     try drawing.desk.add(drawing.desk.acme, monday(15), 45)
 
     var chosen: [PlanChoice.Item?] = []
-    for _ in 0 ..< 7 {
+    for _ in 0 ..< 9 {
         try drawing.press(.next)
         chosen.append(drawing.choice.item)
     }
-    #expect(chosen.count == 7)
-    #expect(chosen[2] == .plannedBreak(lunch.id))
+    #expect(chosen.count == 9)
+    #expect(chosen[3] == .plannedBreak(lunch.id))
     let kinds = chosen.map { item -> String in
-        if case .opening = item {
-            return "free"
+        switch item {
+        case .opening: "free"
+        case .meeting: "meeting"
+        default: "item"
         }
-        return "item"
     }
-    #expect(kinds == ["free", "free", "item", "free", "free", "item", "free"])
+    #expect(kinds == ["free", "meeting", "free", "item", "free", "meeting", "free", "item", "free"])
 
-    try drawing.press(.previous, times: 4)
+    try drawing.press(.previous, times: 5)
     #expect(drawing.choice.item == .plannedBreak(lunch.id))
     guard case .planned = try drawing.press(.moveLater) else {
         Issue.record("⌥↓ on a break changed no plan")
@@ -286,7 +287,7 @@ private func draftLine(_ draft: PlanDraft) -> String {
 @Test func `a break moved by the keys into a meeting is refused, stays as it was and stays chosen`() throws {
     let drawing = try Drawing()
     let walk = try drawing.desk.addBreak(monday(11), 30, "Walk")
-    try drawing.press(.next, times: 2)
+    try drawing.press(.next, times: 3) // Past Acme weekly, which offers "Count for".
     #expect(drawing.choice.item == .plannedBreak(walk.id))
 
     #expect(throws: DayPlanError.inTheWay(.meeting(stretch(monday(10), monday(11))))) {
