@@ -1,8 +1,9 @@
 import DontBurnCore
 import SwiftUI
 
-// What the form of a new item says when the item lies over planned blocks,
-// which it splits, shortens or replaces, see ``DayPlanner/insert(_:on:now:)``.
+// Putting a new item inside planned blocks, which it splits, shortens or
+// replaces, see ``DayPlanner/insert(_:on:now:)``: what its form says, and a
+// planned block's right-click menu.
 
 extension [PlanCut] {
     /// Add, or what Add does to the planned blocks in the way: "Add and
@@ -27,4 +28,22 @@ func insertRefusal(_ error: any Error, running: Workspace?) -> String {
     guard case let DayPlanError.inTheWay(.runningBlock(time)) = error, let running else { return planRefusal(error) }
     let name = running.name.shownName, until = timeOfDay(time.end)
     return String(localized: "\(name) is running until \(until). Use Switch to change to another workspace.")
+}
+
+/// "Insert here…" in the right-click menu of a planned block that takes a
+/// new item inside it. Any other item, a missed block or a break, gets no
+/// menu at all, never an empty one.
+struct InsertMenu: ViewModifier {
+    let block: TimeBlock?
+    let insert: (TimeBlock) -> Void
+
+    func body(content: Content) -> some View {
+        if let block {
+            content.contextMenu {
+                Button("Insert here…") { insert(block) }
+            }
+        } else {
+            content
+        }
+    }
 }

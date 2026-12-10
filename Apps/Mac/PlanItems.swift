@@ -62,11 +62,7 @@ struct PlannedItemView: View {
                     pointer = location.y
                 }
             }
-            .contextMenu {
-                if let block = insertable {
-                    Button("Insert here…") { plan.insert(block, pointer.map(time(at:))) }
-                }
-            }
+            .modifier(InsertMenu(block: insertable) { plan.insert($0, pointer.map(time(at:))) })
             .help(help)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)

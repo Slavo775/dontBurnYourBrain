@@ -125,6 +125,8 @@ struct TodayPlan: View {
                 .focusEffectDisabled()
                 .onKeyPress(phases: [.down, .repeat], action: press)
                 .onAppear { isFocused = true }
+                // ⌘Z undoes an insert only while Today shows it, never out of sight.
+                .onDisappear { undoManager?.removeAllActions(withTarget: choice) }
                 .onChange(of: timeline.bounds.start) {
                     choice.clear()
                     refusal = nil
