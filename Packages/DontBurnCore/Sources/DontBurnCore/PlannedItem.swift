@@ -127,6 +127,10 @@ public struct NewPlanItem: Hashable, Identifiable {
     public let end: Date
     /// Whether it opens as a break, otherwise as a block.
     public var isBreak = false
+    /// The identifier of the workspace of the planned block it goes inside,
+    /// as the key I, "Insert here…" and "Insert…" ask, which its form opens
+    /// on only when no other is left, or `nil` for any other new item.
+    public var blockWorkspaceID: UUID?
 
     /// Its start, which no other new item shares.
     public var id: Date {

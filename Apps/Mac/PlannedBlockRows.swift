@@ -111,11 +111,15 @@ struct PlannedBlockRows: View {
 /// The notes under a planned block's time in its form: "Outside Acme's hours
 /// (7:00 to 9:00)", see ``PlanningDay/outsideHours(of:)``, and "Acme is
 /// off at this time", see ``PlanningDay/isOff(_:at:)``. Neither refuses the
-/// block. A break has none. Muted 12 pt lines, as the custom block form's
-/// ``MeetingNote``.
+/// block. A break has none. A new item over planned blocks says which of
+/// their parts are dropped for being too short, "Acme's 10 min left over is
+/// dropped, shorter than 15 min", see ``PlanCut``. Muted 12 pt
+/// lines, as the custom block form's ``MeetingNote``.
 struct PlannedBlockNotes: View {
     let draft: PlanDraft
     let planning: PlanningDay
+    /// What a new item does to the planned blocks in its way, empty for none.
+    var cuts: [PlanCut] = []
 
     var body: some View {
         if let outside = planning.outsideHours(of: draft) {
@@ -128,5 +132,23 @@ struct PlannedBlockNotes: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
         }
+        ForEach(cuts.filter { $0.droppedBefore > 0 || $0.droppedAfter > 0 }, id: \.block.id) { cut in
+            droppedNote(cut)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.muted)
+        }
+    }
+
+    /// "Acme's 10 min left over is dropped, shorter than 15 min" for one
+    /// part, or "Acme's 10 min before and 10 min after are dropped, each
+    /// shorter than 15 min" for both.
+    private func droppedNote(_ cut: PlanCut) -> Text {
+        let name = cut.block.workspace?.name.shownName ?? "", step = DayPlanner.step
+        guard cut.droppedBefore > 0, cut.droppedAfter > 0 else {
+            let dropped = blockLength(max(cut.droppedBefore, cut.droppedAfter))
+            return Text("\(name)'s \(dropped) left over is dropped, shorter than \(step) min")
+        }
+        let before = blockLength(cut.droppedBefore), after = blockLength(cut.droppedAfter)
+        return Text("\(name)'s \(before) before and \(after) after are dropped, each shorter than \(step) min")
     }
 }

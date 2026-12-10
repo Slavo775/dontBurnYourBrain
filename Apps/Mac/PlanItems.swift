@@ -12,15 +12,23 @@ import SwiftUI
 /// "taken" once started, filled then with the muted tint as done work is, and
 /// is never missed. Drag it to move it, drag its bottom edge to
 /// change its length, each by ``DayPlanner/step``; a click opens its form. The timeline's keys change
-/// it once chosen, see ``TodayPlan``. VoiceOver offers the same as actions.
+/// it once chosen, see ``TodayPlan``. VoiceOver offers the same as actions. A block that is not
+/// missed offers "Insert here…" in its right-click menu, at the time clicked, and VoiceOver's
+/// "Insert…", at its start, each opening the form of a new item inside it.
 struct PlannedItemView: View {
     let item: PlannedItem
     let plan: TimelinePlan
     let isMissed: Bool
+    /// Whether it takes a new item inside it, see ``PlanChoice/takesInsert(_:now:)``.
+    let takesInsert: Bool
     let height: CGFloat
+    /// The time at its top, where it is drawn from.
+    let top: Date
 
     @GestureState private var moving: CGFloat = 0
     @GestureState private var resizing: CGFloat = 0
+    /// Where the pointer last was over it, from its top, which a right-click's "Insert here…" takes.
+    @State private var pointer: CGFloat?
 
     var body: some View {
         let perMinute = TodayTimeline.hourHeight / 60
@@ -52,6 +60,12 @@ struct PlannedItemView: View {
                 change(plan.move, by: Self.minutes(value.translation.height))
             })
             .onTapGesture { plan.open(item) }
+            .onContinuousHover { phase in
+                if case let .active(location) = phase {
+                    pointer = location.y
+                }
+            }
+            .modifier(InsertMenu(block: insertable) { plan.insert($0, pointer.map(time(at:))) })
             .help(help)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
@@ -64,6 +78,23 @@ struct PlannedItemView: View {
             .accessibilityAction(named: Text("Shorter")) { plan.resize(item, -DayPlanner.step) }
             .accessibilityAction(named: Text("Longer")) { plan.resize(item, DayPlanner.step) }
             .accessibilityAction(named: Text("Remove")) { plan.remove(item) }
+            .accessibilityActions {
+                if let block = insertable {
+                    Button("Insert…") { plan.insert(block, nil) }
+                }
+            }
+    }
+
+    /// The block, when it takes a new item inside it: not a break, and not missed.
+    private var insertable: TimeBlock? {
+        guard takesInsert, case let .block(block) = item else { return nil }
+        return block
+    }
+
+    /// The time at `offset` points below its top, which lies 1 pt below where it is drawn from,
+    /// as on a free stretch.
+    private func time(at offset: CGFloat) -> Date {
+        top.addingTimeInterval(TimeInterval((offset + 1) / TodayTimeline.hourHeight * 3600))
     }
 
     /// The prototype's `b plan`: the surface with a hairline, the bar in the
@@ -214,11 +245,16 @@ struct PlannedItemView: View {
         return Array([note, outsideNote].compactMap(\.self).prefix(max(room, 0)))
     }
 
-    /// The block's own note and its note outside the working hours, whole, then what the keys do.
+    /// The block's own note and its note outside the working hours, whole, then the mouse and the
+    /// keys, and, on a block that takes one, the ways to insert an item inside it.
     private var help: Text {
-        let keys = Text("""
+        let keys = insertable == nil ? Text("""
         Drag to move, drag the bottom edge to change the length. Once chosen with the arrow keys, \
         Option and an arrow key move it, Shift and an arrow key change the length, Delete removes it.
+        """) : Text("""
+        Drag to move, drag the bottom edge to change the length, right-click to insert here. Once chosen \
+        with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, \
+        I inserts a block or a break, Delete removes it.
         """)
         var help = keys
         if let outsideNote {
@@ -290,10 +326,13 @@ extension TodayTimeline {
             let place = places[first + index]
             let span = plan.span(of: item, in: timeline.bounds)
             let slot = slot(from: span.start, to: span.end, in: place, width: width)
-            PlannedItemView(item: item, plan: plan, isMissed: item.isMissed(at: now), height: slot.height)
-                .frame(width: slot.width, height: slot.height, alignment: .top)
-                .offset(x: slot.minX, y: slot.minY)
-                .accessibilitySortPriority(place.priority)
+            PlannedItemView(
+                item: item, plan: plan, isMissed: item.isMissed(at: now),
+                takesInsert: PlanChoice.takesInsert(item, now: now), height: slot.height, top: span.start,
+            )
+            .frame(width: slot.width, height: slot.height, alignment: .top)
+            .offset(x: slot.minX, y: slot.minY)
+            .accessibilitySortPriority(place.priority)
         }
         ForEach(Array(plan.openings.enumerated()), id: \.element.id) { index, opening in
             let place = places[first + items.count + index]
@@ -355,34 +394,5 @@ extension TodayTimeline {
         }
         closeGroup(before: items.count)
         return places
-    }
-}
-
-extension View {
-    /// The timeline's 12.5 pt line, or a 9 pt one in a plan's item too short
-    /// for it, under about 19 minutes, so a 15-minute block or gap still says
-    /// what it is in its own place, and nothing moves on screen. Raised a
-    /// point, so its descenders stay inside the item as its capitals do.
-    func planLine(height: CGFloat) -> some View {
-        let isCompact = height < 14
-        return font(.system(size: isCompact ? 9 : 12.5)).offset(y: isCompact ? -1 : 0)
-    }
-}
-
-/// The keyboard focus on a plan's item, drawn in the item's own shape, and
-/// only in the key window, as the system draws its ring. The system's ring
-/// kept an earlier size after the plan changed, so it stood taller than the
-/// gap it marked.
-struct FocusOutline: View {
-    let isFocused: Bool
-    let height: CGFloat
-
-    @Environment(\.controlActiveState) private var activeState
-
-    var body: some View {
-        if isFocused, activeState == .key {
-            RoundedRectangle(cornerRadius: min(8, height / 2))
-                .strokeBorder(Color.accentColor, lineWidth: 2)
-        }
     }
 }

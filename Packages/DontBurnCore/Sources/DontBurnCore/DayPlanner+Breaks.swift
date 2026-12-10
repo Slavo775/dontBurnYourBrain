@@ -13,9 +13,16 @@ public extension DayPlanner {
         at start: Date, minutes: Int, name: String = "", on day: MeetingDay, now: Date,
     ) throws -> TimeBlock {
         try check(start, minutes: minutes, on: day, now: now, ignoring: nil)
+        let plannedBreak = planBreak(at: start, minutes: minutes, name: name)
+        try context.save()
+        return plannedBreak
+    }
+
+    /// Puts a break planned as ``addBreak(at:minutes:name:on:now:)`` says
+    /// into the context and returns it, unsaved.
+    internal func planBreak(at start: Date, minutes: Int, name: String) -> TimeBlock {
         let plannedBreak = TimeBlock(.break, plannedStart: start, plannedMinutes: minutes, note: name.savedNote)
         context.insert(plannedBreak)
-        try context.save()
         return plannedBreak
     }
 

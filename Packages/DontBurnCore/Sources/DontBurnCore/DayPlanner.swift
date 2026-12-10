@@ -21,6 +21,9 @@ public enum DayPlanError: Error, Equatable, Sendable {
     case breakNotPlanned
     /// A block was asked for with no workspace to plan it in.
     case noWorkspace
+    /// An insert cannot be undone: what it left changed since, see
+    /// ``DayPlanner/undo(_:now:)``.
+    case insertChanged
 }
 
 /// Adds, moves, changes the length of and removes planned blocks and
@@ -80,15 +83,28 @@ public struct DayPlanner {
         try project?.checkAssignable(to: workspace)
         try issue?.checkLinkable(for: project)
         try check(start, minutes: minutes, on: day, now: now, ignoring: nil)
-        let block = TimeBlock(workspace: workspace, plannedStart: start, plannedMinutes: minutes)
-        block.note = note.savedNote
+        let block = try plan(PlanDraft(
+            isBreak: false, start: start, minutes: minutes, workspace: workspace, project: project, issue: issue,
+            rhythm: rhythm, name: note,
+        ), in: workspace)
+        try context.save()
+        return block
+    }
+
+    /// Puts the block of `draft` in `workspace`, planned as
+    /// ``add(_:at:minutes:project:issue:rhythm:note:on:now:)`` says, with
+    /// the draft's name as its note, into the context and returns it,
+    /// unsaved. Its project and issue were checked already, so neither
+    /// throws then.
+    func plan(_ draft: PlanDraft, in workspace: Workspace) throws -> TimeBlock {
+        let block = TimeBlock(workspace: workspace, plannedStart: draft.start, plannedMinutes: draft.minutes)
+        block.note = draft.name.savedNote
         context.insert(block)
-        try block.assign(project)
-        try block.link(fitting: issue)
-        if let preset = rhythm.preset(for: workspace) {
+        try block.assign(draft.project)
+        try block.link(fitting: draft.issue)
+        if let preset = draft.rhythm.preset(for: workspace) {
             block.follow(preset)
         }
-        try context.save()
         return block
     }
 
@@ -189,7 +205,8 @@ public struct DayPlanner {
 
     /// Throws when a planned item from `start` for `minutes` breaks a rule
     /// of the plan on `day` at `now`, leaving the item `ignored` out of the
-    /// planned items. When it `keepsStart`, as a change of length does, only
+    /// planned items, and every planned block when it `passesBlocks`, as an
+    /// insert does. When it `keepsStart`, as a change of length does, only
     /// its end must lie after `now`, otherwise its start must not lie before it.
     func check(
         _ start: Date,
@@ -198,6 +215,7 @@ public struct DayPlanner {
         now: Date,
         ignoring ignored: PersistentIdentifier?,
         keepsStart: Bool = false,
+        passesBlocks: Bool = false,
     ) throws {
         guard minutes > 0 else { throw DayPlanError.invalidMinutes }
         let interval = DateInterval(start: start, duration: TimeInterval(minutes) * 60)
@@ -209,7 +227,8 @@ public struct DayPlanner {
         guard interval.start >= day.bounds.start, interval.end <= day.bounds.end else {
             throw DayPlanError.outsideDay
         }
-        if let obstacle = try DayPlan(day, in: context, now: now).obstacle(to: interval, ignoring: ignored) {
+        let plan = try DayPlan(day, in: context, now: now)
+        if let obstacle = plan.obstacle(to: interval, ignoring: ignored, passesBlocks: passesBlocks) {
             throw DayPlanError.inTheWay(obstacle)
         }
     }
