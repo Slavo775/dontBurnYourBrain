@@ -805,6 +805,9 @@
     "Back to %@." : {
 
     },
+    "Back to today" : {
+
+    },
     "Back to work." : {
 
     },
@@ -1392,6 +1395,9 @@
     "Next day" : {
 
     },
+    "Next day, %@" : {
+
+    },
     "Next month" : {
 
     },
@@ -1738,6 +1744,9 @@
     "Previous day" : {
 
     },
+    "Previous day, %@" : {
+
+    },
     "Previous month" : {
 
     },
@@ -1851,9 +1860,6 @@
 
     },
     "Save" : {
-
-    },
-    "Save this day's entries as a CSV file" : {
 
     },
     "Save this month's entries as a CSV file" : {
@@ -2735,6 +2741,9 @@
 
     },
     "Workspaces can't be shown or changed right now." : {
+
+    },
+    "Yesterday" : {
 
     },
     "You" : {

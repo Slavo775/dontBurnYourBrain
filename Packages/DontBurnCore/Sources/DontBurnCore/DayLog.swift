@@ -115,13 +115,6 @@ public struct DayLog {
     public static func day(before day: Date, calendar: Calendar) -> Date {
         calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: day)) ?? day
     }
-
-    /// Midnight at the start of the day after `day`, or `nil` when that day
-    /// is not earlier than the day of `now`. History shows only earlier days.
-    public static func earlierDay(after day: Date, now: Date, calendar: Calendar) -> Date? {
-        let next = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day)) ?? day
-        return next < calendar.startOfDay(for: now) ? next : nil
-    }
 }
 
 public extension TimeEntry {
