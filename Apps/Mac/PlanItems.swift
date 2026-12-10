@@ -226,10 +226,15 @@ struct PlannedItemView: View {
         return plan.outsideNote(block)
     }
 
+    /// The mouse and the keys, and, on a block that takes one, the ways to insert an item inside it.
     private var help: Text {
-        let keys = Text("""
+        let keys = insertable == nil ? Text("""
         Drag to move, drag the bottom edge to change the length. Once chosen with the arrow keys, \
         Option and an arrow key move it, Shift and an arrow key change the length, Delete removes it.
+        """) : Text("""
+        Drag to move, drag the bottom edge to change the length, right-click to insert here. Once chosen \
+        with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, \
+        I inserts a block or a break, Delete removes it.
         """)
         guard let note else { return keys }
         return Text("\(note). \(keys)")

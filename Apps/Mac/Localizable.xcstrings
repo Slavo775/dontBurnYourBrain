@@ -144,16 +144,6 @@
         }
       }
     },
-    "%@ of %@ is dropped, shorter than %lld min" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ of %2$@ is dropped, shorter than %3$lld min"
-          }
-        }
-      }
-    },
     "%@ off" : {
 
     },
@@ -172,6 +162,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@'s %@ left over is dropped, shorter than %lld min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@'s %2$@ left over is dropped, shorter than %3$lld min"
           }
         }
       }
@@ -1083,6 +1083,9 @@
 
     },
     "Dismiss %@" : {
+
+    },
+    "Drag to move, drag the bottom edge to change the length, right-click to insert here. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, I inserts a block or a break, Delete removes it." : {
 
     },
     "Drag to move, drag the bottom edge to change the length. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, Delete removes it." : {
