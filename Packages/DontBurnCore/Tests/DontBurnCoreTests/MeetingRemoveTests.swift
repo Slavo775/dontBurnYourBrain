@@ -12,14 +12,17 @@ import Testing
 private let review = meetingEvent(20, 40)
 
 /// Acme's Web shop block of two hours from nine on `ACM-412`, with the note
-/// "Checkout", and the review taken from it at 50 in `workspace`.
-private func reviewTakenFromWebShop(in workspace: (IssueDesk) -> Workspace = { $0.desk.acme }) throws -> IssueDesk {
+/// "Checkout", and `meeting`, the review unless said otherwise, taken from
+/// it at 50 in `workspace`.
+private func reviewTakenFromWebShop(
+    _ meeting: CalendarEvent = review, in workspace: (IssueDesk) -> Workspace = { $0.desk.acme },
+) throws -> IssueDesk {
     let issues = try IssueDesk()
     try issues.engine.start(
         issues.desk.acme, minutes: 120, project: issues.webShop, issue: issue412, rhythm: .none, at: nine,
     )
     try issues.block().note = "Checkout"
-    try issues.engine.take(review, in: workspace(issues).id, at: at(50))
+    try issues.engine.take(meeting, in: workspace(issues).id, at: at(50))
     return issues
 }
 
@@ -29,9 +32,9 @@ private func reviewOffer(_ desk: Desk, at now: Date) throws -> String {
     return try offerLine(#require(offers.offer(for: review)))
 }
 
-@Test func `a meeting's time in a block is its work again, with its project, note and the issue before`() throws {
+@Test func `a meeting's time in a block is its work again, with its project, note and its own issue`() throws {
     let issues = try reviewTakenFromWebShop()
-    // The work before the review moved to ACM-415, so the piece takes that, not the block's issue.
+    // The work before the review moved to ACM-415, and the piece keeps the issue it still has.
     try entries(issues.context)[0].link(fitting: issue415)
     try issues.context.save()
     let links = try linkCount(issues.context)
@@ -40,7 +43,7 @@ private func reviewOffer(_ desk: Desk, at now: Date) throws -> String {
     try issues.engine.removeFromTrackedTime(review, at: at(60))
 
     // Not joined back into one entry, a known limit.
-    #expect(try entryLines(issues.context) == ["work 0–20 ACM-415", "work 20–40 ACM-415", "work 40–… ACM-412"])
+    #expect(try entryLines(issues.context) == ["work 0–20 ACM-415", "work 20–40 ACM-412", "work 40–… ACM-412"])
     let piece = try entries(issues.context)[1]
     #expect(try piece.block === issues.block())
     #expect(piece.workspace === issues.desk.acme)
@@ -48,7 +51,7 @@ private func reviewOffer(_ desk: Desk, at now: Date) throws -> String {
     #expect(piece.note == "Checkout")
     #expect(piece.source == .timer)
     #expect(piece.calendarEventKey == nil)
-    // The piece's own link went with it, so no link is left without an owner.
+    // The piece keeps its own link, and none is added.
     #expect(try linkCount(issues.context) == links)
     #expect(try !issues.engine.isTaken(review))
     #expect(try reviewOffer(issues.desk, at: at(60)) == "add Acme [Acme Globex Personal]")
@@ -69,6 +72,47 @@ private func reviewOffer(_ desk: Desk, at now: Date) throws -> String {
     #expect(piece.project === issues.webShop)
     #expect(piece.note == "Checkout")
     try expectHistoryKeepsRules(issues.context)
+}
+
+/// A meeting from `start` taken from Web shop's work in Globex, so its
+/// piece has no issue, then entry `relinked` given the issue `relinkedTo`
+/// names, or none, and the entries once it is removed from tracked time.
+struct IssueFallbackCase: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let start: Double
+    let relinked: Int
+    let relinkedTo: String?
+    let expected: [String]
+}
+
+@Test(arguments: [
+    IssueFallbackCase(
+        testDescription: "the issue of the work before", start: 20, relinked: 0, relinkedTo: issue415.key,
+        expected: ["work 0–20 ACM-415", "work 20–40 ACM-415", "work 40–… ACM-412"],
+    ),
+    // The work after moved to ACM-415, so the block's issue is seen taken, not the next work's.
+    IssueFallbackCase(
+        testDescription: "the block's issue with no work before", start: 0, relinked: 1, relinkedTo: issue415.key,
+        expected: ["work 0–20 ACM-412", "work 20–… ACM-415"],
+    ),
+    IssueFallbackCase(
+        testDescription: "none when the work before has none", start: 20, relinked: 0, relinkedTo: nil,
+        expected: ["work 0–20 -", "work 20–40 -", "work 40–… ACM-412"],
+    ),
+])
+func `a piece with no issue takes the work before's, else the block's`(fallback: IssueFallbackCase) throws {
+    let meeting = meetingEvent(fallback.start, fallback.start + 20)
+    let issues = try reviewTakenFromWebShop(meeting) { $0.desk.globex }
+    let taken = try #require(try entries(carrying: meeting, in: issues.context).first)
+    #expect(taken.issueLink == nil)
+    let issue = SampleData.issues.first { $0.key == fallback.relinkedTo }
+    try entries(issues.context)[fallback.relinked].link(fitting: issue)
+    try issues.context.save()
+
+    try issues.engine.removeFromTrackedTime(meeting, at: at(60))
+
+    #expect(try entryLines(issues.context) == fallback.expected)
+    #expect(try issues.block().issueLink?.key == issue412.key)
 }
 
 @Test func `a meeting with no block is deleted, and so is every slot with its key`() throws {
