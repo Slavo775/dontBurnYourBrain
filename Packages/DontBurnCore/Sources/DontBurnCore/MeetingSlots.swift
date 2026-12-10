@@ -120,8 +120,11 @@ public extension TimerEngine {
     /// Every entry that carries its key, from this Mac or another, is taken
     /// back. One with a block, which came from the block's work, becomes
     /// work in that block again: the timer's, with the block's workspace,
-    /// project and note, the issue of the block's work entry just before it
-    /// or none, and no key. One without a block, made from time nobody
+    /// project and note, and no key. It keeps the issue it still has, its
+    /// work's, which taking the meeting in the block's workspace kept.
+    /// Without one it takes the issue of the block's work entry just before
+    /// it, else the block's own, as ``begin(_:in:at:like:)`` gives a new
+    /// piece its issue, else none. One without a block, made from time nobody
     /// tracked, is deleted. Pieces of one entry stay apart, and nothing is
     /// joined. Every meeting slot of the meeting is deleted too.
     ///
@@ -136,19 +139,18 @@ public extension TimerEngine {
                 context.delete(entry)
                 continue
             }
-            let before = (block.entries ?? [])
-                .filter { $0 !== entry && $0.kind == .work && $0.start < entry.start }
-                .max { $0.start < $1.start }
             entry.kind = .work
             entry.source = .timer
             entry.workspace = block.workspace
             entry.project = block.project
             entry.note = block.note
             entry.calendarEventKey = nil
-            if let link = entry.issueLink {
-                context.delete(link)
+            if entry.issueLink == nil {
+                let before = (block.entries ?? [])
+                    .filter { $0 !== entry && $0.kind == .work && $0.start < entry.start }
+                    .max { $0.start < $1.start }
+                entry.issueLink = (before.map(\.issueLink) ?? block.issueLink)?.copied()
             }
-            entry.issueLink = before?.issueLink?.copied()
         }
         for slot in try slots(of: meeting) {
             context.delete(slot)
