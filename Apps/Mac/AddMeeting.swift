@@ -152,6 +152,17 @@ struct AddMeeting: View {
         }
     }
 
+    /// A meeting's menu: the steps of `adding`, then, apart from them, the
+    /// marks of `attendance`, "Not going" and "Not going to any".
+    @ViewBuilder
+    static func menuItems(_ adding: AddMeeting?, _ attendance: MeetingAttendance?) -> some View {
+        adding?.menuItems
+        if adding != nil, attendance != nil {
+            Divider()
+        }
+        attendance?.menuItems
+    }
+
     /// A meeting's menu, its steps and marks as `items`, behind a muted
     /// "more" button, for the panel's "Today", where a labelled button such
     /// as "Count for Acme" would leave a title about 100 pt of the 320 pt column.
@@ -212,10 +223,7 @@ extension View {
     @ViewBuilder
     func meetingMenu(_ adding: AddMeeting?, _ attendance: MeetingAttendance?) -> some View {
         if adding != nil || attendance != nil {
-            contextMenu {
-                adding?.menuItems
-                attendance?.menuItems
-            }
+            contextMenu { AddMeeting.menuItems(adding, attendance) }
         } else {
             self
         }

@@ -317,15 +317,15 @@ func plannedSpokenLabel(_ block: TimeBlock, from start: Date, to end: Date, isMi
 extension TodayTimeline {
     /// The plan's blocks, breaks and openings, each in its place among the
     /// timeline's items. `places` holds the blocks' places, then the breaks',
-    /// then the openings'.
+    /// then the openings', and `widths` the width each takes, in that order.
     @ViewBuilder
-    func planLayer(_ plan: TimelinePlan, places: ArraySlice<Place>, width: CGFloat) -> some View {
+    func planLayer(_ plan: TimelinePlan, places: ArraySlice<Place>, widths: ArraySlice<CGFloat>) -> some View {
         let first = places.startIndex
         let items = plan.blocks.map(PlannedItem.block) + plan.breaks.map(PlannedItem.plannedBreak)
         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
             let place = places[first + index]
             let span = plan.span(of: item, in: timeline.bounds)
-            let slot = slot(from: span.start, to: span.end, in: place, width: width)
+            let slot = slot(from: span.start, to: span.end, in: place, width: widths[first + index])
             PlannedItemView(
                 item: item, plan: plan, isMissed: item.isMissed(at: now),
                 takesInsert: PlanChoice.takesInsert(item, now: now), height: slot.height, top: span.start,
@@ -335,8 +335,8 @@ extension TodayTimeline {
             .accessibilitySortPriority(place.priority)
         }
         ForEach(Array(plan.openings.enumerated()), id: \.element.id) { index, opening in
-            let place = places[first + items.count + index]
-            let slot = slot(from: opening.interval.start, to: opening.interval.end, in: place, width: width)
+            let ordinal = first + items.count + index, place = places[ordinal]
+            let slot = slot(from: opening.interval.start, to: opening.interval.end, in: place, width: widths[ordinal])
             OpeningItem(opening: opening, height: slot.height, plan: plan)
                 .frame(width: slot.width, height: slot.height)
                 .offset(x: slot.minX, y: slot.minY)

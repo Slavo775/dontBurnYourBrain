@@ -256,10 +256,9 @@ private struct PanelTodayRow: View {
         MeetingAttendance(item, actions: actions)
     }
 
-    /// The steps, then the marks, as the menu lists them.
-    @ViewBuilder private var menuItems: some View {
-        button?.menuItems
-        attendance?.menuItems
+    /// The steps, then the marks apart, as the menu lists them.
+    private var menuItems: some View {
+        AddMeeting.menuItems(button, attendance)
     }
 }
 

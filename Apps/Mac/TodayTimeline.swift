@@ -12,8 +12,9 @@ import SwiftUI
 /// for a workspace when its calendar has none, and one that was added or
 /// counted offers "Remove from tracked time", see ``MeetingOffers``. One
 /// neither added nor counted offers "Not going" in its menu, and a meeting
-/// he is not going to is drawn faded, its time free, with "Going after
-/// all". The window's ``MeetingActions`` take them, on every day.
+/// he is not going to lies faded behind the free time and the plan, with
+/// "Going after all", see ``SkippedMeetingItem``. The window's
+/// ``MeetingActions`` take them, on every day.
 ///
 /// VoiceOver reads the items alone, in time order. With a plan, the day's
 /// planned blocks and breaks and its free time show too, see ``TimelinePlan``. A past
@@ -98,25 +99,29 @@ struct TodayTimeline: View {
     /// Each item in its lane, right of the hours' gutter, and the line at now
     /// over them. Items that overlap share the width, and the others take all
     /// of it. Time off of part of the day takes a lane as an item does. `width`
-    /// runs from the first line to the right edge. A past day's plan lies
-    /// behind them in lanes of its own, and those that meet it leave
-    /// ``pastStrip`` free at their right for its words.
+    /// runs from the first line to the right edge. A past day's plan and the
+    /// meetings he is not going to lie behind them, see ``behindLayer(_:priorities:width:)``,
+    /// and those that meet one leave ``pastStrip`` free at their right for its
+    /// words, one strip for each that overlaps another there.
     private func items(width: CGFloat) -> some View {
-        let items = timeline.items
+        // A meeting he is not going to lies behind: its time is free to click and draw on.
+        let items = timeline.items.filter { !$0.isSkipped }
+        let skipped = timeline.items.filter(\.isSkipped)
         let ends = items.map(drawnEnd)
         let spans = zip(items, ends).map { ($0.start, $1) } + timeline.offHours.map { ($0.start, $0.end) }
-        let places = Self.places(ofUnsorted: spans + (plan?.spans(in: timeline.bounds) ?? []))
-        let pastSpans = past?.blocks.map { span(of: $0) } ?? []
-        // VoiceOver reads a past plan's blocks among the items, in time order too.
-        let order = pastSpans.isEmpty ? places : Self.places(ofUnsorted: spans + pastSpans)
-        let meetsPlan = Self.meetsPlan(spans, plan: pastSpans)
-        let itemWidth = { (index: Int) in meetsPlan[index] ? max(width - Self.pastStrip, 0) : width }
+        let front = spans + (plan?.spans(in: timeline.bounds) ?? [])
+        let behind = behindSpans(skipped)
+        // VoiceOver reads what lies behind among the items, in time order too.
+        let order = Self.places(ofUnsorted: front + behind)
+        let places = zip(Self.places(ofUnsorted: front), order).map {
+            Place(lane: $0.lane, lanes: $0.lanes, priority: $1.priority)
+        }
+        let strips = Self.strips(front, behind: behind)
+        let widths = strips.map { max(width - CGFloat($0) * Self.pastStrip, 0) }
         return ZStack(alignment: .topLeading) {
-            if let past {
-                pastLayer(past, priorities: order.dropFirst(spans.count).map(\.priority), width: width)
-            }
+            behindLayer(skipped, priorities: order.dropFirst(front.count).map(\.priority), width: width)
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                let slot = slot(from: item.start, to: ends[index], in: places[index], width: itemWidth(index))
+                let slot = slot(from: item.start, to: ends[index], in: places[index], width: widths[index])
                 let elapsed = elapsed(of: item)
                 let adding = adding(item)
                 let attendance = attendance(item)
@@ -133,18 +138,18 @@ struct TodayTimeline: View {
                 // so the line never crosses its text. The edge of its part that is over shows now.
                 .zIndex(TimelineItemView.coversNow(height: slot.height, elapsed: elapsed) ? 2 : 0)
                 // In time order, whatever their places.
-                .accessibilitySortPriority(order[index].priority)
+                .accessibilitySortPriority(places[index].priority)
             }
             ForEach(Array(timeline.offHours.enumerated()), id: \.element.id) { index, off in
                 let place = places[items.count + index]
-                let slot = slot(from: off.start, to: off.end, in: place, width: itemWidth(items.count + index))
+                let slot = slot(from: off.start, to: off.end, in: place, width: widths[items.count + index])
                 OffHoursView(off: off, day: timeline.bounds, height: slot.height)
                     .frame(width: slot.width, height: slot.height)
                     .offset(x: slot.minX, y: slot.minY)
-                    .accessibilitySortPriority(order[items.count + index].priority)
+                    .accessibilitySortPriority(place.priority)
             }
             if let plan {
-                planLayer(plan, places: places.dropFirst(items.count + timeline.offHours.count), width: width)
+                planLayer(plan, places: places.dropFirst(spans.count), widths: widths.dropFirst(spans.count))
             }
             nowLine(width: width)
                 .zIndex(1)
@@ -179,12 +184,12 @@ struct TodayTimeline: View {
     }
 
     /// What stands at the item's end: the running block's state and time
-    /// left, an entry's kind, "not tracked" for a meeting that can be added,
-    /// or "not going". Another meeting says what it is in its second part instead.
+    /// left, an entry's kind, or "not tracked" for a meeting that can be
+    /// added. Another meeting says what it is in its second part instead.
     private func status(of item: DayTimeline.Item) -> Text? {
         switch item.kind {
         case .meeting:
-            item.isNotTracked ? Text("not tracked") : item.isSkipped ? Text("not going") : nil
+            item.isNotTracked ? Text("not tracked") : nil
         case let .entry(entry):
             Text(entry.entry.kind.name)
         case .runningBlock:
