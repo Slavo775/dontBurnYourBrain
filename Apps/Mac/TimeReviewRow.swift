@@ -298,8 +298,9 @@ private struct CommentField: View {
     }
 }
 
-/// What goes to the tracker, typed as `h:mm` between − and +. Anything else
-/// goes back to the number before.
+/// What goes to the tracker, typed as `h:mm` between − and +, kept on
+/// Return, when it loses the focus and when it goes away. Anything else goes
+/// back to the number before.
 private struct HoursField: View {
     let key: String
     let time: TimeInterval
@@ -327,6 +328,9 @@ private struct HoursField: View {
                 commit()
             }
         }
+        // "Back to <day>", ⌘[ and another day take the review away without taking the focus first,
+        // so typed hours would be lost. Nothing typed keeps nothing, and keeping never sends.
+        .onDisappear(perform: commit)
     }
 
     private func commit() {
