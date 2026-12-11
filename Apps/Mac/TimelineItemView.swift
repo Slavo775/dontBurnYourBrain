@@ -99,7 +99,9 @@ struct TimelineItemView: View {
         // The whole note, which the item may cut or have no room for.
         .help(Text(verbatim: note ?? ""))
         .accessibilityElement(children: .ignore)
-        // On the element VoiceOver reads, so it says what the arrow keys chose, as on a planned block.
+        // A meeting with a step is one Return acts on, so it reads as a button, as a planned block does,
+        // and only a button reports that the arrow keys chose it.
+        .accessibilityAddTraits(adding == nil ? [] : .isButton)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
         .accessibilityLabel(spokenLabel(note: note))
         .accessibilityActions {

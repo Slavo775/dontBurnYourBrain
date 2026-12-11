@@ -10,7 +10,7 @@ import SwiftUI
 ///   for Acme" once a meeting slot counts it, "meeting", "not tracked" or
 ///   "not counted", its title as the note, and its button at the end as on
 ///   the timeline, "Add as meeting", "Count for Acme" or "Remove from
-///   tracked time";
+///   tracked time", or "Add", "Count" or "Remove" where those would cut the title;
 /// - the running block: its workspace, "running", "paused" or "on a
 ///   break", and the time left as the note;
 /// - a planned block: a dashed dot, "planned" or "missed", its project or
@@ -56,8 +56,19 @@ struct DayListRow: View {
             (note ?? Text(verbatim: ""))
                 .lineLimit(1)
                 .foregroundStyle(Color.muted)
-            Spacer(minLength: 0)
-            adding
+                // A meeting's title comes before its button, as on the timeline.
+                .layoutPriority(2)
+            if let adding {
+                // The button says "Add", "Count" or "Remove" where its whole words would cut the title.
+                ViewThatFits(in: .horizontal) {
+                    adding
+                    adding.compact
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .layoutPriority(1)
+            } else {
+                Spacer(minLength: 0)
+            }
         }
         .frame(minHeight: 30)
     }
