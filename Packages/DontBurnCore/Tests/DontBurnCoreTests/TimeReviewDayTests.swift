@@ -258,6 +258,39 @@ private extension ReviewDesk {
     #expect(review.dayLine == .toSend(wholeMinutes(90)))
 }
 
+@Test func `an added meeting's entry is offered Log to on its block's issue, and only its meeting a step`() throws {
+    let desk = try ReviewDesk()
+    let engine = desk.issues.engine
+    let review = meetingEvent(20, 40)
+    try engine.start(desk.acme, minutes: 60, project: desk.webShop, issue: issue412, rhythm: .none, at: nine)
+    try engine.take(review, in: desk.acme.id, at: at(50))
+    try engine.end(at: at(55))
+    let choices = desk.issues.desk.calendars
+    let timeline = try DayTimeline(
+        day: nine, entries: DayLog(day: nine, in: desk.context, now: at(70), calendar: prague).items,
+        meetings: MeetingDay(nine, in: prague, events: [review], choices: choices), choices: choices,
+        in: desk.context, now: at(70), calendar: prague,
+    )
+
+    // The day view draws a meeting's menu from its offer and an entry's from its log, so no item has both.
+    let lines = try timeline.items.map { item in
+        switch item.kind {
+        case let .meeting(meeting):
+            "meeting \(meeting.title): \(item.offer.map(offerLine) ?? "none")"
+        case let .entry(entry):
+            try "\(entry.entry.kind) \(item.offer == nil ? "no step" : "a step"): \(desk.logLine(entry.entry))"
+        case .runningBlock:
+            "running"
+        }
+    }
+    #expect(lines == [
+        "work no step: ACM-412 not logged",
+        "meeting Design review: remove - [] added",
+        "meeting no step: ACM-412 not logged",
+        "work no step: ACM-412 not logged",
+    ])
+}
+
 // MARK: - Time review narrowed to one row
 
 @Test func `narrowed to a row, the review holds only it, under its workspace and project, and totals it`() throws {
