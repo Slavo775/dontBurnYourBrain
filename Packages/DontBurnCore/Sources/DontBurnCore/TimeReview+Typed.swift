@@ -1,6 +1,6 @@
 import Foundation
 
-// The hours he types over a row's number for the tracker.
+// What he types over a row's number and comment for the tracker.
 
 public extension TimeReview {
     /// The time `text` names as `h:mm` or as whole hours, such as `3:15` or
@@ -20,5 +20,17 @@ public extension TimeReview {
     static func change(typed text: String, over shown: TimeInterval) -> TimeInterval? {
         guard let time = time(typed: text), time != held(shown) else { return nil }
         return time
+    }
+}
+
+extension TimeReview {
+    /// The comment `text`, typed over the notes a row `offered`, keeps as
+    /// his own: `text` cut to ``commentLimit``, or none, an empty text, when
+    /// that is `offered`. So the offered notes never become his own by
+    /// themselves, as when the field writes its text back with no key
+    /// pressed, and the row keeps following its entries' notes.
+    static func comment(typed text: String, over offered: String) -> String {
+        let comment = capped(text)
+        return comment == offered ? "" : comment
     }
 }

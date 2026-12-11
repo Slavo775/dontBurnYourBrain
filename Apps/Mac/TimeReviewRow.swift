@@ -203,6 +203,10 @@ struct ReviewRow: View {
     }
 
     /// His comment, kept as he types and cut to what the tracker takes.
+    /// The field writes its text back as the focus comes and goes, with no
+    /// key pressed. Keeping the notes the row offers keeps nothing, so that
+    /// is no change, and every key still reaches the store: a guard here
+    /// would compare with a row that has not caught up with fast typing.
     private var comment: Binding<String> {
         Binding(get: { row.comment }, set: { text in save { try row.keep(comment: text, in: context) } })
     }

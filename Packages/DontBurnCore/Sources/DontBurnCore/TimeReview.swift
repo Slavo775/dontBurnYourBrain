@@ -46,7 +46,7 @@ public struct TimeReview {
         public let ownTime: TimeInterval?
         /// His comment for the tracker, or, while the row was never sent and
         /// he wrote none, the notes of its work entries, see
-        /// ``TimeReview/prefill(from:)``.
+        /// ``TimeReview/prefill(from:push:)``.
         public let comment: String
         /// Whether he left the row out.
         public let isLeftOut: Bool
@@ -244,7 +244,7 @@ extension TimeReview.Row {
     /// With no items and nothing accepted, the row of a worklog whose time is
     /// gone, it goes with what was sent until he changes it, so nothing
     /// changes in the tracker by itself. A row with no comment of his offers
-    /// its entries' notes, see ``TimeReview/prefill(from:)``, until its push
+    /// its entries' notes, see ``TimeReview/prefill(from:push:)``, until its push
     /// holds a worklog, or may, so nothing sent turns changed when a note
     /// changes. A push that only keeps why a try failed holds none. Sending
     /// keeps what it sent as his comment.
@@ -271,8 +271,7 @@ extension TimeReview.Row {
             : min(TimeReview.rounded(time.tracked, toStep: stepMinutes) + (proposed ?? 0), TimeReview.maximumTime)
         ownTime = change?.minutes.map { TimeInterval($0 * 60) }
         let own = change?.comment ?? ""
-        let holdsWorklog = push.map { $0.worklogID != nil || $0.isOutcomeUnknown } ?? false
-        comment = own.isEmpty && !holdsWorklog ? TimeReview.prefill(from: items) : own
+        comment = own.isEmpty ? TimeReview.prefill(from: items.map(\.entry), push: push) : own
         isLeftOut = change?.isLeftOut ?? false
         self.day = day
         entries = items.map(\.entry)
@@ -290,10 +289,12 @@ public extension TimeReview.Row {
         try change(in: context) { $0.minutes = Int(TimeReview.held(time) / 60) }
     }
 
-    /// Keeps `comment` as his comment for the tracker, cut to
-    /// ``TimeReview/commentLimit``, and saves it.
+    /// Keeps `comment` as his comment for the tracker, as
+    /// ``TimeReview/comment(typed:over:)`` says over the notes the row
+    /// offers, and saves it.
     func keep(comment: String, in context: ModelContext) throws {
-        try change(in: context) { $0.comment = TimeReview.capped(comment) }
+        let own = TimeReview.comment(typed: comment, over: TimeReview.prefill(from: entries, push: push))
+        try change(in: context) { $0.comment = own }
     }
 
     /// Keeps whether he left the row out, and saves it.
