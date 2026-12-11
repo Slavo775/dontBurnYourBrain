@@ -57,7 +57,7 @@ extension AlertCenter {
 
     /// The identifier of the notification of the planned block `id`, named
     /// after the bundle identifier. A UUID's text is plain, so it is safe.
-    private static func identifier(ofBlock id: UUID) -> String {
+    static func identifier(ofBlock id: UUID) -> String {
         "\(AlertKind.plannedBlockDue.identifier).\(id.uuidString)"
     }
 
@@ -118,17 +118,21 @@ private extension DueBlockAlert {
 }
 
 /// Shows a notification as a banner even while the app is in front, and
-/// hands a session notification's Focus and a planned block's Start on.
+/// hands a session notification's Focus, a planned block's Start and the
+/// Undo of a start by the plan on.
 final class ForegroundPresenter: NSObject, UNUserNotificationCenterDelegate, Sendable {
     private let focus: @MainActor @Sendable (AgentSession.ID) -> Void
     private let start: @MainActor @Sendable (UUID) -> Void
+    private let undo: @MainActor @Sendable (UUID) -> Void
 
     init(
         focus: @escaping @MainActor @Sendable (AgentSession.ID) -> Void,
         start: @escaping @MainActor @Sendable (UUID) -> Void,
+        undo: @escaping @MainActor @Sendable (UUID) -> Void,
     ) {
         self.focus = focus
         self.start = start
+        self.undo = undo
     }
 
     func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
@@ -138,14 +142,21 @@ final class ForegroundPresenter: NSObject, UNUserNotificationCenterDelegate, Sen
             guard let id = info[AlertCenter.sessionKey] as? String, AgentSession.isPlainID(id) else { return }
             await focus(id)
         case AlertCenter.startAction:
-            // A UUID's text is 36 characters, so nothing longer is read.
-            guard let text = info[AlertCenter.blockKey] as? String, text.utf8.count == 36,
-                  let id = UUID(uuidString: text)
-            else { return }
+            guard let id = Self.block(in: info) else { return }
             await start(id)
+        case AlertCenter.undoAction:
+            guard let id = Self.block(in: info) else { return }
+            await undo(id)
         default:
             return
         }
+    }
+
+    /// The planned block's id a notification carries, or `nil`. A UUID's
+    /// text is 36 characters, so nothing longer is read.
+    private static func block(in info: [AnyHashable: Any]) -> UUID? {
+        guard let text = info[AlertCenter.blockKey] as? String, text.utf8.count == 36 else { return nil }
+        return UUID(uuidString: text)
     }
 
     func userNotificationCenter(

@@ -31,6 +31,8 @@ struct DontBurnApp: App {
     @State private var outsideCommands: OutsideCommands
     /// The working day's hours, the countdown's, which Today and Settings share.
     @State private var workingHours: WorkingHoursSetting
+    /// The setting "Start planned blocks", the countdown's, which Settings shows.
+    @State private var startPlanned: StartPlannedSetting
 
     /// The open store, or `nil` when it could not be opened.
     private let container: ModelContainer?
@@ -54,6 +56,7 @@ struct DontBurnApp: App {
         )
         _awaySettings = State(initialValue: awaySettings)
         _workingHours = State(initialValue: countdown.workingHours)
+        _startPlanned = State(initialValue: countdown.planStarts.setting)
         let trackers = Self.trackers(sampleData: sampleData, container: container)
         _trackers = State(initialValue: trackers)
         let (sessions, outsideCommands) = Self.startSessions(sample: sampleSessions, now: now, countdown: countdown)
@@ -85,8 +88,9 @@ struct DontBurnApp: App {
     /// The countdown of this launch over `container` and `calendars`, at
     /// `now`, with the sample timer's `scenario`, and the settings of its
     /// question about time away. The sample data keeps its breaks, its break
-    /// notes, the question's settings and the working hours in memory, so a
-    /// run with it leaves nothing in the defaults.
+    /// notes, the question's settings, the working hours and the setting
+    /// "Start planned blocks" in memory, so a run with it leaves nothing in
+    /// the defaults. `-DontBurnStartPlanned` sets that setting for one launch.
     private static func countdown(
         container: ModelContainer?, calendars: CalendarConnection?, scenario: TimerScenario?, now: Date,
         sampleData: Bool,
@@ -97,6 +101,14 @@ struct DontBurnApp: App {
             thresholdMinutes: launchArgument("DontBurnAwayMinutes").flatMap(AwayStandIn.thresholdMinutes(from:)),
         )
         let idleCycle = launchArgument("DontBurnSimulatedIdle").flatMap(AwayStandIn.idleCycle(from:))
+        let idleTime: any IdleTimeReading = idleCycle.map { SimulatedIdleTime(launch: .now, cycle: $0) }
+            ?? SystemIdleTime()
+        let startPlanned = StartPlannedSetting(
+            defaults: defaults,
+            launchValue: AutoStart.Setting(launchArgument: launchArgument("DontBurnStartPlanned")),
+        )
+        // A frozen clock notices no time away, so the plan's starts take him as here since the launch.
+        let presence = fixedTime == nil ? Presence(idleTime: idleTime, threshold: { awaySettings.threshold }) : nil
         let countdown = Countdown(
             container: container, fixedTime: fixedTime, calendars: calendars,
             alerts: AlertCenter(),
@@ -104,8 +116,9 @@ struct DontBurnApp: App {
             idleBreak: scenario?.idleBreak(at: now),
             breakNotes: sampleData ? SampleData.breakNotes : [],
             awaySettings: awaySettings,
-            idleTime: idleCycle.map { SimulatedIdleTime(launch: .now, cycle: $0) } ?? SystemIdleTime(),
+            idleTime: idleTime,
             timeAway: scenario?.timeAway(at: now), meetingQuestion: scenario?.meetingQuestion(at: now),
+            planStarts: PlanStarts(setting: startPlanned, presence: presence),
         )
         return (countdown, awaySettings)
     }
@@ -206,7 +219,8 @@ struct DontBurnApp: App {
     /// a stand-in login item, a session switcher shown at launch, a terminal
     /// or editor that reads as not installed, a stand-in for Trello's or
     /// Jira's API, sample trackers that fail or never answer, a hook channel
-    /// opened on the sample data, or a sample Out of office.
+    /// opened on the sample data, a sample Out of office, or a setting
+    /// "Start planned blocks" that is not stored.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
             UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String
@@ -326,6 +340,7 @@ struct DontBurnApp: App {
                 commandBarShortcut: statusItem.commandBar?.shortcut, switcherShortcut: sessionSwitcher.shortcut,
                 alerts: statusItem.alerts, trackers: trackers, outsideCommands: outsideCommands,
                 proposals: sessions?.proposals, navigation: settings, workingHours: workingHours,
+                startPlanned: startPlanned,
             )
         }
     }

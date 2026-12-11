@@ -7,7 +7,8 @@ import SwiftData
 ///
 /// A snapshot, like ``DayPlan``: read it again after a change. It only
 /// tells and asks. A start goes through ``TimerEngine/start(planned:at:)``,
-/// for a block or a break, when the user asks. Nothing is stored but a
+/// for a block or a break, when the user asks, or by itself when his
+/// setting says so, see ``AutoStart``. Nothing is stored but a
 /// break's mark that it was started: due, the moment of an announcement and
 /// whether it was made are derived from the plan, the meetings that count
 /// and the time off at each moment. A planned break that was started is
@@ -187,10 +188,14 @@ public struct DuePlan {
 
     /// Whether a block was announced after `then`, the latest settle before,
     /// and by ``now``, and is still due, so its sound plays. A moment more
-    /// than ``AlertKind/maximumSoundDelay`` before ``now`` plays none.
-    public func isAnnounced(since then: Date) -> Bool {
+    /// than ``AlertKind/maximumSoundDelay`` before ``now`` plays none, and
+    /// neither does the item `waiting`, which waits for the user's return to
+    /// start by itself, see ``AutoStart``: its start plays it.
+    public func isAnnounced(since then: Date, except waiting: UUID? = nil) -> Bool {
         let earliest = max(then, now.addingTimeInterval(-AlertKind.maximumSoundDelay))
-        return announcements.contains { $0.date > earliest && $0.date <= now && now < $0.planned.end }
+        return announcements.contains {
+            $0.block != waiting && $0.date > earliest && $0.date <= now && now < $0.planned.end
+        }
     }
 
     /// The next moment after `moment` when what the plan offers or announces
