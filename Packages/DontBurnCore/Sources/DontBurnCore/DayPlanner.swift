@@ -256,9 +256,10 @@ public extension TimerEngine {
     /// instant, and the planned block itself becomes the running block.
     ///
     /// Its start moves to the real start, `now` or after the latest timer
-    /// entry when the clock moved back, and it keeps its planned minutes, so
-    /// its length counts from there. The plan as it stood right before is
-    /// kept in ``SchemaV9/TimeBlock/keptPlannedStart`` and
+    /// entry when the clock moved back, and its length counts from there, as
+    /// ``PlannedLength`` says at that start: its planned minutes, or, started
+    /// late after a pause, only until its planned end. The plan as it stood
+    /// right before is kept in ``SchemaV9/TimeBlock/keptPlannedStart`` and
     /// ``SchemaV9/TimeBlock/keptPlannedMinutes``, which nothing changes
     /// after, so History compares it. A work entry starts with its project,
     /// issue and note. A block with a preset copies the preset as it is now, and one
@@ -274,10 +275,16 @@ public extension TimerEngine {
         guard block.plannedMinutes > 0 else { throw TimerEngineError.invalidMinutes }
         try settle(at: now)
         let start = try endRunning(at: now)
+        // Read after whatever ran ended at the start, so a switch from work is no pause.
+        let length = try PlannedLength(
+            plannedStart: block.plannedStart, plannedMinutes: block.plannedMinutes, startingAt: start,
+            lastWorked: PlannedLength.lastWorked(before: start, in: context),
+        )
         block.state = .running
         block.keptPlannedStart = block.plannedStart
         block.keptPlannedMinutes = block.plannedMinutes
         block.plannedStart = start
+        block.plannedMinutes = length.minutes
         if let preset = block.focusPreset {
             block.follow(preset)
         }

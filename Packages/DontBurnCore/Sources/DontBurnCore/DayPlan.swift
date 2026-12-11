@@ -116,6 +116,11 @@ public struct DayPlan {
     /// The running block's workspace, whose planned time counts ``running``,
     /// or `nil` when no block runs.
     public let runningWorkspace: Workspace?
+    /// The meeting slots that count the day's meetings toward a workspace's
+    /// plan, which the summary reads. Never in ``blocks``: a slot is never
+    /// due, missed, in the way or offered, and takes the meeting's time,
+    /// which ``day`` holds already.
+    public let meetingSlots: MeetingSlots
     let context: ModelContext
 
     /// The plan of `day`, read from `context` as it stands at `now`.
@@ -146,6 +151,7 @@ public struct DayPlan {
             DateInterval(start: block.plannedStart, end: max(block.plannedStart, engine.plannedEnd(of: block, at: now)))
         }
         runningWorkspace = runningBlock?.workspace
+        meetingSlots = try MeetingSlots(day, in: context)
         self.day = day
         self.now = now
         self.context = context

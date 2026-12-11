@@ -8,7 +8,10 @@ import SwiftUI
 /// day hatched, see ``OffHoursView``, and a line at now. It
 /// opens scrolled to an hour before now. Edit, Split and Delete stay in the
 /// list. A meeting that is over and not tracked says so, with "Add as
-/// meeting", which asks for a workspace when its calendar has none.
+/// meeting", one that has not started offers "Count for Acme", each asking
+/// for a workspace when its calendar has none, and one that was added or
+/// counted offers "Remove from tracked time", see ``MeetingOffers``. The
+/// window's ``MeetingActions`` take them, on every day.
 ///
 /// VoiceOver reads the items alone, in time order. With a plan, the day's
 /// planned blocks and breaks and its free time show too, see ``TimelinePlan``. A past
@@ -16,15 +19,13 @@ import SwiftUI
 struct TodayTimeline: View {
     let timeline: DayTimeline
     let now: Date
-    /// The workspaces "Add as meeting" offers for a calendar with none.
-    let workspaces: [Workspace]
-    /// Takes a meeting as meeting entries in the workspace with that identifier.
-    let addMeeting: (CalendarEvent, UUID) -> Void
     /// The day's plan, or `nil` for none.
     var plan: TimelinePlan?
     /// A past day's plan, which Today draws behind what was tracked and
-    /// never changes, or `nil`. With it, "Add as meeting" never shows.
+    /// never changes, or `nil`. Its meetings still offer their steps.
     var past: PastPlan?
+
+    @Environment(\.meetingActions) var meetingActions
 
     static let hourHeight: CGFloat = 44
     /// The hours' column, left of the first line: a 38 pt label and its gap.
@@ -33,10 +34,10 @@ struct TodayTimeline: View {
     private static let itemInset: CGFloat = 8
     /// The room above the first line and below the last, for their labels.
     private static let edgeRoom: CGFloat = 16
-    /// The least time a meeting that offers "Add as meeting" is drawn over,
-    /// so its line and its button show however short it is, as Calendar
-    /// draws a short event: the height of a half-hour item.
-    private static let offerSpan: TimeInterval = 30 * 60
+    /// The least time a meeting with a button is drawn over, so its line
+    /// and its button show however short it is, as Calendar draws a short
+    /// event: the height of a half-hour item.
+    static let offerSpan: TimeInterval = 30 * 60
 
     @State private var position = ScrollPosition()
     /// What shows of the day, in its own coordinates, so a chosen item is scrolled into view.
@@ -86,7 +87,7 @@ struct TodayTimeline: View {
 
     /// Scrolls the plan's `item` into view, with room above it, unless it shows already.
     private func reveal(_ item: PlanChoice.Item?) {
-        guard let item, let span = plan?.span(of: item, in: timeline.bounds) else { return }
+        guard let item, let span = plan?.span(of: item, in: timeline.bounds) ?? meetingSpan(of: item) else { return }
         let top = Self.edgeRoom + y(span.start)
         guard top < visible.minY || Self.edgeRoom + y(span.end) > visible.maxY else { return }
         position.scrollTo(y: max(top - Self.hourHeight / 2, 0))
@@ -115,9 +116,14 @@ struct TodayTimeline: View {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 let slot = slot(from: item.start, to: ends[index], in: places[index], width: itemWidth(index))
                 let elapsed = elapsed(of: item)
+                let adding = adding(item)
+                let isChosen = isChosen(item)
                 TimelineItemView(
-                    item: item, status: status(of: item), elapsed: elapsed, height: slot.height, adding: adding(item),
+                    item: item, status: status(of: item), elapsed: elapsed, height: slot.height, adding: adding,
+                    isSelected: isSelected(item),
                 )
+                .overlay { FocusOutline(isFocused: isChosen, height: slot.height) }
+                .meetingMenu(adding)
                 .frame(width: slot.width, height: slot.height)
                 .offset(x: slot.minX, y: slot.minY)
                 // A running item whose text has no room on either side of now covers the line,
@@ -183,20 +189,6 @@ struct TodayTimeline: View {
         }
     }
 
-    /// "Add as meeting" for a meeting that is not tracked, or `nil`, as on a
-    /// past day's plan, which Today shows read-only.
-    private func adding(_ item: DayTimeline.Item) -> AddMeeting? {
-        guard past == nil, item.isNotTracked, case let .meeting(meeting) = item.kind else { return nil }
-        return AddMeeting(workspace: item.workspace, workspaces: workspaces) { addMeeting(meeting, $0) }
-    }
-
-    /// Where the item is drawn to: its end, or for a meeting that offers "Add
-    /// as meeting", at least ``offerSpan`` after its start, within the day.
-    private func drawnEnd(of item: DayTimeline.Item) -> Date {
-        guard item.isNotTracked else { return item.end }
-        return max(item.end, min(item.start.addingTimeInterval(Self.offerSpan), timeline.bounds.end))
-    }
-
     /// How far the running block reaches above now, which the prototype
     /// draws stronger. Zero for the others.
     private func elapsed(of item: DayTimeline.Item) -> CGFloat {
@@ -256,7 +248,7 @@ private func timelinePreview() -> some View {
         )
     }
     return timeline.map {
-        TodayTimeline(timeline: $0, now: now, workspaces: [], addMeeting: { _, _ in }).frame(width: 650, height: 500)
+        TodayTimeline(timeline: $0, now: now).frame(width: 650, height: 500)
     }
 }
 

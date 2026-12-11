@@ -7,8 +7,10 @@ import SwiftUI
 /// and its timeline words in Kind, so planned and done never look alike:
 ///
 /// - a meeting: a grey dot, its workspace or "no workspace", "meeting",
-///   "not tracked" or "not counted", its title as the note, and "Add as
-///   meeting" at the end where the timeline has it;
+///   "not tracked", "not counted", or "counted" once a meeting slot counts
+///   it in its workspace's plan, its title as the note, and its button at the end as on
+///   the timeline, "Add as meeting", "Count for Acme" or "Remove from
+///   tracked time", or "Add", "Count" or "Remove" where those would cut the title;
 /// - the running block: its workspace, "running", "paused" or "on a
 ///   break", and the time left as the note;
 /// - a planned block: a dashed dot, "planned" or "missed", its project or
@@ -24,7 +26,7 @@ import SwiftUI
 struct DayListRow: View {
     let row: DayList.Row
     let now: Date
-    /// "Add as meeting" at the row's end, or `nil`.
+    /// A meeting's button at the row's end, Add, Count or Remove, or `nil`.
     let adding: AddMeeting?
 
     var body: some View {
@@ -54,8 +56,19 @@ struct DayListRow: View {
             (note ?? Text(verbatim: ""))
                 .lineLimit(1)
                 .foregroundStyle(Color.muted)
-            Spacer(minLength: 0)
-            adding
+                // A meeting's title comes before its button, as on the timeline.
+                .layoutPriority(2)
+            if let adding {
+                // The button says "Add", "Count" or "Remove" where its whole words would cut the title.
+                ViewThatFits(in: .horizontal) {
+                    adding
+                    adding.compact
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .layoutPriority(1)
+            } else {
+                Spacer(minLength: 0)
+            }
         }
         .frame(minHeight: 30)
     }
@@ -100,12 +113,13 @@ struct DayListRow: View {
         }
     }
 
-    /// The name in the Workspace column: the workspace's, a break's, or "Free".
+    /// The name in the Workspace column: the workspace's, a break's, or
+    /// "Free". A counted meeting names the workspace whose plan counts it.
     @ViewBuilder
     private var name: some View {
         switch row.kind {
         case let .item(item):
-            if let workspace = item.workspace {
+            if let workspace = item.offer?.countedFor ?? item.workspace {
                 Text(verbatim: workspace.name.shownName)
                     .foregroundStyle(Color.ink)
             } else {
@@ -139,7 +153,10 @@ struct DayListRow: View {
                 if item.isNotTracked {
                     return Text("not tracked")
                 }
-                return item.isCounted ? Text("meeting") : Text("not counted")
+                if !item.isCounted {
+                    return Text("not counted")
+                }
+                return item.offer?.countedFor == nil ? Text("meeting") : Text("counted")
             case .entry:
                 return nil
             case let .runningBlock(_, status):

@@ -18,7 +18,8 @@ public extension DayPlan {
         /// Without the hours left out of ``target``, so it never exceeds it.
         /// "Planned 6:00 of 8:00" reads it against ``target``.
         public let planned: TimeInterval
-        /// The time the meetings that count take.
+        /// The time the meetings that count take, but those a meeting slot
+        /// counts in a workspace's plan, see ``DayPlan/meetingSlots``.
         public let meetings: TimeInterval
         /// The planned and done time of each workspace that has either,
         /// the running block's time too: active ones in their order, then
@@ -42,7 +43,8 @@ public extension DayPlan {
     struct WorkspaceTime: Identifiable {
         /// The workspace, archived or not.
         public let workspace: Workspace
-        /// The time its planned blocks take, missed ones included, and its
+        /// The time its planned blocks take, missed ones included, the
+        /// meetings its meeting slots count, at their current times, and its
         /// running block from its start to its planned end, as ``DayPlan/running``
         /// gives it. The running block's tracked work also counts as done, and
         /// a block that ended counts only as done.
@@ -76,14 +78,15 @@ public extension DayPlan {
         var workspaces: [PersistentIdentifier: Workspace] = [:]
         var planned: [PersistentIdentifier: [DateInterval]] = [:]
         var done: [PersistentIdentifier: [DateInterval]] = [:]
-        for block in blocks {
-            guard let workspace = block.workspace else { continue }
-            workspaces[workspace.persistentModelID] = workspace
-            planned[workspace.persistentModelID, default: []].append(block.plannedInterval)
-        }
+        let meetingTimes = meetingTimes
+        var plannedTimes = blocks.compactMap { block in block.workspace.map { ($0, block.plannedInterval) } }
         if let running, let workspace = runningWorkspace {
+            plannedTimes.append((workspace, running))
+        }
+        plannedTimes += meetingTimes.counted
+        for (workspace, time) in plannedTimes {
             workspaces[workspace.persistentModelID] = workspace
-            planned[workspace.persistentModelID, default: []].append(running)
+            planned[workspace.persistentModelID, default: []].append(time)
         }
         for entry in try workEntries(touching: doneWindows) {
             guard let workspace = entry.workspace else { continue }
@@ -112,13 +115,29 @@ public extension DayPlan {
         return Summary(
             target: counted.reduce(0) { $0 + $1.duration },
             planned: coveredTime(by: covered, within: counted),
-            meetings: coveredTime(by: day.busy, within: windows),
+            meetings: coveredTime(by: meetingTimes.others, within: windows),
             workspaces: times,
             unplanned: windows.flatMap(gaps(in:)).flatMap { Self.stretches(of: $0, outside: offTimes) }
                 .reduce(0) { $0 + $1.duration },
             breaks: Self.covered(by: breaks.map(\.plannedInterval), within: day.bounds),
             outsideHours: coveredTime(by: blockTimes, within: Self.stretches(of: day.bounds, outside: windows)),
         )
+    }
+
+    /// The times of the day's meetings, each whole: those a meeting slot
+    /// counts in a workspace's plan, with the workspace, and the others.
+    private var meetingTimes: (counted: [(Workspace, DateInterval)], others: [DateInterval]) {
+        var counted: [(Workspace, DateInterval)] = []
+        var others: [DateInterval] = []
+        for meeting in day.meetings {
+            let time = DateInterval(start: meeting.start, end: max(meeting.start, meeting.end))
+            if let workspace = meetingSlots.workspace(for: meeting) {
+                counted.append((workspace, time))
+            } else {
+                others.append(time)
+            }
+        }
+        return (counted, others)
     }
 
     /// The work entries that lie at least partly inside any of `windows`, running ones included.

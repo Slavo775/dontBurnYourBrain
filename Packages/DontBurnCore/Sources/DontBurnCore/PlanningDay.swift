@@ -119,6 +119,9 @@ public struct PlanningDay {
     public let workingStretches: [DateInterval]
     /// The active workspaces, in their order.
     public let workspaces: [Workspace]
+    /// What each meeting that counts offers at ``DayPlan/now``, which the
+    /// timeline's keys reach, see ``PlanChoice``.
+    public let meetingOffers: MeetingOffers
     /// The day's time off, without what he worked anyway.
     let timeOff: TimeOffDay
     /// The day's hours, for a workspace without its own.
@@ -134,6 +137,7 @@ public struct PlanningDay {
         self.timeOff = timeOff
         self.workingHours = workingHours
         workspaces = try WorkspaceRoster(context: context).activeWorkspaces()
+        meetingOffers = try MeetingOffers(timeOff, in: context, now: now)
         workingStretches = timeOff.workingTime(during: workingHours)
         workingDay = plan.clipped(workingHours.span(of: timeOff.workingDay(of: nil, during: workingHours), on: day))
     }

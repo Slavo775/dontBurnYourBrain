@@ -60,6 +60,16 @@
         }
       }
     },
+    "%@ from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@ to %3$@"
+          }
+        }
+      }
+    },
     "%@ from %@ to %@, %@" : {
       "localizations" : {
         "en" : {
@@ -143,6 +153,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ needs you, %2$@"
+          }
+        }
+      }
+    },
+    "%@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@"
           }
         }
       }
@@ -315,6 +335,16 @@
     },
     "%@, running" : {
 
+    },
+    "%@, until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, until %2$@"
+          }
+        }
+      }
     },
     "%@, you %@, to log %@, %@" : {
       "localizations" : {
@@ -760,6 +790,9 @@
     "Add as meeting in %@" : {
 
     },
+    "Add as meeting in which workspace?" : {
+
+    },
     "Add block…" : {
 
     },
@@ -827,6 +860,9 @@
 
     },
     "Another file stands at this path since the install, so another app may have written it." : {
+
+    },
+    "Any time it took from a block becomes work in that block again. The calendar does not change." : {
 
     },
     "Anywhere in the tracker" : {
@@ -1070,6 +1106,21 @@
 
     },
     "Copy the text for your assistant" : {
+
+    },
+    "Count" : {
+
+    },
+    "Count for %@" : {
+
+    },
+    "Count for which workspace?" : {
+
+    },
+    "Count for…" : {
+
+    },
+    "Counted for %@" : {
 
     },
     "Create a preset" : {
@@ -1400,6 +1451,9 @@
     "Meeting" : {
 
     },
+    "Meeting actions" : {
+
+    },
     "Meeting from %@ to %@, %@" : {
       "localizations" : {
         "en" : {
@@ -1426,6 +1480,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Meeting from %1$@ to %2$@, %3$@, %4$@, not counted"
+          }
+        }
+      }
+    },
+    "Meeting from %@ to %@, %@, counted for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Meeting from %1$@ to %2$@, %3$@, counted for %4$@"
           }
         }
       }
@@ -1776,6 +1840,9 @@
     "Page" : {
 
     },
+    "Part of it was already sent as a worklog, and nothing is taken back from the tracker." : {
+
+    },
     "Paste the token" : {
 
     },
@@ -1927,6 +1994,15 @@
 
     },
     "Remove break" : {
+
+    },
+    "Remove from tracked time" : {
+
+    },
+    "Remove from tracked time?" : {
+
+    },
+    "Remove from tracked time…" : {
 
     },
     "Remove this account" : {
@@ -2214,12 +2290,35 @@
     "Start now" : {
 
     },
+    "Start now runs %@." : {
+
+    },
+    "Start the planned %@ block %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start the planned %1$@ block %2$@"
+          }
+        }
+      }
+    },
     "Start the planned %@ block for %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "Start the planned %1$@ block for %2$@"
+          }
+        }
+      }
+    },
+    "Start the planned %@ block until %@, %@ of %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start the planned %1$@ block until %2$@, %3$@ of %4$@, %5$@"
           }
         }
       }
@@ -2912,6 +3011,9 @@
     "changed, tracker has %@" : {
 
     },
+    "counted" : {
+
+    },
     "cut" : {
 
     },
@@ -2925,6 +3027,9 @@
 
     },
     "due now, since %@" : {
+
+    },
+    "due now, until %@" : {
 
     },
     "failed" : {
@@ -3041,6 +3146,9 @@
     "not tracked" : {
 
     },
+    "not tracked any longer" : {
+
+    },
     "nothing changes" : {
 
     },
@@ -3146,12 +3254,42 @@
     "until %@" : {
 
     },
+    "until %@, %@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "until %1$@, %2$@ of %3$@"
+          }
+        }
+      }
+    },
     "“%@” already belongs to %@." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "“%1$@” already belongs to %2$@."
+          }
+        }
+      }
+    },
+    "“%@” from %@ to %@ in %@ is not tracked any longer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” from %2$@ to %3$@ in %4$@ is not tracked any longer."
+          }
+        }
+      }
+    },
+    "“%@” from %@ to %@ is not tracked any longer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” from %2$@ to %3$@ is not tracked any longer."
           }
         }
       }

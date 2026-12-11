@@ -90,6 +90,11 @@ public struct DayList {
         /// The form of a new item opens, as Return on chosen free time does
         /// on the timeline. Once it is added, its row is chosen, see ``rowID(of:)``.
         case add(NewPlanItem)
+        /// The meeting's step, as Return and Delete take it on the timeline,
+        /// see ``PlanChoice``: added or counted in the offer's workspace, or
+        /// in one asked for when it has none, or removed from tracked time
+        /// after one confirmation. The row stays chosen.
+        case meeting(MeetingStep, MeetingOffer)
     }
 
     /// The day, from its midnight to the next.
@@ -151,11 +156,17 @@ public struct DayList {
     }
 
     /// What `intent` does with the row `id`, or `nil` when it does nothing:
-    /// with no row chosen, on a meeting, the running block, time off or a
-    /// past day's plan, as on their timeline, and Delete on an entry of the
-    /// running block, which takes only a note, see ``EntryEditor/isNoteOnly(_:)``.
+    /// with no row chosen, on the running block, time off or a past day's
+    /// plan, as on their timeline, and Delete on an entry of the running
+    /// block, which takes only a note, see ``EntryEditor/isNoteOnly(_:)``. On
+    /// a meeting, on any day, Return takes its offer's
+    /// ``MeetingOffer/stepOnReturn`` and Delete its ``MeetingOffer/stepOnDelete``,
+    /// as on the timeline, and nothing else does anything.
     public func action(_ intent: Intent, on id: Row.ID?) -> Action? {
         guard let row = rows.first(where: { $0.id == id }) else { return nil }
+        if let offer = meetingOffer(on: row) {
+            return Self.action(intent, on: offer)
+        }
         switch (row.kind, intent) {
         case let (.item(item), .open):
             guard case let .entry(entry) = item.kind else { return nil }
@@ -187,13 +198,23 @@ public struct DayList {
         return entry.entry
     }
 
-    /// The meeting `row` offers to add as meeting entries: a meeting that is
-    /// over and not tracked, see ``DayTimeline/Item/isNotTracked``, on a day
-    /// that can be planned. A past day offers none, as its timeline does not.
-    public func meetingToAdd(on row: Row) -> CalendarEvent? {
-        guard canPlan, case let .item(item) = row.kind, item.isNotTracked, case let .meeting(meeting) = item.kind
-        else { return nil }
-        return meeting
+    /// What `intent` takes on a meeting that offers `offer`, as on the timeline.
+    private static func action(_ intent: Intent, on offer: MeetingOffer) -> Action? {
+        switch intent {
+        case .open: offer.stepOnReturn.map { .meeting($0, offer) }
+        case .remove: offer.stepOnDelete.map { .meeting($0, offer) }
+        case .addBreak: nil
+        }
+    }
+
+    /// What the meeting `row` offers, its button, menu and keys, as on its
+    /// timeline, see ``DayTimeline/Item/offer``: on any day, a past one too,
+    /// "Add as meeting", "Count for Acme" or "Remove from tracked time".
+    /// `nil` for another row and for a meeting that offers nothing, such as
+    /// one under way or not counted, and with no calendar there is none.
+    public func meetingOffer(on row: Row) -> MeetingOffer? {
+        guard case let .item(item) = row.kind, case .meeting = item.kind, item.offer?.step != nil else { return nil }
+        return item.offer
     }
 
     /// The row chosen once `action`, taken on the row `id`, starts: none

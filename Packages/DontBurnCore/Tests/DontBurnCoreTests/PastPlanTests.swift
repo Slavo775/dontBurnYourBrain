@@ -9,15 +9,16 @@ import Testing
 // desk's own workspaces, with no meeting on the day.
 
 /// Monday as it happened. Acme worked 9:00–9:30 with no block, and sat in a
-/// meeting entry 10:00–10:30. Acme's block, planned 11:00 for 60 minutes, was
-/// started late at 11:15, lengthened by 15 minutes and ran to 12:30. Globex's
+/// meeting entry 10:30–11:00. Acme's block, planned 11:00 for 60 minutes, was
+/// started late at 11:15, straight after that meeting, so it kept its 60
+/// minutes, was lengthened by 15 minutes and ran to 12:30. Globex's
 /// block, planned 15:00 for 45 minutes, was never started. Personal's, planned
 /// 16:30 for 30 minutes, was removed during the day. Globex worked 13:00–13:30
 /// in a block started by hand, and Acme took a break 13:40–13:50 with no block.
 private func pastMonday() throws -> Desk {
     let desk = try Desk()
     try insert(desk.context, desk.acme, monday(9), monday(9, 30))
-    try insert(desk.context, desk.acme, monday(10), monday(10, 30), kind: .meeting)
+    try insert(desk.context, desk.acme, monday(10, 30), monday(11), kind: .meeting)
     let late = try desk.add(desk.acme, monday(11), 60)
     try desk.add(desk.globex, monday(15), 45)
     let removed = try desk.add(desk.personal, monday(16, 30), 30)
@@ -66,12 +67,13 @@ func comparisonLines(_ comparison: PlanComparison) -> [String] {
 
     try desk.engine.start(planned: block, at: monday(11, 40))
 
+    // Started late with no work before, it runs only to its planned end at 12:15, and the plan is kept whole.
     #expect(block.keptPlannedStart == monday(11, 30))
     #expect(block.keptPlannedMinutes == 45)
-    #expect(blockLine(block) == "Acme 11:40+45")
+    #expect(blockLine(block) == "Acme 11:40+35")
     try desk.engine.extend(by: 15, at: monday(12))
     try desk.engine.end(at: monday(12, 20))
-    #expect(blockLine(block) == "Acme 11:40+60")
+    #expect(blockLine(block) == "Acme 11:40+50")
     let reread = try #require(try blocks(desk.restarted().context).first)
     #expect(reread.keptPlannedStart == monday(11, 30))
     #expect(reread.keptPlannedMinutes == 45)
@@ -179,7 +181,8 @@ func comparisonLines(_ comparison: PlanComparison) -> [String] {
     let plan = try mondayPlan(desk)
 
     #expect(planLines(plan) == ["Acme 7 11:00–7 12:00", "Acme 7 11:30–7 12:30 missed"])
-    #expect(comparisonLines(plan.comparison) == ["Acme 60/90", "unplanned 0"])
+    // Started late with no work before, it ran 11:30–12:00, to its planned end.
+    #expect(comparisonLines(plan.comparison) == ["Acme 30/90", "unplanned 0"])
 }
 
 @Test func `a day compares only once it is over`() throws {

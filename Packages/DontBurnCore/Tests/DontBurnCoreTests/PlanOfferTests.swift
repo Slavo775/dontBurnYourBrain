@@ -262,8 +262,9 @@ private func plannedBlocks(_ context: ModelContext) throws -> [TimeBlock] {
     #expect(running.project?.name == "Web shop")
     #expect(running.issueLink?.key == "ACM-412")
     #expect((running.focusMinutes, running.breakMinutes) == (25, 5))
-    #expect(try engine.settle(at: now).blockTimeLeft == mins(30))
-    // Its 5-minute break would end at the block's end, so it is left out: the panel shows no "break in".
+    // The sample has no work before it, so started 10 minutes late it runs only to its planned end at 16:20.
+    #expect(try engine.settle(at: now).blockTimeLeft == mins(20))
+    // Its 25 minutes of focus outlast the block, so no break fits: the panel shows no "break in".
     #expect(try engine.rhythm(at: now)?.nextBreak == nil)
 }
 

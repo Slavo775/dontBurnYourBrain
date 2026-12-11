@@ -4,9 +4,10 @@ import SwiftData
 import Testing
 
 // Card #175: what Return, Space, a click, Delete and VoiceOver's actions do
-// with a row of Today's list, which row is chosen after, when it offers "Add
-// as meeting", and when a day says it is empty. On the desk's Monday at
-// 12:00 of ``busyMonday()`` unless a test says otherwise.
+// with a row of Today's list, which row is chosen after, and when a day says
+// it is empty. Card #176: what a meeting's row offers on any day, "Add as
+// meeting", "Count for" or "Remove from tracked time", as on its timeline.
+// On the desk's Monday at 12:00 of ``busyMonday()`` unless a test says otherwise.
 
 // MARK: - What the keys, a click and VoiceOver do
 
@@ -48,14 +49,16 @@ import Testing
     ])
 }
 
-@Test func `meetings, time off and the running block are read only, and an unknown row does nothing`() throws {
+@Test func `a meeting not tracked only adds, and time off, the running block and an unknown row do nothing`() throws {
     let (desk, events) = try busyMonday()
     try desk.engine.start(desk.globex, minutes: 30, at: monday(11, 50))
     let list = try plannedList(desk, events)
 
-    for line in [
-        "10:00–11:00 meeting Acme weekly not tracked", "16:30–17:00 off Globex", "11:50–12:20 running Globex",
-    ] {
+    // Return adds it, as on the timeline. Nothing was added, so Delete takes nothing back.
+    #expect(try intentLines(list, on: "10:00–11:00 meeting Acme weekly not tracked") == [
+        "add meeting Acme weekly", "none", "none",
+    ])
+    for line in ["16:30–17:00 off Globex", "11:50–12:20 running Globex"] {
         #expect(try intentLines(list, on: line) == ["none", "none", "none"], "\(line)")
     }
     #expect(list.action(.open, on: nil) == nil)
@@ -71,42 +74,96 @@ import Testing
 
     let list = try pastList(desk)
 
+    // Started late with no work before, the block ran only to its planned end.
     #expect(rowLines(of: list) == [
         "11:00–12:00 planned Acme",
-        "11:15–12:15 entry Acme work",
+        "11:15–12:00 entry Acme work",
         "15:00–15:45 planned Globex missed",
     ])
     #expect(!list.canPlan)
     #expect(try intentLines(list, on: "11:00–12:00 planned Acme") == ["none", "none", "none"])
     #expect(try intentLines(list, on: "15:00–15:45 planned Globex missed") == ["none", "none", "none"])
-    #expect(try intentLines(list, on: "11:15–12:15 entry Acme work") == [
+    #expect(try intentLines(list, on: "11:15–12:00 entry Acme work") == [
         "edit Acme 11:15", "none", "delete Acme 11:15",
     ])
 }
 
-// MARK: - Add as meeting
+// MARK: - Meetings
 
-@Test func `add as meeting is offered on a meeting not tracked today, never on a past day or another row`() throws {
+/// What the meeting row of `list` that `line` names offers, as
+/// ``offerLine(_:)`` writes it, or `none`.
+private func offered(_ list: DayList, on line: String) throws -> String {
+    try list.meetingOffer(on: listRow(list, line)).map { offerLine($0) } ?? "none"
+}
+
+/// Acme planning, a meeting on Tuesday from 10 to 11, the day after the desk's Monday.
+private let tuesdayPlanning = calendarEvent("Acme planning", tuesday(10), tuesday(11))
+
+@Test func `a meeting not tracked offers Add today and on a past day, and no other row offers a step`() throws {
     let (desk, events) = try busyMonday()
     let today = try plannedList(desk, events)
-    let past = try pastList(desk, events, at: monday(12))
-    let meeting = try listRow(today, "10:00–11:00 meeting Acme weekly not tracked")
+    let past = try pastList(desk, events)
+    let meeting = "10:00–11:00 meeting Acme weekly not tracked"
 
-    #expect(today.meetingToAdd(on: meeting)?.title == "Acme weekly")
-    #expect(try past.meetingToAdd(on: listRow(past, "10:00–11:00 meeting Acme weekly not tracked")) == nil)
+    #expect(try offered(today, on: meeting) == "add Acme [Acme Globex Personal]")
+    // The owner's decision: "Add as meeting" works on any past day, as on its timeline.
+    #expect(try offered(past, on: meeting) == "add Acme [Acme Globex Personal]")
+    #expect(try intentLines(past, on: meeting) == ["add meeting Acme weekly", "none", "none"])
     let others = ["9:00–9:30 entry Acme work", "15:00–16:00 planned Acme", "16:30–17:00 off Globex", "12:00–13:00 free"]
     for line in others {
-        #expect(try today.meetingToAdd(on: listRow(today, line)) == nil, "\(line)")
+        #expect(try offered(today, on: line) == "none", "\(line)")
     }
 }
 
-@Test func `a meeting already taken as an entry is offered no more`() throws {
+@Test func `a meeting later today or tomorrow counts on Return, and one under way offers nothing`() throws {
     let (desk, events) = try busyMonday()
-    let meeting = try #require(desk.day(events).meetings.first)
-    try desk.engine.take(meeting, in: desk.acme.id, at: monday(12))
-    let list = try plannedList(desk, events)
+    let review = calendarEvent("Acme review", monday(14), monday(15))
+    let standup = calendarEvent("Acme standup", monday(11, 30), monday(12, 30))
+    let today = try plannedList(desk, events + [review, standup])
+    let tomorrow = try plannedList(desk, [tuesdayPlanning], on: tuesday(12), at: monday(12))
 
-    #expect(try list.meetingToAdd(on: listRow(list, "10:00–11:00 meeting Acme weekly")) == nil)
+    #expect(try offered(today, on: "14:00–15:00 meeting Acme review") == "count Acme [Acme]")
+    #expect(try intentLines(today, on: "14:00–15:00 meeting Acme review") == [
+        "count meeting Acme review", "none", "none",
+    ])
+    #expect(try offered(tomorrow, on: "10:00–11:00 meeting Acme planning") == "count Acme [Acme]")
+    #expect(try intentLines(tomorrow, on: "10:00–11:00 meeting Acme planning") == [
+        "count meeting Acme planning", "none", "none",
+    ])
+    #expect(try offered(today, on: "11:30–12:30 meeting Acme standup") == "none")
+    #expect(try intentLines(today, on: "11:30–12:30 meeting Acme standup") == ["none", "none", "none"])
+}
+
+@Test func `an added or a counted meeting offers Remove from tracked time on Delete alone, on any day`() throws {
+    let (desk, events) = try busyMonday()
+    let weekly = try #require(desk.day(events).meetings.first)
+    try desk.engine.take(weekly, in: desk.acme.id, at: monday(12))
+    try desk.engine.count(tuesdayPlanning, for: desk.acme.id, at: monday(12))
+    let tomorrow = try plannedList(desk, [tuesdayPlanning], on: tuesday(12), at: monday(12))
+
+    for list in try [plannedList(desk, events), pastList(desk, events)] {
+        #expect(try offered(list, on: "10:00–11:00 meeting Acme weekly") == "remove - [] added")
+        #expect(try intentLines(list, on: "10:00–11:00 meeting Acme weekly") == [
+            "none", "none", "remove meeting Acme weekly",
+        ])
+    }
+    #expect(try offered(tomorrow, on: "10:00–11:00 meeting Acme planning") == "remove - [] counted for Acme")
+    #expect(try intentLines(tomorrow, on: "10:00–11:00 meeting Acme planning") == [
+        "none", "none", "remove meeting Acme planning",
+    ])
+}
+
+@Test func `a counted meeting that is over adds in its slot's workspace, and Delete takes the count back`() throws {
+    let desk = try Desk()
+    let review = calendarEvent("Acme review", monday(14), monday(15))
+    try desk.engine.count(review, for: desk.globex.id, at: monday(12))
+    let past = try pastList(desk, [review])
+
+    #expect(try offered(past, on: "14:00–15:00 meeting Acme review not tracked")
+        == "add Globex [Acme Globex Personal] counted for Globex")
+    #expect(try intentLines(past, on: "14:00–15:00 meeting Acme review not tracked") == [
+        "add meeting Acme review", "none", "remove meeting Acme review",
+    ])
 }
 
 // MARK: - The chosen row
@@ -128,6 +185,27 @@ import Testing
         }
         #expect(DayList.chosen(after: action, on: id) == (removes ? nil : id))
     }
+}
+
+@Test func `a meeting's row stays chosen after its add, its count and its removal from tracked time`() throws {
+    let (desk, events) = try busyMonday()
+    let today = try plannedList(desk, events)
+    let tomorrow = try plannedList(desk, [tuesdayPlanning], on: tuesday(12), at: monday(12))
+    try desk.engine.take(#require(desk.day(events).meetings.first), in: desk.acme.id, at: monday(12))
+    let taken = try plannedList(desk, events)
+
+    let presses = try [
+        (today, DayList.Intent.open, listRow(today, "10:00–11:00 meeting Acme weekly not tracked").id),
+        (tomorrow, .open, listRow(tomorrow, "10:00–11:00 meeting Acme planning").id),
+        (taken, .remove, listRow(taken, "10:00–11:00 meeting Acme weekly").id),
+    ]
+    var lines: [String] = []
+    for (list, intent, id) in presses {
+        let action = try #require(list.action(intent, on: id))
+        lines.append(actionLine(action))
+        #expect(DayList.chosen(after: action, on: id) == id)
+    }
+    #expect(lines == ["add meeting Acme weekly", "count meeting Acme planning", "remove meeting Acme weekly"])
 }
 
 @Test func `a planned item's row id is the id its row has, so the form can choose what it added`() throws {

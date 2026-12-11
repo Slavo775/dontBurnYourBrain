@@ -22,8 +22,10 @@ struct TimelineItemView: View {
     /// The running block's part above now, drawn stronger.
     let elapsed: CGFloat
     let height: CGFloat
-    /// "Add as meeting" at its end, or `nil`.
+    /// A meeting's button at its end, Add, Count or Remove, or `nil`.
     let adding: AddMeeting?
+    /// Whether the timeline's keys chose it, with the focus there or not, which VoiceOver says.
+    var isSelected = false
 
     /// The shown day's review, which marks an entry "logged" and offers "Log to KEY…".
     @Environment(\.dayReview) private var dayReview
@@ -105,6 +107,10 @@ struct TimelineItemView: View {
         // The whole note, which the item may cut or have no room for.
         .help(Text(verbatim: note ?? ""))
         .accessibilityElement(children: .ignore)
+        // A meeting with a step is one Return acts on, so it reads as a button, as a planned block does,
+        // and only a button reports that the arrow keys chose it.
+        .accessibilityAddTraits(adding == nil ? [] : .isButton)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityLabel(spokenLabel(note: note, isLogged: log?.isLogged == true))
         .accessibilityActions {
             if let adding {
@@ -114,6 +120,8 @@ struct TimelineItemView: View {
                 dayReview.logButton(log)
             }
         }
+        // It reads as a button, so VO-Space takes its step, as a click on the button does.
+        .modifier(MeetingPress(press: adding?.press))
         // Done entries have no other menu: Edit, Split and Delete stay in the list.
         .logMenu(log, from: dayReview)
     }
@@ -160,7 +168,7 @@ struct TimelineItemView: View {
                 }
                 .layoutPriority(1)
             } else if item.isNotTracked {
-                // A past day has no "Add as meeting", and "not tracked" still goes whole.
+                // Without the window's meeting steps there is no button, and "not tracked" still goes whole.
                 ViewThatFits(in: .horizontal) {
                     status?.foregroundStyle(Color.muted)
                     Color.clear.frame(width: 0, height: 0)

@@ -337,13 +337,15 @@ func `a block is announced once, between two settles, and not when its moment is
     #expect(try !duePlan(desk, at: local(12, 7, 15, 0, second: 5)).isAnnounced(since: monday(14, 59)))
 }
 
-@Test func `the next change is a block's start, its end or its announcement, and none after the last`() throws {
+@Test func `the next change is a block's start, end, announcement or a minute it loses, none after the last`() throws {
     let desk = try Desk()
     try desk.stored(desk.acme, monday(10, 15), 60)
     try desk.add(desk.globex, monday(15), 45)
     let events = [acmeMeeting("Acme weekly", monday(10), monday(11))]
-
-    let moments = [monday(9), monday(10, 15), monday(11), monday(11, 15), monday(15), monday(15, 45)]
+    // He sits in the Acme weekly, so Acme's due block keeps its length. Globex's is due after a pause of
+    // more than 30 minutes, so from 15:00 it runs a minute less for each minute it starts later.
+    try insert(desk.context, desk.acme, monday(10), monday(11), kind: .meeting, source: .calendar)
+    let moments = [monday(9), monday(10, 15), monday(11), monday(11, 15), monday(15), monday(15, 1)]
     for (moment, next) in zip(moments, moments.dropFirst()) {
         #expect(try duePlan(desk, events, at: moment).nextChange(after: moment) == next, "\(onClock(moment))")
     }
