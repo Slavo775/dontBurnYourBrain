@@ -117,7 +117,8 @@ public struct AutoStart: Equatable, Sendable {
     public var presence: Presence
     /// The planned items that never start by themselves: one whose start
     /// was undone, and one that was due when he ended what ran by hand,
-    /// because End means stop. Each is still offered as due.
+    /// because End means stop. Each is still offered as due. The app keeps
+    /// them across launches, see ``skips(readBack:at:)``.
     public var skipped: Set<UUID>
 
     /// The snapshot of `setting`, which took its value at `since`, with the
@@ -235,6 +236,35 @@ public struct AutoStart: Equatable, Sendable {
     }
 }
 
+/// The skipped items kept across launches, each planned item's identifier
+/// with its planned end, after which it is no longer due and is dropped.
+public extension AutoStart {
+    /// The most skipped items kept, far more than a day's plan holds.
+    static let skipLimit = 64
+
+    /// `skips` without those whose end passed at `now`, at most
+    /// ``skipLimit``, those that end last.
+    static func kept(_ skips: [UUID: Date], at now: Date) -> [UUID: Date] {
+        let live = skips.filter { $0.value > now }.sorted { $0.value > $1.value }.prefix(skipLimit)
+        return Dictionary(uniqueKeysWithValues: live.map { ($0.key, $0.value) })
+    }
+
+    /// The skipped items read back from outside, such as from the defaults:
+    /// for a dictionary from UUID text, 36 characters, to dates, those
+    /// entries, as ``kept(_:at:)`` keeps them. Any other entry is left out,
+    /// and anything else gives none.
+    static func skips(readBack value: Any?, at now: Date) -> [UUID: Date] {
+        guard let stored = value as? [String: Any] else { return [:] }
+        var skips: [UUID: Date] = [:]
+        for (text, end) in stored where text.utf8.count == 36 {
+            if let id = UUID(uuidString: text), let end = end as? Date {
+                skips[id] = end
+            }
+        }
+        return kept(skips, at: now)
+    }
+}
+
 public extension PlannedItem {
     /// The record on the plan: the block, or the break.
     var timeBlock: TimeBlock {
@@ -269,6 +299,11 @@ public struct PlanStartUndo: Equatable, Sendable {
     public let end: Date
     /// The block as it was planned right before the start.
     let planned: PlannedFields
+
+    /// When the block was planned to end before the start, so until when it is due again after Undo.
+    public var plannedEnd: Date {
+        planned.plannedStart.addingTimeInterval(TimeInterval(planned.plannedMinutes) * 60)
+    }
 
     /// When Undo is no longer offered.
     public var closes: Date {

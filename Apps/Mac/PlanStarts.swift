@@ -34,11 +34,16 @@ final class StartPlannedSetting {
 }
 
 /// What the plan starts by itself and what Undo can take back, as the
-/// setting "Start planned blocks" says, kept in memory, so a quit drops it.
-/// The rules are ``AutoStart``'s, read at each refresh of the countdown.
+/// setting "Start planned blocks" says. Undo is kept in memory, so a quit
+/// drops it. The items that never start by themselves are kept in this
+/// Mac's defaults as `planStarts.skipped` until their planned end, or in
+/// memory only without them, as for the sample data. The rules are
+/// ``AutoStart``'s, read at each refresh of the countdown.
 @MainActor
 @Observable
 final class PlanStarts {
+    static let skippedKey = "planStarts.skipped"
+
     /// The setting, which Settings, General shows.
     let setting: StartPlannedSetting
     /// The block the plan started by itself, while Undo may still take it back, or `nil`.
@@ -60,12 +65,20 @@ final class PlanStarts {
     @ObservationIgnored private var launch = Date.distantPast
     /// The block that ran at launch, before the first settle, so a run-out while the app was quit counts.
     @ObservationIgnored private var launchBlock: TimeBlock?
+    /// The items that never start by themselves, each with its planned end.
+    @ObservationIgnored private var skips: [UUID: Date] = [:]
+    @ObservationIgnored private let defaults: UserDefaults?
 
     /// The plan's starts as `setting` says, with `presence`, or as if he
-    /// were at the Mac since the launch without it.
-    init(setting: StartPlannedSetting = StartPlannedSetting(defaults: nil), presence: Presence? = nil) {
+    /// were at the Mac since the launch without it, keeping the skipped
+    /// items in `defaults`, or in memory when it is `nil`.
+    init(
+        setting: StartPlannedSetting = StartPlannedSetting(defaults: nil), presence: Presence? = nil,
+        defaults: UserDefaults? = nil,
+    ) {
         self.setting = setting
         self.presence = presence
+        self.defaults = defaults
         rule = AutoStart(setting: setting.value, timer: .idle, presence: .away)
     }
 
@@ -81,11 +94,14 @@ final class PlanStarts {
     }
 
     /// Notes the launch at `start`, before the first settle, with the block
-    /// `running` in the store then, if any.
+    /// `running` in the store then, if any, and reads the skipped items
+    /// back, removing from the defaults what is damaged or no longer due.
     func noteLaunch(at start: Date, running: TimeBlock?) {
         launch = start
         launchBlock = running
         wasRunning = running != nil
+        skips = AutoStart.skips(readBack: defaults?.object(forKey: Self.skippedKey), at: start)
+        skip([:], at: start)
     }
 
     /// Follows the timer settled at `now` to `status`, with `block` running,
@@ -136,9 +152,18 @@ final class PlanStarts {
         undo = nil
     }
 
-    /// Never starts the planned items `ids` by themselves.
-    func skip(_ ids: [UUID]) {
-        rule.skipped.formUnion(ids)
+    /// Never starts the planned items `items` by themselves, each until its
+    /// planned end, and drops those whose end passed at `now`.
+    func skip(_ items: [UUID: Date], at now: Date) {
+        skips = AutoStart.kept(skips.merging(items, uniquingKeysWith: max), at: now)
+        rule.skipped = Set(skips.keys)
+        guard let defaults else { return }
+        let value = skips.isEmpty ? nil : Dictionary(uniqueKeysWithValues: skips.map { ($0.key.uuidString, $0.value) })
+        let stored = defaults.object(forKey: Self.skippedKey)
+        // Written only when it changed, so a damaged value is replaced and a kept one is not written again.
+        if value.map({ stored as? [String: Date] != $0 }) ?? (stored != nil) {
+            defaults.set(value, forKey: Self.skippedKey)
+        }
     }
 }
 
@@ -181,7 +206,8 @@ extension Countdown {
         // A read that fails counts as nothing running, so nothing starts by itself.
         let blockRuns = (try? TimerEngine(context: context).runningBlock()) != nil
         guard !blockRuns, idleBreak?.isOver(at: now) != false else { return }
-        planStarts.skip((plan.plan.blocks + plan.plan.breaks).filter { $0.isDue(at: now) }.map(\.id))
+        let due = (plan.plan.blocks + plan.plan.breaks).filter { $0.isDue(at: now) }
+        planStarts.skip(Dictionary(due.map { ($0.id, $0.plannedInterval.end) }, uniquingKeysWith: max), at: now)
     }
 
     /// Undoes the latest start by the plan, while Undo is offered: the
@@ -192,7 +218,7 @@ extension Countdown {
     func undoPlanStart() -> PlanStartUndoError? {
         guard let undo = planStarts.undo else { return .expired }
         // Before the step, whose refresh would otherwise start it again at once.
-        planStarts.skip([undo.block])
+        planStarts.skip([undo.block: undo.plannedEnd], at: now)
         var refusal: PlanStartUndoError?
         act("undo a start by the plan", keepsTimeAway: true) { engine, now in
             do {
@@ -247,7 +273,7 @@ extension Countdown {
             }
         } catch {
             // Never tried again, so a refusal does not come back at every refresh.
-            planStarts.skip([item.timeBlock.id])
+            planStarts.skip([item.timeBlock.id: item.plannedInterval.end], at: moment)
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
                 .error("Could not start a planned item by the plan: \(error.localizedDescription)")
             return

@@ -297,7 +297,7 @@ extension TimeBlock {
 
     /// The time a block that has not started takes: from its planned start
     /// for its planned minutes, none when they are zero or less.
-    var plannedInterval: DateInterval {
+    public var plannedInterval: DateInterval {
         DateInterval(start: plannedStart, duration: max(0, TimeInterval(plannedMinutes) * 60))
     }
 }
