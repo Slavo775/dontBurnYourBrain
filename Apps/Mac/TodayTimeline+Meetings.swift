@@ -25,6 +25,12 @@ extension TodayTimeline {
         return plan?.isChosen(.meeting(meeting.key)) == true
     }
 
+    /// Whether the keys chose `item`, focused or not, which VoiceOver says, as on a planned block.
+    func isSelected(_ item: DayTimeline.Item) -> Bool {
+        guard case let .meeting(meeting) = item.kind else { return false }
+        return plan?.choice.item == .meeting(meeting.key)
+    }
+
     /// Where the meeting `item` names lies on the day, or `nil` for another item.
     func meetingSpan(of item: PlanChoice.Item) -> (start: Date, end: Date)? {
         guard case let .meeting(key) = item else { return nil }

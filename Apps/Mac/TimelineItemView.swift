@@ -20,8 +20,8 @@ struct TimelineItemView: View {
     let height: CGFloat
     /// A meeting's button at its end, Add, Count or Remove, or `nil`.
     let adding: AddMeeting?
-    /// Whether the timeline's keys chose it, which VoiceOver says.
-    var isChosen = false
+    /// Whether the timeline's keys chose it, with the focus there or not, which VoiceOver says.
+    var isSelected = false
 
     /// The height of the line of text, at 12.5 pt.
     private static let lineHeight: CGFloat = 15
@@ -102,7 +102,7 @@ struct TimelineItemView: View {
         // A meeting with a step is one Return acts on, so it reads as a button, as a planned block does,
         // and only a button reports that the arrow keys chose it.
         .accessibilityAddTraits(adding == nil ? [] : .isButton)
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityLabel(spokenLabel(note: note))
         .accessibilityActions {
             if let adding {

@@ -6,9 +6,9 @@ import SwiftUI
 /// ``EntryColumns``, with its timeline item's cue in the Workspace column
 /// and its timeline words in Kind, so planned and done never look alike:
 ///
-/// - a meeting: a grey dot, its workspace or "no workspace", or "Counted
-///   for Acme" once a meeting slot counts it, "meeting", "not tracked" or
-///   "not counted", its title as the note, and its button at the end as on
+/// - a meeting: a grey dot, its workspace or "no workspace", "meeting",
+///   "not tracked", "not counted", or "counted" once a meeting slot counts
+///   it in its workspace's plan, its title as the note, and its button at the end as on
 ///   the timeline, "Add as meeting", "Count for Acme" or "Remove from
 ///   tracked time", or "Add", "Count" or "Remove" where those would cut the title;
 /// - the running block: its workspace, "running", "paused" or "on a
@@ -114,15 +114,12 @@ struct DayListRow: View {
     }
 
     /// The name in the Workspace column: the workspace's, a break's, or
-    /// "Free". A counted meeting says whose plan counts it, as the timeline does.
+    /// "Free". A counted meeting names the workspace whose plan counts it.
     @ViewBuilder
     private var name: some View {
         switch row.kind {
         case let .item(item):
-            if let countedFor = item.offer?.countedFor {
-                Text("Counted for \(countedFor.name.shownName)")
-                    .foregroundStyle(Color.ink)
-            } else if let workspace = item.workspace {
+            if let workspace = item.offer?.countedFor ?? item.workspace {
                 Text(verbatim: workspace.name.shownName)
                     .foregroundStyle(Color.ink)
             } else {
@@ -156,7 +153,10 @@ struct DayListRow: View {
                 if item.isNotTracked {
                     return Text("not tracked")
                 }
-                return item.isCounted ? Text("meeting") : Text("not counted")
+                if !item.isCounted {
+                    return Text("not counted")
+                }
+                return item.offer?.countedFor == nil ? Text("meeting") : Text("counted")
             case .entry:
                 return nil
             case let .runningBlock(_, status):

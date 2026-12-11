@@ -120,7 +120,7 @@ struct TodayTimeline: View {
                 let isChosen = isChosen(item)
                 TimelineItemView(
                     item: item, status: status(of: item), elapsed: elapsed, height: slot.height, adding: adding,
-                    isChosen: isChosen,
+                    isSelected: isSelected(item),
                 )
                 .overlay { FocusOutline(isFocused: isChosen, height: slot.height) }
                 .contextMenu { adding?.menuItems }
