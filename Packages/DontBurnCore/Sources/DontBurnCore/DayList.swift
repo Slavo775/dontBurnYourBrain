@@ -187,6 +187,17 @@ public struct DayList {
         }
     }
 
+    /// The entry that L asks to log on the row `id`: an entry's, or `nil`
+    /// on any other row and with no row chosen. Whether its time can be
+    /// logged is the day's review's to say, see ``TimeReview/entryLog(for:)``,
+    /// so L on an entry that review offers nothing for does nothing.
+    public func entryToLog(on id: Row.ID?) -> TimeEntry? {
+        guard let row = rows.first(where: { $0.id == id }), case let .item(item) = row.kind,
+              case let .entry(entry) = item.kind
+        else { return nil }
+        return entry.entry
+    }
+
     /// What `intent` takes on a meeting that offers `offer`, as on the timeline.
     private static func action(_ intent: Intent, on offer: MeetingOffer) -> Action? {
         switch intent {

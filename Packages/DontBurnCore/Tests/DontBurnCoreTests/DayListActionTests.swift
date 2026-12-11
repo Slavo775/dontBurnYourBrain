@@ -251,3 +251,23 @@ private let tuesdayPlanning = calendarEvent("Acme planning", tuesday(10), tuesda
     try insert(desk.context, desk.acme, monday(9), monday(9, 30))
     #expect(try pastList(desk).empty == nil)
 }
+
+// MARK: - L on a row, card #179
+
+@Test func `l asks to log only an entry's row, and nothing on another row or with no row chosen`() throws {
+    let (desk, events) = try busyMonday()
+    try desk.engine.start(desk.globex, minutes: 30, at: monday(11, 50))
+    let list = try plannedList(desk, events)
+
+    let entry = try list.entryToLog(on: listRow(list, "9:00–9:30 entry Acme work").id)
+    #expect(entry?.start == monday(9))
+    for line in rowLines(of: list) where line != "9:00–9:30 entry Acme work" {
+        #expect(try list.entryToLog(on: listRow(list, line).id) == nil, "\(line)")
+    }
+    #expect(list.entryToLog(on: nil) == nil)
+    #expect(list.entryToLog(on: "no such row") == nil)
+
+    let past = try pastList(desk, events)
+    #expect(try past.entryToLog(on: listRow(past, "9:00–9:30 entry Acme work").id)?.start == monday(9))
+    #expect(try past.entryToLog(on: listRow(past, "15:00–16:00 planned Acme missed").id) == nil)
+}

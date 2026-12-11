@@ -22,9 +22,11 @@ struct EntryActions {
 /// rows in time order, or one line for a day with nothing but free time.
 /// ↑ and ↓ choose a row, Return or Space opens it or takes a meeting's step,
 /// and Delete removes it or asks to remove a meeting from tracked time, as
-/// ``DayList/action(_:on:)`` says. The list takes the focus when it shows,
-/// so the keys work with Keyboard navigation off too. VoiceOver reads each
-/// row as its timeline item, with the same actions.
+/// ``DayList/action(_:on:)`` says. L on an entry opens Time review on its
+/// row where the day's review offers "Log to KEY…", see
+/// ``DayList/entryToLog(on:)`` and ``DayReview``. The list takes the focus
+/// when it shows, so the keys work with Keyboard navigation off too.
+/// VoiceOver reads each row as its timeline item, with the same actions.
 struct DayListView: View {
     let list: DayList
     /// The day's entries, whose totals stand above the rows.
@@ -41,6 +43,8 @@ struct DayListView: View {
 
     @Environment(Countdown.self) private var countdown: Countdown?
     @Environment(\.meetingActions) private var meetingActions
+    /// The shown day's review, which marks an entry "logged" and offers "Log to KEY…".
+    @Environment(\.dayReview) private var dayReview
     /// The window's, where ⌘Z, Edit ▸ Undo, finds an insert to undo.
     @Environment(\.undoManager) private var undoManager
     @State private var chosen: DayList.Row.ID?
@@ -140,6 +144,7 @@ struct DayListView: View {
             press(.open, on: chosen) ? .handled : .ignored
         }
         .onDeleteCommand { press(.remove, on: chosen) }
+        .onKeyPress(keys: [KeyEquivalent("l"), KeyEquivalent("L")], phases: .down, action: logChosen)
     }
 
     /// `row` with what it takes: a click on an entry, a planned item or free
@@ -151,10 +156,16 @@ struct DayListView: View {
         switch row.kind {
         case let .item(item):
             if case let .entry(entry) = item.kind {
+                let log = dayReview?.entryLog(for: item)
                 button(row) {
-                    EntryRow(item: entry)
+                    EntryRow(item: entry, isLogged: log?.isLogged == true)
                 }
-                .contextMenu { entryMenu(entry.entry) }
+                .accessibilityActions {
+                    if let log, let dayReview {
+                        dayReview.logButton(log)
+                    }
+                }
+                .contextMenu { entryMenu(entry.entry, log: log) }
             } else {
                 let offer = adding(row)
                 DayListRow(row: row, now: now, adding: offer)
@@ -258,14 +269,29 @@ struct DayListView: View {
         return AddMeeting(offer, actions: meetingActions.choosing { _ in chosen = row.id })
     }
 
-    /// An entry's context menu: Edit…, Split… and Delete….
+    /// An entry's context menu: Edit…, Split… and Delete…, then "Log to
+    /// KEY…" where the day's review offers `log`.
     @ViewBuilder
-    private func entryMenu(_ entry: TimeEntry) -> some View {
+    private func entryMenu(_ entry: TimeEntry, log: TimeReview.EntryLog?) -> some View {
         Button("Edit…") { entries.edit(entry) }
         Button("Split…") { entries.split(entry) }
             .disabled(EntryEditor.isNoteOnly(entry) || EntryEditor.splitTimes(for: entry, calendar: .current) == nil)
         Button("Delete…", role: .destructive) { entries.delete(entry) }
             .disabled(EntryEditor.isNoteOnly(entry))
+        if let log, let dayReview {
+            Divider()
+            dayReview.logButton(log)
+        }
+    }
+
+    /// Opens Time review on the chosen entry's row, as L asks, or leaves
+    /// the key alone where the day's review offers nothing. ⌘ keys pass on.
+    private func logChosen(_ key: KeyPress) -> KeyPress.Result {
+        guard !key.modifiers.contains(.command), let dayReview, let entry = list.entryToLog(on: chosen),
+              let log = dayReview.review.entryLog(for: entry)
+        else { return .ignored }
+        dayReview.open(log.row)
+        return .handled
     }
 
     /// The line of an empty day, with its weekday: "Nothing planned for
@@ -282,7 +308,8 @@ struct DayListView: View {
     private func spokenLabel(of row: DayList.Row) -> Text {
         switch row.kind {
         case let .item(item):
-            return item.isNotTracked ? Text("\(item.spokenLabel), not tracked") : item.spokenLabel
+            let label = item.isNotTracked ? Text("\(item.spokenLabel), not tracked") : item.spokenLabel
+            return dayReview?.entryLog(for: item)?.isLogged == true ? Text("\(label), logged") : label
         case let .planned(item):
             let interval = item.plannedInterval
             let from = timeOfDay(interval.start), until = timeOfDay(interval.end)

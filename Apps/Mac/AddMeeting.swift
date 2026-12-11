@@ -206,6 +206,19 @@ struct MeetingPress: ViewModifier {
     }
 }
 
+extension View {
+    /// The context menu of a meeting's `adding`, or no menu at all, so an
+    /// entry's own menu, "Log to KEY…", is the only one it has.
+    @ViewBuilder
+    func meetingMenu(_ adding: AddMeeting?) -> some View {
+        if let adding {
+            contextMenu { adding.menuItems }
+        } else {
+            self
+        }
+    }
+}
+
 #Preview {
     let container = ModelContainer.sample
     // A preview that cannot read the sample shows no button, so failing is fine here.

@@ -123,7 +123,7 @@ struct TodayTimeline: View {
                     isSelected: isSelected(item),
                 )
                 .overlay { FocusOutline(isFocused: isChosen, height: slot.height) }
-                .contextMenu { adding?.menuItems }
+                .meetingMenu(adding)
                 .frame(width: slot.width, height: slot.height)
                 .offset(x: slot.minX, y: slot.minY)
                 // A running item whose text has no room on either side of now covers the line,

@@ -170,7 +170,7 @@ extension ReviewDesk {
 }
 
 /// The changes kept in the store, read from a new context, each as `minutes comment`.
-private func storedChanges(_ desk: ReviewDesk) throws -> [String] {
+func storedChanges(_ desk: ReviewDesk) throws -> [String] {
     try ModelContext(desk.issues.desk.container).fetch(FetchDescriptor<ReviewChange>()).map {
         "\($0.minutes.map(String.init) ?? "-") \($0.comment)"
     }

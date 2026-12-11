@@ -176,6 +176,9 @@
     "%@ proposed" : {
 
     },
+    "%@ to send" : {
+
+    },
     "%@ was in your calendar" : {
 
     },
@@ -295,6 +298,9 @@
         }
       }
     },
+    "%@, logged" : {
+
+    },
     "%@, not tracked" : {
 
     },
@@ -411,6 +417,28 @@
     },
     "%@–now" : {
 
+    },
+    "%lld changes to send" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld change to send"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld changes to send"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld d" : {
 
@@ -880,6 +908,9 @@
     "Back" : {
 
     },
+    "Back to %@" : {
+
+    },
     "Back to %@." : {
 
     },
@@ -902,9 +933,6 @@
 
     },
     "Break" : {
-
-    },
-    "Break, %@" : {
 
     },
     "Break for" : {
@@ -949,6 +977,9 @@
           }
         }
       }
+    },
+    "Break, %@" : {
+
     },
     "Breaks" : {
 
@@ -1400,6 +1431,12 @@
 
     },
     "Loading…" : {
+
+    },
+    "Log to %@…" : {
+
+    },
+    "Logged" : {
 
     },
     "Long break" : {
@@ -1989,6 +2026,12 @@
     "Resumed the block" : {
 
     },
+    "Review this day's time" : {
+
+    },
+    "Review…" : {
+
+    },
     "Rhythm" : {
 
     },
@@ -2159,6 +2202,9 @@
 
     },
     "Show menu" : {
+
+    },
+    "Show the whole day" : {
 
     },
     "Shown on key %lld" : {
@@ -3038,6 +3084,9 @@
 
     },
     "less than 1 min" : {
+
+    },
+    "logged" : {
 
     },
     "macOS asks once. Nothing counts until you switch a calendar on." : {
