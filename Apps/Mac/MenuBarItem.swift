@@ -381,7 +381,8 @@ final class Countdown {
             saveBreaks()
             let redraw = MenuBarLabel.nextRedraw(status: status, rhythm: rhythm, untrackedSince: since, after: now)
             let tick = isPanelOpen ? CompactPanel.nextRedraw(status: status, after: now) : nil
-            // Also when a planned block starts, ends or is announced, so its sound comes on time.
+            // Also when a planned block starts, ends or is announced, so its sound comes on time,
+            // and when the length its start gives changes, so the offers show what a start gives.
             return [redraw, tick, plan?.nextChange(after: now)].compactMap(\.self).min() ?? redraw
         } catch {
             log.error("The timer could not be read: \(error.localizedDescription)")

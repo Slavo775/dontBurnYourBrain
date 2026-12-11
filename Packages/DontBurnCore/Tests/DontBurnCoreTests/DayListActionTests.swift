@@ -71,15 +71,16 @@ import Testing
 
     let list = try pastList(desk)
 
+    // Started late with no work before, the block ran only to its planned end.
     #expect(rowLines(of: list) == [
         "11:00–12:00 planned Acme",
-        "11:15–12:15 entry Acme work",
+        "11:15–12:00 entry Acme work",
         "15:00–15:45 planned Globex missed",
     ])
     #expect(!list.canPlan)
     #expect(try intentLines(list, on: "11:00–12:00 planned Acme") == ["none", "none", "none"])
     #expect(try intentLines(list, on: "15:00–15:45 planned Globex missed") == ["none", "none", "none"])
-    #expect(try intentLines(list, on: "11:15–12:15 entry Acme work") == [
+    #expect(try intentLines(list, on: "11:15–12:00 entry Acme work") == [
         "edit Acme 11:15", "none", "delete Acme 11:15",
     ])
 }

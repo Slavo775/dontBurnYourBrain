@@ -108,20 +108,32 @@ struct PlannedBlockRows: View {
     }
 }
 
-/// The notes under a planned block's time in its form: "Outside Acme's hours
-/// (7:00 to 9:00)", see ``PlanningDay/outsideHours(of:)``, and "Acme is
-/// off at this time", see ``PlanningDay/isOff(_:at:)``. Neither refuses the
-/// block. A break has none. A new item over planned blocks says which of
+/// The notes under a planned block's time in its form: first, where it
+/// offers Start now, "Start now runs until 9:00, 1:30 of 2:00" for a block
+/// that a start now runs only until its planned end, see ``PlannedLength``,
+/// then "Outside Acme's hours (7:00 to 9:00)", see
+/// ``PlanningDay/outsideHours(of:)``, and "Acme is off at this time", see
+/// ``PlanningDay/isOff(_:at:)``. None refuses the block. A break has none.
+/// A new item over planned blocks says which of
 /// their parts are dropped for being too short, "Acme's 10 min left over is
 /// dropped, shorter than 15 min", see ``PlanCut``. Muted 12 pt
 /// lines, as the custom block form's ``MeetingNote``.
 struct PlannedBlockNotes: View {
     let draft: PlanDraft
     let planning: PlanningDay
-    /// What a new item does to the planned blocks in its way, empty for none.
-    var cuts: [PlanCut] = []
+    /// Whether the item is new, so it says what it does to the planned
+    /// blocks in its way. One on the plan has Start now instead, so it says
+    /// what a start today gives a block that runs only until its planned end.
+    let isNew: Bool
+
+    @Environment(Countdown.self) private var countdown: Countdown?
 
     var body: some View {
+        if !isNew, !draft.isBreak, let shortened = startNowLength {
+            Text("Start now runs \(shortened).")
+                .font(.system(size: 12))
+                .foregroundStyle(Color.muted)
+        }
         if let outside = planning.outsideHours(of: draft) {
             Text(verbatim: outside.note)
                 .font(.system(size: 12))
@@ -132,11 +144,20 @@ struct PlannedBlockNotes: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
         }
+        let cuts = isNew ? planning.cuts(of: draft) : []
         ForEach(cuts.filter { $0.droppedBefore > 0 || $0.droppedAfter > 0 }, id: \.block.id) { cut in
             droppedNote(cut)
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
         }
+    }
+
+    /// What Start now gives the block as the form has it, see
+    /// ``shortenedLength(_:)``, or `nil` when it keeps its length, and on any
+    /// day but today, where the form offers no Start now.
+    private var startNowLength: String? {
+        guard let countdown, planning.plan.day.bounds.contains(countdown.now) else { return nil }
+        return countdown.plan.flatMap { shortenedLength($0.length(plannedFrom: draft.start, minutes: draft.minutes)) }
     }
 
     /// "Acme's 10 min left over is dropped, shorter than 15 min" for one

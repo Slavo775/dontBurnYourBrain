@@ -10,7 +10,9 @@ import SwiftUI
 /// Above the quick start rows on "Nothing running": the planned block or
 /// break that is due, or else the next of today, drawn as a quick start row,
 /// with "due now" or "planned" under its name and its start time where a row
-/// has its key. A break shows the cup in place of the workspace's dot. A
+/// has its key. A block that a start runs only until its planned end shows
+/// ``shortenedOffer(_:on:)`` in place of its length and state, and its name is
+/// cut first. A break shows the cup in place of the workspace's dot. A
 /// click, Return or the keypad's Enter start it. Left out while the page
 /// offers none, see ``DuePlan/panelOffer(isRunning:hasWorkspaces:)``.
 struct PanelPlanLine: View {
@@ -40,23 +42,23 @@ struct PanelPlanLine: View {
     private func blockLine(_ block: TimeBlock, in workspace: Workspace) -> some View {
         // Hatched while its start asks first, as the workspace's own row.
         let isOff = countdown.dayOff.off(workspace.id)?.asksBeforeStart == true
+        let shortened = shortenedOffer(block, on: countdown)
         return Button {
             navigation.startPlanned(.block(block), with: countdown)
         } label: {
             StartRow(key: nil, isDefault: true, hatching: isOff ? workspace.color : nil) {
                 WorkspaceDot(color: workspace.color, isOutlined: isOff)
                 rowText(
-                    name: workspace.name.shownName, minutes: block.plannedMinutes,
-                    state: plannedState(block, at: countdown.now),
+                    name: workspace.name.shownName,
+                    length: shortened?.length ?? blockLength(block.plannedMinutes),
+                    state: shortened?.state ?? plannedState(block, at: countdown.now),
                 )
                 Spacer(minLength: 0)
                 startTime(block.plannedStart)
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(
-            Text("Start the planned \(workspace.name.shownName) block, \(plannedWhen(block, at: countdown.now))"),
-        )
+        .accessibilityLabel(plannedStartLabel(block, name: workspace.name.shownName, countdown: countdown))
     }
 
     private func breakLine(_ plannedBreak: TimeBlock) -> some View {
@@ -69,7 +71,7 @@ struct PanelPlanLine: View {
                     .foregroundStyle(Color.muted)
                     .accessibilityHidden(true)
                 rowText(
-                    name: plannedBreak.breakName, minutes: plannedBreak.plannedMinutes,
+                    name: plannedBreak.breakName, length: blockLength(plannedBreak.plannedMinutes),
                     state: plannedState(plannedBreak, at: countdown.now),
                 )
                 Spacer(minLength: 0)
@@ -81,13 +83,13 @@ struct PanelPlanLine: View {
     }
 
     /// The name and the length over the state, as a quick start row has them.
-    private func rowText(name: String, minutes: Int, state: String) -> some View {
+    private func rowText(name: String, length: String, state: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
                 Text(name)
                     .fontWeight(.semibold)
                     .lineLimit(1)
-                Text(blockLength(minutes))
+                Text(length)
                     .foregroundStyle(Color.muted)
                     .fixedSize()
             }
@@ -112,13 +114,16 @@ struct PanelPlanLine: View {
 /// planned `m-ev`: the start, a dashed bar in the workspace's color, or the
 /// muted break color for a break, the workspace or the break's name over
 /// "due now" or "planned", with a block's issue key, and the length as the
-/// other rows give it. A click starts it.
+/// other rows give it. A block that a start runs only until its planned end
+/// shows ``shortenedOffer(_:on:)`` in their place. A click starts it.
 struct PanelPlannedRow: View {
     let item: PlannedItem
     let countdown: Countdown
     let navigation: PanelNavigation
 
     var body: some View {
+        // Read once, as both the state and the length need it.
+        let offer = shortened
         Button {
             navigation.startPlanned(item, with: countdown)
         } label: {
@@ -140,13 +145,13 @@ struct PanelPlannedRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: name)
                         .fontWeight(.semibold)
-                    Text(state)
+                    Text(offer?.state ?? state)
                         .font(.system(size: 12))
                         .foregroundStyle(Color.muted)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
-                Text(MenuBarLabel.hoursAndMinutes(TimeInterval(item.plannedMinutes * 60)))
+                Text(offer?.length ?? MenuBarLabel.hoursAndMinutes(TimeInterval(item.plannedMinutes * 60)))
                     .font(.system(size: 12))
                     .monospacedDigit()
                     .foregroundStyle(Color.muted)
@@ -181,14 +186,64 @@ struct PanelPlannedRow: View {
         }
     }
 
+    /// A block's ``shortenedOffer(_:on:)``, or `nil` for a break and for a
+    /// block that keeps its planned length.
+    private var shortened: (length: String, state: String)? {
+        guard case let .block(block) = item else { return nil }
+        return shortenedOffer(block, on: countdown)
+    }
+
     private var spokenLabel: Text {
         switch item {
         case let .block(block):
-            Text("Start the planned \(name) block, \(plannedWhen(block, at: countdown.now))")
+            plannedStartLabel(block, name: name, countdown: countdown)
         case let .plannedBreak(plannedBreak):
             Text("Start \(plannedBreak.breakName), \(plannedWhen(plannedBreak, at: countdown.now))")
         }
     }
+}
+
+/// What a start of a planned block gives, as the command bar and Today's
+/// form offer it, when it runs only until its planned end, after a pause, see
+/// ``PlannedLength``: "until 9:00, 1:30 of 2:00". `nil` when it keeps its
+/// planned length.
+func shortenedLength(_ length: PlannedLength) -> String? {
+    guard length.isShortened else { return nil }
+    let minutes = MenuBarLabel.hoursAndMinutes(TimeInterval(length.minutes * 60))
+    let planned = MenuBarLabel.hoursAndMinutes(TimeInterval(length.plannedMinutes * 60))
+    return String(localized: "until \(timeOfDay(length.end)), \(minutes) of \(planned)")
+}
+
+/// The same, split over a panel row's two lines, which have no room for it
+/// on one: "1:30 of 2:00" as the length beside the name, and "ACM-412, until
+/// 9:00" under it, or "due now, until 9:00" without an issue. It takes the
+/// place of "due now", as a block that a start shortens is always due. `nil`
+/// when the start of `block` on `countdown` keeps its planned length.
+@MainActor
+func shortenedOffer(_ block: TimeBlock, on countdown: Countdown) -> (length: String, state: String)? {
+    guard let length = countdown.plan?.length(of: block), length.isShortened else { return nil }
+    let minutes = MenuBarLabel.hoursAndMinutes(TimeInterval(length.minutes * 60))
+    let planned = MenuBarLabel.hoursAndMinutes(TimeInterval(length.plannedMinutes * 60))
+    let end = timeOfDay(length.end)
+    let state = block.issueLink.map { String(localized: "\($0.issue.key), until \(end)") }
+        ?? String(localized: "due now, until \(end)")
+    return (String(localized: "\(minutes) of \(planned)"), state)
+}
+
+/// VoiceOver's name of the start of the planned `block` of the workspace
+/// `name`, as the panel offers it on `countdown`: "Start the planned Acme
+/// block, due now, since 7:00", and for one that runs only until its planned
+/// end, "Start the planned Acme block until 9:00, 1 hour, 30 minutes of 2
+/// hours, due now, since 7:00".
+@MainActor
+func plannedStartLabel(_ block: TimeBlock, name: String, countdown: Countdown) -> Text {
+    let when = plannedWhen(block, at: countdown.now)
+    guard let length = countdown.plan?.length(of: block), length.isShortened else {
+        return Text("Start the planned \(name) block, \(when)")
+    }
+    let minutes = spokenTime(TimeInterval(length.minutes * 60))
+    let planned = spokenTime(TimeInterval(length.plannedMinutes * 60))
+    return Text("Start the planned \(name) block until \(timeOfDay(length.end)), \(minutes) of \(planned), \(when)")
 }
 
 extension PlannedItem {
