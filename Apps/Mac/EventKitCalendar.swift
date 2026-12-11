@@ -5,8 +5,9 @@ import os
 import SwiftData
 
 extension CalendarConnection {
-    /// The Mac's calendars of this launch, with the choices kept in `local`
-    /// and the meetings of the day that holds now, or the frozen
+    /// The Mac's calendars of this launch, with the choices and the "Not
+    /// going" marks kept in `local`, the meetings `synced` tracks never
+    /// skipped, and the meetings of the day that holds now, or the frozen
     /// ``DontBurnApp/fixedTime``, in the Mac's time zone of the moment,
     /// followed while the app runs, or `nil` without a local store. Reading
     /// asks nothing, so nothing here causes the permission's prompt.
@@ -56,12 +57,13 @@ extension CalendarConnection {
                 access: access ?? .allowed, context: local.mainContext, calendar: .autoupdatingCurrent, now: now,
                 events: (timeOff.map { SampleData.outOfOffice($0, on: now(), in: .autoupdatingCurrent) } ?? [])
                     + (plan?.meetings(at: now()) ?? []),
+                synced: synced?.mainContext,
             )
         } else {
             let eventKit = EventKitCalendar()
             calendars = CalendarConnection(
                 permission: eventKit, reader: eventKit, context: local.mainContext,
-                today: (.autoupdatingCurrent, now),
+                today: (.autoupdatingCurrent, now), synced: synced?.mainContext,
             )
         }
         calendars.followWhileRunning()
@@ -202,6 +204,7 @@ actor EventKitCalendar: CalendarReading, CalendarPermission {
         return CalendarEvent(
             id: event.eventIdentifier as String? ?? "",
             key: key(of: event),
+            seriesKey: seriesKey(of: event),
             calendarID: (event.calendar as EKCalendar?)?.calendarIdentifier ?? "",
             title: event.title as String? ?? "",
             start: start,
@@ -220,11 +223,26 @@ actor EventKitCalendar: CalendarReading, CalendarPermission {
     /// one occurrence adds its original start, which stays when it alone is
     /// moved. Empty without an identifier, and such a meeting is never offered.
     private static func key(of event: EKEvent) -> String {
-        let id = event.calendarItemExternalIdentifier as String? ?? event.eventIdentifier as String? ?? ""
+        let id = serverID(of: event)
         guard !id.isEmpty, event.hasRecurrenceRules || event.isDetached,
               let original = event.occurrenceDate as Date?
         else { return id }
         return "\(id) \(Int(original.timeIntervalSince1970))"
+    }
+
+    /// The identity every occurrence of a repeating `event` shares, for
+    /// ``CalendarEvent/seriesKey``: the server's identifier, which ``key(of:)``
+    /// starts with. `nil` for an event that does not repeat, or without an
+    /// identifier. An organizer's change to "this and following" may split
+    /// the series under a new identifier, which a mark of the old one misses.
+    private static func seriesKey(of event: EKEvent) -> String? {
+        let id = serverID(of: event)
+        return !id.isEmpty && (event.hasRecurrenceRules || event.isDetached) ? id : nil
+    }
+
+    /// The server's identifier of `event`, or else this Mac's, or empty.
+    private static func serverID(of event: EKEvent) -> String {
+        event.calendarItemExternalIdentifier as String? ?? event.eventIdentifier as String? ?? ""
     }
 
     /// Whether the event's time shows as free, unavailable or busy. Tentative,

@@ -7,8 +7,9 @@ import SwiftUI
 /// and its timeline words in Kind, so planned and done never look alike:
 ///
 /// - a meeting: a grey dot, its workspace or "no workspace", "meeting",
-///   "not tracked", "not counted", or "counted" once a meeting slot counts
-///   it in its workspace's plan, its title as the note, and its button at the end as on
+///   "not tracked", "not counted", "not going", faded, for one he is not
+///   going to, or "counted" once a meeting slot counts it in its workspace's
+///   plan, its title as the note, and its button at the end as on
 ///   the timeline, "Add as meeting", "Count for Acme" or "Remove from
 ///   tracked time", or "Add", "Count" or "Remove" where those would cut the title;
 /// - the running block: its workspace, "running", "paused" or "on a
@@ -71,6 +72,15 @@ struct DayListRow: View {
             }
         }
         .frame(minHeight: 30)
+        // A meeting he is not going to: its time is free, so it stands back, as on the timeline.
+        .opacity(isSkipped ? 0.45 : 1)
+    }
+
+    private var isSkipped: Bool {
+        if case let .item(item) = row.kind {
+            return item.isSkipped
+        }
+        return false
     }
 
     /// Whether it is free time or time off, which never reads as work.
@@ -152,6 +162,9 @@ struct DayListRow: View {
             case .meeting:
                 if item.isNotTracked {
                     return Text("not tracked")
+                }
+                if item.isSkipped {
+                    return Text("not going")
                 }
                 if !item.isCounted {
                     return Text("not counted")

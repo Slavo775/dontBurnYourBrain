@@ -66,8 +66,9 @@ struct DayTimeOff: Identifiable {
 ///
 /// The Out of office entries of the range are read from the calendars once
 /// for it and never kept, see ``CalendarConnection/days(in:calendar:)``, and
-/// today's follow the calendars as Today does. Without a calendar, or while
-/// it cannot be read, only days off by hand show.
+/// again at each reading of the calendars, so a meeting marked "Not going"
+/// shows at once. Today's follow the calendars as Today does. Without a
+/// calendar, or while it cannot be read, only days off by hand show.
 struct TimeOffReader<Content: View>: View {
     let context: ModelContext
     let interval: DateInterval?
@@ -79,9 +80,15 @@ struct TimeOffReader<Content: View>: View {
     /// Each day of `interval`, with the entries read once for it.
     @State private var days: [MeetingDay] = []
 
+    /// What a new reading waits for: another interval, or another reading of the calendars.
+    private struct Reading: Equatable {
+        let interval: DateInterval?
+        let readings: Int?
+    }
+
     var body: some View {
         content(timeOff, days)
-            .task(id: interval) {
+            .task(id: Reading(interval: interval, readings: calendars?.readings)) {
                 await read()
             }
     }

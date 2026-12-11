@@ -141,8 +141,8 @@ public struct CalendarGroup: Hashable, Sendable, Identifiable {
 }
 
 /// The Mac's calendars as the app reads them: the permission, the
-/// calendars grouped by account, the user's choice for each, kept in the
-/// local store, and today's meetings.
+/// calendars grouped by account, the user's choice for each and the meetings
+/// he is not going to, kept in the local store, and today's meetings.
 ///
 /// It reads calendars only while the permission is allowed, and asks for it
 /// only through ``connect()``. Refused, it lists none.
@@ -160,29 +160,34 @@ public final class CalendarConnection {
     /// not allowed, or no listed calendar counts. Everything about meetings
     /// is left out of the interface while it is `nil`.
     public private(set) var today: MeetingDay?
-    /// How many times the calendars were read, so a view that reads another
-    /// day with ``days(in:calendar:)`` can read it again after each change.
+    /// How many times the calendars were read, or the meetings he is not
+    /// going to changed, so a view that reads another day with
+    /// ``days(in:calendar:)`` can read it again after each change.
     public private(set) var readings = 0
 
     @ObservationIgnored private let permission: any CalendarPermission
     @ObservationIgnored private let reader: any CalendarReading
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let clock: (calendar: Calendar, now: () -> Date)?
+    @ObservationIgnored private let synced: ModelContext?
 
     /// The calendars of `reader`, read while `permission` allows, with the
-    /// choices kept in `context`, a context of the local store. With
-    /// `today`, each reading also reads the meetings of the day that holds
-    /// `today.now()` in `today.calendar`, see ``today``.
+    /// choices and the "Not going" marks kept in `context`, a context of the
+    /// local store. With `today`, each reading also reads the meetings of
+    /// the day that holds `today.now()` in `today.calendar`, see ``today``.
+    /// With `synced`, a context of the synced store, a meeting it tracks is
+    /// never skipped, see ``MeetingSkips``.
     ///
     /// Reads the permission at once, which asks nothing.
     public init(
         permission: any CalendarPermission, reader: any CalendarReading, context: ModelContext,
-        today: (calendar: Calendar, now: () -> Date)? = nil,
+        today: (calendar: Calendar, now: () -> Date)? = nil, synced: ModelContext? = nil,
     ) {
         self.permission = permission
         self.reader = reader
         self.context = context
         clock = today
+        self.synced = synced
         access = permission.access()
     }
 
@@ -251,7 +256,36 @@ public final class CalendarConnection {
         let events = try await reader.events(
             touching: MeetingDay.bounds(ofDayContaining: now, in: clock.calendar), in: counted,
         )
-        return MeetingDay(now, in: clock.calendar, events: events, choices: choices)
+        return try MeetingDay(now, in: clock.calendar, events: events, choices: choices, skips: skips(of: events))
+    }
+
+    /// The "Not going" marks that name any of `events`, each tracked one
+    /// read from the synced store, see ``MeetingSkips``.
+    private func skips(of events: [CalendarEvent]) throws -> MeetingSkips {
+        try MeetingSkips(marksIn: context, for: events, trackedIn: synced)
+    }
+
+    /// Keeps `attendance` for `meeting` on this Mac, see
+    /// ``Attendance/apply(to:in:)``, then sets today's meetings apart again
+    /// at once, see ``reskip()``. Nothing is written to a calendar. When the
+    /// save fails, nothing changes.
+    public func mark(_ attendance: Attendance, _ meeting: CalendarEvent) throws {
+        try attendance.apply(to: meeting, in: context)
+        try reskip()
+    }
+
+    /// Sets the meetings he is not going to apart again in ``today``, from
+    /// the marks and the tracked meetings as they stand, without reading the
+    /// calendars, and counts it as a reading, so the other days shown are
+    /// read again. Call it after a mark changed, or after a meeting stopped
+    /// being tracked, which a series mark then skips.
+    public func reskip() throws {
+        defer { readings += 1 }
+        guard let today else { return }
+        let events = today.meetings + today.skipped + today.outOfOffice
+        self.today = try MeetingDay(
+            today.bounds.start, in: today.calendar, events: events, choices: today.choices, skips: skips(of: events),
+        )
     }
 
     /// The days of `interval` in `calendar`, from midnight to midnight, each
@@ -262,8 +296,10 @@ public final class CalendarConnection {
     public func days(in interval: DateInterval, calendar: Calendar) async throws -> [MeetingDay] {
         let counted = access == .allowed ? Set(groups.flatMap(\.rows).filter(\.isCounted).map(\.id)) : []
         let events = counted.isEmpty ? [] : try await reader.events(touching: interval, in: counted)
-        // Read after the wait, so a choice saved meanwhile is in.
-        return MeetingDay.days(in: interval, calendar: calendar, events: events, choices: choices)
+        // Read after the wait, so a choice or a mark saved meanwhile is in.
+        return try MeetingDay.days(
+            in: interval, calendar: calendar, events: events, choices: choices, skips: skips(of: events),
+        )
     }
 
     /// Asks for the permission when nobody asked yet, then reads as

@@ -56,6 +56,28 @@ public struct MeetingOffer {
     public var stepOnDelete: MeetingStep? {
         canRemove ? .remove : nil
     }
+
+    /// The marks its menu, its VoiceOver actions and its keys offer: "Not
+    /// going", and "Not going to any" too for a meeting that repeats, see
+    /// ``CalendarEvent/seriesKey``. None for a meeting with no key, nor for
+    /// one added or counted, see ``canRemove``, until it is removed from
+    /// tracked time, since tracked wins.
+    public var attendances: [Attendance] {
+        guard !meeting.key.isEmpty, !canRemove else { return [] }
+        return meeting.seriesKey.map { !$0.isEmpty } == true ? [.notGoing, .notGoingToAny] : [.notGoing]
+    }
+
+    /// What Delete marks on the chosen meeting when it takes nothing back,
+    /// see ``stepOnDelete``: "Not going", or `nil` when it is not offered.
+    public var attendanceOnDelete: Attendance? {
+        stepOnDelete == nil && attendances.contains(.notGoing) ? .notGoing : nil
+    }
+
+    /// What ⇧Delete marks on the chosen meeting: "Not going to any" on one
+    /// that repeats, or `nil` when it is not offered.
+    public var attendanceOnShiftDelete: Attendance? {
+        attendances.contains(.notGoingToAny) ? .notGoingToAny : nil
+    }
 }
 
 /// What each meeting of one day that counts offers at a moment: "Add as

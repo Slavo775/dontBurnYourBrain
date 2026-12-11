@@ -230,6 +230,8 @@ struct TodayPlan: View {
                 form = .new(item)
             case let .meeting(step, offer):
                 meetingActions?.take(step, offer)
+            case let .attendance(attendance, meeting):
+                meetingActions?.mark(attendance, meeting)
             }
         } catch {
             planned(refusing: error)
@@ -261,7 +263,8 @@ struct TodayPlan: View {
 
 extension PlanChoice.Intent {
     /// What `key` asks of the timeline, or `nil` for a key it leaves alone.
-    /// ⇧ with an arrow key changes the length, before ⌥, which moves.
+    /// ⇧ with an arrow key changes the length, before ⌥, which moves, and ⇧
+    /// with Delete marks a repeating meeting "Not going to any".
     init?(_ key: KeyPress) {
         switch key.key {
         case .upArrow, .downArrow:
@@ -275,7 +278,7 @@ extension PlanChoice.Intent {
             }
         // The Delete key sends U+007F, Fn-Delete forward delete.
         case .delete, KeyEquivalent("\u{7F}"), .deleteForward:
-            self = .remove
+            self = key.modifiers.contains(.shift) ? .removeSeries : .remove
         case .return, .space:
             self = .open
         case KeyEquivalent("i"), KeyEquivalent("I"):

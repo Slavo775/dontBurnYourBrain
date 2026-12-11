@@ -5,7 +5,9 @@ import SwiftUI
 /// color on a pale tint of it, and one line with the title, what it is, and
 /// its status at the end. A short item centres the line, and one too short
 /// for it shows the bar and the tint alone. A meeting that offers "Add as
-/// meeting" is never drawn that short, so its button always shows.
+/// meeting" is never drawn that short, so its button always shows. A meeting
+/// he is not going to is drawn faded, says "not going", and offers "Going
+/// after all" in its menu, to VoiceOver and to Return.
 ///
 /// An entry's or the running block's note is a muted line under the title
 /// where two lines fit, and in the running item only on one side of now.
@@ -24,6 +26,8 @@ struct TimelineItemView: View {
     let height: CGFloat
     /// A meeting's button at its end, Add, Count or Remove, or `nil`.
     let adding: AddMeeting?
+    /// A meeting's marks, "Not going" or "Going after all", or `nil`.
+    var attendance: MeetingAttendance?
     /// Whether the timeline's keys chose it, with the focus there or not, which VoiceOver says.
     var isSelected = false
 
@@ -104,15 +108,20 @@ struct TimelineItemView: View {
             item.barColor.frame(width: 4)
         }
         .clipShape(.rect(cornerRadius: corner))
+        // A meeting he is not going to: its time is free, so it stands back.
+        .opacity(item.isSkipped ? 0.45 : 1)
         // The whole note, which the item may cut or have no room for.
         .help(Text(verbatim: note ?? ""))
         .accessibilityElement(children: .ignore)
         // A meeting with a step is one Return acts on, so it reads as a button, as a planned block does,
-        // and only a button reports that the arrow keys chose it.
-        .accessibilityAddTraits(adding == nil ? [] : .isButton)
+        // and only a button reports that the arrow keys chose it. So is one he is not going to.
+        .accessibilityAddTraits(adding == nil && attendance?.press == nil ? [] : .isButton)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityLabel(spokenLabel(note: note, isLogged: log?.isLogged == true))
         .accessibilityActions {
+            if let attendance {
+                attendance.actions
+            }
             if let adding {
                 adding.actions
             }
@@ -121,7 +130,7 @@ struct TimelineItemView: View {
             }
         }
         // It reads as a button, so VO-Space takes its step, as a click on the button does.
-        .modifier(MeetingPress(press: adding?.press))
+        .modifier(MeetingPress(press: adding?.press ?? attendance?.press))
         // Done entries have no other menu: Edit, Split and Delete stay in the list.
         .logMenu(log, from: dayReview)
     }
@@ -188,9 +197,10 @@ struct TimelineItemView: View {
     }
 
     /// What VoiceOver reads: the item, ", not tracked" for a meeting that can
-    /// be added, ", logged" when `isLogged`, and the whole `note` at the end.
+    /// be added, ", not going" for one he is not going to, ", logged" when
+    /// `isLogged`, and the whole `note` at the end.
     private func spokenLabel(note: String?, isLogged: Bool) -> Text {
-        var label = item.isNotTracked ? Text("\(item.spokenLabel), not tracked") : item.spokenLabel
+        var label = item.spokenStatusLabel
         if isLogged {
             label = Text("\(label), logged")
         }

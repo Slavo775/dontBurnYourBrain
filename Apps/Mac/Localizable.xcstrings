@@ -301,6 +301,9 @@
     "%@, logged" : {
 
     },
+    "%@, not going" : {
+
+    },
     "%@, not tracked" : {
 
     },
@@ -1300,6 +1303,9 @@
     "Goes to the tracker" : {
 
     },
+    "Going after all" : {
+
+    },
     "History" : {
 
     },
@@ -1665,6 +1671,12 @@
 
     },
     "Not a meeting" : {
+
+    },
+    "Not going" : {
+
+    },
+    "Not going to any" : {
 
     },
     "Note" : {
@@ -3132,6 +3144,9 @@
 
     },
     "not found" : {
+
+    },
+    "not going" : {
 
     },
     "not installed" : {

@@ -12,6 +12,12 @@ extension TodayTimeline {
         return AddMeeting(offer, actions: meetingActions)
     }
 
+    /// The marks of a meeting, see ``MeetingAttendance``, or `nil`, as
+    /// without the window's ``MeetingActions``.
+    func attendance(_ item: DayTimeline.Item) -> MeetingAttendance? {
+        MeetingAttendance(item, actions: meetingActions)
+    }
+
     /// Where the item is drawn to: its end, or for a meeting with a button,
     /// at least ``offerSpan`` after its start, within the day.
     func drawnEnd(of item: DayTimeline.Item) -> Date {

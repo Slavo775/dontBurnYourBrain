@@ -158,6 +158,15 @@ public extension TimerEngine {
         try context.save()
     }
 
+    /// The keys of the meetings of `meetings` that are tracked: added, as a
+    /// meeting entry carries the key, or counted, as a meeting slot of a
+    /// workspace does, from this Mac or another. A meeting with no key is not.
+    func trackedKeys(of meetings: [CalendarEvent]) throws -> Set<String> {
+        try Set(meetings.filter { meeting in
+            try !meeting.key.isEmpty && (isTaken(meeting) || slots(of: meeting).contains { $0.workspace != nil })
+        }.map(\.key))
+    }
+
     /// The entries that carry `meeting`'s key, by start.
     private func entries(of meeting: CalendarEvent) throws -> [TimeEntry] {
         let key: String? = meeting.key

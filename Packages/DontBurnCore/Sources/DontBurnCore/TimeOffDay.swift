@@ -255,12 +255,12 @@ public struct TimeOffDay: Hashable, Sendable {
 
     /// The day with only the meetings that count, see ``counts(_:)``, so its
     /// busy stretches, "free until" and next meeting leave out the meetings
-    /// of a workspace that is off. The app reads it of
-    /// ``withoutWorkedAnyway``, so a meeting he worked anyway during counts.
+    /// of a workspace that is off, and those skipped stay so. The app reads
+    /// it of ``withoutWorkedAnyway``, so a meeting he worked anyway during counts.
     public var countedDay: MeetingDay {
         MeetingDay(
-            day.bounds.start, in: day.calendar, events: day.meetings.filter(counts) + day.outOfOffice,
-            choices: day.choices,
+            day.bounds.start, in: day.calendar, events: day.meetings.filter(counts) + day.skipped + day.outOfOffice,
+            choices: day.choices, skips: day.skips,
         )
     }
 

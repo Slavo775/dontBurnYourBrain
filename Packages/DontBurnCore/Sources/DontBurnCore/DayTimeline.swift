@@ -10,7 +10,9 @@ import SwiftData
 /// entries. Each item's times are clipped to the day, and a meeting and the
 /// running block keep their whole times in their ``Kind``. With no meetings,
 /// such as when no calendar counts, it holds the entries and the running
-/// block alone.
+/// block alone. A meeting he is not going to, see ``MeetingDay/skipped``,
+/// is an item too, marked ``Item/isSkipped``, so it can be drawn faded and
+/// taken back. It offers nothing else, and the panel leaves it out.
 public struct DayTimeline {
     /// What an item is.
     public enum Kind {
@@ -49,9 +51,21 @@ public struct DayTimeline {
         /// "not counted". Always `true` for an entry and the running block.
         public var isCounted = true
         /// What a meeting that counts offers at the timeline's moment, see
-        /// ``MeetingOffers``. `nil` for a meeting that is not counted, an
-        /// entry and the running block.
+        /// ``MeetingOffers``. `nil` for a meeting that is not counted or
+        /// skipped, an entry and the running block.
         public var offer: MeetingOffer?
+        /// Whether it is a meeting he is not going to, see
+        /// ``MeetingDay/skipped``: its time is free, and it offers "Going
+        /// after all" alone. Always `false` for an entry and the running block.
+        public var isSkipped = false
+
+        /// The marks its menu, its VoiceOver actions and its keys offer:
+        /// "Going after all" on a skipped meeting, otherwise its offer's,
+        /// see ``MeetingOffer/attendances``. None for an entry, the running
+        /// block and a meeting that is not counted.
+        public var attendances: [Attendance] {
+            isSkipped ? [.goingAfterAll] : offer?.attendances ?? []
+        }
 
         /// The meeting's or the running block's whole length, past the day's
         /// ends too, or an entry's length on the day.
@@ -120,19 +134,14 @@ public struct DayTimeline {
         // A meeting he worked anyway during counts.
         let timeOff = try thisDay.map { try TimeOffDay($0, in: context).withoutWorkedAnyway }
         let offers = try timeOff.map { try MeetingOffers($0, in: context, now: now) }
-        for meeting in thisDay?.meetings ?? [] {
-            let offer = offers?.offer(for: meeting)
-            items.append(Item(
-                kind: .meeting(meeting),
-                start: max(meeting.start, bounds.start),
-                end: min(meeting.end, bounds.end),
-                workspace: choices.workspaceID(of: meeting).flatMap { workspaces[$0] },
-                id: "meeting \(meeting.id) \(meeting.start.timeIntervalSinceReferenceDate)",
-                isNotTracked: offer?.step == .add,
+        let workspace = { (meeting: CalendarEvent) in choices.workspaceID(of: meeting).flatMap { workspaces[$0] } }
+        items += (thisDay?.meetings ?? []).map { meeting in
+            Item(
+                meeting, in: bounds, workspace: workspace(meeting), offer: offers?.offer(for: meeting),
                 isCounted: timeOff?.counts(meeting) ?? true,
-                offer: offer,
-            ))
+            )
         }
+        items += (thisDay?.skipped ?? []).map { Item($0, in: bounds, workspace: workspace($0), isSkipped: true) }
         let runningID = running?.persistentModelID
         for entry in entries where runningID == nil || entry.entry.block?.persistentModelID != runningID {
             items.append(Item(
@@ -164,14 +173,31 @@ public struct DayTimeline {
 
     /// The meetings and the running block that are not over at `moment`, in
     /// time order: the expanded panel's short list of what is still ahead.
-    /// Entries are left out, since they are past.
+    /// Entries are left out, since they are past, and so are the meetings
+    /// he is not going to, which keeps the list short.
     public func ahead(of moment: Date) -> [Item] {
         items.filter { item in
             if case .entry = item.kind {
                 return false
             }
-            return item.end > moment
+            return item.end > moment && !item.isSkipped
         }
+    }
+}
+
+extension DayTimeline.Item {
+    /// The item of `meeting`, clipped to the day `bounds`, in `workspace`:
+    /// one that counts as `isCounted` says and offers `offer`, or with
+    /// `isSkipped` one he is not going to.
+    init(
+        _ meeting: CalendarEvent, in bounds: DateInterval, workspace: Workspace?, offer: MeetingOffer? = nil,
+        isCounted: Bool = true, isSkipped: Bool = false,
+    ) {
+        self.init(
+            kind: .meeting(meeting), start: max(meeting.start, bounds.start), end: min(meeting.end, bounds.end),
+            workspace: workspace, id: "meeting \(meeting.id) \(meeting.start.timeIntervalSinceReferenceDate)",
+            isNotTracked: offer?.step == .add, isCounted: isCounted, offer: offer, isSkipped: isSkipped,
+        )
     }
 }
 

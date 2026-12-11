@@ -10,8 +10,10 @@ import SwiftUI
 /// list. A meeting that is over and not tracked says so, with "Add as
 /// meeting", one that has not started offers "Count for Acme", each asking
 /// for a workspace when its calendar has none, and one that was added or
-/// counted offers "Remove from tracked time", see ``MeetingOffers``. The
-/// window's ``MeetingActions`` take them, on every day.
+/// counted offers "Remove from tracked time", see ``MeetingOffers``. One
+/// neither added nor counted offers "Not going" in its menu, and a meeting
+/// he is not going to is drawn faded, its time free, with "Going after
+/// all". The window's ``MeetingActions`` take them, on every day.
 ///
 /// VoiceOver reads the items alone, in time order. With a plan, the day's
 /// planned blocks and breaks and its free time show too, see ``TimelinePlan``. A past
@@ -117,13 +119,14 @@ struct TodayTimeline: View {
                 let slot = slot(from: item.start, to: ends[index], in: places[index], width: itemWidth(index))
                 let elapsed = elapsed(of: item)
                 let adding = adding(item)
+                let attendance = attendance(item)
                 let isChosen = isChosen(item)
                 TimelineItemView(
                     item: item, status: status(of: item), elapsed: elapsed, height: slot.height, adding: adding,
-                    isSelected: isSelected(item),
+                    attendance: attendance, isSelected: isSelected(item),
                 )
                 .overlay { FocusOutline(isFocused: isChosen, height: slot.height) }
-                .meetingMenu(adding)
+                .meetingMenu(adding, attendance)
                 .frame(width: slot.width, height: slot.height)
                 .offset(x: slot.minX, y: slot.minY)
                 // A running item whose text has no room on either side of now covers the line,
@@ -176,12 +179,12 @@ struct TodayTimeline: View {
     }
 
     /// What stands at the item's end: the running block's state and time
-    /// left, an entry's kind, or "not tracked" for a meeting that can be
-    /// added. Another meeting says what it is in its second part instead.
+    /// left, an entry's kind, "not tracked" for a meeting that can be added,
+    /// or "not going". Another meeting says what it is in its second part instead.
     private func status(of item: DayTimeline.Item) -> Text? {
         switch item.kind {
         case .meeting:
-            item.isNotTracked ? Text("not tracked") : nil
+            item.isNotTracked ? Text("not tracked") : item.isSkipped ? Text("not going") : nil
         case let .entry(entry):
             Text(entry.entry.kind.name)
         case .runningBlock:
