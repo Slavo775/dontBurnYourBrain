@@ -647,7 +647,7 @@ Built on card #133, in `Apps/Mac/TodayPlan.swift`, `PlanItems.swift`, `PlannedBl
 - **The title** is a large heading, the shown day in bold type such as "Thursday 10 December". Beside it, in the accent colour, stands "Today", "Tomorrow" or "Yesterday". An older day or a later one has the date alone. When the line is too narrow, the word goes under the date. Today has no small toolbar title or subtitle. VoiceOver reads the heading as one element with the heading trait.
 - **The buttons.** ‹ and › sit in the toolbar, ‹ first. Their tooltip and VoiceOver name say the target day, such as "Previous day, Wednesday, 9 December". "Back to today" is a plain button, shown only while another day shows, and never looks selected.
 - **A past day** opens on its read-only timeline, "Plan against what happened" (see [History compares the plan with what happened](#history-compares-the-plan-with-what-happened)), when its plan compares, and on its list otherwise. The switch chooses between them. Its entries can be added and edited, its plan is read only, and nothing is planned into the past. It reads its meetings and time off once and does not tick. Its time-off bands hold only the notes of that day. With no calendar and no plan, a past day shows its entries and a later day its free time.
-- **Window shortcuts:** ⌘← the previous day. ⌘→ the next day. ⌘T "Back to today", while another day shows. ⇧⌘→ "Plan tomorrow" or "Plan Monday", only while today shows.
+- **Window shortcuts:** ⌘← the previous day. ⌘→ the next day. ⌘T "Back to today", while another day shows. ⇧⌘→ "Plan tomorrow" or "Plan Monday", only while today shows. ⇧⌘L "Review…", see [Log hours from the day](#log-hours-from-the-day).
 - **The toolbar.** Below 560 pt of content, "Plan tomorrow"/"Plan Monday" and "Back to today" show as icons, with their words as the tooltip and the VoiceOver label. › sits apart in its own group. Nothing goes into the toolbar's overflow down to the smallest window, 601 pt, and the narrow layout keeps the title readable before anything else.
 - **Known limits, open on the Backlog.** At 601 pt a past day's list cuts its Length and Note columns (card #183). A free stretch's VoiceOver label covers the stretch up to midnight (card #181). Which view a day opens on is still decided in the view, not in `DontBurnCore` (card #182).
 - **The Timeline/List switch** always shows. Today opens on the timeline when a calendar counts or the day has a planned block, and on the list otherwise.
@@ -669,7 +669,7 @@ Built on card #133, in `Apps/Mac/TodayPlan.swift`, `PlanItems.swift`, `PlannedBl
   - A 45-minute part shows one line without the "Outside Acme's hours" note. Its VoiceOver label still carries it.
   - The main window is never released, so `.onDisappear` may not fire when it closes. ⌘Z cannot reach a closed window, so nothing is undone out of sight.
   - On a day off set by hand, a notification's Start still takes a break. Open.
-  - Today rebuilds the plan and the summary every second, and reads every planned block of the day, missed ones included. This is the ceiling card #132 noted, and it is fine at today's sizes.
+  - Today rebuilds the plan and the summary every second, and reads every planned block of the day, missed ones included. This is the ceiling card #132 noted, and it is fine at today's sizes. Since card #179 it also builds the day's `TimeReview` on every draw, which is a `DayLog` and three to five fetches each second (`ponytail:` in `Apps/Mac/DayView.swift` says how to lower it). It is fine at today's sizes, and it happens only with a tracker that keeps time.
 - **Still to come:** dragging a meeting, and a week view.
 
 ### Meetings on any day
@@ -752,6 +752,26 @@ What the shared package decides:
 - **A day compares** when it is over, has a plan, and is not off as a whole.
 - **Kept fields.** `SchemaV9` adds the optional `TimeBlock.keptPlannedStart` and `keptPlannedMinutes`. Only `TimerEngine.start(planned:at:)` fills them, before it moves the planned start to the real start.
 
+### Log hours from the day
+
+What card #179 builds, in `Apps/Mac/DayReview.swift`, with the rules in `TimeReview+Day` and `TimeReview+Typed` in `DontBurnCore`. These are the owner's decisions on card #179. While looking at a day, he sends its hours, the whole day or one entry, without looking for Time review elsewhere. There is no second way to send: everything goes through [Time review](#time-review-the-hours-are-yours-to-change) and its sheet, and Time review rounds, proposes and sends as before.
+
+- **The day's line** sits under the day's heading in the timeline and in the list, on today and on a past day. It is one of:
+  - an amber chip "N to send" or "N changes to send", then "Review…"
+  - a muted "Logged" chip, then "Review…", when everything is in the tracker
+  - "Review…" alone, when nothing waits and nothing is in the tracker
+
+  "Review…" is in the accent colour in every state. The line is left out on later days, which have nothing to log, and when the day has no review rows. The state is `TimeReview.DayLine`.
+- **Opening the review.** One click on "Review…", or ⇧⌘L, opens Time review on that day. A bar above the rows holds "‹ Back to <day>" and "Show the whole day", because the toolbar has no room at 601 pt. "Back to <day>" returns to the day in its default view, as the sidebar did before. Known limit: it does not remember which view the day was on.
+- **One entry.** "Log to KEY…" is in an entry's context menu on both timelines, in the list's context menu, and is a VoiceOver action. It opens the review narrowed to that issue's row on that day (`TimeReview.narrowed(to:)`), and Send sends only that row, through the same sheet. "Show the whole day" or Escape clears the narrowing, and so do the previous and next day. In the list, L on a chosen entry does the same, and nothing on an entry with no issue.
+- **Logged.** An entry shows "logged" when its issue's row for that day is in the tracker and unchanged: a green chip in the list, a smaller chip on the timeline, and none on an item shorter than about 19 minutes, where VoiceOver still reads ", logged". A changed, failed or left-out row shows no mark.
+- **Keys in Time review opened from a day.** ⌘[ goes back, from any field, hours or comment, and keeps what was typed. Escape shows the whole day and keeps typed text. Opened from the sidebar, Time review keeps its keys.
+- **Typed hours are kept only when they change something.** A typed number is kept on Return, when the field loses the focus and when the page goes away ("Back to <day>", ⌘[, another day). Text that names no time, or the same whole minutes already shown, keeps nothing (`TimeReview.change(typed:over:)`), so the row keeps following its rounding. Focusing a field and leaving it never turns the shown number into his own, and typing the shown number keeps nothing either. To pin the shown number he types another first, or uses − then +.
+- **The comment** equal to the notes the row offers is not his own (`TimeReview.comment(typed:over:)`), so focusing and leaving the field, or typing the notes exactly, keeps the row following its entries' notes. Emptying the field shows the notes again, which is the known limit of card #177.
+- **The context menus with card #176.** On the timeline a meeting's menu (Add as meeting, Count for <workspace>, Remove from tracked time) shows only when the meeting offers a step, and an entry's menu holds "Log to KEY…". No item has both.
+- **Without a tracker that keeps time** there is no line, no "Log to", no mark and no menu on timeline entries, and ⇧⌘L and L do nothing. The day view is as before, and meetings keep their own actions.
+- **Cost.** The day view builds one `TimeReview` per draw. See the ceiling under [Today: plan the whole day](#today-plan-the-whole-day).
+
 ### Time review: the hours are yours to change
 
 Only for projects whose tracker keeps time (`keepTime`), such as Jira. A project whose tracker keeps no time never appears here, and neither does a project whose time is not tracked. Whether a tracker keeps time comes from its kind (`TrackerKind.capabilities`), not from its adapter being made, so nothing reads a sign-in to draw this page. Jira keeps time and Trello does not, so a project on a Jira account has Time review. An account whose sign-in is refused or missing keeps Time review, with its amber count. The sample data shows it too. The sidebar item, with the `checkmark` icon, appears only when at least one project has such a tracker. The words on the screen are generic, not Jira's.
@@ -760,8 +780,8 @@ Since card 110 any day can be reviewed. It opens on today, with previous, next a
 
 - a switch to leave the row out, the issue and its title
 - **Tracked:** what the timer measured. Breaks count by each workspace's switch.
-- **Goes to the tracker:** the tracked time rounded by the workspace's step, with − and + to change it in steps, or a typed value. Each row rounds to the nearest step on its own, a tie goes up, and less than half a step is 0:00. Rows are not balanced against each other. A half-typed number stays on its day.
-- **Comment for the tracker:** at most 32,767 characters, Jira's maximum. Since card #177 a row with no comment of his offers one, made from the notes of its work entries.
+- **Goes to the tracker:** the tracked time rounded by the workspace's step, with − and + to change it in steps, or a typed value. Each row rounds to the nearest step on its own, a tie goes up, and less than half a step is 0:00. Rows are not balanced against each other. A half-typed number stays on its day. A typed number is kept only when it names other whole minutes than the row shows, see [Log hours from the day](#log-hours-from-the-day).
+- **Comment for the tracker:** at most 32,767 characters, Jira's maximum. Since card #177 a row with no comment of his offers one, made from the notes of its work entries. A comment equal to that offer is not his own, since card #179.
   - **The offer.** Each note once, in the order of the entries' starts, joined by "; ", and cut to the maximum. It is editable.
   - **Never offered from** meetings, entries made from the calendar, even after being changed to work, breaks and accepted proposals. A meeting's title is never sent to a tracker.
   - **Sent text is his.** The comment an add sends is kept as his own, so it stays what was sent. A refused add puts the row back as it was, but keeps any comment, time or left-out he set while the add was out. An unknown outcome keeps the sent comment.
@@ -839,7 +859,7 @@ A list of the day instead of the timeline, and corrections by hand. The rules fo
 - **The running entry** reads "21:31–now" and counts up.
 - **An entry across midnight** shows on both days with its part, "23:30–0:00" and "0:00–0:30", and is stored once.
 - **Nothing on the day:** the table is left out, as in Week and Month, and one muted line stands in the middle. See "What the list shows" below.
-- **Editing.** A click on a row edits it, and its context menu has Edit…, Split… and Delete…. Split… came with card 60 ([below](#what-phase-2-builds)). The sheet has Start, End, Workspace, Kind and Note. Kind offers work and break, plus meeting for a meeting. The workspace picker lists the active workspaces, plus the entry's own one if it is archived. Changing the workspace clears the entry's project.
+- **Editing.** A click on a row edits it, and its context menu has Edit…, Split… and Delete…, and with a tracker that keeps time "Log to KEY…" after Edit… for an entry with an issue, see [Log hours from the day](#log-hours-from-the-day). Split… came with card 60 ([below](#what-phase-2-builds)). The sheet has Start, End, Workspace, Kind and Note. Kind offers work and break, plus meeting for a meeting. The workspace picker lists the active workspaces, plus the entry's own one if it is archived. Changing the workspace clears the entry's project.
 - **Add (+)** stores a manual entry with no block. It starts as the latest free half hour before now on Today, and the latest free hour ending by 10:00 on an earlier day.
 - **Delete** asks once.
 - **Refusals.** Every change is checked, and a refused one shows its sentence in the `bad` color: no workspace, an end not after the start, an end in the future, or an overlap with another entry, the running one counted up to now.
