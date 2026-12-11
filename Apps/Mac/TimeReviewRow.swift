@@ -298,49 +298,6 @@ private struct CommentField: View {
     }
 }
 
-/// What goes to the tracker, typed as `h:mm` between − and +, kept on
-/// Return, when it loses the focus and when it goes away. Anything else goes
-/// back to the number before.
-private struct HoursField: View {
-    let key: String
-    let time: TimeInterval
-    let keep: (TimeInterval) -> Void
-
-    /// What is typed, or `nil` while it shows `time`.
-    @State private var typed: String?
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        TextField(
-            "Goes to the tracker",
-            text: Binding(get: { typed ?? MenuBarLabel.hoursAndMinutes(time) }, set: { typed = $0 }),
-        )
-        .labelsHidden()
-        .textFieldStyle(.plain)
-        .multilineTextAlignment(.center)
-        .font(.system(size: 14, weight: .semibold).monospacedDigit())
-        .frame(width: 46, height: 32)
-        .accessibilityLabel(Text("Hours for \(key)"))
-        .focused($isFocused)
-        .onSubmit(commit)
-        .onChange(of: isFocused) {
-            if !isFocused {
-                commit()
-            }
-        }
-        // "Back to <day>", ⌘[ and another day take the review away without taking the focus first,
-        // so typed hours would be lost. Nothing typed keeps nothing, and keeping never sends.
-        .onDisappear(perform: commit)
-    }
-
-    private func commit() {
-        if let typed, let time = TimeReview.time(typed: typed) {
-            keep(time)
-        }
-        typed = nil
-    }
-}
-
 /// The prototype's − and + on the number: muted, 28 by 32 pt, darker while pressed.
 private struct StepButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled

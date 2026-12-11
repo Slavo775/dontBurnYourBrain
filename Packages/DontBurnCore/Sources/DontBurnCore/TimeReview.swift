@@ -209,16 +209,6 @@ public struct TimeReview {
         return TimeInterval((minutes + step / 2) / step * step * 60)
     }
 
-    /// The time `text` names as `h:mm` or as whole hours, such as `3:15` or
-    /// `2`, or `nil` when it names none or more than ``maximumTime``.
-    public static func time(typed text: String) -> TimeInterval? {
-        guard let match = text.trimmingCharacters(in: .whitespaces).wholeMatch(of: /([0-9]{1,2})(?::([0-5][0-9]))?/),
-              let hours = Int(match.1)
-        else { return nil }
-        let time = TimeInterval((hours * 60 + (match.2.flatMap { Int($0) } ?? 0)) * 60)
-        return time <= maximumTime ? time : nil
-    }
-
     /// The day after `day`, or `nil` when it is later than the day of `now`.
     /// The review never goes past today.
     public static func day(after day: Date, now: Date, calendar: Calendar) -> Date? {
