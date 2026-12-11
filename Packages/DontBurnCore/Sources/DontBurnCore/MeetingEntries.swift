@@ -5,7 +5,8 @@ import SwiftData
 // question, with "Add as meeting" in Today, or in the question about time
 // away. A meeting's title becomes the entry's note: shown, never logged.
 
-/// Why a meeting did not become meeting entries. Nothing changed but settling.
+/// Why a meeting did not become meeting entries, or a meeting slot. Nothing
+/// changed but settling.
 public enum MeetingEntryError: Error, Equatable, Sendable {
     /// The meeting is not over yet.
     case notOver
@@ -13,6 +14,9 @@ public enum MeetingEntryError: Error, Equatable, Sendable {
     case taken
     /// Some of its time holds no entry, and there is no workspace for it.
     case noWorkspace
+    /// The meeting has started, so it can no longer be counted toward a
+    /// workspace's plan, see ``TimerEngine/count(_:for:at:)``.
+    case started
 }
 
 public extension TimerEngine {

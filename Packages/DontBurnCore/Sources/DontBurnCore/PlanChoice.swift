@@ -2,8 +2,8 @@ import Foundation
 import Observation
 import SwiftData
 
-/// What is chosen on Today's timeline, a planned block, a planned break or
-/// a free stretch, and what each key does with it.
+/// What is chosen on Today's timeline, a planned block, a planned break, a
+/// meeting or a free stretch, and what each key does with it.
 ///
 /// Nothing is chosen at first, so no key acts on an item before an arrow key
 /// chose one. The arrow keys choose the item or free stretch before or
@@ -20,6 +20,12 @@ import SwiftData
 /// item on it, as a click at its start does, or, once ⇧ stretched it, as a
 /// drag over it does. A click and a drag choose the same way.
 ///
+/// A meeting is among the items while it offers something, see
+/// ``MeetingOffer/step``. Return on it adds it or counts it, as its button
+/// does, and Delete asks to remove it from tracked time once it was added
+/// or counted. Nothing moves it or changes its length. The meeting stays
+/// chosen after each of these, as after a click on its button.
+///
 /// A click, a drag, a form and a VoiceOver action change the plan through
 /// the same calls as the keys, so what is chosen afterwards is the same on
 /// every path: the new item after an add, the item after a move or a change
@@ -34,6 +40,8 @@ public final class PlanChoice {
         case block(PersistentIdentifier)
         /// A planned break, by its identifier.
         case plannedBreak(PersistentIdentifier)
+        /// A meeting that offers something, by its ``CalendarEvent/key``.
+        case meeting(String)
         /// A free stretch, by its ``PlanningDay/Opening/id``.
         case opening(Date)
     }
@@ -52,10 +60,11 @@ public final class PlanChoice {
         case shorter
         /// ⇧↓: the chosen item, or the selection, a step longer.
         case longer
-        /// Delete or Fn-Delete: the chosen item removed.
+        /// Delete or Fn-Delete: the chosen item removed, or the chosen
+        /// meeting removed from tracked time once asked.
         case remove
-        /// Return or Space: the chosen item's form, or the form of a new
-        /// item on the selection.
+        /// Return or Space: the chosen item's form, the form of a new item
+        /// on the selection, or the chosen meeting added or counted.
         case open
         /// I: the form of a new item inside the chosen planned block, see
         /// ``PlanChoice/insert(into:at:now:)``.
@@ -76,6 +85,10 @@ public final class PlanChoice {
         case edit(PlannedItem)
         /// The form of a new item opens, on the selection.
         case add(NewPlanItem)
+        /// The chosen meeting's step: added or counted in the offer's
+        /// workspace, or in one its menu offers when it has none, or removed
+        /// from tracked time after one confirmation.
+        case meeting(MeetingStep, MeetingOffer)
     }
 
     /// The item or free stretch the keys act on, or `nil`.
@@ -89,14 +102,26 @@ public final class PlanChoice {
     /// Nothing chosen.
     public init() {}
 
-    /// The planned items and free stretches of `day` in time order, as the
-    /// arrow keys go through them.
+    /// The planned items, the meetings that offer something and the free
+    /// stretches of `day` in time order, as the arrow keys go through them.
+    /// Items that start together keep that order.
     public static func items(of day: PlanningDay) -> [Item] {
         let blocks = day.plan.blocks.map { (start: $0.plannedStart, item: Item.block($0.id)) }
         let breaks = day.plan.breaks.map { (start: $0.plannedStart, item: Item.plannedBreak($0.id)) }
-        return (blocks + breaks + day.openings.map { ($0.interval.start, Item.opening($0.id)) })
-            .sorted { $0.start < $1.start }
-            .map(\.item)
+        let meetings = day.meetingOffers.offers.filter { $0.step != nil }.map {
+            (start: $0.meeting.start, item: Item.meeting($0.meeting.key))
+        }
+        return (blocks + breaks + meetings + day.openings.map { ($0.interval.start, Item.opening($0.id)) })
+            .enumerated()
+            .sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
+            .map(\.element.item)
+    }
+
+    /// The offer of the meeting of `day` that `item` names, or `nil` for
+    /// anything else or a meeting that offers nothing now.
+    public static func meeting(_ item: Item?, in day: PlanningDay) -> MeetingOffer? {
+        guard case let .meeting(key) = item else { return nil }
+        return day.meetingOffers.offers.first { $0.meeting.key == key && $0.step != nil }
     }
 
     /// The planned block of `day` that `item` names, or `nil` for anything else.
@@ -111,7 +136,7 @@ public final class PlanChoice {
         switch item {
         case .block: block(item, in: day).map(PlannedItem.block)
         case let .plannedBreak(id): day.plan.breaks.first { $0.id == id }.map(PlannedItem.plannedBreak)
-        case .opening, nil: nil
+        case .meeting, .opening, nil: nil
         }
     }
 
@@ -121,12 +146,12 @@ public final class PlanChoice {
         let items = Self.items(of: day)
         let chosen = item.flatMap { items.contains($0) ? $0 : nil }
         let opening = day.openings.first { .opening($0.id) == chosen }
+        if let meeting = Self.meeting(chosen, in: day), let outcome = Self.outcome(of: intent, on: meeting) {
+            return outcome
+        }
         switch intent {
         case .previous, .next:
-            guard !items.isEmpty else { return .ignored }
-            let later = intent == .next
-            let index = chosen.flatMap(items.firstIndex).map { later ? min($0 + 1, items.count - 1) : max($0 - 1, 0) }
-            choose(items[index ?? (later ? 0 : items.count - 1)], on: day)
+            return go(later: intent == .next, through: items, from: chosen, on: day)
         case .moveEarlier, .moveLater, .shorter, .longer, .remove:
             if let planned = Self.planned(chosen, in: day) {
                 try change(planned, as: intent, on: day, planner: planner, now: now)
@@ -141,6 +166,29 @@ public final class PlanChoice {
             clear()
         }
         return .chosen
+    }
+
+    /// Chooses the item of `items` after `chosen` when `later`, otherwise
+    /// the one before, stopping at both ends, or the first or the last one
+    /// with nothing chosen.
+    private func go(later: Bool, through items: [Item], from chosen: Item?, on day: PlanningDay) -> Outcome {
+        guard !items.isEmpty else { return .ignored }
+        let index = chosen.flatMap(items.firstIndex).map { later ? min($0 + 1, items.count - 1) : max($0 - 1, 0) }
+        choose(items[index ?? (later ? 0 : items.count - 1)], on: day)
+        return .chosen
+    }
+
+    /// What `intent` does with the chosen `meeting`: Return adds or counts
+    /// it, Delete asks to remove it from tracked time once that takes
+    /// something back, and the keys that move or stretch do nothing. `nil`
+    /// for the arrow keys and Escape, which act as on any item.
+    private static func outcome(of intent: Intent, on meeting: MeetingOffer) -> Outcome? {
+        switch intent {
+        case .open: meeting.stepOnReturn.map { .meeting($0, meeting) } ?? .ignored
+        case .remove: meeting.stepOnDelete.map { .meeting($0, meeting) } ?? .ignored
+        case .moveEarlier, .moveLater, .shorter, .longer, .insert: .ignored
+        case .previous, .next, .dismiss: nil
+        }
     }
 
     /// The form `intent` opens at `now`: Return's, of the `chosen` item or
@@ -185,49 +233,6 @@ public final class PlanChoice {
         return item
     }
 
-    /// Chooses the planned `block` and returns the new item an insert into
-    /// it at `moment` opens, or `nil` for a block with no time left to take
-    /// one, as a missed block. The item starts at the quarter hour `moment`
-    /// lies in, as a click does, or, with no `moment`, as the key I and
-    /// VoiceOver's "Insert…" ask, at the block's start. Never before the
-    /// block's start, and, for a due block, never before the next quarter
-    /// hour after `now`, see ``PlanningDay/Opening/earliestStart``. Its
-    /// default length is cut at the block's end, and its form opens on
-    /// another workspace than the block's, see ``PlanningDay/draft(for:lastBreakMinutes:)``.
-    public func insert(into block: TimeBlock, at moment: Date? = nil, now: Date) -> NewPlanItem? {
-        let time = block.plannedInterval
-        guard Self.takesInsert(.block(block), now: now) else { return nil }
-        open(.block(block))
-        let earliest = time.start >= now ? time.start : PlanningDay.start(in: DateInterval(start: now, end: time.end))
-        let step = TimeInterval(DayPlanner.step * 60)
-        // Every time zone in use lies a whole number of quarter hours off UTC,
-        // so a quarter hour since 1970 is a quarter hour on the clock.
-        let quarter = moment.map {
-            Date(timeIntervalSince1970: ($0.timeIntervalSince1970 / step).rounded(.down) * step)
-        }
-        let start = min(max(quarter ?? earliest, earliest), time.end)
-        guard start < time.end else { return nil }
-        return NewPlanItem(start: start, minutes: nil, end: time.end, blockWorkspaceID: block.workspace?.id)
-    }
-
-    /// Whether `item` takes a new item inside it at `now`, see
-    /// ``insert(into:at:now:)``: a planned block whose end lies after `now`,
-    /// so neither a break nor a missed block.
-    public static func takesInsert(_ item: PlannedItem, now: Date) -> Bool {
-        guard case let .block(block) = item else { return false }
-        return block.isPlanned && block.kind == .work && now < block.plannedInterval.end
-    }
-
-    /// Adds `draft` on `day` at `now`, splitting what planned blocks lie in
-    /// its way, see ``DayPlanner/insert(_:on:now:)``, chooses the new item,
-    /// and returns what changed, for an undo.
-    @discardableResult
-    public func add(_ draft: PlanDraft, on day: PlanningDay, planner: DayPlanner, now: Date) throws -> PlanInsertion {
-        let insertion = try planner.insert(draft, on: day.plan.day, now: now)
-        open(insertion.item)
-        return insertion
-    }
-
     /// Chooses `item` and moves it by `minutes` on `day` at `now`, later when positive.
     public func move(_ item: PlannedItem, by minutes: Int, on day: PlanningDay, planner: DayPlanner, now: Date) throws {
         open(item)
@@ -256,13 +261,6 @@ public final class PlanChoice {
         }
     }
 
-    /// Undoes `insertion` at `now`, see ``DayPlanner/undo(_:now:)``, and
-    /// chooses nothing, as after a removal. A refused undo keeps the choice.
-    public func undo(_ insertion: PlanInsertion, planner: DayPlanner, now: Date) throws {
-        try planner.undo(insertion, now: now)
-        clear()
-    }
-
     /// Removes `item` and chooses nothing.
     public func remove(_ item: PlannedItem, planner: DayPlanner) throws {
         clear()
@@ -278,6 +276,13 @@ public final class PlanChoice {
         case let .block(block): self.item = .block(block.id)
         case let .plannedBreak(plannedBreak): self.item = .plannedBreak(plannedBreak.id)
         }
+        selection = nil
+        isStretched = false
+    }
+
+    /// Chooses `meeting`, as a click on its button or its VoiceOver action does.
+    public func choose(_ meeting: CalendarEvent) {
+        item = .meeting(meeting.key)
         selection = nil
         isStretched = false
     }

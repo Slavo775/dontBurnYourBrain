@@ -9,7 +9,8 @@ import Testing
 // timeline, on Monday 7 December 2026 in Prague at 8:00, with the working day
 // from 9:00 to 17:00, Acme weekly from 10 to 11 and Globex sync from 14 to
 // 14:30. Its free stretches are 8:00–10:00, 11:00–14:00 and 14:30 to
-// midnight, each known by its end.
+// midnight, each known by its end. Both meetings have not started, so each
+// offers "Count for" and is among the items the arrow keys go through.
 
 private let choiceMeetings = [
     calendarEvent("Acme weekly", monday(10), monday(11)),
@@ -91,6 +92,8 @@ private func newItem(_ outcome: PlanChoice.Outcome) -> NewPlanItem? {
 
     try timeline.press(.next)
     try timeline.press(.next)
+    #expect(timeline.choice.item == .meeting(choiceMeetings[0].key))
+    try timeline.press(.next)
     #expect(timeline.choice.item == .opening(monday(14)))
     let new = try #require(try newItem(timeline.press(.open)))
     #expect(new == NewPlanItem(start: monday(11), minutes: nil, end: monday(14)))
@@ -114,6 +117,8 @@ private func newItem(_ outcome: PlanChoice.Outcome) -> NewPlanItem? {
 @MainActor
 @Test func `four adds in a row each choose their own new block, which the next keys change`() throws {
     let timeline = try Timeline()
+    // The free stretch before Acme weekly, then the weekly itself.
+    try timeline.press(.next)
     try timeline.press(.next)
 
     for _ in 0 ..< 4 {
@@ -163,11 +168,13 @@ private func newItem(_ outcome: PlanChoice.Outcome) -> NewPlanItem? {
 }
 
 @MainActor
-@Test func `the arrow keys go through blocks and free stretches in time order and stop at both ends`() throws {
+@Test func `the arrows go through blocks, meetings and free stretches in time order and stop at both ends`() throws {
     let timeline = try Timeline()
     let acme = try timeline.desk.add(timeline.desk.acme, monday(12), 60)
-    let order: [PlanChoice.Item] = [.opening(monday(10)), .opening(monday(12)), .block(acme.id), .opening(monday(14)),
-                                    .opening(tuesday(0))]
+    let order: [PlanChoice.Item] = [
+        .opening(monday(10)), .meeting(choiceMeetings[0].key), .opening(monday(12)), .block(acme.id),
+        .opening(monday(14)), .meeting(choiceMeetings[1].key), .opening(tuesday(0)),
+    ]
 
     #expect(try PlanChoice.items(of: timeline.day()) == order)
     #expect(try PlanChoice.block(.block(acme.id), in: timeline.day())?.id == acme.id)
@@ -186,6 +193,7 @@ private func newItem(_ outcome: PlanChoice.Outcome) -> NewPlanItem? {
     // A chosen block removed another way, as by its form, counts as nothing chosen.
     try timeline.press(.next)
     try timeline.press(.next)
+    try timeline.press(.next)
     #expect(timeline.choice.item == .block(acme.id))
     try timeline.desk.planner.remove(acme)
     try timeline.press(.next)
@@ -196,7 +204,8 @@ private func newItem(_ outcome: PlanChoice.Outcome) -> NewPlanItem? {
 @Test func `with nothing on the plan and less than 15 minutes left of the day the keys are ignored`() throws {
     let timeline = try Timeline()
     let now = monday(23, 50)
-    let late = try timeline.desk.planningDay(choiceMeetings, at: now)
+    // No meetings: an untaken one that is over offers "Add as meeting", so the keys would choose it.
+    let late = try timeline.desk.planningDay([], at: now)
 
     #expect(late.openings.isEmpty)
     for intent in [PlanChoice.Intent.previous, .next, .open, .remove, .dismiss] {
@@ -210,6 +219,7 @@ private func newItem(_ outcome: PlanChoice.Outcome) -> NewPlanItem? {
     let timeline = try Timeline()
     try timeline.desk.add(timeline.desk.acme, monday(11), 60)
     try timeline.desk.add(timeline.desk.globex, monday(12), 15)
+    try timeline.press(.next)
     try timeline.press(.next)
     try timeline.press(.next)
     let acme = try timeline.block(at: monday(11))

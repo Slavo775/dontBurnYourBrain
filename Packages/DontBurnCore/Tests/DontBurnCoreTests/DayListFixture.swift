@@ -208,8 +208,8 @@ func listRow(_ list: DayList, _ line: String) throws -> DayList.Row {
     return try #require(found.first)
 }
 
-/// What `action` does, such as `edit Acme 9:00`, `remove break Lunch` or
-/// `add break 12:15–13:00`, or `none`.
+/// What `action` does, such as `edit Acme 9:00`, `remove break Lunch`,
+/// `add break 12:15–13:00` or `count meeting Acme weekly`, or `none`.
 func actionLine(_ action: DayList.Action?) -> String {
     func planned(_ item: PlannedItem) -> String {
         switch item {
@@ -225,6 +225,7 @@ func actionLine(_ action: DayList.Action?) -> String {
     case let .add(item):
         "add \(item.isBreak ? "break" : "block") \(listClock(item.start))–\(listClock(item.end))"
             + (item.minutes.map { " \($0) minutes" } ?? "")
+    case let .meeting(step, offer): "\(step) meeting \(offer.meeting.title)"
     case nil: "none"
     }
 }

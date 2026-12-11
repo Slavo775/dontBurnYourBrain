@@ -1,0 +1,257 @@
+import Foundation
+import SwiftData
+
+// Version 13 plus a meeting's key on every block, so a meeting slot, a
+// block of kind meeting, names the meeting it counts. The models of version
+// 12 are copied, as a new field needs, unchanged but one field of
+// ``TimeBlock``. Version 1's sync rules hold, and every name is permanent
+// once sync is live.
+
+/// The fourteenth version of the data model, the current one.
+public enum SchemaV14 {
+    /// The version number of this schema.
+    public static let versionIdentifier = Schema.Version(14, 0, 0)
+
+    /// Every model of this version: those of version 13, with
+    /// ``TimeBlock/calendarEventKey``.
+    public static var models: [any PersistentModel.Type] {
+        [
+            Workspace.self, Project.self, TimeBlock.self, TimeEntry.self, FocusPreset.self,
+            TrackerAccount.self, IssueLink.self, ReviewChange.self, WorklogPush.self, TimeOff.self,
+            AcceptedProposal.self,
+        ]
+    }
+
+    /// A separate area of work, such as one client, with its own settings.
+    @Model
+    public final class Workspace {
+        /// The workspace's own identifier, kept across devices.
+        public var id = UUID()
+        /// The name shown in the interface.
+        public var name = ""
+        /// The key into the palette of six, `a` to `f`. See ``color``.
+        public var colorKey = WorkspaceColor.teal.rawValue
+        /// The position among the workspaces, lowest first.
+        public var sortOrder = 0
+        /// Whether the workspace is hidden from everyday use.
+        public var isArchived = false
+        /// The length a new block gets, in minutes.
+        public var defaultBlockMinutes = 60
+        /// The step the review screen rounds to, in minutes. Stored time is never rounded.
+        public var roundingStepMinutes = 15
+        /// Whether a break inside a block counts toward the hours sent on.
+        public var breaksCount = true
+        /// When its own working day starts, in minutes after midnight, or
+        /// `nil` for none. Read it through ``workingHours``.
+        public internal(set) var workingHoursStart: Int?
+        /// When its own working day ends, in minutes after midnight, or
+        /// `nil` for none. Read it through ``workingHours``.
+        public internal(set) var workingHoursEnd: Int?
+
+        /// The workspace's projects. Deleting the workspace deletes them.
+        @Relationship(deleteRule: .cascade, inverse: \Project.workspace)
+        public var projects: [Project]?
+        /// The workspace's blocks. Deleting the workspace deletes them.
+        @Relationship(deleteRule: .cascade, inverse: \TimeBlock.workspace)
+        public var blocks: [TimeBlock]?
+        /// The workspace's entries. Deleting the workspace deletes them.
+        @Relationship(deleteRule: .cascade, inverse: \TimeEntry.workspace)
+        public var entries: [TimeEntry]?
+        /// The rhythm a new block follows, or `nil` for none, so its blocks
+        /// run as they did before presets.
+        public var focusPreset: FocusPreset?
+
+        /// The palette color, or the first one when the stored key is unknown.
+        public var color: WorkspaceColor {
+            get { WorkspaceColor(rawValue: colorKey) ?? .teal }
+            set { colorKey = newValue.rawValue }
+        }
+
+        /// A workspace with a name and a palette color.
+        public init(name: String, color: WorkspaceColor, sortOrder: Int = 0) {
+            self.name = name
+            colorKey = color.rawValue
+            self.sortOrder = sortOrder
+        }
+    }
+
+    /// A piece of work inside one workspace that blocks and entries can name.
+    @Model
+    public final class Project {
+        /// The project's own identifier, kept across devices.
+        public var id = UUID()
+        /// The name shown in the interface.
+        public var name = ""
+        /// The position among the workspace's projects, lowest first.
+        public var sortOrder = 0
+        /// Whether the project is hidden from everyday use.
+        public var isArchived = false
+        /// Whether time is tracked for this project. Blocks and entries may
+        /// name only a tracked project.
+        public var isTimeTracked = true
+        /// Where listing and search start in the project's tracker, such as a
+        /// Jira project key or a Trello board id, or `nil` for nowhere in particular.
+        public var trackerScope: String?
+
+        /// The workspace the project belongs to.
+        public var workspace: Workspace?
+        /// The tracker account the project's issues come from, or `nil` when
+        /// the project has none, so its blocks and entries name only issues
+        /// typed by hand. See ``TimeBlock/link(_:from:)``.
+        public var trackerAccount: TrackerAccount?
+        /// The blocks naming this project. Deleting the project keeps them.
+        ///
+        /// Read-only outside the package, because setting this side would name
+        /// the project without ``TimeBlock/assign(_:)``.
+        @Relationship(deleteRule: .nullify, inverse: \TimeBlock.project)
+        public internal(set) var blocks: [TimeBlock]?
+        /// The entries naming this project. Deleting the project keeps them.
+        ///
+        /// Read-only outside the package, because setting this side would name
+        /// the project without ``TimeEntry/assign(_:)``.
+        @Relationship(deleteRule: .nullify, inverse: \TimeEntry.project)
+        public internal(set) var entries: [TimeEntry]?
+
+        /// A project inside `workspace`.
+        public init(name: String, workspace: Workspace?, isTimeTracked: Bool = true, sortOrder: Int = 0) {
+            self.name = name
+            self.workspace = workspace
+            self.isTimeTracked = isTimeTracked
+            self.sortOrder = sortOrder
+        }
+    }
+
+    /// One item placed on the day plan: planned time for one workspace, a
+    /// planned break, or a meeting slot, as ``kind`` says.
+    ///
+    /// The plan holds what was meant, and ``TimeEntry`` what happened: a
+    /// block never counts as time, and an entry is never planned. A block
+    /// with a rhythm keeps its own copy of it, made when it starts, so a
+    /// later change to the preset never rewrites it. The copy is read-only
+    /// outside the package for the same reason. A block whose focus or break
+    /// minutes are zero has no rhythm, as every block from version 1.
+    ///
+    /// A planned break names no workspace and is never time worked. Starting
+    /// it starts a break with nothing running, ``IdleBreak``, which is never
+    /// stored, and marks it done, never running, so it stays on the plan
+    /// and is offered no more. Two devices that both start it before they
+    /// sync both mark it the same way, which counts nothing twice. A block
+    /// of a kind this version does not know, which a newer one may write
+    /// once sync is live, is skipped everywhere: never counted, due,
+    /// offered, started or made running.
+    ///
+    /// A meeting slot counts one meeting of a calendar toward its
+    /// workspace's plan, the meeting it names by ``calendarEventKey``, at the
+    /// meeting's current times. Its own start and minutes are only what the
+    /// meeting had when it was counted. It is never due, offered, started,
+    /// moved or resized, and the plan reads it apart from the blocks and the
+    /// breaks, see ``MeetingSlots``.
+    @Model
+    public final class TimeBlock {
+        /// The block's own identifier, kept across devices.
+        public var id = UUID()
+        /// When the block is planned to start, as an absolute instant.
+        public var plannedStart = SchemaV1.unsetDate
+        /// How long the block is planned to last, in minutes.
+        public var plannedMinutes = 0
+        /// The stored form of ``state``.
+        public var stateRaw = TimeBlockState.planned.rawValue
+        /// The minutes of each focus interval, or 0 when the block has no rhythm.
+        public internal(set) var focusMinutes = 0
+        /// The minutes of a short planned break, or 0 when the block has no rhythm.
+        public internal(set) var breakMinutes = 0
+        /// The minutes of a long planned break, or 0 for none.
+        public internal(set) var longBreakMinutes = 0
+        /// Every how many breaks the long one comes, or 0 for none.
+        public internal(set) var roundsBeforeLongBreak = 0
+        /// Whether work goes on by itself when a break ends, or the block
+        /// waits paused for Resume. Read only when the block has a rhythm.
+        public internal(set) var resumesAfterBreak = true
+        /// Where the block was planned to start right before it was started
+        /// from the plan, or `nil` for a block started by hand, one that is
+        /// still planned, and every block started before version 9. Set only
+        /// by ``TimerEngine/start(planned:at:)``, and never changed after.
+        public internal(set) var keptPlannedStart: Date?
+        /// How many minutes the block was planned for right before it was
+        /// started from the plan, or `nil` as with ``keptPlannedStart``.
+        public internal(set) var keptPlannedMinutes: Int?
+        /// The stored form of ``kind``: work for a workspace's block, the
+        /// default, so every block of version 11 is one, break, or meeting
+        /// for a meeting slot. Set when the item is made, never after.
+        public internal(set) var kindRaw = TimeEntryKind.work.rawValue
+        /// A free note, such as a break's name, or empty for none. Each work
+        /// entry the block opens starts with the note it has then. Editing
+        /// either later leaves the other alone. Never written to a log. The
+        /// block's own note is never sent to a tracker, but the copies on its
+        /// work entries may be offered as the worklog comment, which he sees
+        /// before Send.
+        public internal(set) var note = ""
+        /// The ``CalendarEvent/key`` of the meeting a meeting slot counts, or
+        /// `nil` for every other block. Set when the slot is made, never after.
+        public internal(set) var calendarEventKey: String?
+
+        /// The workspace the block belongs to.
+        public var workspace: Workspace?
+        /// The project the block is for. Set it with ``assign(_:)``.
+        public internal(set) var project: Project?
+        /// The entries tracked during the block. Deleting the block keeps them.
+        @Relationship(deleteRule: .nullify, inverse: \TimeEntry.block)
+        public var entries: [TimeEntry]?
+        /// The preset the block's rhythm was copied from, or `nil` when it had
+        /// none or the preset was deleted since.
+        public internal(set) var focusPreset: FocusPreset?
+        /// The issue the block is for, its own link. Set it with
+        /// ``link(_:from:)``. Deleting the block deletes the link.
+        @Relationship(deleteRule: .cascade, inverse: \IssueLink.block)
+        public internal(set) var issueLink: IssueLink?
+
+        /// The block's state, or planned when the stored value is unknown.
+        public var state: TimeBlockState {
+            get { TimeBlockState(rawValue: stateRaw) ?? .planned }
+            set { stateRaw = newValue.rawValue }
+        }
+
+        /// The item's kind: work for a workspace's block, break for a
+        /// planned break, meeting for a meeting slot, or `nil` when the
+        /// stored value is unknown. Unlike
+        /// ``TimeEntry/kind`` it never falls back to work.
+        public var kind: TimeEntryKind? {
+            TimeEntryKind(rawValue: kindRaw)
+        }
+
+        /// A planned block in `workspace`.
+        public init(workspace: Workspace?, plannedStart: Date, plannedMinutes: Int, state: TimeBlockState = .planned) {
+            self.workspace = workspace
+            self.plannedStart = plannedStart
+            self.plannedMinutes = plannedMinutes
+            stateRaw = state.rawValue
+        }
+
+        /// A planned item of `kind` with no workspace, such as a break, from
+        /// `plannedStart` for `plannedMinutes`, with `note`.
+        init(_ kind: TimeEntryKind, plannedStart: Date, plannedMinutes: Int, note: String) {
+            kindRaw = kind.rawValue
+            self.plannedStart = plannedStart
+            self.plannedMinutes = plannedMinutes
+            self.note = note
+        }
+    }
+}
+
+// The names the rest of the package and the app use for the models of
+// version 14, the current one.
+
+/// A separate area of work. See ``SchemaV14/Workspace``.
+public typealias Workspace = SchemaV14.Workspace
+/// A piece of work inside a workspace. See ``SchemaV14/Project``.
+public typealias Project = SchemaV14.Project
+/// One item on the day plan, a workspace's block, a break or a meeting slot. See ``SchemaV14/TimeBlock``.
+public typealias TimeBlock = SchemaV14.TimeBlock
+/// One real interval of tracked time. See ``SchemaV14/TimeEntry``.
+public typealias TimeEntry = SchemaV14.TimeEntry
+/// A rhythm of focus intervals and breaks. See ``SchemaV14/FocusPreset``.
+public typealias FocusPreset = SchemaV14.FocusPreset
+/// One account in an issue tracker. See ``SchemaV14/TrackerAccount``.
+public typealias TrackerAccount = SchemaV14.TrackerAccount
+/// A block's or an entry's link to one issue. See ``SchemaV14/IssueLink``.
+public typealias IssueLink = SchemaV14.IssueLink

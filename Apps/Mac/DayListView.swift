@@ -5,9 +5,11 @@ import SwiftUI
 // Today's list: the same day as its timeline, as rows in the columns of
 // ``EntryColumns``, see ``DayList``. Entries keep Edit, Split and Delete.
 // Today's and a later day's planned blocks and breaks open their form, and
-// free time the form of a new item, as on the timeline. Meetings, the
-// running block, time off and a past day's plan are read only, apart from
-// "Add as meeting" where the timeline has it.
+// free time the form of a new item, as on the timeline. A meeting has its
+// button, menu, keys and VoiceOver actions as on the timeline, on any day:
+// "Add as meeting", "Count for Acme" and "Remove from tracked time", taken
+// by the window's ``MeetingActions``. The running block, time off and a
+// past day's plan are read only.
 
 /// What the list does with an entry, through the sheets ``DayView`` holds.
 struct EntryActions {
@@ -18,7 +20,8 @@ struct EntryActions {
 
 /// The shown day as a list: the totals while the day has entries, then its
 /// rows in time order, or one line for a day with nothing but free time.
-/// ↑ and ↓ choose a row, Return or Space opens it and Delete removes it, as
+/// ↑ and ↓ choose a row, Return or Space opens it or takes a meeting's step,
+/// and Delete removes it or asks to remove a meeting from tracked time, as
 /// ``DayList/action(_:on:)`` says. The list takes the focus when it shows,
 /// so the keys work with Keyboard navigation off too. VoiceOver reads each
 /// row as its timeline item, with the same actions.
@@ -30,16 +33,14 @@ struct DayListView: View {
     /// for an earlier day, whose plan is read only.
     let planning: PlanningDay?
     let now: Date
-    /// The workspaces "Add as meeting" offers for a calendar with none.
-    let workspaces: [Workspace]
     let context: ModelContext
     let fixedTime: Date?
-    let addMeeting: (CalendarEvent, UUID) -> Void
     let entries: EntryActions
     /// Called after each change of the plan he asks for, done or refused.
     let onPlan: () -> Void
 
     @Environment(Countdown.self) private var countdown: Countdown?
+    @Environment(\.meetingActions) private var meetingActions
     /// The window's, where ⌘Z, Edit ▸ Undo, finds an insert to undo.
     @Environment(\.undoManager) private var undoManager
     @State private var chosen: DayList.Row.ID?
@@ -143,7 +144,8 @@ struct DayListView: View {
 
     /// `row` with what it takes: a click on an entry, a planned item or free
     /// time, which an entry's context menu and free time's VoiceOver actions
-    /// add to, and "Add as meeting" on a meeting that offers it.
+    /// add to, and on a meeting that offers a step its button, with the same
+    /// context menu and VoiceOver actions as on the timeline.
     @ViewBuilder
     private func rowView(_ row: DayList.Row) -> some View {
         switch row.kind {
@@ -163,6 +165,7 @@ struct DayListView: View {
                             offer.actions
                         }
                     }
+                    .contextMenu { offer?.menuItems }
                     // A meeting of a workspace that is off, hatched as on the timeline. Its words say so too.
                     .listRowBackground(item.isCounted ? nil : Hatching(color: item.barColor))
             }
@@ -217,6 +220,7 @@ struct DayListView: View {
         case let .open(item): form = .edit(item)
         case let .remove(item): remove(item)
         case let .add(item): form = .new(item)
+        case let .meeting(step, offer): meetingActions?.take(step, offer)
         }
         return true
     }
@@ -245,10 +249,13 @@ struct DayListView: View {
         onPlan()
     }
 
-    /// "Add as meeting" on `row`, or `nil` where the timeline has none.
+    /// The button of the meeting `row`, as on its timeline, see
+    /// ``DayList/meetingOffer(on:)``, or `nil`, as without the window's
+    /// ``MeetingActions``. Each step chooses the row first, so the keys go on
+    /// from it, as on the timeline.
     private func adding(_ row: DayList.Row) -> AddMeeting? {
-        guard let meeting = list.meetingToAdd(on: row), case let .item(item) = row.kind else { return nil }
-        return AddMeeting(workspace: item.workspace, workspaces: workspaces) { addMeeting(meeting, $0) }
+        guard let meetingActions, let offer = list.meetingOffer(on: row) else { return nil }
+        return AddMeeting(offer, actions: meetingActions.choosing { _ in chosen = row.id })
     }
 
     /// An entry's context menu: Edit…, Split… and Delete….
@@ -322,8 +329,8 @@ private func dayListPreview() -> some View {
               )
         else { return nil }
         return DayListView(
-            list: DayList(timeline, planning: planning), log: log, planning: planning, now: now, workspaces: [],
-            context: context, fixedTime: now, addMeeting: { _, _ in },
+            list: DayList(timeline, planning: planning), log: log, planning: planning, now: now, context: context,
+            fixedTime: now,
             entries: EntryActions(edit: { _ in }, split: { _ in }, delete: { _ in }), onPlan: {},
         )
     }

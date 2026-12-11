@@ -13,6 +13,7 @@ public enum DontBurnMigrationPlan: SchemaMigrationPlan {
         [
             SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
             SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self, SchemaV12.self, SchemaV13.self,
+            SchemaV14.self,
         ]
     }
 
@@ -20,7 +21,8 @@ public enum DontBurnMigrationPlan: SchemaMigrationPlan {
     public static var stages: [MigrationStage] {
         // Up to version 12 only added models and fields, each with a default
         // or optional, so SwiftData fills them in by itself. Version 13 drops
-        // the planned breaks, after its step folded each into a block.
+        // the planned breaks, after its step folded each into a block, and
+        // version 14 adds an optional field again.
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
@@ -37,6 +39,7 @@ public enum DontBurnMigrationPlan: SchemaMigrationPlan {
                 fromVersion: SchemaV12.self, toVersion: SchemaV13.self, willMigrate: SchemaV12.foldBreaks(in:),
                 didMigrate: nil,
             ),
+            .lightweight(fromVersion: SchemaV13.self, toVersion: SchemaV14.self),
         ]
     }
 }
@@ -73,7 +76,7 @@ public enum ModelStore {
 
     /// The current schema.
     public static var schema: Schema {
-        Schema(versionedSchema: SchemaV13.self)
+        Schema(versionedSchema: SchemaV14.self)
     }
 
     /// The current local schema.

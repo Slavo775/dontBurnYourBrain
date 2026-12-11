@@ -155,10 +155,12 @@ private func alertStartLine(_ start: DuePlan.AlertStart) -> String {
 /// with a note, the lunch break never started and the coffee break started.
 private func writeV12Store(in folder: URL) throws {
     let context = try ModelContext(storeContainer(SchemaV12.self, plan: V12MigrationPlan.self, in: folder))
-    let acme = Workspace(name: "Acme", color: .teal)
+    let acme = SchemaV12.Workspace(name: "Acme", color: .teal)
     acme.id = v11WorkspaceIDs[0]
     context.insert(acme)
-    let block = TimeBlock(workspace: acme, plannedStart: v11PlannedAcme.start, plannedMinutes: v11PlannedAcme.minutes)
+    let block = SchemaV12.TimeBlock(
+        workspace: acme, plannedStart: v11PlannedAcme.start, plannedMinutes: v11PlannedAcme.minutes,
+    )
     block.id = v11PlannedAcme.id
     block.note = "Checkout"
     context.insert(block)
