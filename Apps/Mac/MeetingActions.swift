@@ -5,9 +5,9 @@ import SwiftUI
 
 // What a meeting's button does: "Add as meeting", "Count for Acme" and
 // "Remove from tracked time", on any day's timeline and in the panel's
-// "Today". Which meeting offers what is ``MeetingOffers``'s rule. Nothing
-// here writes to a calendar, and a log names the error alone, never a
-// meeting's title.
+// "Today", and its marks: "Not going", "Not going to any" and "Going after
+// all". Which meeting offers what is ``MeetingOffers``'s rule. Nothing here
+// writes to a calendar, and a log names the error alone, never a meeting's title.
 
 /// A meeting's steps, which ``MeetingDesk`` hands to the day's timeline
 /// through the environment.
@@ -21,6 +21,8 @@ struct MeetingActions {
     /// Asks in which workspace to add or count the meeting, for the keys,
     /// which have no menu to open.
     let ask: (MeetingStep, MeetingOffer) -> Void
+    /// Marks the meeting "Not going", "Not going to any" or "Going after all", at once.
+    let mark: (Attendance, CalendarEvent) -> Void
 
     /// Takes `step` of `offer`: in its one workspace, or asks for one when it
     /// has a menu, or asks before removing.
@@ -40,6 +42,7 @@ struct MeetingActions {
         Self(
             add: { choose($0); add($0, $1) }, count: { choose($0); count($0, $1) },
             remove: { choose($0); remove($0) }, ask: { choose($1.meeting); ask($0, $1) },
+            mark: { choose($1); mark($0, $1) },
         )
     }
 }
@@ -48,11 +51,13 @@ struct MeetingActions {
 extension MeetingActions {
     /// The steps on the store of `context` at the moment `now` gives: add
     /// and count at once, remove only after `confirm` asked about what it
-    /// takes back, and the keys' question through `ask`. `onChange` follows
-    /// each step he took, done or not.
+    /// takes back, and the keys' question through `ask`. The marks go to
+    /// `calendars`, on this Mac only, at once. `onChange` follows each step
+    /// he took, done or not.
     init(
-        context: ModelContext, now: @escaping () -> Date, confirm: @escaping (TrackedMeeting) -> Void,
-        ask: @escaping (MeetingStep, MeetingOffer) -> Void, onChange: @escaping () -> Void,
+        context: ModelContext, calendars: CalendarConnection?, now: @escaping () -> Date,
+        confirm: @escaping (TrackedMeeting) -> Void, ask: @escaping (MeetingStep, MeetingOffer) -> Void,
+        onChange: @escaping () -> Void,
     ) {
         func act(_ doing: String, _ step: (TimerEngine) throws -> Void) {
             do {
@@ -79,17 +84,37 @@ extension MeetingActions {
                 }
             },
             ask: ask,
+            mark: { attendance, meeting in
+                do {
+                    try calendars?.mark(attendance, meeting)
+                } catch {
+                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+                        .error("Could not mark a meeting: \(error.localizedDescription)")
+                }
+                onChange()
+            },
         )
     }
 
     /// Removes `tracked`'s meeting from tracked time, once he said yes, on
-    /// the store of `context` at `now`, then calls `onChange`.
-    static func remove(_ tracked: TrackedMeeting, context: ModelContext, at now: Date, onChange: () -> Void) {
+    /// the store of `context` at `now`, then sets the meetings he is not
+    /// going to apart again in `calendars`, since a series mark now skips
+    /// it, and calls `onChange`.
+    static func remove(
+        _ tracked: TrackedMeeting, context: ModelContext, calendars: CalendarConnection?, at now: Date,
+        onChange: () -> Void,
+    ) {
         do {
             try TimerEngine(context: context).removeFromTrackedTime(tracked.meeting, at: now)
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
                 .error("Could not remove a meeting from tracked time: \(error.localizedDescription)")
+        }
+        do {
+            try calendars?.reskip()
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+                .error("Could not read the meetings marked Not going: \(error.localizedDescription)")
         }
         onChange()
     }
@@ -109,6 +134,8 @@ struct MeetingDesk: ViewModifier {
     /// Called after each step he took, done or not.
     let onChange: () -> Void
 
+    @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+
     /// The meeting the confirmation asks about, or `nil`.
     @State private var removing: TrackedMeeting?
     /// The step and the meeting whose workspace the keys ask for, or `nil`.
@@ -121,7 +148,7 @@ struct MeetingDesk: ViewModifier {
 
     func body(content: Content) -> some View {
         let actions = MeetingActions(
-            context: context, now: { fixedTime ?? .now }, confirm: { removing = $0 },
+            context: context, calendars: calendars, now: { fixedTime ?? .now }, confirm: { removing = $0 },
             ask: { asking = Asking(step: $0, offer: $1) }, onChange: onChange,
         )
         content
@@ -136,7 +163,9 @@ struct MeetingDesk: ViewModifier {
                 presenting: removing,
             ) { tracked in
                 Button("Remove", role: .destructive) {
-                    MeetingActions.remove(tracked, context: context, at: fixedTime ?? .now, onChange: onChange)
+                    MeetingActions.remove(
+                        tracked, context: context, calendars: calendars, at: fixedTime ?? .now, onChange: onChange,
+                    )
                 }
             } message: { tracked in
                 Text(removalMessage(tracked))
@@ -163,6 +192,55 @@ struct MeetingDesk: ViewModifier {
                 let meeting = asking.offer.meeting
                 Text("\(meeting.title.shownName) from \(timeOfDay(meeting.start)) to \(timeOfDay(meeting.end))")
             }
+    }
+}
+
+/// A meeting's marks, see ``DayTimeline/Item/attendances``: "Not going" and
+/// "Not going to any", or "Going after all" on a meeting he is not going
+/// to, each at once, with no question, as its context menu, its VoiceOver
+/// actions and the panel's "⋯" offer them beside its steps.
+@MainActor
+struct MeetingAttendance {
+    let attendances: [Attendance]
+    let mark: (Attendance) -> Void
+
+    /// The marks `item` offers, taken by `actions`, or `nil` when it offers none.
+    init?(_ item: DayTimeline.Item, actions: MeetingActions?) {
+        guard let actions, case let .meeting(meeting) = item.kind, !item.attendances.isEmpty else { return nil }
+        attendances = item.attendances
+        mark = { actions.mark($0, meeting) }
+    }
+
+    /// What Return and VoiceOver's press take on a meeting he is not going
+    /// to: "Going after all". `nil` on any other.
+    var press: (() -> Void)? {
+        attendances.contains(.goingAfterAll) ? { mark(.goingAfterAll) } : nil
+    }
+
+    /// The marks as menu items, in their order.
+    var menuItems: some View {
+        ForEach(attendances, id: \.self) { attendance in
+            Button(attendance.title) { mark(attendance) }
+        }
+    }
+
+    /// The same, as VoiceOver's actions on the item.
+    var actions: some View {
+        // SwiftUI hands these actions to the accessibility API last first, so they are written in reverse.
+        ForEach(attendances.reversed(), id: \.self) { attendance in
+            Button(attendance.title) { mark(attendance) }
+        }
+    }
+}
+
+extension Attendance {
+    /// What the menu and VoiceOver call it.
+    var title: LocalizedStringKey {
+        switch self {
+        case .notGoing: "Not going"
+        case .notGoingToAny: "Not going to any"
+        case .goingAfterAll: "Going after all"
+        }
     }
 }
 

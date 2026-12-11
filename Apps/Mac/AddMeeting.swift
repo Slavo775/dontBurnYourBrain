@@ -152,11 +152,22 @@ struct AddMeeting: View {
         }
     }
 
-    /// The same menu behind a muted "more" button, for the panel's "Today",
-    /// where a labelled button such as "Count for Acme" would leave a title
-    /// about 100 pt of the 320 pt column.
-    var more: some View {
-        Menu { menuItems } label: {
+    /// A meeting's menu: the steps of `adding`, then, apart from them, the
+    /// marks of `attendance`, "Not going" and "Not going to any".
+    @ViewBuilder
+    static func menuItems(_ adding: AddMeeting?, _ attendance: MeetingAttendance?) -> some View {
+        adding?.menuItems
+        if adding != nil, attendance != nil {
+            Divider()
+        }
+        attendance?.menuItems
+    }
+
+    /// A meeting's menu, its steps and marks as `items`, behind a muted
+    /// "more" button, for the panel's "Today", where a labelled button such
+    /// as "Count for Acme" would leave a title about 100 pt of the 320 pt column.
+    static func more(@ViewBuilder _ items: () -> some View) -> some View {
+        Menu(content: items) {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 14))
                 .foregroundStyle(Color.muted)
@@ -207,12 +218,12 @@ struct MeetingPress: ViewModifier {
 }
 
 extension View {
-    /// The context menu of a meeting's `adding`, or no menu at all, so an
-    /// entry's own menu, "Log to KEY…", is the only one it has.
+    /// The context menu of a meeting's `adding`, then its marks, or no menu
+    /// at all, so an entry's own menu, "Log to KEY…", is the only one it has.
     @ViewBuilder
-    func meetingMenu(_ adding: AddMeeting?) -> some View {
-        if let adding {
-            contextMenu { adding.menuItems }
+    func meetingMenu(_ adding: AddMeeting?, _ attendance: MeetingAttendance?) -> some View {
+        if adding != nil || attendance != nil {
+            contextMenu { AddMeeting.menuItems(adding, attendance) }
         } else {
             self
         }

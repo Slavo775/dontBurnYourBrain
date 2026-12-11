@@ -80,6 +80,10 @@ public struct CalendarEvent: Hashable, Sendable {
     /// original start of one occurrence of a repeating event. An entry made
     /// from the meeting keeps it, see ``TimeEntry/calendarEventKey``.
     public let key: String
+    /// The identity every occurrence of a repeating event shares, which
+    /// "Not going to any" marks: for EventKit, the server's identifier, the
+    /// one ``key`` starts with. `nil` for an event that does not repeat.
+    public let seriesKey: String?
     /// The ``EventCalendar/id`` of the calendar the event is in.
     public let calendarID: String
     /// The event's title. Shown, never logged.
@@ -98,10 +102,12 @@ public struct CalendarEvent: Hashable, Sendable {
     public let hasOtherAttendees: Bool
 
     /// The event `id` in the calendar `calendarID`, from `start` to `end`,
-    /// whose ``key`` is `key`, or `id` without one.
+    /// whose ``key`` is `key`, or `id` without one, and which repeats as
+    /// `seriesKey` names, or does not with `nil`.
     public init(
         id: String,
         key: String? = nil,
+        seriesKey: String? = nil,
         calendarID: String,
         title: String,
         start: Date,
@@ -113,6 +119,7 @@ public struct CalendarEvent: Hashable, Sendable {
     ) {
         self.id = id
         self.key = key ?? id
+        self.seriesKey = seriesKey
         self.calendarID = calendarID
         self.title = title
         self.start = start

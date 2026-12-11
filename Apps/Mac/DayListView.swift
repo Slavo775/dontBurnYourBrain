@@ -7,9 +7,10 @@ import SwiftUI
 // Today's and a later day's planned blocks and breaks open their form, and
 // free time the form of a new item, as on the timeline. A meeting has its
 // button, menu, keys and VoiceOver actions as on the timeline, on any day:
-// "Add as meeting", "Count for Acme" and "Remove from tracked time", taken
-// by the window's ``MeetingActions``. The running block, time off and a
-// past day's plan are read only.
+// "Add as meeting", "Count for Acme" and "Remove from tracked time", and
+// "Not going", "Not going to any" and "Going after all", taken by the
+// window's ``MeetingActions``. A meeting he is not going to is faded. The
+// running block, time off and a past day's plan are read only.
 
 /// What the list does with an entry, through the sheets ``DayView`` holds.
 struct EntryActions {
@@ -21,7 +22,8 @@ struct EntryActions {
 /// The shown day as a list: the totals while the day has entries, then its
 /// rows in time order, or one line for a day with nothing but free time.
 /// ↑ and ↓ choose a row, Return or Space opens it or takes a meeting's step,
-/// and Delete removes it or asks to remove a meeting from tracked time, as
+/// and Delete removes it or asks to remove a meeting from tracked time, or
+/// marks it "Not going", and ⇧Delete "Not going to any", as
 /// ``DayList/action(_:on:)`` says. L on an entry opens Time review on its
 /// row where the day's review offers "Log to KEY…", see
 /// ``DayList/entryToLog(on:)`` and ``DayReview``. The list takes the focus
@@ -143,6 +145,11 @@ struct DayListView: View {
         .onKeyPress(keys: [.return, .space], phases: .down) { _ in
             press(.open, on: chosen) ? .handled : .ignored
         }
+        // ⇧Delete first, which marks a repeating meeting "Not going to any". Elsewhere it is Delete.
+        .onKeyPress(keys: [.delete, KeyEquivalent("\u{7F}"), .deleteForward], phases: .down) { key in
+            guard key.modifiers.contains(.shift) else { return .ignored }
+            return press(.removeSeries, on: chosen) ? .handled : .ignored
+        }
         .onDeleteCommand { press(.remove, on: chosen) }
         .onKeyPress(keys: [KeyEquivalent("l"), KeyEquivalent("L")], phases: .down, action: logChosen)
     }
@@ -167,18 +174,7 @@ struct DayListView: View {
                 }
                 .contextMenu { entryMenu(entry.entry, log: log) }
             } else {
-                let offer = adding(row)
-                DayListRow(row: row, now: now, adding: offer)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(spokenLabel(of: row))
-                    .accessibilityActions {
-                        if let offer {
-                            offer.actions
-                        }
-                    }
-                    .contextMenu { offer?.menuItems }
-                    // A meeting of a workspace that is off, hatched as on the timeline. Its words say so too.
-                    .listRowBackground(item.isCounted ? nil : Hatching(color: item.barColor))
+                meetingRow(row, item: item)
             }
         case .planned:
             button(row) {
@@ -219,10 +215,15 @@ struct DayListView: View {
         .accessibilityLabel(spokenLabel(of: row))
     }
 
-    /// Takes `intent` on the row `id`, as ``DayList/action(_:on:)`` says,
-    /// and returns whether it did anything.
+    /// Takes `intent` on the row `id`, as ``DayList/attendance(_:on:)`` and
+    /// ``DayList/action(_:on:)`` say, and returns whether it did anything.
     @discardableResult
     private func press(_ intent: DayList.Intent, on id: DayList.Row.ID?) -> Bool {
+        if let (attendance, meeting) = list.attendance(intent, on: id) {
+            chosen = id
+            meetingActions?.mark(attendance, meeting)
+            return true
+        }
         guard let action = list.action(intent, on: id) else { return false }
         chosen = DayList.chosen(after: action, on: id)
         switch action {
@@ -303,12 +304,36 @@ struct DayListView: View {
         case .nothingTracked: String(localized: "Nothing tracked on \(weekday).")
         }
     }
+}
+
+private extension DayListView {
+    /// The meeting or the running block of `row`, the timeline's `item`,
+    /// with a meeting's button, marks, context menu and VoiceOver actions as
+    /// on the timeline. Each chooses the row first, so the keys go on from it.
+    func meetingRow(_ row: DayList.Row, item: DayTimeline.Item) -> some View {
+        let offer = adding(row)
+        let attendance = MeetingAttendance(item, actions: meetingActions?.choosing { _ in chosen = row.id })
+        return DayListRow(row: row, now: now, adding: offer)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spokenLabel(of: row))
+            .accessibilityActions {
+                if let attendance {
+                    attendance.actions
+                }
+                if let offer {
+                    offer.actions
+                }
+            }
+            .meetingMenu(offer, attendance)
+            // A meeting of a workspace that is off, hatched as on the timeline. Its words say so too.
+            .listRowBackground(item.isCounted ? nil : Hatching(color: item.barColor))
+    }
 
     /// What VoiceOver reads of `row`, worded as its timeline item.
-    private func spokenLabel(of row: DayList.Row) -> Text {
+    func spokenLabel(of row: DayList.Row) -> Text {
         switch row.kind {
         case let .item(item):
-            let label = item.isNotTracked ? Text("\(item.spokenLabel), not tracked") : item.spokenLabel
+            let label = item.spokenStatusLabel
             return dayReview?.entryLog(for: item)?.isLogged == true ? Text("\(label), logged") : label
         case let .planned(item):
             let interval = item.plannedInterval

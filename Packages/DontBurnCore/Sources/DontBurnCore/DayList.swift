@@ -75,6 +75,8 @@ public struct DayList {
         case addBreak
         /// Delete or Fn-Delete.
         case remove
+        /// ⇧Delete: "Not going to any" on a repeating meeting, otherwise as Delete.
+        case removeSeries
     }
 
     /// What the list does for an ``Intent``.
@@ -161,12 +163,14 @@ public struct DayList {
     /// block, which takes only a note, see ``EntryEditor/isNoteOnly(_:)``. On
     /// a meeting, on any day, Return takes its offer's
     /// ``MeetingOffer/stepOnReturn`` and Delete its ``MeetingOffer/stepOnDelete``,
-    /// as on the timeline, and nothing else does anything.
+    /// as on the timeline, and nothing else does anything here: what marks a
+    /// meeting is ``attendance(_:on:)``'s. Elsewhere ⇧Delete does what Delete does.
     public func action(_ intent: Intent, on id: Row.ID?) -> Action? {
         guard let row = rows.first(where: { $0.id == id }) else { return nil }
-        if let offer = meetingOffer(on: row) {
-            return Self.action(intent, on: offer)
+        if case let .item(item) = row.kind, case .meeting = item.kind {
+            return item.offer.flatMap { Self.action(intent, on: $0) }
         }
+        let intent = intent == .removeSeries ? .remove : intent
         switch (row.kind, intent) {
         case let (.item(item), .open):
             guard case let .entry(entry) = item.kind else { return nil }
@@ -182,7 +186,8 @@ public struct DayList {
             return .add(NewPlanItem(
                 start: opening.earliestStart, minutes: nil, end: opening.interval.end, isBreak: intent == .addBreak,
             ))
-        case (.item, .addBreak), (.planned, .addBreak), (.free, .remove), (.pastPlanned, _), (.offHours, _):
+        case (.item, .addBreak), (.planned, .addBreak), (.free, .remove), (.pastPlanned, _), (.offHours, _),
+             (_, .removeSeries):
             return nil
         }
     }
@@ -203,8 +208,28 @@ public struct DayList {
         switch intent {
         case .open: offer.stepOnReturn.map { .meeting($0, offer) }
         case .remove: offer.stepOnDelete.map { .meeting($0, offer) }
+        case .removeSeries, .addBreak: nil
+        }
+    }
+
+    /// What `intent` marks on the meeting of the row `id`, as the same key
+    /// marks it on the timeline, see ``PlanChoice``, at once, or `nil`: on
+    /// any day, Delete marks a meeting "Not going" when it takes nothing
+    /// back, see ``MeetingOffer/attendanceOnDelete``, ⇧Delete marks a
+    /// repeating one "Not going to any", and Return takes back a meeting he
+    /// is not going to, "Going after all". The row stays chosen. Take it
+    /// before ``action(_:on:)``, which does nothing then.
+    public func attendance(_ intent: Intent, on id: Row.ID?) -> (Attendance, CalendarEvent)? {
+        guard let row = rows.first(where: { $0.id == id }), case let .item(item) = row.kind,
+              case let .meeting(meeting) = item.kind
+        else { return nil }
+        let attendance: Attendance? = switch intent {
+        case .open: item.isSkipped ? .goingAfterAll : nil
+        case .remove: item.offer?.attendanceOnDelete
+        case .removeSeries: item.offer?.attendanceOnShiftDelete
         case .addBreak: nil
         }
+        return attendance.map { ($0, meeting) }
     }
 
     /// What the meeting `row` offers, its button, menu and keys, as on its

@@ -170,6 +170,8 @@ struct ComparisonRail: View {
 struct PastPlannedItem: View {
     let block: PastPlan.Block
     let height: CGFloat
+    /// How many strips stand right of its own, for the words of what overlaps it behind.
+    var stripsAfter = 0
 
     var body: some View {
         let color = block.isMissed ? Color.muted : block.block.workspace?.color.color ?? Color.muted
@@ -204,6 +206,7 @@ struct PastPlannedItem: View {
                     .padding(.trailing, 8)
                     .padding(.top, isCentred ? 0 : 6)
                     .frame(width: TodayTimeline.pastStrip, alignment: .leading)
+                    .padding(.trailing, CGFloat(stripsAfter) * TodayTimeline.pastStrip)
                 }
             }
             .help(spokenLabel)
@@ -238,19 +241,46 @@ struct PastPlannedItem: View {
 
 extension TodayTimeline {
     /// The room the tracked items that meet a past day's plan leave at their
-    /// right for the words of the plan behind them, see ``meetsPlan(_:plan:)``.
+    /// right for the words of the plan behind them, see ``strips(_:behind:)``.
     static let pastStrip: CGFloat = 120
 
-    /// A past day's plan behind the tracked items: each block at its planned
-    /// time across the whole `width`, in lanes of their own, read by
-    /// VoiceOver with `priorities`, one per block, among the items.
+    /// Where what lies behind the items lies on the day: a past day's
+    /// planned blocks, then the meetings of `skipped`, which he is not going to.
+    func behindSpans(_ skipped: [DayTimeline.Item]) -> [(start: Date, end: Date)] {
+        (past?.blocks.map(span(of:)) ?? []) + skipped.map { ($0.start, $0.end) }
+    }
+
+    /// What lies behind the items and the plan, each across the whole
+    /// `width`: a past day's plan, see ``PastPlannedItem``, over the meetings
+    /// of `skipped`, see ``SkippedMeetingItem``, read by VoiceOver with
+    /// `priorities`, one each in the order of ``behindSpans(_:)``, among the
+    /// items. Those that overlap one another put their words side by side,
+    /// each in its own ``pastStrip``, in the order of their lanes.
     @ViewBuilder
-    func pastLayer(_ past: PastPlan, priorities: [Double], width: CGFloat) -> some View {
-        let spans = past.blocks.map(span(of:))
+    func behindLayer(_ skipped: [DayTimeline.Item], priorities: [Double], width: CGFloat) -> some View {
+        let blocks = past?.blocks ?? []
+        let spans = behindSpans(skipped)
         let places = Self.places(ofUnsorted: spans)
-        ForEach(Array(past.blocks.enumerated()), id: \.element.id) { index, block in
-            let slot = slot(from: spans[index].start, to: spans[index].end, in: places[index], width: width)
-            PastPlannedItem(block: block, height: slot.height)
+        let whole = Place(lane: 0, lanes: 1, priority: 0)
+        // Before a plan's outline, which then stays in sight over the meeting.
+        ForEach(Array(skipped.enumerated()), id: \.element.id) { index, item in
+            let place = places[blocks.count + index]
+            let slot = slot(from: item.start, to: item.end, in: whole, width: width)
+            let attendance = attendance(item)
+            SkippedMeetingItem(
+                item: item, height: slot.height, stripsAfter: place.lanes - 1 - place.lane, attendance: attendance,
+                isSelected: isSelected(item),
+            )
+            .overlay { FocusOutline(isFocused: isChosen(item), height: slot.height) }
+            .meetingMenu(nil, attendance)
+            .frame(width: slot.width, height: slot.height)
+            .offset(x: slot.minX, y: slot.minY)
+            .accessibilitySortPriority(priorities[blocks.count + index])
+        }
+        ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
+            let place = places[index]
+            let slot = slot(from: spans[index].start, to: spans[index].end, in: whole, width: width)
+            PastPlannedItem(block: block, height: slot.height, stripsAfter: place.lanes - 1 - place.lane)
                 .frame(width: slot.width, height: slot.height, alignment: .top)
                 .offset(x: slot.minX, y: slot.minY)
                 .accessibilitySortPriority(priorities[index])
@@ -263,19 +293,24 @@ extension TodayTimeline {
         return (start, max(start, min(block.interval.end, timeline.bounds.end)))
     }
 
-    /// Whether each of `spans` lies in a run of spans that overlap one
-    /// another, as ``places(ofUnsorted:)`` groups them into lanes, that meets
-    /// one of `plan`. Such a run leaves ``pastStrip`` free for the plan's
-    /// words, and the others take the whole width, so their words stay whole.
-    static func meetsPlan(_ spans: [(start: Date, end: Date)], plan: [(start: Date, end: Date)]) -> [Bool] {
-        var result = Array(repeating: false, count: spans.count)
+    /// How many strips each of `spans` leaves free at its right for the
+    /// words of what lies `behind`: none, unless it lies in a run of spans
+    /// that overlap one another, as ``places(ofUnsorted:)`` groups them into
+    /// lanes, that meets one of `behind`. Such a run leaves one ``pastStrip``
+    /// for each lane of the most lanes that what it meets behind takes, so
+    /// their words stay whole, and the others take the whole width.
+    static func strips(_ spans: [(start: Date, end: Date)], behind: [(start: Date, end: Date)]) -> [Int] {
+        let lanes = places(ofUnsorted: behind).map(\.lanes)
+        var result = Array(repeating: 0, count: spans.count)
         var run: [Int] = []
         var runEnd = Date.distantPast
         func closeRun() {
             guard let first = run.first else { return }
-            let meets = plan.contains { $0.start < runEnd && $0.end > spans[first].start }
+            let strips = behind.indices
+                .filter { behind[$0].start < runEnd && behind[$0].end > spans[first].start }
+                .map { lanes[$0] }.max() ?? 0
             for index in run {
-                result[index] = meets
+                result[index] = strips
             }
             run = []
         }

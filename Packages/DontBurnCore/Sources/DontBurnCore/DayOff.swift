@@ -219,14 +219,16 @@ public extension TimeOffDay {
 public extension MeetingDay {
     /// Each day of `interval` in `calendar`, from midnight to midnight, the
     /// first one holding the interval's start, with its meetings and Out of
-    /// office entries among `events` by `choices`, as History reads a range.
+    /// office entries among `events` by `choices`, and those `skips` skips
+    /// set apart, as History reads a range.
     static func days(
         in interval: DateInterval, calendar: Calendar, events: [CalendarEvent], choices: CalendarChoices,
+        skips: MeetingSkips = MeetingSkips(),
     ) -> [MeetingDay] {
         var days: [MeetingDay] = []
         var start = bounds(ofDayContaining: interval.start, in: calendar).start
         while start < interval.end {
-            let day = MeetingDay(start, in: calendar, events: events, choices: choices)
+            let day = MeetingDay(start, in: calendar, events: events, choices: choices, skips: skips)
             days.append(day)
             // A calendar that cannot step on would loop for good.
             guard day.bounds.end > start else { break }

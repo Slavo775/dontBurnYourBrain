@@ -23,14 +23,18 @@ private func neverSynced(_ configuration: ModelConfiguration) -> Bool {
     #expect(neverSynced(local))
 }
 
-@Test func `the local store in memory keeps only folders and calendar choices, and is never synced`() throws {
+@Test func `the local store in memory keeps only folders, calendar choices and Not going marks, never synced`() throws {
     let container = try ModelStore.localInMemory()
     let configuration = try #require(container.configurations.first)
 
     #expect(container.configurations.count == 1)
     #expect(configuration.isStoredInMemoryOnly)
     #expect(neverSynced(configuration))
-    #expect(Set(container.schema.entities.map(\.name)) == ["ProjectFolder", "CalendarChoice"])
+    #expect(Set(container.schema.entities.map(\.name)) == ["ProjectFolder", "CalendarChoice", "SkippedMeeting"])
+    // A mark keeps a key and a flag only: no title, attendee or time.
+    let mark = try #require(container.schema.entities.first { $0.name == "SkippedMeeting" })
+    #expect(Set(mark.attributes.map(\.name)) == ["id", "key", "isSeries"])
+    #expect(mark.relationships.isEmpty)
 }
 
 @Test func `the local store on disk is Local.store beside the synced store, and is never synced`() throws {
@@ -58,21 +62,23 @@ private func neverSynced(_ configuration: ModelConfiguration) -> Bool {
     #expect(try ModelContext(ModelStore.localInMemory()).fetchCount(FetchDescriptor<ProjectFolder>()) == 0)
 }
 
-@Test func `the local schema moves lightly from version 1 to 2 and follows the sync-ready model rules`() throws {
+@Test func `the local schema moves lightly from version 1 to 2 to 3 and follows the sync-ready model rules`() {
     let schema = ModelStore.localSchema
     let folder = schema.entities.first { $0.name == "ProjectFolder" }
 
     #expect(LocalSchemaV1.versionIdentifier == Schema.Version(1, 0, 0))
     #expect(LocalSchemaV2.versionIdentifier == Schema.Version(2, 0, 0))
-    let expected: [any VersionedSchema.Type] = [LocalSchemaV1.self, LocalSchemaV2.self]
+    #expect(LocalSchemaV3.versionIdentifier == Schema.Version(3, 0, 0))
+    let expected: [any VersionedSchema.Type] = [LocalSchemaV1.self, LocalSchemaV2.self, LocalSchemaV3.self]
     #expect(LocalMigrationPlan.schemas.map { ObjectIdentifier($0) } == expected.map { ObjectIdentifier($0) })
-    #expect(LocalMigrationPlan.stages.count == 1)
-    let stage = try #require(LocalMigrationPlan.stages.first)
-    if case let .lightweight(fromVersion: source, toVersion: destination) = stage {
-        #expect(ObjectIdentifier(source) == ObjectIdentifier(LocalSchemaV1.self))
-        #expect(ObjectIdentifier(destination) == ObjectIdentifier(LocalSchemaV2.self))
-    } else {
-        Issue.record("The stage from version 1 to version 2 is not lightweight")
+    #expect(LocalMigrationPlan.stages.count == 2)
+    for (stage, (older, newer)) in zip(LocalMigrationPlan.stages, zip(expected, expected.dropFirst())) {
+        if case let .lightweight(fromVersion: source, toVersion: destination) = stage {
+            #expect(ObjectIdentifier(source) == ObjectIdentifier(older))
+            #expect(ObjectIdentifier(destination) == ObjectIdentifier(newer))
+        } else {
+            Issue.record("The stage to version \(newer.versionIdentifier) is not lightweight")
+        }
     }
     #expect(Set(folder?.attributes.map(\.name) ?? []) == ["id", "projectID", "path"])
     #expect(folder?.relationships.isEmpty == true)

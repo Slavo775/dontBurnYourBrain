@@ -335,6 +335,9 @@ button.m-check{border:0;padding:0;background:transparent}
 .m-cal .b.plan{background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
 .m-cal .b.meet,.m-cal .b.add{padding-top:0;padding-bottom:0;align-items:center}
 .m-cal .b.add{border:1px dashed var(--muted);background:transparent;color:var(--muted);justify-content:center}
+.m-cal .b.skip{opacity:.45}
+.m-cal .skipnote{position:absolute;right:8px;width:120px;display:flex;align-items:center;gap:6px;padding-left:6px;font-size:11px;overflow:hidden;white-space:nowrap}
+.m-cal .skipnote span{color:var(--muted)}
 .m-cal .b.run{padding-top:36px}
 .m-cal .b.run::before{content:"";position:absolute;left:0;right:0;top:0;height:26px;background:var(--ws);opacity:.2}
 .m-cal .now{position:absolute;left:-6px;right:0;height:0;border-top:2px solid var(--bad)}

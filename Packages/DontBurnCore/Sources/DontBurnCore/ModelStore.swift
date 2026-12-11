@@ -51,13 +51,16 @@ public enum DontBurnMigrationPlan: SchemaMigrationPlan {
 public enum LocalMigrationPlan: SchemaMigrationPlan {
     /// Every local schema version, oldest first.
     public static var schemas: [any VersionedSchema.Type] {
-        [LocalSchemaV1.self, LocalSchemaV2.self]
+        [LocalSchemaV1.self, LocalSchemaV2.self, LocalSchemaV3.self]
     }
 
     /// The steps between versions.
     public static var stages: [MigrationStage] {
-        // Version 2 only adds a model, so SwiftData moves the folders by itself.
-        [.lightweight(fromVersion: LocalSchemaV1.self, toVersion: LocalSchemaV2.self)]
+        // Versions 2 and 3 only add a model, so SwiftData moves the rest by itself.
+        [
+            .lightweight(fromVersion: LocalSchemaV1.self, toVersion: LocalSchemaV2.self),
+            .lightweight(fromVersion: LocalSchemaV2.self, toVersion: LocalSchemaV3.self),
+        ]
     }
 }
 
@@ -81,7 +84,7 @@ public enum ModelStore {
 
     /// The current local schema.
     public static var localSchema: Schema {
-        Schema(versionedSchema: LocalSchemaV2.self)
+        Schema(versionedSchema: LocalSchemaV3.self)
     }
 
     /// A container kept only in memory, for tests, previews and the sample data.

@@ -7,8 +7,10 @@ import SwiftUI
 /// and its timeline words in Kind, so planned and done never look alike:
 ///
 /// - a meeting: a grey dot, its workspace or "no workspace", "meeting",
-///   "not tracked", "not counted", or "counted" once a meeting slot counts
-///   it in its workspace's plan, its title as the note, and its button at the end as on
+///   "not tracked", "not counted", "not going", with a faded dot and muted
+///   throughout, for one he is not going to, whose time is free, or
+///   "counted" once a meeting slot counts it in its workspace's
+///   plan, its title as the note, and its button at the end as on
 ///   the timeline, "Add as meeting", "Count for Acme" or "Remove from
 ///   tracked time", or "Add", "Count" or "Remove" where those would cut the title;
 /// - the running block: its workspace, "running", "paused" or "on a
@@ -20,7 +22,8 @@ import SwiftUI
 /// - free time: a muted "Free".
 ///
 /// Only the running block's length is in ink and semibold, as an entry's
-/// is. The rest is muted, and free time and time off are muted throughout.
+/// is. The rest is muted, and free time, time off and a meeting he is not
+/// going to are muted throughout.
 /// ``DayListView`` hatches the rows of time off and of a meeting that does
 /// not count, as the timeline does.
 struct DayListRow: View {
@@ -73,11 +76,13 @@ struct DayListRow: View {
         .frame(minHeight: 30)
     }
 
-    /// Whether it is free time or time off, which never reads as work.
+    /// Whether it is free time, time off or a meeting he is not going to,
+    /// whose time is free, which never read as work.
     private var isQuiet: Bool {
         switch row.kind {
         case .free, .offHours: true
-        case .item, .planned, .pastPlanned: false
+        case let .item(item): item.isSkipped
+        case .planned, .pastPlanned: false
         }
     }
 
@@ -94,6 +99,8 @@ struct DayListRow: View {
         switch row.kind {
         case let .item(item):
             Circle().fill(item.barColor).frame(width: 8, height: 8)
+                // Faded for a meeting he is not going to, as on the timeline.
+                .opacity(item.isSkipped ? 0.45 : 1)
         case let .planned(.block(block)):
             PlannedDot(color: plannedColor(block.workspace, isMissed: block.isMissed(at: now)))
         case let .pastPlanned(block):
@@ -121,7 +128,7 @@ struct DayListRow: View {
         case let .item(item):
             if let workspace = item.offer?.countedFor ?? item.workspace {
                 Text(verbatim: workspace.name.shownName)
-                    .foregroundStyle(Color.ink)
+                    .foregroundStyle(isQuiet ? Color.muted : Color.ink)
             } else {
                 Text("no workspace")
                     .foregroundStyle(Color.muted)
@@ -152,6 +159,9 @@ struct DayListRow: View {
             case .meeting:
                 if item.isNotTracked {
                     return Text("not tracked")
+                }
+                if item.isSkipped {
+                    return Text("not going")
                 }
                 if !item.isCounted {
                     return Text("not counted")

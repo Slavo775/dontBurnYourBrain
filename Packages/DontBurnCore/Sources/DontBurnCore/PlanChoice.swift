@@ -21,10 +21,14 @@ import SwiftData
 /// drag over it does. A click and a drag choose the same way.
 ///
 /// A meeting is among the items while it offers something, see
-/// ``MeetingOffer/step``. Return on it adds it or counts it, as its button
-/// does, and Delete asks to remove it from tracked time once it was added
-/// or counted. Nothing moves it or changes its length. The meeting stays
-/// chosen after each of these, as after a click on its button.
+/// ``MeetingOffer/step`` and ``MeetingOffer/attendances``, and so is a
+/// meeting he is not going to, see ``MeetingDay/skipped``. Return on it adds
+/// it or counts it, as its button does, and Delete asks to remove it from
+/// tracked time once it was added or counted. Otherwise Delete marks it "Not
+/// going" and ⇧Delete "Not going to any" when it repeats. Return on a
+/// skipped meeting takes it back, "Going after all". Nothing moves it or
+/// changes its length. The meeting stays chosen after each of these, as
+/// after a click on its button.
 ///
 /// A click, a drag, a form and a VoiceOver action change the plan through
 /// the same calls as the keys, so what is chosen afterwards is the same on
@@ -40,7 +44,8 @@ public final class PlanChoice {
         case block(PersistentIdentifier)
         /// A planned break, by its identifier.
         case plannedBreak(PersistentIdentifier)
-        /// A meeting that offers something, by its ``CalendarEvent/key``.
+        /// A meeting that offers something, or one he is not going to, by
+        /// its ``CalendarEvent/key``.
         case meeting(String)
         /// A free stretch, by its ``PlanningDay/Opening/id``.
         case opening(Date)
@@ -61,8 +66,11 @@ public final class PlanChoice {
         /// ⇧↓: the chosen item, or the selection, a step longer.
         case longer
         /// Delete or Fn-Delete: the chosen item removed, or the chosen
-        /// meeting removed from tracked time once asked.
+        /// meeting removed from tracked time once asked, or else marked "Not going".
         case remove
+        /// ⇧Delete: the chosen repeating meeting marked "Not going to any".
+        /// On anything else, as Delete.
+        case removeSeries
         /// Return or Space: the chosen item's form, the form of a new item
         /// on the selection, or the chosen meeting added or counted.
         case open
@@ -89,6 +97,9 @@ public final class PlanChoice {
         /// workspace, or in one its menu offers when it has none, or removed
         /// from tracked time after one confirmation.
         case meeting(MeetingStep, MeetingOffer)
+        /// The chosen meeting marked "Not going", "Not going to any" or
+        /// "Going after all", at once.
+        case attendance(Attendance, CalendarEvent)
     }
 
     /// The item or free stretch the keys act on, or `nil`.
@@ -102,26 +113,19 @@ public final class PlanChoice {
     /// Nothing chosen.
     public init() {}
 
-    /// The planned items, the meetings that offer something and the free
-    /// stretches of `day` in time order, as the arrow keys go through them.
-    /// Items that start together keep that order.
+    /// The planned items, the meetings that offer something, those he is
+    /// not going to, and the free stretches of `day` in time order, as the
+    /// arrow keys go through them. Items that start together keep that order.
     public static func items(of day: PlanningDay) -> [Item] {
         let blocks = day.plan.blocks.map { (start: $0.plannedStart, item: Item.block($0.id)) }
         let breaks = day.plan.breaks.map { (start: $0.plannedStart, item: Item.plannedBreak($0.id)) }
-        let meetings = day.meetingOffers.offers.filter { $0.step != nil }.map {
-            (start: $0.meeting.start, item: Item.meeting($0.meeting.key))
-        }
-        return (blocks + breaks + meetings + day.openings.map { ($0.interval.start, Item.opening($0.id)) })
+        let meetings = day.meetingOffers.offers.filter(offersSomething).map(\.meeting)
+            .map { (start: $0.start, item: Item.meeting($0.key)) }
+        let skipped = day.timeOff.day.skipped.map { (start: $0.start, item: Item.meeting($0.key)) }
+        return (blocks + breaks + meetings + skipped + day.openings.map { ($0.interval.start, Item.opening($0.id)) })
             .enumerated()
             .sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
             .map(\.element.item)
-    }
-
-    /// The offer of the meeting of `day` that `item` names, or `nil` for
-    /// anything else or a meeting that offers nothing now.
-    public static func meeting(_ item: Item?, in day: PlanningDay) -> MeetingOffer? {
-        guard case let .meeting(key) = item else { return nil }
-        return day.meetingOffers.offers.first { $0.meeting.key == key && $0.step != nil }
     }
 
     /// The planned block of `day` that `item` names, or `nil` for anything else.
@@ -149,15 +153,18 @@ public final class PlanChoice {
         if let meeting = Self.meeting(chosen, in: day), let outcome = Self.outcome(of: intent, on: meeting) {
             return outcome
         }
+        if let skipped = Self.skipped(chosen, in: day), let outcome = Self.outcome(of: intent, onSkipped: skipped) {
+            return outcome
+        }
         switch intent {
         case .previous, .next:
             return go(later: intent == .next, through: items, from: chosen, on: day)
-        case .moveEarlier, .moveLater, .shorter, .longer, .remove:
+        case .moveEarlier, .moveLater, .shorter, .longer, .remove, .removeSeries:
             if let planned = Self.planned(chosen, in: day) {
                 try change(planned, as: intent, on: day, planner: planner, now: now)
                 return .planned
             }
-            guard let opening, intent != .remove else { return .ignored }
+            guard let opening, intent != .remove, intent != .removeSeries else { return .ignored }
             reselect(as: intent, in: opening)
         case .open, .insert:
             return form(as: intent, chosen: chosen, in: opening, on: day, now: now)
@@ -176,19 +183,6 @@ public final class PlanChoice {
         let index = chosen.flatMap(items.firstIndex).map { later ? min($0 + 1, items.count - 1) : max($0 - 1, 0) }
         choose(items[index ?? (later ? 0 : items.count - 1)], on: day)
         return .chosen
-    }
-
-    /// What `intent` does with the chosen `meeting`: Return adds or counts
-    /// it, Delete asks to remove it from tracked time once that takes
-    /// something back, and the keys that move or stretch do nothing. `nil`
-    /// for the arrow keys and Escape, which act as on any item.
-    private static func outcome(of intent: Intent, on meeting: MeetingOffer) -> Outcome? {
-        switch intent {
-        case .open: meeting.stepOnReturn.map { .meeting($0, meeting) } ?? .ignored
-        case .remove: meeting.stepOnDelete.map { .meeting($0, meeting) } ?? .ignored
-        case .moveEarlier, .moveLater, .shorter, .longer, .insert: .ignored
-        case .previous, .next, .dismiss: nil
-        }
     }
 
     /// The form `intent` opens at `now`: Return's, of the `chosen` item or
@@ -356,7 +350,7 @@ public final class PlanChoice {
         case .longer:
             end = min(end + step, high)
             isStretched = true
-        case .previous, .next, .remove, .open, .insert, .dismiss:
+        case .previous, .next, .remove, .removeSeries, .open, .insert, .dismiss:
             break
         }
         selection = DateInterval(start: start, end: end)
@@ -389,7 +383,7 @@ public final class PlanChoice {
         case .shorter, .longer:
             let minutes = intent == .longer ? DayPlanner.step : -DayPlanner.step
             try changeLength(of: item, by: minutes, on: day, planner: planner, now: now)
-        case .remove:
+        case .remove, .removeSeries:
             try remove(item, planner: planner)
         case .previous, .next, .open, .insert, .dismiss:
             break

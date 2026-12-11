@@ -6,7 +6,8 @@ import Testing
 // Card #176: what Today's keys do with a chosen meeting, on Monday 7
 // December 2026 in Prague at noon, with the working day from 9:00 to 17:00.
 // Return adds or counts it, Delete asks to remove it once there is
-// something to take back, and the keys that move or stretch, and I, do nothing.
+// something to take back, or else marks it "Not going", and the keys that
+// move or stretch, and I, do nothing.
 
 private let noon = monday(12)
 private let weekly = calendarEvent("Acme weekly", monday(9), monday(10))
@@ -34,7 +35,8 @@ private struct MeetingKeys {
         )
     }
 
-    /// What `intent` does with `meeting` chosen, as `step title workspace [choices]`, or `ignored`.
+    /// What `intent` does with `meeting` chosen, as `step title workspace [choices]`,
+    /// `mark title` for a "Not going" mark, or `ignored`.
     func press(_ intent: PlanChoice.Intent, on meeting: CalendarEvent) throws -> String {
         choice.choose(meeting)
         return try line(of: choice.press(intent, on: day(), planner: desk.planner, now: noon))
@@ -45,6 +47,8 @@ private struct MeetingKeys {
         case let .meeting(step, offer):
             "\(step) \(offer.meeting.title) \(offer.workspace?.name ?? "-") "
                 + "[\(offer.choices.map(\.name).joined(separator: " "))]"
+        case let .attendance(mark, meeting):
+            "\(mark) \(meeting.title)"
         case .ignored:
             "ignored"
         default:
@@ -93,11 +97,11 @@ private struct MeetingKeys {
 }
 
 @MainActor
-@Test func `the Delete key asks to remove only an added or counted meeting, and Return on one does nothing`() throws {
+@Test func `the Delete key asks to remove a tracked meeting, or marks it not going; Return then is ignored`() throws {
     let keys = try MeetingKeys()
 
-    #expect(try keys.press(.remove, on: weekly) == "ignored")
-    #expect(try keys.press(.remove, on: review) == "ignored")
+    #expect(try keys.press(.remove, on: weekly) == "notGoing Acme weekly")
+    #expect(try keys.press(.remove, on: review) == "notGoing Acme review")
 
     try keys.desk.engine.take(weekly, in: keys.desk.acme.id, at: noon)
     try keys.desk.engine.count(review, for: keys.desk.acme.id, at: noon)
@@ -142,7 +146,7 @@ private struct MeetingKeys {
 }
 
 @MainActor
-@Test func `the arrows pass a meeting under way, and an added one stays among the items`() throws {
+@Test func `the arrows stop at a meeting under way for its Not going, and an added one stays among the items`() throws {
     let keys = try MeetingKeys()
     // The keys of the meetings among the items, in the arrows' order.
     func meetings() throws -> [String] {
@@ -155,8 +159,10 @@ private struct MeetingKeys {
         }
     }
 
-    #expect(try meetings() == [weekly.key, review.key, planning.key])
+    #expect(try meetings() == [weekly.key, standup.key, review.key, planning.key])
     try keys.desk.engine.take(weekly, in: keys.desk.acme.id, at: noon)
-    #expect(try meetings() == [weekly.key, review.key, planning.key])
-    #expect(try PlanChoice.meeting(.meeting(standup.key), in: keys.day()) == nil)
+    #expect(try meetings() == [weekly.key, standup.key, review.key, planning.key])
+    let underWay = try #require(PlanChoice.meeting(.meeting(standup.key), in: keys.day()))
+    #expect(underWay.step == nil)
+    #expect(underWay.attendances == [.notGoing])
 }

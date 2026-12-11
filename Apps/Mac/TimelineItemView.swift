@@ -5,7 +5,9 @@ import SwiftUI
 /// color on a pale tint of it, and one line with the title, what it is, and
 /// its status at the end. A short item centres the line, and one too short
 /// for it shows the bar and the tint alone. A meeting that offers "Add as
-/// meeting" is never drawn that short, so its button always shows.
+/// meeting" is never drawn that short, so its button always shows. A meeting
+/// that neither was added nor is counted offers "Not going" in its menu and
+/// to VoiceOver. One he is not going to is drawn behind, see ``SkippedMeetingItem``.
 ///
 /// An entry's or the running block's note is a muted line under the title
 /// where two lines fit, and in the running item only on one side of now.
@@ -24,6 +26,8 @@ struct TimelineItemView: View {
     let height: CGFloat
     /// A meeting's button at its end, Add, Count or Remove, or `nil`.
     let adding: AddMeeting?
+    /// A meeting's marks, "Not going" and "Not going to any", or `nil`.
+    var attendance: MeetingAttendance?
     /// Whether the timeline's keys chose it, with the focus there or not, which VoiceOver says.
     var isSelected = false
 
@@ -113,6 +117,9 @@ struct TimelineItemView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityLabel(spokenLabel(note: note, isLogged: log?.isLogged == true))
         .accessibilityActions {
+            if let attendance {
+                attendance.actions
+            }
             if let adding {
                 adding.actions
             }
@@ -190,7 +197,7 @@ struct TimelineItemView: View {
     /// What VoiceOver reads: the item, ", not tracked" for a meeting that can
     /// be added, ", logged" when `isLogged`, and the whole `note` at the end.
     private func spokenLabel(note: String?, isLogged: Bool) -> Text {
-        var label = item.isNotTracked ? Text("\(item.spokenLabel), not tracked") : item.spokenLabel
+        var label = item.spokenStatusLabel
         if isLogged {
             label = Text("\(label), logged")
         }

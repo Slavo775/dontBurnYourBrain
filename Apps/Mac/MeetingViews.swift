@@ -105,8 +105,11 @@ struct MeetingNote: View {
 /// start and its length. A click on a planned item starts it. A meeting that
 /// has not started offers "Count for Acme", and a counted one "Remove from
 /// tracked time", which asks first in place of the list, each in its menu
-/// and as a VoiceOver action, see ``MeetingOffers``. Left out with neither a
-/// calendar to read nor a planned item ahead.
+/// and as a VoiceOver action, see ``MeetingOffers``. One that is neither
+/// added nor counted offers "Not going", and "Not going to any" when it
+/// repeats, there too. A meeting he is not going to is left out, and is
+/// taken back from Today. Left out with neither a calendar to read nor a
+/// planned item ahead.
 struct PanelTodayList: View {
     let countdown: Countdown
     let navigation: PanelNavigation
@@ -134,7 +137,9 @@ struct PanelTodayList: View {
                 if let removing {
                     PanelRemoveQuestion(tracked: removing) {
                         self.removing = nil
-                        MeetingActions.remove(removing, context: context, at: countdown.now) { countdown.reschedule() }
+                        MeetingActions.remove(removing, context: context, calendars: calendars, at: countdown.now) {
+                            countdown.reschedule()
+                        }
                     } cancel: {
                         self.removing = nil
                     }
@@ -167,8 +172,8 @@ struct PanelTodayList: View {
     /// the keys' question.
     private func actions(in context: ModelContext) -> MeetingActions {
         MeetingActions(
-            context: context, now: { countdown.now }, confirm: { removing = $0 }, ask: { _, _ in },
-            onChange: { countdown.reschedule() },
+            context: context, calendars: calendars, now: { countdown.now }, confirm: { removing = $0 },
+            ask: { _, _ in }, onChange: { countdown.reschedule() },
         )
     }
 
@@ -192,8 +197,9 @@ struct PanelTodayList: View {
 /// One row of the panel's "Today", as the prototype's `m-ev`: the start, a
 /// bar in the workspace's color or grey for a meeting, the title over what it
 /// is, and the length. Times are muted at 12 pt, the title at 13 pt. A
-/// meeting's steps are in its context menu, its VoiceOver actions and
-/// ``AddMeeting/more``, as a labelled button would leave the title too little room.
+/// meeting's steps and marks are in its context menu, its VoiceOver actions
+/// and a muted "⋯", see ``AddMeeting/more(_:)``, as a labelled button would
+/// leave the title too little room.
 private struct PanelTodayRow: View {
     let item: DayTimeline.Item
     let actions: MeetingActions
@@ -220,7 +226,9 @@ private struct PanelTodayRow: View {
             .lineLimit(1)
             Spacer(minLength: 0)
             // Before the length, so the lengths of every row stay in one column.
-            button?.more
+            if button != nil || attendance != nil {
+                AddMeeting.more { menuItems }
+            }
             Text(MenuBarLabel.hoursAndMinutes(item.length))
                 .font(.system(size: 12))
                 .monospacedDigit()
@@ -229,134 +237,28 @@ private struct PanelTodayRow: View {
         }
         .padding(.vertical, 5)
         .contentShape(Rectangle())
-        .contextMenu { button?.menuItems }
+        .contextMenu { menuItems }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.spokenLabel)
-        .accessibilityActions { button?.actions }
+        .accessibilityActions {
+            attendance?.actions
+            button?.actions
+        }
     }
 
     /// The steps of a meeting that offers one, or `nil`.
     private var button: AddMeeting? {
         item.offer.flatMap { AddMeeting($0, actions: actions) }
     }
-}
 
-extension DayTimeline.Item {
-    /// The meeting's title, or the workspace's name.
-    var title: String {
-        switch kind {
-        case let .meeting(meeting): meeting.title.shownName
-        case .entry, .runningBlock: workspace?.name.shownName ?? ""
-        }
+    /// The marks of a meeting that offers one, or `nil`.
+    private var attendance: MeetingAttendance? {
+        MeetingAttendance(item, actions: actions)
     }
 
-    /// Whether it comes from a calendar.
-    var isMeeting: Bool {
-        if case .meeting = kind {
-            return true
-        }
-        return false
-    }
-
-    /// The issue of the block or the entry, or `nil` for none and for a meeting.
-    private var issue: Issue? {
-        switch kind {
-        case .meeting: nil
-        case let .runningBlock(block, _): block.issueLink?.issue
-        case let .entry(entry): entry.entry.issueLink?.issue
-        }
-    }
-
-    /// Where a meeting comes from, as the prototype says it: "Globex
-    /// calendar" for a calendar of a workspace, otherwise "Meeting", and
-    /// "Globex calendar, not counted" while its workspace is off, or
-    /// "Meeting, not counted" with no workspace while every workspace is.
-    /// "Counted for Acme" once a meeting slot counts it in Acme's plan.
-    private var meetingSource: Text {
-        if !isCounted {
-            return workspace.map { Text("\($0.name.shownName) calendar, not counted") } ?? Text("Meeting, not counted")
-        }
-        if let countedFor = offer?.countedFor {
-            return Text("Counted for \(countedFor.name.shownName)")
-        }
-        return workspace.map { Text("\($0.name.shownName) calendar") } ?? Text("Meeting")
-    }
-
-    /// Under the title in the panel's "Today": where a meeting comes from,
-    /// or "ACM-412, running", or "paused" for a paused block with no issue.
-    var panelDetail: Text {
-        switch kind {
-        case .meeting: meetingSource
-        case let .runningBlock(_, status):
-            switch status.state {
-            case .paused: issue.map { Text("\($0.key), paused") } ?? Text("paused")
-            case .onBreak: issue.map { Text("\($0.key), on a break") } ?? Text("on a break")
-            default: issue.map { Text("\($0.key), running") } ?? Text("running")
-            }
-        case let .entry(entry): Text(entry.entry.kind.name)
-        }
-    }
-
-    /// The running block's state as the compact panel says it, with the time
-    /// its countdown shows: "running, 1:24 left", "paused, 1:24 left", or on
-    /// a break the break's time, "on a break, 0:04 left". `nil` for the rest.
-    var blockStatus: Text? {
-        guard case let .runningBlock(_, status) = kind else { return nil }
-        return Self.blockStatus(status)
-    }
-
-    private static func blockStatus(_ status: TimerStatus) -> Text {
-        let left = MenuBarLabel.hoursAndMinutes(status.countdownLeft ?? 0)
-        return switch status.state {
-        case .paused: Text("paused, \(left) left")
-        case .onBreak: Text("on a break, \(left) left")
-        default: Text("running, \(left) left")
-        }
-    }
-
-    /// Beside the title on the timeline: where a meeting comes from, or the
-    /// issue's key and title, or nothing for a block or an entry with no issue.
-    var timelineDetail: Text? {
-        if isMeeting {
-            return meetingSource
-        }
-        return issue.map { Text(verbatim: $0.title.isEmpty ? $0.key : "\($0.key) \($0.title)") }
-    }
-
-    /// Grey for a meeting, the workspace's color for the rest.
-    var barColor: Color {
-        if case .meeting = kind {
-            return Color.muted
-        }
-        return workspace?.color.color ?? Color.muted
-    }
-
-    /// What VoiceOver reads: what it is, its start and end, and its title,
-    /// and "counted for Acme" once a meeting slot counts it.
-    var spokenLabel: Text {
-        switch kind {
-        case let .meeting(meeting):
-            let from = timeOfDay(meeting.start), until = timeOfDay(meeting.end)
-            if let countedFor = offer?.countedFor {
-                return Text("Meeting from \(from) to \(until), \(title), counted for \(countedFor.name.shownName)")
-            }
-            if let workspace, !isCounted {
-                return Text("Meeting from \(from) to \(until), \(title), \(workspace.name.shownName), not counted")
-            }
-            if let workspace {
-                return Text("Meeting from \(from) to \(until), \(title), \(workspace.name.shownName)")
-            }
-            if !isCounted {
-                return Text("Meeting from \(from) to \(until), \(title), not counted")
-            }
-            return Text("Meeting from \(from) to \(until), \(title)")
-        case let .runningBlock(block, status):
-            let from = timeOfDay(block.plannedStart), until = timeOfDay(status.plannedEnd ?? end)
-            return Text("\(title) from \(from) to \(until), \(Self.blockStatus(status))")
-        case let .entry(entry):
-            let until = entry.isRunning ? String(localized: "now") : timeOfDay(end)
-            return Text("\(title), \(Text(entry.entry.kind.name)) from \(timeOfDay(start)) to \(until)")
-        }
+    /// The steps, then the marks apart, as the menu lists them.
+    private var menuItems: some View {
+        AddMeeting.menuItems(button, attendance)
     }
 }
 
