@@ -22,6 +22,10 @@ struct AddMeeting: View {
     /// ``MeetingStep/remove``, and the item's actions and menu offer beside
     /// add, or `nil` when there is nothing to take back.
     var remove: (() -> Void)?
+    /// What a click on the button does, for VoiceOver's press on its item:
+    /// the step, through the workspace dialog when there is no single
+    /// workspace, or the question before Remove. `nil` without an offer.
+    var press: (() -> Void)?
 
     /// "Remove from tracked time", asked for with `remove`.
     static func removing(_ remove: @escaping () -> Void) -> Self {
@@ -183,6 +187,21 @@ extension AddMeeting {
             self = .removing { actions.remove(meeting) }
         case nil:
             return nil
+        }
+        press = offer.step.map { step in { actions.take(step, offer) } }
+    }
+}
+
+/// VoiceOver's press on an item whose button takes a step, which does what
+/// a click on the button does. Any other item gets no press at all.
+struct MeetingPress: ViewModifier {
+    let press: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let press {
+            content.accessibilityAction(.default, press)
+        } else {
+            content
         }
     }
 }

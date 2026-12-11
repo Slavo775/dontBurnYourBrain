@@ -109,6 +109,8 @@ struct TimelineItemView: View {
                 adding.actions
             }
         }
+        // It reads as a button, so VO-Space takes its step, as a click on the button does.
+        .modifier(MeetingPress(press: adding?.press))
     }
 
     /// The title, what it is, then `inlineNote` when given, and the status.
