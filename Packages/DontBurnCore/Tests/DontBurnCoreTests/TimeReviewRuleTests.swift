@@ -61,6 +61,42 @@ func `typed hours are read as h:mm or whole hours, up to 24:00, and anything els
     #expect(TimeReview.time(typed: row.text) == row.minutes.map(wholeMinutes))
 }
 
+/// What he types over the shown time, in seconds, and the minutes it
+/// changes it to, or `nil` when it changes nothing.
+private struct TypingOver: Sendable {
+    let text: String
+    let shown: TimeInterval
+    let minutes: Int?
+
+    init(_ text: String, over shown: TimeInterval, _ minutes: Int?) {
+        self.text = text
+        self.shown = shown
+        self.minutes = minutes
+    }
+}
+
+private let typingsOver = [
+    // The shown text itself, as the field writes it back on focus, and the same minutes written another way.
+    TypingOver("0:45", over: 2700, nil), TypingOver("2", over: 7200, nil), TypingOver("2:00", over: 7200, nil),
+    TypingOver(" 1:30 ", over: 5400, nil), TypingOver("01:30", over: 5400, nil), TypingOver("0", over: 0, nil),
+    TypingOver("0:00", over: 0, nil), TypingOver("24", over: 86400, nil),
+    // Text that names no time.
+    TypingOver("", over: 2700, nil), TypingOver(" ", over: 2700, nil), TypingOver("abc", over: 2700, nil),
+    TypingOver("1:60", over: 2700, nil), TypingOver("25:00", over: 2700, nil), TypingOver("24:01", over: 86400, nil),
+    TypingOver("1.5", over: 5400, nil),
+    // Another time, down to none and up to the maximum.
+    TypingOver("1:00", over: 2700, 60), TypingOver("0:00", over: 900, 0), TypingOver("0", over: 900, 0),
+    TypingOver("0:46", over: 2700, 46), TypingOver("0:01", over: 0, 1), TypingOver("24:00", over: 86340, 1440),
+    // A shown time that is not whole minutes compares by its whole minutes, rounded down.
+    TypingOver("0:45", over: 2712, nil), TypingOver("0:45", over: 2759, nil), TypingOver("0:46", over: 2759, 46),
+    TypingOver("0:44", over: 2712, 44),
+]
+
+@Test(arguments: typingsOver)
+private func `typed hours change the shown time only when they name other whole minutes`(row: TypingOver) {
+    #expect(TimeReview.change(typed: row.text, over: row.shown) == row.minutes.map(wholeMinutes))
+}
+
 @Test func `the review steps to the next day only up to today`() {
     let now = local(12, 4, 1, 55)
     let today = local(12, 4)
