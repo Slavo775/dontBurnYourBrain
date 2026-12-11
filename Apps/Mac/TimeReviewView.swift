@@ -69,6 +69,15 @@ struct TimeReviewView: View {
                 narrowing = nil
             }
         }
+        // ⌘[ from a row's field. "Back to"'s shortcut is matched only in AppKit's pass for
+        // shortcuts, which a key can skip, as in an app that is not active. The key then goes
+        // to the field, whose editor ends it there. A sheet is a window of its own, so it never
+        // comes here.
+        .onKeyPress(KeyEquivalent("["), phases: .down) { press in
+            guard press.modifiers == .command, let back else { return .ignored }
+            back.go()
+            return .handled
+        }
         // Rows of another day are other rows, so nothing half typed in one
         // shows in the row with the same issue on the next day.
         .id(day)
