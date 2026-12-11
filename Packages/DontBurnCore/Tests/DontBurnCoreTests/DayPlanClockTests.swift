@@ -156,7 +156,8 @@ private func planTodayAndTomorrow(in folder: URL) throws {
         }
         let engine = TimerEngine(context: context)
         try engine.start(planned: #require(today.due), at: now)
-        #expect(try engine.settle(at: monday(11, 30)).plannedEnd == monday(12))
+        // Started late with no work before, it runs only to its planned end.
+        #expect(try engine.settle(at: monday(11, 30)).plannedEnd == monday(11, 45))
         #expect(try blockLines(DayPlan(freeTuesday, in: context, now: now).blocks) == ["Acme 9:00+60"])
         try expectHistoryKeepsRules(context)
     }

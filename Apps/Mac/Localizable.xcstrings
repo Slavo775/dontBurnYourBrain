@@ -157,6 +157,16 @@
         }
       }
     },
+    "%@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
     "%@ off" : {
 
     },
@@ -319,6 +329,16 @@
     },
     "%@, running" : {
 
+    },
+    "%@, until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, until %2$@"
+          }
+        }
+      }
     },
     "%@, you %@, to log %@, %@" : {
       "localizations" : {
@@ -2224,12 +2244,35 @@
     "Start now" : {
 
     },
+    "Start now runs %@." : {
+
+    },
+    "Start the planned %@ block %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start the planned %1$@ block %2$@"
+          }
+        }
+      }
+    },
     "Start the planned %@ block for %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "Start the planned %1$@ block for %2$@"
+          }
+        }
+      }
+    },
+    "Start the planned %@ block until %@, %@ of %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start the planned %1$@ block until %2$@, %3$@ of %4$@, %5$@"
           }
         }
       }
@@ -2940,6 +2983,9 @@
     "due now, since %@" : {
 
     },
+    "due now, until %@" : {
+
+    },
     "failed" : {
 
     },
@@ -3158,6 +3204,16 @@
     },
     "until %@" : {
 
+    },
+    "until %@, %@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "until %1$@, %2$@ of %3$@"
+          }
+        }
+      }
     },
     "“%@” already belongs to %@." : {
       "localizations" : {
