@@ -4,6 +4,7 @@ import Testing
 
 // Card #110's rules that need no store: rounding to a workspace's step, the
 // hours he types, the days the review can show and the comment's length.
+// Card #179 adds the comment he types over the notes a row offers.
 
 /// A step in minutes, a tracked time in minutes, and what goes to the tracker.
 private struct Rounding: Sendable {
@@ -95,6 +96,47 @@ private let typingsOver = [
 @Test(arguments: typingsOver)
 private func `typed hours change the shown time only when they name other whole minutes`(row: TypingOver) {
     #expect(TimeReview.change(typed: row.text, over: row.shown) == row.minutes.map(wholeMinutes))
+}
+
+/// What he types in a row's comment field over the notes the row offers,
+/// and the comment that keeps as his own, empty for none.
+private struct CommentOver: Sendable {
+    let text: String
+    let offered: String
+    let kept: String
+
+    init(_ text: String, over offered: String, _ kept: String) {
+        self.text = text
+        self.offered = offered
+        self.kept = kept
+    }
+}
+
+private let commentsOver = [
+    // The offered notes themselves, as the field writes them back on focus, and an emptied field keep none.
+    CommentOver("Note two", over: "Note two", ""), CommentOver("", over: "Note two", ""), CommentOver("", over: "", ""),
+    CommentOver("Review the checkout PR; Fix the cart total", over: "Review the checkout PR; Fix the cart total", ""),
+    // Any other text is his own, exactly as typed, a space or a letter's case included.
+    CommentOver("Note twox", over: "Note two", "Note twox"), CommentOver("Note tw", over: "Note two", "Note tw"),
+    CommentOver("Checkout fixed", over: "", "Checkout fixed"), CommentOver("Note two ", over: "Note two", "Note two "),
+    CommentOver(" Note two", over: "Note two", " Note two"), CommentOver("note two", over: "Note two", "note two"),
+    CommentOver("Review the checkout PR", over: "Review the checkout PR; Fix the cart total", "Review the checkout PR"),
+]
+
+@Test(arguments: commentsOver)
+private func `a comment typed over the offered notes is his own only when it differs from them`(row: CommentOver) {
+    #expect(TimeReview.comment(typed: row.text, over: row.offered) == row.kept)
+}
+
+@Test func `a comment over the limit is cut before it is compared with the offered notes`() {
+    let filled = String(repeating: "a", count: TimeReview.commentLimit)
+
+    #expect(TimeReview.comment(typed: filled + "b", over: "Note two") == filled)
+    #expect(TimeReview.comment(typed: filled + "b", over: filled).isEmpty)
+    #expect(TimeReview.comment(typed: filled, over: filled).isEmpty)
+    // A family of eleven units does not fit after limit - 10 units, so the cut text is the offered one.
+    let roomForTen = String(repeating: "a", count: TimeReview.commentLimit - 10)
+    #expect(TimeReview.comment(typed: roomForTen + "👨‍👩‍👧‍👦", over: roomForTen).isEmpty)
 }
 
 @Test func `the review steps to the next day only up to today`() {
