@@ -584,6 +584,9 @@
         }
       }
     },
+    "%lld more today, open Today" : {
+
+    },
     "%lld proposed" : {
 
     },
@@ -665,6 +668,9 @@
 
     },
     "+%@ proposed" : {
+
+    },
+    "+%lld more" : {
 
     },
     "5 minutes before a block ends" : {

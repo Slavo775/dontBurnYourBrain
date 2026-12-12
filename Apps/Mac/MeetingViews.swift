@@ -108,32 +108,46 @@ struct MeetingNote: View {
 /// and as a VoiceOver action, see ``MeetingOffers``. One that is neither
 /// added nor counted offers "Not going", and "Not going to any" when it
 /// repeats, there too. A meeting he is not going to is left out, and is
-/// taken back from Today. Left out with neither a calendar to read nor a
-/// planned item ahead.
+/// taken back from Today. The planned item the plan line above shows is left
+/// out too, see ``DuePlan/panelToday(_:isRunning:hasWorkspaces:)``. At most
+/// ``PanelFit/todayLimit`` rows, or fewer with a "+N more" row that opens
+/// the window on Today when the panel would pass its cap, see ``PanelFit``.
+/// Left out with neither a calendar to read nor a planned item to list.
 struct PanelTodayList: View {
     let countdown: Countdown
     let navigation: PanelNavigation
+    /// Opens the window on Today, for the "+N more" row.
+    var openToday: () -> Void = {}
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+    @Environment(\.panelFit) private var fit
     /// The meeting whose removal from tracked time waits for a yes, or `nil`.
     @State private var removing: TrackedMeeting?
 
-    // ponytail: a fixed cut, with no "more" row. The window shows the whole day.
-    /// The most rows shown, so the timer's column keeps its height.
-    private static let rowLimit = 5
+    /// How tall a row is, the "+N more" row too.
+    static let rowHeight: CGFloat = 46
 
     var body: some View {
         let today = calendars?.today
         let hasPlan = countdown.plan.map { !$0.ahead.isEmpty || !$0.breaksAhead.isEmpty } ?? false
         if let context = countdown.context, today != nil || hasPlan {
-            // The prototype's group title and its `m-ev` rows, which bring their own room.
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Today")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.muted)
-                    .padding(.bottom, 4)
-                    .accessibilityAddTraits(.isHeader)
-                let rows = ahead(today: today, choices: calendars?.choices ?? CalendarChoices([]), in: context)
+            let rows = shown(ahead(today: today, choices: calendars?.choices ?? CalendarChoices([]), in: context))
+            // Without a calendar, left out too when the plan line shows the only planned item.
+            if today != nil || !rows.isEmpty {
+                list(rows, in: context)
+            }
+        }
+    }
+
+    /// The group title and the rows, as the prototype's `m-ev` rows, which bring their own room.
+    private func list(_ rows: [DayTimeline.Row], in context: ModelContext) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Today")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.muted)
+                .padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+            Group {
                 if let removing {
                     PanelRemoveQuestion(tracked: removing) {
                         self.removing = nil
@@ -149,21 +163,35 @@ struct PanelTodayList: View {
                         .foregroundStyle(Color.muted)
                         .padding(.vertical, 5)
                 } else {
-                    ForEach(rows.prefix(Self.rowLimit)) { row in
-                        switch row {
-                        case let .item(item):
-                            PanelTodayRow(item: item, actions: actions(in: context))
-                        case let .planned(block):
-                            PanelPlannedRow(item: .block(block), countdown: countdown, navigation: navigation)
-                        case let .plannedBreak(plannedBreak):
-                            PanelPlannedRow(
-                                item: .plannedBreak(plannedBreak), countdown: countdown, navigation: navigation,
-                            )
+                    let limit = fit.todayRows ?? PanelFit.todayLimit
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(rows.prefix(limit)) { row in
+                            switch row {
+                            case let .item(item):
+                                PanelTodayRow(item: item, actions: actions(in: context))
+                            case let .planned(block):
+                                PanelPlannedRow(item: .block(block), countdown: countdown, navigation: navigation)
+                            case let .plannedBreak(plannedBreak):
+                                PanelPlannedRow(
+                                    item: .plannedBreak(plannedBreak), countdown: countdown, navigation: navigation,
+                                )
+                            }
+                        }
+                        if fit.todayRows != nil, rows.count > limit {
+                            PanelMoreRow(count: rows.count - limit, open: openToday)
                         }
                     }
+                    .panelRows(\.today, count: rows.count, height: Self.rowHeight, spacing: 0)
                 }
             }
         }
+    }
+
+    /// `rows` without the planned item the plan line above shows.
+    private func shown(_ rows: [DayTimeline.Row]) -> [DayTimeline.Row] {
+        countdown.plan?.panelToday(
+            rows, isRunning: countdown.panel != nil, hasWorkspaces: !countdown.workspaces.isEmpty,
+        ) ?? rows
     }
 
     /// The meeting steps of the panel on the store of `context`: count, and
@@ -191,6 +219,30 @@ struct PanelTodayList: View {
                 .error("Could not read today's timeline: \(error.localizedDescription)")
             return []
         }
+    }
+}
+
+/// Under the shortened "Today": "+3 more" and a chevron, which opens the
+/// window on Today, as the prototype's `m-link` opens more, muted like the
+/// rows' times. One VoiceOver button.
+private struct PanelMoreRow: View {
+    let count: Int
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 2) {
+                Text("+\(count) more")
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Color.muted)
+            .frame(maxWidth: .infinity, minHeight: PanelTodayList.rowHeight, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(count) more today, open Today")
     }
 }
 

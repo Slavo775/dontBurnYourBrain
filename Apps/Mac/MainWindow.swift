@@ -17,6 +17,7 @@ final class MainWindowController {
     private let trackers: TrackerConnections?
     private let countdown: Countdown
     private let sessions: SessionMonitor?
+    private let opening = WindowOpening()
 
     private lazy var window: NSWindow = {
         let window = NSWindow(
@@ -33,7 +34,7 @@ final class MainWindowController {
             rootView: MainWindowView(
                 container: container, fixedTime: fixedTime, onChange: { [countdown] in countdown.reschedule() },
                 trackers: trackers, calendars: countdown.calendars, countdown: countdown,
-                sessions: sessions,
+                sessions: sessions, opening: opening,
             ),
         )
         window.setContentSize(NSSize(width: 860, height: 560))
@@ -60,13 +61,25 @@ final class MainWindowController {
         sessions = agents
     }
 
-    /// Opens the window, or brings it forward, in front of the active app.
-    func show() {
+    /// Opens the window, or brings it forward, in front of the active app,
+    /// on Today, on today, when `onToday`, as the panel's "+N more" row asks.
+    func show(onToday: Bool = false) {
+        if onToday {
+            opening.todayCount += 1
+        }
         NSApplication.shared.activate()
         window.makeKeyAndOrderFront(nil)
         // `activate()` is only a request, which another active app may decline.
         window.orderFrontRegardless()
     }
+}
+
+/// Asks an open window to show Today, on today, from outside its view.
+@MainActor
+@Observable
+final class WindowOpening {
+    /// How many times Today was asked for. Each change shows it.
+    var todayCount = 0
 }
 
 /// The sidebar items.
@@ -106,6 +119,8 @@ struct MainWindowView: View {
     var countdown: Countdown?
     /// The agents' time Proposed lists, and whether it shows, or `nil` for no Proposed.
     var sessions: SessionMonitor?
+    /// What asks it to show Today from outside, or `nil` for nothing.
+    var opening: WindowOpening?
 
     @State private var page: WindowPage? = .today
     /// The day a bar in History opened Today on, or `nil` for today. A choice
@@ -220,6 +235,11 @@ struct MainWindowView: View {
         .environment(countdown)
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
             savedAt = .now
+        }
+        .onChange(of: opening?.todayCount) {
+            page = .today
+            openedDay = nil
+            reviewing = nil
         }
         // Foundation posts this at midnight, and on wake when the day changed during sleep.
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
