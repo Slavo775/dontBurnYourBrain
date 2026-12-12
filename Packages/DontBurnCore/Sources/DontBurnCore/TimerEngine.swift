@@ -382,11 +382,13 @@ public struct TimerEngine {
         return end
     }
 
-    /// A running entry in `block`, with its workspace, project and, for work, note,
-    /// and the issue of `other` or else the block's, so a break belongs to it too.
+    /// A running entry in `block`, with its workspace and project, and the
+    /// issue of `other` or else the block's, so a break belongs to it too.
+    /// Work takes the note of `other`, as a split continues that entry, or
+    /// else the block's, which a start, a resume or a switch copies.
     @discardableResult
     func begin(_ kind: TimeEntryKind, in block: TimeBlock, at start: Date, like other: TimeEntry? = nil) -> TimeEntry {
-        let note = kind == .work ? block.note : ""
+        let note = kind == .work ? other?.note ?? block.note : ""
         let entry = TimeEntry(workspace: block.workspace, start: start, end: nil, kind: kind, block: block, note: note)
         context.insert(entry)
         entry.project = block.project
