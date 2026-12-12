@@ -4,21 +4,32 @@ import SwiftUI
 
 /// "Break for": an optional note, then one row per break length on the keys
 /// 1 to 4, with Back. The last length used is preselected, and Return starts
-/// it; the panel's keys handle both.
+/// it; the panel's keys handle both. The title and the note are the top, and
+/// the lengths the middle, see ``PanelSection``, where the preselected one is
+/// kept in view, see ``PanelNavigation/shownRow(_:)``.
 struct BreakLengthList: View {
     let countdown: Countdown
     @Bindable var navigation: PanelNavigation
     /// The last few break notes, newest first, offered as quick picks. With
     /// none, their row is left out.
     var picks: [String] = []
+    var section = PanelSection.top
 
     var body: some View {
-        PanelTitle("Break for") {
-            PanelBackButton { navigation.page = .main }
+        switch section {
+        case .top:
+            PanelTitle("Break for") {
+                PanelBackButton { navigation.page = .main }
+            }
+            BreakNoteField(note: $navigation.breakNote, picks: picks)
+        case .middle:
+            lengths
+        case .bottom:
+            EmptyView()
         }
+    }
 
-        BreakNoteField(note: $navigation.breakNote, picks: picks)
-
+    private var lengths: some View {
         VStack(spacing: 8) {
             ForEach(Array(TimerEngine.breakLengthChoices.enumerated()), id: \.element) { position, minutes in
                 let isPreselected = minutes == countdown.breakMinutes
@@ -33,6 +44,7 @@ struct BreakLengthList: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(minutes) minutes")
                 .accessibilityAddTraits(isPreselected ? .isSelected : [])
+                .id(AnyHashable(minutes))
             }
         }
     }
@@ -128,6 +140,7 @@ struct NoteField: View {
     navigation.breakNote = "Lunch"
     return VStack(alignment: .leading, spacing: 20) {
         BreakLengthList(countdown: .preview(.running), navigation: navigation, picks: ["Lunch", "Walk", "Coffee"])
+        BreakLengthList(countdown: .preview(.running), navigation: navigation, section: .middle)
     }
     .padding(20)
     .frame(width: 328)

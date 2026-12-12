@@ -215,6 +215,24 @@ private struct StripSurface: ViewModifier {
 final class KeyPanel: NSPanel {
     var onKey: ((NSEvent) -> Bool)?
 
+    /// A panel that floats over every app, in every Space and over full
+    /// screen, with its own background, and never makes the app active.
+    static func floating() -> KeyPanel {
+        let panel = KeyPanel(
+            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
+        )
+        panel.isFloatingPanel = true
+        panel.level = .popUpMenu
+        // The app is never active, so a panel that hides on deactivation would never show.
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
+        return panel
+    }
+
     override var canBecomeKey: Bool {
         true
     }
@@ -230,5 +248,74 @@ final class KeyPanel: NSPanel {
             return
         }
         super.sendEvent(event)
+    }
+}
+
+extension View {
+    /// The surface of a ``StartRow``, for a tile that sits two by two too:
+    /// sunken, or outlined for a ghost, with an ink outline for the default,
+    /// or hatched in a colour.
+    func startRowSurface(isGhost: Bool = false, isDefault: Bool = false, hatching: WorkspaceColor? = nil) -> some View {
+        background(isGhost || hatching != nil ? Color.clear : Color.sunken, in: .rect(cornerRadius: 12))
+            .background {
+                if let hatching {
+                    Hatching(color: hatching.color).clipShape(.rect(cornerRadius: 12))
+                }
+            }
+            .overlay {
+                if isDefault {
+                    RoundedRectangle(cornerRadius: 12).strokeBorder(Color.ink, lineWidth: 2)
+                } else if isGhost {
+                    RoundedRectangle(cornerRadius: 12).strokeBorder(Color.line)
+                }
+            }
+            .contentShape(.rect(cornerRadius: 12))
+    }
+}
+
+/// A workspace as a tile, while the workspaces sit two by two in the
+/// expanded panel, after the prototype's `m-quick two`: its dot, its name and
+/// its key on the first line, and under the name its length, or the words of
+/// its time off, which may take two lines. As tall as its row, so the
+/// panel's fit counts true. A longer name is cut with "…".
+struct WorkspaceTile: View {
+    let workspace: Workspace
+    let key: String?
+    let off: WorkspaceOff?
+    /// Hatched, with an outlined dot and no length, while a start asks first.
+    let isOff: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                WorkspaceDot(color: workspace.color, isOutlined: isOff)
+                // Up to the key, with no room taken by a spacer, so "Personal" reads whole.
+                Text(workspace.name.shownName)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let key {
+                    KeyCap(key)
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                if !isOff {
+                    Text(blockLength(workspace.defaultBlockMinutes))
+                        .font(.system(size: 12))
+                }
+                if let off {
+                    Text(outOfOfficeText(off))
+                        .font(.system(size: 11))
+                        .lineLimit(isOff ? 2 : 1)
+                }
+            }
+            .foregroundStyle(Color.muted)
+            // Under the name, past the dot and the room after it.
+            .padding(.leading, 18)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 3)
+        .frame(maxWidth: .infinity, minHeight: WorkspaceList.rowHeight, alignment: .leading)
+        .startRowSurface(hatching: isOff ? workspace.color : nil)
     }
 }

@@ -136,6 +136,15 @@ public struct DuePlan {
         isRunning || !hasWorkspaces || dayOff.isQuiet ? nil : offeredItem
     }
 
+    /// The expanded panel's "Today", `rows`, without the planned item that
+    /// the plan line above it shows, so it shows once: see
+    /// ``panelOffer(isRunning:hasWorkspaces:)``, whose arguments these are.
+    /// While a block or a break runs there is no plan line, and every row stays.
+    public func panelToday(_ rows: [DayTimeline.Row], isRunning: Bool, hasWorkspaces: Bool) -> [DayTimeline.Row] {
+        guard let offer = panelOffer(isRunning: isRunning, hasWorkspaces: hasWorkspaces) else { return rows }
+        return rows.filter { $0.plannedItem?.id != offer.id }
+    }
+
     /// The announcements of today's planned blocks and breaks, by moment,
     /// those that passed included.
     ///

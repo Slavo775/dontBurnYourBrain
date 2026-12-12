@@ -220,8 +220,9 @@ struct DontBurnApp: App {
     /// a stand-in login item, a session switcher shown at launch, a terminal
     /// or editor that reads as not installed, a stand-in for Trello's or
     /// Jira's API, sample trackers that fail or never answer, a hook channel
-    /// opened on the sample data, a sample Out of office, or a setting
-    /// "Start planned blocks" that is not stored.
+    /// opened on the sample data, a sample Out of office, more sample
+    /// workspaces, a stand-in for the height of the panel's screen, or a
+    /// setting "Start planned blocks" that is not stored.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
             UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String
@@ -236,8 +237,10 @@ struct DontBurnApp: App {
     /// otherwise the store on disk in the folder named after the bundle
     /// identifier, with the presets the app comes with, added once.
     ///
-    /// With the sample set, `scenario`, from `-DontBurnTimerState <scenario>`,
-    /// also puts the timer into one of the ``TimerScenario`` states.
+    /// With the sample set, `-DontBurnSampleWorkspaces <count>` adds workspaces
+    /// up to that count, see ``SampleWorkspaces``, and `scenario`, from
+    /// `-DontBurnTimerState <scenario>`, puts the timer into one of the
+    /// ``TimerScenario`` states.
     ///
     /// The sample data never touches the store on disk. A store that cannot be
     /// opened is logged, and the app keeps running without one.
@@ -250,6 +253,9 @@ struct DontBurnApp: App {
                 try SampleData.seedHistory(into: container.mainContext, now: now, calendar: .current)
                 try SampleData.seedReview(into: container.mainContext, now: now, calendar: .current)
                 try SampleData.seedWorklogs(into: container.mainContext, now: now, calendar: .current)
+                if let count = launchArgument("DontBurnSampleWorkspaces").flatMap(SampleWorkspaces.count(from:)) {
+                    try SampleWorkspaces.seed(upTo: count, into: container.mainContext)
+                }
                 if let scenario {
                     try scenario.apply(to: container.mainContext, now: now)
                     log.info("Put the sample timer into the \(scenario.rawValue) state")

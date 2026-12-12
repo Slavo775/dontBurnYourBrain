@@ -101,46 +101,61 @@ extension DayOff {
 /// The question before a start for a workspace that is off, in place of the
 /// page the start came from: "Start Globex anyway?", how it is off, and
 /// Start anyway on Return. Back, or Escape, goes back, and nothing starts.
+/// Start anyway is the bottom, see ``PanelSection``, so the row Return
+/// starts stays in view under the panel's cap.
 struct ConfirmStartView: View {
     let pending: PanelNavigation.PendingStart
     let countdown: Countdown
     let navigation: PanelNavigation
+    let section: PanelSection
 
     var body: some View {
-        PanelTitle("Start \(pending.workspace.name.shownName) anyway?") {
-            Text(outOfOfficeText(pending.off))
+        if section == .top {
+            PanelTitle("Start \(pending.workspace.name.shownName) anyway?") {
+                Text(outOfOfficeText(pending.off))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.muted)
+                    .lineLimit(1)
+            } trailing: {
+                PanelBackButton { navigation.cancelStart() }
+            }
+            Text("The time off stays in History, marked as worked anyway.")
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
-                .lineLimit(1)
-        } trailing: {
-            PanelBackButton { navigation.cancelStart() }
-        }
-        Text("The time off stays in History, marked as worked anyway.")
-            .font(.system(size: 12))
-            .foregroundStyle(Color.muted)
-            .fixedSize(horizontal: false, vertical: true)
-        Button {
-            navigation.confirmStart(with: countdown)
-        } label: {
-            StartRow(key: nil, isDefault: true) {
-                WorkspaceDot(color: pending.workspace.color)
-                Text("Start anyway")
-                    .fontWeight(.semibold)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if section == .bottom {
+            Button {
+                navigation.confirmStart(with: countdown)
+            } label: {
+                StartRow(key: nil, isDefault: true) {
+                    WorkspaceDot(color: pending.workspace.color)
+                    Text("Start anyway")
+                        .fontWeight(.semibold)
+                }
             }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
     }
 }
 
-/// The panel on a day off with nothing running, in place of the quick start
-/// list: "Day off", who is off, "No reminders today", and "Start a block
-/// anyway" on ⌘N, which opens the custom block form and asks nothing more.
+/// The panel on a day off with nothing running, in place of the quick start list: "Day off", who is off,
+/// "No reminders today", and "Start a block anyway" on ⌘N, which opens the custom block form and asks
+/// nothing more. The title is the top, and the rest the middle, see ``PanelSection``.
 /// The number keys still start a workspace, asking first for one that is off.
 struct DayOffPart: View {
     let countdown: Countdown
     let navigation: PanelNavigation
+    let section: PanelSection
 
     var body: some View {
+        if section == .top {
+            title
+        } else if section == .middle {
+            offer
+        }
+    }
+
+    private var title: some View {
         // The prototype's `m-awayic` tile beside the title.
         HStack(spacing: 10) {
             Image(systemName: awaySymbol)
@@ -160,6 +175,9 @@ struct DayOffPart: View {
                 ExpandButton(navigation: navigation)
             }
         }
+    }
+
+    @ViewBuilder private var offer: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("No reminders today")
                 .fontWeight(.semibold)

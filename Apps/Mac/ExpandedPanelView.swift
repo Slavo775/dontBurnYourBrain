@@ -11,13 +11,15 @@ struct PanelView: View {
     /// Today's meetings, or `nil` for none.
     var calendars: CalendarConnection?
     let openWindow: () -> Void
+    /// Opens the window on Today, as "Today"'s "+N more" row does.
+    var openToday: () -> Void = {}
 
     var body: some View {
         Group {
             if navigation.isExpanded {
                 ExpandedPanelView(
                     countdown: countdown, sessions: sessions, navigation: navigation, settings: settings,
-                    openWindow: openWindow,
+                    openWindow: openWindow, openToday: openToday,
                 )
             } else {
                 CompactPanelView(countdown: countdown, navigation: navigation, needsYou: needsYou)
@@ -28,33 +30,46 @@ struct PanelView: View {
 }
 
 /// The wide panel: the timer on the left, the sessions on the right, and
-/// today's totals below them.
+/// today's totals below them. At most as tall as its cap: "Today" scrolls
+/// with the page's middle, and the footer stays at the bottom.
 struct ExpandedPanelView: View {
     let countdown: Countdown
     let sessions: SessionColumn
     let navigation: PanelNavigation
     let settings: SettingsNavigation
     let openWindow: () -> Void
+    var openToday: () -> Void = {}
+
+    /// The footer's height as drawn, which the timer's column leaves it under the cap.
+    @State private var footerHeight: CGFloat = 0
 
     private static let timerWidth: CGFloat = 320
     private static let width = timerWidth + SessionColumnView.width
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 20) {
-                TimerPart(countdown: countdown, navigation: navigation, sessions: sessions)
-                // On the main page only, so the other pages keep their height.
-                if navigation.page == .main {
-                    PanelTodayList(countdown: countdown, navigation: navigation)
+            // The timer alone sets the height, at least 500 pt while the cap
+            // leaves room, so the panel never jumps as sessions come and go. A longer list scrolls.
+            ColumnHeight(minimum: 500, maximum: navigation.heightCap - footerHeight) {
+                FittedColumn(
+                    room: navigation.heightCap - footerHeight - 44, scrolls: navigation.page != .issue,
+                    isExpanded: true, shownRow: navigation.shownRow(countdown), gutter: 22,
+                ) {
+                    TimerPart(countdown: countdown, navigation: navigation, sessions: sessions, section: .top)
+                } middle: {
+                    TimerPart(countdown: countdown, navigation: navigation, sessions: sessions, section: .middle)
+                    // On the main page only, so the other pages keep their height.
+                    if navigation.page == .main {
+                        PanelTodayList(countdown: countdown, navigation: navigation, openToday: openToday)
+                    }
+                } bottom: {
+                    TimerPart(countdown: countdown, navigation: navigation, sessions: sessions, section: .bottom)
                 }
+                // Each column is read as a whole, not line by line across both.
+                .accessibilityElement(children: .contain)
+                .padding(22)
+                .frame(width: Self.timerWidth, alignment: .leading)
             }
-            // Each column is read as a whole, not line by line across both.
-            .accessibilityElement(children: .contain)
-            .padding(22)
-            .frame(width: Self.timerWidth, alignment: .leading)
-            // The timer alone sets the height, so the panel never jumps as
-            // sessions come and go. A longer list scrolls.
-            .frame(minHeight: 500, alignment: .top)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .trailing) {
                 SessionColumnView(sessions: sessions, settings: settings)
@@ -64,11 +79,13 @@ struct ExpandedPanelView: View {
                     }
             }
             ExpandedFooter(totals: countdown.totals, openWindow: openWindow)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
         }
         // Around the footer too: without a width of its own its text wraps at
         // the window's smallest size, and the window grows taller than the panel.
         .frame(width: Self.width)
         .panelSurface()
+        .panelHeight(atMost: navigation.heightCap)
     }
 }
 
@@ -127,8 +144,8 @@ private func expandedPanel(_ scenario: TimerScenario, _ sessions: SessionScenari
     let column = SessionColumn.preview(sessions)
     return PanelView(
         countdown: countdown, sessions: column, needsYou: NeedsYou(column: column, alerts: nil), navigation: navigation,
-        settings: SettingsNavigation(),
-    ) {}
+        settings: SettingsNavigation(), openWindow: {},
+    )
 }
 
 #Preview("Running") {

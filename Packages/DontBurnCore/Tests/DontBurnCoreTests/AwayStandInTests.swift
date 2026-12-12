@@ -120,7 +120,27 @@ func `a cycle below one second counts as one, so the reading never fails`(cycle:
     #expect(acme.map(\.kind) == [.work, .work])
 }
 
-@Test(arguments: TimerScenario.allCases.filter { $0 != .away })
+@Test func `the away-idle scenario runs nothing and asks about the 25 minutes before Acme's planned end`() throws {
+    let context = try ModelContext(ModelStore.inMemory())
+    try SampleData.seed(into: context, now: nine)
+    try TimerScenario.awayIdle.apply(to: context, now: nine)
+    let engine = TimerEngine(context: context)
+    let status = try engine.settle(at: nine)
+    let entries = try context.fetch(FetchDescriptor<TimeBlock>()).flatMap { $0.entries ?? [] }
+    let acme = try #require(entries.max { $0.start < $1.start })
+    let away = try #require(TimerScenario.awayIdle.timeAway(at: nine))
+
+    #expect(TimerScenario(launchArgument: "away-idle") == .awayIdle)
+    #expect(status.state == .idle)
+    #expect(try engine.runningBlock() == nil)
+    #expect(acme.block?.workspace?.name == "Acme")
+    #expect(acme.start == at(-40))
+    #expect(acme.end == at(-10))
+    #expect(away == TimeAway(start: at(-35), end: at(-10)))
+    #expect(away.minutes == 25)
+}
+
+@Test(arguments: TimerScenario.allCases.filter { $0 != .away && $0 != .awayIdle })
 func `no other scenario has a question waiting`(scenario: TimerScenario) {
     #expect(scenario.timeAway(at: nine) == nil)
 }
