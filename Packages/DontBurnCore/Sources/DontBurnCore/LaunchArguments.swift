@@ -194,7 +194,8 @@ public struct ProfileReach: Equatable, Sendable {
 }
 
 /// What the sample trackers do with every request, in the Dev build with the
-/// sample data, so a check needs no tracker that is down or slow.
+/// sample data, so a check needs no tracker that is down or slow, and no
+/// Keychain that refuses.
 ///
 /// The raw values are the values `-DontBurnTrackerState` takes, so
 /// `SampleTrackerState(rawValue:)` reads it: any other value is `nil`, and
@@ -204,6 +205,8 @@ public enum SampleTrackerState: String, Sendable {
     case failing
     /// No request is ever answered.
     case loading
+    /// No tracker can be made, as when the Keychain is denied the sign-in.
+    case refused
 }
 
 public extension CalendarAccess {

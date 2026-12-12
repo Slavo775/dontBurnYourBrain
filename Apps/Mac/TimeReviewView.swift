@@ -14,7 +14,9 @@ import SwiftUI
 /// past today. Opened from a day, it opens on that day with "Back to" it,
 /// and from an entry's "Log to KEY…" with that entry's row alone, so Send
 /// sends only that row, until "Show the whole day" or another day. The
-/// rules live in ``DontBurnCore/TimeReview``. The look is the
+/// rules live in ``DontBurnCore/TimeReview``. Each opening looks up the
+/// titles the rows lack, and so does each day shown after it, through
+/// ``DontBurnCore/IssueTitles``. The look is the
 /// prototype's review screen: a header row, one row per issue with a line
 /// above it, and the totals under the last row.
 struct TimeReviewView: View {
@@ -85,6 +87,8 @@ struct TimeReviewView: View {
             refusals = [:]
             // Another day has another row on the issue, or none.
             narrowing = nil
+            // With the trackers this opening made.
+            lookUpTitles()
         }
         .navigationTitle("Time review")
         .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
@@ -131,6 +135,22 @@ struct TimeReviewView: View {
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
             savedAt = .now
         }
+        // Outside `.id(day)`, so another day is no new opening.
+        .onAppear {
+            titles?.beginOpening()
+            lookUpTitles()
+        }
+    }
+
+    /// The titles the rows' tracker accounts give, or `nil` without trackers.
+    private var titles: IssueTitles? {
+        trackers?.issueTitles(in: context)
+    }
+
+    /// Looks up the titles the rows of the day shown lack.
+    private func lookUpTitles() {
+        guard let titles, let review = review(at: fixedTime ?? .now) else { return }
+        titles.lookUp(review.rows)
     }
 
     /// The day's rows and totals as the store stood at `savedAt`, only the
@@ -159,8 +179,8 @@ struct TimeReviewView: View {
                                 ForEach(project.rows) { row in
                                     Color.line.frame(height: 1)
                                     ReviewRow(
-                                        row: row, workspace: workspace.workspace, refusal: refusals[row.id],
-                                        context: context,
+                                        row: row, title: titles?.title(of: row) ?? row.issue?.title,
+                                        workspace: workspace.workspace, refusal: refusals[row.id], context: context,
                                     ) {
                                         openPicker(for: row)
                                     }

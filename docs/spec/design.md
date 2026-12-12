@@ -492,7 +492,7 @@ What card 108 builds: a session's issue on its row, and the picker. Where the is
 - **A slow or failing tracker** shows Loading…, Searching… or its error in its own part. The rest of the picker shows at once, and the panel is never blocked.
 - **The owner's issue stays** until he changes it, the agent reports another, or the conversation is cleared. When the agent reports a different issue than the owner's, only the mark changes.
 - **Lookups.** The app looks up a session's issue in the project's tracker only while the wide panel shows. It asks again after a new report or a choice, and when the panel shows again. Only a report the session itself took, with the same process ID, starts a lookup. A failed or silent tracker never marks an issue "not found".
-- **Keychain reads.** The session column keeps one tracker per account and scope for the app's run, and sign-ins stay in memory once read. Without any action by the owner, the app reads an account's sign-in at most once per run, at the first lookup while the wide panel shows. After a denial only the owner's actions read it again: opening a picker, Test, "Add account", opening the project's list, or a relaunch. A Keychain item changed outside the app is seen after a relaunch. The window reads no sign-in to draw. Its sidebar, Time review, Proposed and the workspace form know whether a tracker keeps time from its kind, so redraws, saves and a block or a break ending read nothing. Its reads are the owner's actions: Send in Time review, which reads each account once and not once per row, and opening a picker.
+- **Keychain reads.** The session column keeps one tracker per account and scope for the app's run, and sign-ins stay in memory once read. Without any action by the owner, the app reads an account's sign-in at most once per run, at the first lookup while the wide panel shows. After a denial only the owner's actions read it again: opening a picker, Test, "Add account", opening the project's list, or a relaunch. A Keychain item changed outside the app is seen after a relaunch. Opening Proposed or Time review is the owner's action too, and it reads an account's sign-in at most once per opening, for the issue titles ([below](#proposed)). A sign-in already in memory, such as one the session column read, is reused with no prompt. The tracker is made once per account and scope, but a second scope reads the sign-in from memory. The prompt's reason is the existing line under the account in Settings, Trackers. The window reads no sign-in to draw. Its sidebar, Time review, Proposed and the workspace form know whether a tracker keeps time from its kind, so redraws, saves and a block or a break ending read nothing. Its reads are the owner's actions: Send in Time review, which reads each account once and not once per row, and opening a picker.
 - **When a part is missing.** Without a tracker on the session's project, the picker offers the earlier issues and the typed key only. Without sessions nothing changes.
 - **VoiceOver.** The row stays one element, and the issue is in what it reads. Its actions are Focus, Choose an issue, Open and Take off. Open shows only for an https address.
 - **Open** goes to the default browser, and only for an https address (`Issue.browserAddress`).
@@ -877,7 +877,7 @@ The panel's "Log time" button comes later. See [Sending](#time-review-sending) b
 - **Two rows on one issue.** When a relink puts a row onto an issue that already has a row that day, the merged row starts fresh. His hours and "left out" are dropped for both, so it shows the rounded tracked time and is included. Both comments are kept, joined by "; " and capped at 32,767. A move onto an issue with no row that day carries his changes.
 - **A row with a worklog in the tracker** cannot change its issue. The relink is refused with "This time is in the tracker. Untick the row and send to remove it, then change the issue." (`TimeReviewError.inTracker`). Pressing Send clears the message.
 - **Deleted time.** A sent row whose time is deleted stays at 0:00, so its worklog can still be removed.
-- **Proposed time in a row,** since card #147. An accepted proposal ([Proposed](#proposed)) shows as "+h:mm proposed" under the tracked time. A row that has only proposed time shows "proposed" over its time. "Goes to the tracker" is the rounded tracked time plus the accepted time. The worklog of a proposed-only row starts at the first stretch's start. A row with only accepted time shows the key without a title, because the synced store keeps none.
+- **Proposed time in a row,** since card #147. An accepted proposal ([Proposed](#proposed)) shows as "+h:mm proposed" under the tracked time. A row that has only proposed time shows "proposed" over its time. "Goes to the tracker" is the rounded tracked time plus the accepted time. The worklog of a proposed-only row starts at the first stretch's start. A row's title is the one its time entry or the agent's session gave it, otherwise the one looked up in the tracker, see [Issue titles](#issue-titles-in-proposed-and-time-review). While it loads, or when it cannot be looked up, the row shows the key alone.
 - **Clear proposed time** takes the accepted part off a row. On a sent row that has only proposed time it keeps 0:00, so the next send offers the removal.
 - **A relink moves the accepted part** to the new issue. Taking the issue off leaves it on the old one.
 
@@ -887,7 +887,7 @@ What card #111 builds. Sending is one confirmed click, and the worklogs can be c
 
 - **The footer** reads "Tracked 5:17, going to the tracker 5:15". The status line is "Nothing has been sent yet." or "Sent. Change a number or untick a row, then send again." The button says what it will do: "Send 2 worklogs (5:00)", "Send 2, update 1 and remove 1", "Everything is in the tracker", "Nothing selected" or "Sending…".
 - **The sheet** is titled "Send to the tracker?", then "To <site>", then one step per row: Add, Update or Remove. Nothing goes out before he confirms. Unticking a sent row means remove. The app never sends by itself.
-- **Before the sheet** the app only reads. It looks each key up, checks the account, and reads the worklog before an update or a removal. It does not read Jira when a day opens.
+- **Before the sheet** the app only reads. It looks each key up (its title, and whether it exists), checks the account, and reads the worklog before an update or a removal. Opening a day reads no worklog. Titles are the one thing read then, see [Issue titles](#issue-titles-in-proposed-and-time-review).
 - **A worklog changed in Jira by hand.** When Jira's hours or comment differ from what was sent, the sheet shows an amber line: "The tracker has 0:20 and "…" now, changed there since it was sent. Yours replaces it." His click decides. A worklog deleted in Jira (404) turns the row back to "not sent".
 - **The start.** A worklog starts at the row's first entry that day, in the Mac's time zone. For an entry from the day before, it starts at midnight.
 - **Row states:** to send, in the tracker, "changed, tracker has 0:30", failed with its reason, and left out. A row also has a note when its tracker account is gone, or when the worklog went to another account.
@@ -903,6 +903,21 @@ What card #111 builds. Sending is one confirmed click, and the worklogs can be c
 - **Estimates.** Jira's defaults are kept, so adds and removals change the issue's remaining estimate, as Jira's own Log work does, and Jira notifies the people it usually notifies.
 - **The sidebar** shows an amber count beside Time review: today's rows waiting to be sent, updated or removed. Other days are not counted. The sidebar stays 210 pt. An accepted proposal counts in this amber badge, because it is tracked time a tracker has not received.
 - **Not built:** Tempo, which the owner does not use, and sending a week at once.
+
+### Issue titles in Proposed and Time review
+
+What card #189 builds. The rules live in `IssueTitles` in `DontBurnCore`, and `TrackerConnections.issueTitles(in:)` keeps one per store for the launch.
+
+- **A title the row has wins.** A title from an agent's session or a time entry is shown, and a row with its own title starts no lookup. Otherwise the title is looked up in the tracker.
+- **When.** Opening Proposed or Time review is his action. That includes Time review from a day's "Review…" and "Log to KEY…". Each opening reads each account's sign-in at most once, see "Keychain reads" under the session column. A day change in Time review looks up that day's keys in the same opening. It may make the tracker of an account this opening has not needed yet, because the day change is his click. It never makes one for an account that failed in that opening.
+- **Which account.** A proposal uses its project's account. A Time review row uses the account its worklog went to, otherwise the project's.
+- **Kept in memory** for the app's run, by account and key. No schema change. At most 4 lookups run at once, and only when the tracker can look up.
+- **While loading, and after a failure or a denial,** the row shows the key alone, with no spinner. A failed or silent tracker never marks an issue "not found". A key whose lookup got an answer, found or "no such issue", is not looked up again for the run. A failed key is tried again at the next opening. After a denied Keychain read, that account's tracker is not made again until the page is opened again, or until a picker, Test, Send or a relaunch.
+- **Worklogs** are still read only at Send. This changes the card #111 rule "the app does not read Jira when a day opens", for titles only.
+- **Logs.** One info line per tracker made, in category `trackers`, with the account's identifier only, never a key or a title.
+- **Known limits:**
+  - Rows that appear while a page is open, such as after an Accept, get their title at the next opening.
+  - Titles are kept by account and key. A Trello `#44` names a card only within its board, so if Trello projects ever reached these pages, the key would need its board too. Today they cannot, because Trello keeps no time.
 
 ### Proposed
 
@@ -926,7 +941,8 @@ What card #147 builds. The agents' time on an issue, offered for logging. The ru
   - The shown agent time can trail the last tool event by up to a minute.
   - With no hook events, a stretch can stay in the file up to a day past 14 days. It is never shown.
   - While the app is not running, `AgentTime.json` keeps old stretches until the next launch drops them.
-- **The sample data** has stretches for ACM-412 (two sessions), ACM-436 (cut) and ACM-415 (yesterday). The mobile app's ACM-413 is not proposed, because that project keeps no time. The `none` and `no-hook` scenarios have none.
+- **Issue titles,** since card #189. Each row shows what its issue is about, so he can Accept, Dismiss or Send without opening the tracker. See [Issue titles](#issue-titles-in-proposed-and-time-review).
+- **The sample data** has stretches for ACM-412 (two sessions), ACM-436 (cut) and ACM-415 (yesterday). ACM-412 has the agent's title. ACM-436 and ACM-415 have none, so the sample trackers' answers give theirs. The mobile app's ACM-413 is not proposed, because that project keeps no time. The `none` and `no-hook` scenarios have none.
 
 ### What phase 1 builds
 
