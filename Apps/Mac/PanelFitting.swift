@@ -64,6 +64,14 @@ struct FittedColumn<Top: View, Middle: View, Bottom: View>: View {
     /// The column's size as drawn.
     @State private var size = CGSize.zero
     @State private var parts = PanelParts()
+    /// Whether more of the middle waits below its scroll view, so its rows fade into the panel at the bottom.
+    @State private var hasMoreBelow = false
+
+    /// How far up the rows fade while more waits below: less than the 11 pt
+    /// under the key cap of the shortest row, so no key of a row in view fades.
+    private static var fadeHeight: CGFloat {
+        10
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -92,7 +100,8 @@ struct FittedColumn<Top: View, Middle: View, Bottom: View>: View {
     /// fit, with no bounce then, and measured for the steps. It reaches into
     /// the gutter, and its rows keep the column's width, so its bar sits
     /// beside them, whether it overlays or takes room. It shows only while
-    /// the rows scroll.
+    /// the rows scroll. While more waits below, the rows fade out over their
+    /// last points, so a row there reads as cut off. The bar does not fade.
     private func scrolling(_ views: SubviewsCollection) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -107,6 +116,21 @@ struct FittedColumn<Top: View, Middle: View, Bottom: View>: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators((parts.rows ?? 0) > (parts.viewport ?? 0) + 1 ? .automatic : .never)
+            .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxY < $0.contentSize.height - 1 } action: {
+                hasMoreBelow = $1
+            }
+            .overlay(alignment: .bottomLeading) {
+                // Into the panel's surface, over the rows and not the gutter. Not a mask, which
+                // would draw the rows apart and change their edges even with nothing to fade.
+                if hasMoreBelow {
+                    LinearGradient(
+                        colors: [Color.surface.opacity(0), Color.surface], startPoint: .top, endPoint: .bottom,
+                    )
+                    .frame(width: size.width, height: Self.fadeHeight)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
             .padding(.trailing, -gutter)
             .background {
                 GeometryReader { Color.clear.preference(key: PanelParts.self, value: .init(viewport: $0.size.height)) }
