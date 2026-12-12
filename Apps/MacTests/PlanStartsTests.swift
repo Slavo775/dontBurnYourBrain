@@ -14,7 +14,7 @@ struct PlanStartsTests {
     private let name = "PlanStartsTests.\(UUID().uuidString)"
 
     /// A store in memory with the sample data and `plan`.
-    private func store(_ plan: SamplePlan = .due) throws -> ModelContainer {
+    func store(_ plan: SamplePlan = .due) throws -> ModelContainer {
         let container = try ModelStore.inMemory()
         try SampleData.seed(into: container.mainContext, now: Sample.start)
         try plan.apply(to: container.mainContext, now: Sample.start)
@@ -22,7 +22,7 @@ struct PlanStartsTests {
     }
 
     /// A countdown on `container` frozen at `time`, with `setting`, keeping the skipped items in `defaults`.
-    private func countdown(
+    func countdown(
         _ container: ModelContainer, _ setting: AutoStart.Setting, defaults: UserDefaults? = nil,
         at time: Date = Sample.start, timeAway: TimeAway? = nil,
     ) -> Countdown {
@@ -35,15 +35,15 @@ struct PlanStartsTests {
     }
 
     /// The planned block due at the sample's start.
-    private func dueBlock(_ container: ModelContainer) throws -> TimeBlock {
+    func dueBlock(_ container: ModelContainer) throws -> TimeBlock {
         try #require(countdown(container, .ask).plan?.plan.due)
     }
 
-    private func running(_ container: ModelContainer) throws -> TimeBlock? {
+    func running(_ container: ModelContainer) throws -> TimeBlock? {
         try TimerEngine(context: container.mainContext).runningBlock()
     }
 
-    private func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
+    func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         try body(defaults)
