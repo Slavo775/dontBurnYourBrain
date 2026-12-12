@@ -20,6 +20,9 @@ import SwiftUI
 /// otherwise on its list, and nothing can be planned on it. It reads its
 /// meetings and time off once, see ``TimeOffReader``, and is drawn once,
 /// and again after each save.
+///
+/// A day whose plan or timeline cannot be read lists its entries alone, and
+/// one whose entries cannot be read says so, see ``DayRead``.
 struct DayView: View {
     let context: ModelContext
     let fixedTime: Date?
@@ -190,53 +193,52 @@ struct DayView: View {
         }
     }
 
-    /// The day `day` at `now`: its timeline, with `past` for an earlier day,
-    /// or its list.
+    /// The day `day` at `now`: today or a later day with its plan on its
+    /// timeline, an earlier day, `past`, on its read-only timeline, or its list.
     @ViewBuilder
     private func content(day: Date, now: Date, past: PastDay?) -> some View {
-        // A failed read shows a note instead of the list; the log has the reason.
-        if let log = log(of: day, at: now) {
-            Group {
-                if let past {
-                    pastContent(of: log, past: past, at: now)
+        if let past {
+            content(past.read({ log(of: day, at: now) }, at: now), of: day, at: now) { log, timeline, plan in
+                if showsTimeline(opens: plan.compares) {
+                    HistoryPlanView(timeline: timeline, past: plan, now: now)
                 } else {
-                    plannedContent(of: log, at: now)
+                    list(DayList(timeline, past: plan), log: log, planning: nil, at: now)
                 }
             }
-            .navigationSubtitle(daySubtitle(of: day, now: now))
         } else {
-            unreadable
+            content(plannedRead(of: day, at: now), of: day, at: now) { log, timeline, planning in
+                if showsTimeline(opens: calendars?.today != nil || !planning.plan.isEmpty) {
+                    TodayPlan(
+                        timeline: timeline, planning: planning, now: now, context: context, fixedTime: fixedTime,
+                    ) {
+                        picksList = false
+                        planChanges += 1
+                        onChange()
+                    }
+                } else {
+                    list(DayList(timeline, planning: planning), log: log, planning: planning, at: now)
+                }
+            }
         }
     }
 
-    /// Today or a later day of `log` at `now`: its plan on its timeline, or its list.
+    /// The day `day` as `read` at `now`: drawn `whole`, or its entries alone
+    /// under the line that says what could not be read, in both positions of
+    /// the switch, or a note when its entries could not be read. The log has
+    /// the reason.
     @ViewBuilder
-    private func plannedContent(of log: DayLog, at now: Date) -> some View {
-        if let (timeline, planning) = plannedDay(of: log, at: now) {
-            if showsTimeline(opens: calendars?.today != nil || !planning.plan.isEmpty) {
-                TodayPlan(timeline: timeline, planning: planning, now: now, context: context, fixedTime: fixedTime) {
-                    picksList = false
-                    planChanges += 1
-                    onChange()
-                }
-            } else {
-                list(DayList(timeline, planning: planning), log: log, planning: planning, at: now)
-            }
-        } else {
-            unreadable
-        }
-    }
-
-    /// An earlier day of `log` at `now`, `past`: its read-only timeline, or its list.
-    @ViewBuilder
-    private func pastContent(of log: DayLog, past: PastDay, at now: Date) -> some View {
-        if let (timeline, plan) = past.read(log, at: now) {
-            if showsTimeline(opens: plan.compares) {
-                HistoryPlanView(timeline: timeline, past: plan, now: now)
-            } else {
-                list(DayList(timeline, past: plan), log: log, planning: nil, at: now)
-            }
-        } else {
+    private func content<Plan>(
+        _ read: DayRead<Plan>, of day: Date, at now: Date,
+        @ViewBuilder whole: (DayLog, DayTimeline, Plan) -> some View,
+    ) -> some View {
+        switch read {
+        case let .whole(log, timeline, plan):
+            whole(log, timeline, plan)
+                .navigationSubtitle(daySubtitle(of: day, now: now))
+        case let .entriesOnly(log, entries):
+            list(entries, log: log, planning: nil, at: now)
+                .navigationSubtitle(daySubtitle(of: day, now: now))
+        case .unreadable:
             unreadable
         }
     }
@@ -261,23 +263,33 @@ struct DayView: View {
         ContentUnavailableView("The entries could not be read", systemImage: "exclamationmark.triangle")
     }
 
-    /// The timeline and the plan of today or a later day of `log` at `now`,
-    /// or `nil` once the reason they could not be read is logged.
-    private func plannedDay(of log: DayLog, at now: Date) -> (timeline: DayTimeline, planning: PlanningDay)? {
-        let meetings = meetings(on: log.day)
+    /// Today or a later day `day` at `now`, as far as it can be read, see
+    /// ``DayRead``. Each part that cannot be read is logged with its reason.
+    private func plannedRead(of day: Date, at now: Date) -> DayRead<PlanningDay> {
+        let meetings = meetings(on: day)
         let hours = countdown?.workingHours.hours ?? .standard
-        do {
-            let planning = try PlanningDay(meetings, workingHours: hours, in: context, now: now)
-            let timeline = try DayTimeline(
-                day: log.day, entries: log.items, meetings: meetings,
-                choices: calendars?.choices ?? CalendarChoices([]), in: context, now: now, calendar: .current,
-                workingHours: hours,
-            )
-            return (timeline, planning)
-        } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read the day's plan: \(error.localizedDescription)")
-            return nil
+        return DayRead(calendar: .current) {
+            log(of: day, at: now)
+        } plan: { _ in
+            do {
+                return try PlanningDay(meetings, workingHours: hours, in: context, now: now)
+            } catch {
+                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                    .error("Could not read the day's plan: \(error.localizedDescription)")
+                return nil
+            }
+        } timeline: { log in
+            do {
+                return try DayTimeline(
+                    day: log.day, entries: log.items, meetings: meetings,
+                    choices: calendars?.choices ?? CalendarChoices([]), in: context, now: now, calendar: .current,
+                    workingHours: hours,
+                )
+            } catch {
+                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                    .error("Could not read the day's timeline: \(error.localizedDescription)")
+                return nil
+            }
         }
     }
 

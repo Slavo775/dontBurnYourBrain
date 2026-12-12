@@ -2636,6 +2636,9 @@
     "The plan could not be changed." : {
 
     },
+    "The plan could not be read. Only the entries are shown." : {
+
+    },
     "The profile has no settings.json." : {
 
     },
@@ -2679,6 +2682,9 @@
 
     },
     "The time off stays in History, marked as worked anyway." : {
+
+    },
+    "The timeline could not be read. Only the entries are shown." : {
 
     },
     "The tracker asked to wait. Try again in a few minutes." : {

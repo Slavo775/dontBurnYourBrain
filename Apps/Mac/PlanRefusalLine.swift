@@ -2,7 +2,8 @@ import DontBurnCore
 import SwiftUI
 
 /// Why the plan refused a change, in one line on a capsule at the bottom of
-/// Today's timeline or list.
+/// Today's timeline or list, or what of the day could not be read, at the
+/// top of its list of entries alone.
 struct PlanRefusalLine: View {
     let reason: String
 
@@ -22,6 +23,16 @@ struct PlanRefusalLine: View {
             Capsule().strokeBorder(Color.line)
         }
         .padding(.bottom, 10)
+    }
+}
+
+extension PlanRefusalLine {
+    /// The line over a day's entries alone, which says what of the day could not be read.
+    init(_ unread: DayList.Unread) {
+        reason = switch unread {
+        case .plan: String(localized: "The plan could not be read. Only the entries are shown.")
+        case .timeline: String(localized: "The timeline could not be read. Only the entries are shown.")
+        }
     }
 }
 

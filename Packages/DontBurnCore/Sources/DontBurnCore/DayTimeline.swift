@@ -144,10 +144,7 @@ public struct DayTimeline {
         items += (thisDay?.skipped ?? []).map { Item($0, in: bounds, workspace: workspace($0), isSkipped: true) }
         let runningID = running?.persistentModelID
         for entry in entries where runningID == nil || entry.entry.block?.persistentModelID != runningID {
-            items.append(Item(
-                kind: .entry(entry), start: entry.start, end: entry.end, workspace: entry.entry.workspace,
-                id: "entry \(entry.entry.id)", isNotTracked: false,
-            ))
+            items.append(Item(entry))
         }
         if let running {
             let status = engine.status(of: running, at: now)
@@ -197,6 +194,15 @@ extension DayTimeline.Item {
             kind: .meeting(meeting), start: max(meeting.start, bounds.start), end: min(meeting.end, bounds.end),
             workspace: workspace, id: "meeting \(meeting.id) \(meeting.start.timeIntervalSinceReferenceDate)",
             isNotTracked: offer?.step == .add, isCounted: isCounted, offer: offer, isSkipped: isSkipped,
+        )
+    }
+
+    /// The item of `entry`, its part of the day, as the timeline and a day's
+    /// list of its entries alone both have it.
+    init(_ entry: DayLog.Item) {
+        self.init(
+            kind: .entry(entry), start: entry.start, end: entry.end, workspace: entry.entry.workspace,
+            id: "entry \(entry.entry.id)", isNotTracked: false,
         )
     }
 }
