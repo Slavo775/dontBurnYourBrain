@@ -16,17 +16,41 @@ struct PastDay {
     let meetings: [MeetingDay]
     let workingHours: WorkingHours
 
-    /// The day of `log` at `now`: its timeline and its plan, which its
-    /// read-only timeline draws behind what was tracked and its list shows
-    /// among the rows, or `nil` once the reason it could not be read is logged.
-    func read(_ log: DayLog, at now: Date) -> (timeline: DayTimeline, plan: PastPlan)? {
-        guard let (past, day) = plan(of: log, at: now) else { return nil }
+    /// The day whose entries `log` reads, at `now`, as far as it can be
+    /// read, see ``DayRead``: its timeline and its plan, which its read-only
+    /// timeline draws behind what was tracked and its list shows among the
+    /// rows, or its entries alone.
+    func read(_ log: () -> DayLog?, at now: Date) -> DayRead<PastPlan> {
+        DayRead(calendar: .current, log: log) { plan(of: $0, at: now) } timeline: { timeline(of: $0, at: now) }
+    }
+
+    /// Whether the plan of the day of `log` compares at `now`, so the day
+    /// opens on its timeline.
+    func compares(_ log: DayLog, at now: Date) -> Bool {
+        plan(of: log, at: now)?.compares == true
+    }
+
+    /// The plan of the day of `log` at `now`, or `nil` once the reason it
+    /// could not be read is logged.
+    private func plan(of log: DayLog, at now: Date) -> PastPlan? {
         do {
-            let timeline = try DayTimeline(
+            return try PastPlan(meetingDay(of: log), log: log, workingHours: workingHours, in: context, now: now)
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
+                .error("Could not read a past day's plan: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// The timeline of the day of `log` at `now`, or `nil` once the reason
+    /// it could not be read is logged.
+    private func timeline(of log: DayLog, at now: Date) -> DayTimeline? {
+        let day = meetingDay(of: log)
+        do {
+            return try DayTimeline(
                 day: log.day, entries: log.items, meetings: day, choices: day.choices, in: context, now: now,
                 calendar: .current, workingHours: workingHours,
             )
-            return (timeline, past)
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
                 .error("Could not read a past day's timeline: \(error.localizedDescription)")
@@ -34,25 +58,11 @@ struct PastDay {
         }
     }
 
-    /// Whether the plan of the day of `log` compares at `now`, so the day
-    /// opens on its timeline.
-    func compares(_ log: DayLog, at now: Date) -> Bool {
-        plan(of: log, at: now)?.0.compares == true
-    }
-
-    /// The plan of the day of `log` at `now`, with the day's meetings as
-    /// read, or none for a day not read yet, as without a calendar, or
-    /// `nil` once the reason it could not be read is logged.
-    private func plan(of log: DayLog, at now: Date) -> (PastPlan, MeetingDay)? {
-        let day = meetings.first { $0.bounds.start == log.day }
+    /// The day of `log` with its meetings as read, or none for a day not
+    /// read yet, as without a calendar.
+    private func meetingDay(of log: DayLog) -> MeetingDay {
+        meetings.first { $0.bounds.start == log.day }
             ?? MeetingDay(log.day, in: .current, events: [], choices: CalendarChoices([]))
-        do {
-            return try (PastPlan(day, log: log, workingHours: workingHours, in: context, now: now), day)
-        } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
-                .error("Could not read a past day's plan: \(error.localizedDescription)")
-            return nil
-        }
     }
 }
 

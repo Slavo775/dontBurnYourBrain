@@ -39,6 +39,13 @@ struct EntryRow: View {
     }
 }
 
+/// What the list does with an entry, through the sheets ``DayView`` holds.
+struct EntryActions {
+    let edit: (TimeEntry) -> Void
+    let split: (TimeEntry) -> Void
+    let delete: (TimeEntry) -> Void
+}
+
 /// The list's column widths and its header, after the prototype's History table.
 enum EntryColumns {
     static let spacing: CGFloat = 16

@@ -12,15 +12,10 @@ import SwiftUI
 // window's ``MeetingActions``. A meeting he is not going to is faded. The
 // running block, time off and a past day's plan are read only.
 
-/// What the list does with an entry, through the sheets ``DayView`` holds.
-struct EntryActions {
-    let edit: (TimeEntry) -> Void
-    let split: (TimeEntry) -> Void
-    let delete: (TimeEntry) -> Void
-}
-
 /// The shown day as a list: the totals while the day has entries, then its
-/// rows in time order, or one line for a day with nothing but free time.
+/// rows in time order, or one line for a day with nothing but free time, or
+/// a line over its entries alone when it could not be read whole, see
+/// ``DayList/unread``.
 /// ↑ and ↓ choose a row, Return or Space opens it or takes a meeting's step,
 /// and Delete removes it or asks to remove a meeting from tracked time, or
 /// marks it "Not going", and ⇧Delete "Not going to any", as
@@ -108,6 +103,12 @@ struct DayListView: View {
 
     private var rows: some View {
         List(selection: $chosen) {
+            if let unread = list.unread {
+                PlanRefusalLine(unread)
+                    .padding(.top, 8)
+                    .listRowSeparator(.hidden)
+                    .selectionDisabled()
+            }
             if !log.items.isEmpty {
                 // In the list, so a day with many projects scrolls as one.
                 let tally = RangeTotals.tally([log])
@@ -117,14 +118,17 @@ struct DayListView: View {
                     .listRowSeparator(.hidden)
                     .selectionDisabled()
             }
-            Section {
-                ForEach(list.rows) { row in
-                    rowView(row)
-                        .listRowSeparatorTint(Color.line)
-                        .tag(row.id)
+            // A day of entries alone may have none, and then its line stands alone.
+            if !list.rows.isEmpty {
+                Section {
+                    ForEach(list.rows) { row in
+                        rowView(row)
+                            .listRowSeparatorTint(Color.line)
+                            .tag(row.id)
+                    }
+                } header: {
+                    EntryColumns.header
                 }
-            } header: {
-                EntryColumns.header
             }
         }
         .listStyle(.plain)

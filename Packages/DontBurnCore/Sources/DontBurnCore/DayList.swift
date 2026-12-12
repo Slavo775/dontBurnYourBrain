@@ -11,7 +11,9 @@ import Foundation
 /// ``PlanningDay/openings``. A past day holds the timeline's items, its time
 /// off and the blocks of its plan, see ``PastPlan/blocks``, read only, and no
 /// free time, as its timeline draws no gaps. With no calendar the timeline
-/// has no meetings and no time off, so neither has the list.
+/// has no meetings and no time off, so neither has the list. A day whose
+/// plan or timeline cannot be read holds its entries alone, see ``unread``
+/// and ``DayRead``.
 ///
 /// A snapshot, like ``DayTimeline``: read it again after a change.
 public struct DayList {
@@ -67,6 +69,15 @@ public struct DayList {
         case nothingTracked
     }
 
+    /// What of a day could not be read, so its list holds its entries alone
+    /// under one line that says so.
+    public enum Unread: Equatable, Sendable {
+        /// "The plan could not be read. Only the entries are shown."
+        case plan
+        /// "The timeline could not be read. Only the entries are shown."
+        case timeline
+    }
+
     /// What a key, a click or VoiceOver asks of a row.
     public enum Intent: Sendable {
         /// Return, Space, a click, or VoiceOver's default action and "Add block…".
@@ -107,8 +118,12 @@ public struct DayList {
     /// time off, then the plan: blocks, breaks and free time, or a past
     /// day's blocks, each in its plan's order. Whatever their ends.
     public let rows: [Row]
-    /// Whether the day can be planned: today or a later day, not a past day.
+    /// Whether the day can be planned: today or a later day, not a past day,
+    /// and not a day whose entries it holds alone.
     public let canPlan: Bool
+    /// What of the day could not be read, so it holds the entries alone, or
+    /// `nil` for a day read whole.
+    public let unread: Unread?
 
     /// The list of today or a later day: the items and time off of
     /// `timeline`, and the blocks, breaks and free time of `planning`, the
@@ -146,14 +161,31 @@ public struct DayList {
             .map(\.element)
         bounds = day
         self.canPlan = canPlan
+        unread = nil
+    }
+
+    /// The list of the day of `log` in `calendar` whose `unread` could not
+    /// be read: its entries alone, those of the running block too, earliest
+    /// first, each with the id its row has on the timeline. No meeting, no
+    /// plan, no time off and no free time, and nothing can be planned on it.
+    init(entries log: DayLog, unread: Unread, calendar: Calendar) {
+        rows = log.items.map { entry in
+            let item = DayTimeline.Item(entry)
+            return Row(kind: .item(item), start: item.start, end: item.end)
+        }
+        bounds = MeetingDay.bounds(ofDayContaining: log.day, in: calendar)
+        canPlan = false
+        self.unread = unread
     }
 
     /// What the day says in one line when it has no row but free time, or
     /// `nil` while it has one: today and a later day that nothing is
     /// planned, a past day that nothing was tracked. A past day with
-    /// meetings shows them instead.
+    /// meetings shows them instead. A day that holds its entries alone says
+    /// what could not be read instead, see ``unread``, since it does not
+    /// know what is planned or tracked.
     public var empty: Empty? {
-        guard rows.allSatisfy(\.isFree) else { return nil }
+        guard unread == nil, rows.allSatisfy(\.isFree) else { return nil }
         return canPlan ? .nothingPlanned : .nothingTracked
     }
 
@@ -255,5 +287,42 @@ public struct DayList {
     /// The identifier of the row of `item`, which is chosen once a form added it.
     public static func rowID(of item: PlannedItem) -> Row.ID {
         Row(kind: .planned(item), start: item.plannedStart, end: item.plannedInterval.end).id
+    }
+}
+
+/// What Today shows of a day, as far as it can be read: the whole day, its
+/// entries alone when its plan or its timeline cannot be read, or nothing
+/// when its entries cannot be. `Plan` is the plan of today or a later day,
+/// ``PlanningDay``, or of a past day, ``PastPlan``.
+public enum DayRead<Plan> {
+    /// The day read whole: its entries, its timeline and its plan.
+    case whole(log: DayLog, timeline: DayTimeline, plan: Plan)
+    /// The day's entries alone, in a list that says what could not be read,
+    /// see ``DayList/unread``.
+    case entriesOnly(log: DayLog, list: DayList)
+    /// Nothing, as the day's entries could not be read.
+    case unreadable
+
+    /// Reads a day in `calendar`: first its entries with `log`, then its
+    /// plan with `plan` and its timeline with `timeline`, both of those
+    /// entries. Each returns `nil` once the reason it could not be read is
+    /// logged. A plan that cannot be read leaves the timeline unread, since
+    /// the entries alone show either way.
+    public init(
+        calendar: Calendar, log: () -> DayLog?, plan: (DayLog) -> Plan?, timeline: (DayLog) -> DayTimeline?,
+    ) {
+        guard let log = log() else {
+            self = .unreadable
+            return
+        }
+        guard let plan = plan(log) else {
+            self = .entriesOnly(log: log, list: DayList(entries: log, unread: .plan, calendar: calendar))
+            return
+        }
+        guard let timeline = timeline(log) else {
+            self = .entriesOnly(log: log, list: DayList(entries: log, unread: .timeline, calendar: calendar))
+            return
+        }
+        self = .whole(log: log, timeline: timeline, plan: plan)
     }
 }
