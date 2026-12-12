@@ -168,6 +168,17 @@ public struct AutoStart: Equatable, Sendable {
         alerts.filter { !mayStart($0, runsOut: runsOut) }
     }
 
+    /// The blocks announced again after `then` and by the moment `plan` was
+    /// read at, see ``DuePlan/reminders(since:timer:skipped:)``, but none
+    /// that starts by itself instead: one that may start at its moment, see
+    /// ``scheduledAhead(_:runsOut:)``, the block that waits for the user's
+    /// return, and any while ``decision(in:)`` starts an item.
+    public func reminders(in plan: DuePlan, since then: Date) -> [DueBlockAlert] {
+        let decision = decision(in: plan)
+        let due = decision.isStart ? [] : plan.reminders(since: then, timer: timer, skipped: skipped)
+        return scheduledAhead(due, runsOut: nil).filter { $0.block != decision.waiting }
+    }
+
     /// Whether a planned item may start by itself as soon as what runs now
     /// runs out at `end`: one announced by then and still due then. The
     /// notification of that end then waits for its moment, and the start's

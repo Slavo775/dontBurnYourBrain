@@ -186,7 +186,6 @@ final class Countdown {
         followPlanStarts()
         let next = refreshStartingPlan(at: appStart)
         followChanges()
-        alerts?.onStartPlanned = { [weak self] in self?.start(fromAlertOf: $0) }
         guard fixedTime == nil, context != nil else { return }
 
         let timer = Timer(fire: next, interval: MenuBarLabel.untrackedThreshold, repeats: true) { [weak self] _ in
@@ -367,9 +366,7 @@ final class Countdown {
             announce(status, rhythm: rhythm, block: block, at: now)
             // A quiet day asks nothing about time away, as with nothing running.
             away?.follow(dayOff.isQuiet ? .idle : status.state)
-            label = MenuBarLabel(
-                status: status, workspace: block?.workspace, untrackedSince: since, at: now, isDayOff: dayOff.isQuiet,
-            )
+            label = menuBarLabel(for: status, block: block, untrackedSince: since)
             // Read once, for the tracked time and the totals alike.
             let today = try DayLog(day: now, in: context, now: now, calendar: .current)
             panel = running.map { CompactPanel(idleBreak: $0, at: now, tracked: today.total) }
@@ -381,9 +378,8 @@ final class Countdown {
             saveBreaks()
             let redraw = MenuBarLabel.nextRedraw(status: status, rhythm: rhythm, untrackedSince: since, after: now)
             let tick = isPanelOpen ? CompactPanel.nextRedraw(status: status, after: now) : nil
-            // Also when a planned block starts, ends or is announced, so its sound comes on time, when the
-            // length its start gives changes, so the offers show what a start gives, and for the plan's starts.
-            return [redraw, tick, plan?.nextChange(after: now), planStarts.nextCheck].compactMap(\.self).min() ?? redraw
+            // Also when the plan changes what it offers, announces or reminds of, see ``nextPlanCheck(timer:)``.
+            return [redraw, tick, nextPlanCheck(timer: status.state)].compactMap(\.self).min() ?? redraw
         } catch {
             log.error("The timer could not be read: \(error.localizedDescription)")
             settled = nil

@@ -207,10 +207,74 @@ public struct DuePlan {
         }
     }
 
+    /// The announced planned blocks the app reminds of at ``now``, by moment:
+    /// those whose announcement came by ``now`` and that are still due, see
+    /// ``announcements``, so card #134's rules hold here too. None unless
+    /// `timer` is ``TimerState/idle``, so none while a block runs or is
+    /// paused, or a break with nothing running counts down, and none in
+    /// `skipped`, the items the user skipped, whose start was undone or that
+    /// were due when he ended what ran by hand, see ``AutoStart/skipped``.
+    /// None whose workspace is off at ``now``, as
+    /// ``start(fromAlertOf:)`` reads it, and none while a counted meeting
+    /// runs at ``now``, which holds them to its end. A planned break is never
+    /// reminded of: its one notification is all. The menu bar shows the first as due.
+    public func reminded(timer: TimerState, skipped: Set<UUID>) -> [DueBlockAlert] {
+        plan.day.busy.contains { $0.start <= now && now < $0.end } ? [] : remindable(timer: timer, skipped: skipped)
+    }
+
+    /// The planned block the menu bar shows as due at ``now``: the first of
+    /// ``reminded(timer:skipped:)``, or `nil`.
+    public func remindedBlock(timer: TimerState, skipped: Set<UUID>) -> TimeBlock? {
+        reminded(timer: timer, skipped: skipped).first.flatMap { alert in plan.blocks.first { $0.id == alert.block } }
+    }
+
+    /// The blocks of ``reminded(timer:skipped:)`` with a reminder moment
+    /// after `then`, the latest settle before, and by ``now``, see
+    /// ``reminder(of:after:)``: each is announced again now, once, however
+    /// many moments passed, such as while the Mac slept.
+    public func reminders(since then: Date, timer: TimerState, skipped: Set<UUID>) -> [DueBlockAlert] {
+        reminded(timer: timer, skipped: skipped).filter { reminder(of: $0, after: then).map { $0 <= now } ?? false }
+    }
+
+    /// The next moment after ``now`` when a block of
+    /// ``reminded(timer:skipped:)`` is announced again, or `nil`, also while
+    /// a counted meeting holds it: then the meeting's end, see ``reminder(of:after:)``.
+    public func nextReminder(timer: TimerState, skipped: Set<UUID>) -> Date? {
+        remindable(timer: timer, skipped: skipped).compactMap { reminder(of: $0, after: now) }.min()
+    }
+
+    /// The next moment after `moment` when the block `alert` announces is
+    /// reminded of, before its planned end, or `nil`: the next on its grid,
+    /// see ``DueBlockAlert/reminder(after:)``, but one that a counted meeting
+    /// holds comes at the meeting's end, as an announcement does. So does one
+    /// that a meeting running at `moment` held at or before it. Never for a break.
+    func reminder(of alert: DueBlockAlert, after moment: Date) -> Date? {
+        guard !alert.isBreak else { return nil }
+        // Meetings that touch or overlap are one stretch, so a held moment comes once, at the end of them all.
+        func meeting(at moment: Date) -> DateInterval? {
+            plan.day.busy.first { $0.start <= moment && moment < $0.end }
+        }
+        let next = meeting(at: moment).flatMap { alert.hasReminder(in: $0) ? $0.end : nil }
+            ?? alert.reminder(after: moment).map { meeting(at: $0)?.end ?? $0 }
+        return next.flatMap { $0 < alert.planned.end ? $0 : nil }
+    }
+
+    /// ``reminded(timer:skipped:)`` with no meeting holding them.
+    private func remindable(timer: TimerState, skipped: Set<UUID>) -> [DueBlockAlert] {
+        guard timer == .idle else { return [] }
+        return announcements.filter { alert in
+            guard !alert.isBreak, !skipped.contains(alert.block), alert.date <= now, now < alert.planned.end,
+                  let workspace = plan.blocks.first(where: { $0.id == alert.block })?.workspace
+            else { return false }
+            return dayOff.off(workspace.id)?.asksBeforeStart != true
+        }
+    }
+
     /// The next moment after `moment` when what the plan offers or announces
     /// changes: a planned block's or a break's start or end, an
     /// announcement, or a change of the length a due block's start gives, see
     /// ``length(of:)``, as seen from ``now``. `nil` when none lies ahead today.
+    /// The reminders are left out: see ``nextReminder(timer:skipped:)``.
     public func nextChange(after moment: Date) -> Date? {
         let items = plan.blocks.map(\.plannedInterval) + breaksOffered.map(\.plannedInterval)
         let moments = items.flatMap { [$0.start, $0.end] } + announcements.map(\.date) + lengthChanges
@@ -256,6 +320,42 @@ public struct DueBlockAlert: Equatable, Sendable {
         self.workspace = workspace
         self.planned = planned
         self.isBreak = isBreak
+    }
+
+    /// How long after its announcement, and after each reminder, a planned
+    /// block that is still due is announced again, see
+    /// ``DuePlan/reminded(timer:skipped:)``.
+    public static let reminderInterval: TimeInterval = 10 * 60
+
+    /// The first moment after `moment` on its grid of reminders, a whole
+    /// ``reminderInterval`` after ``date`` and never at it, while that lies
+    /// before its planned end, or `nil`. Always `nil` for a break. A counted
+    /// meeting may hold it, see ``DuePlan/reminder(of:after:)``.
+    public func reminder(after moment: Date) -> Date? {
+        guard !isBreak else { return nil }
+        let next = gridMoment(step(after: moment))
+        return next < planned.end ? next : nil
+    }
+
+    /// Whether a moment on its grid lies in `interval`, its start included.
+    func hasReminder(in interval: DateInterval) -> Bool {
+        let step = step(after: interval.start)
+        return step > 1 && gridMoment(step - 1) == interval.start || gridMoment(step) < interval.end
+    }
+
+    /// The moment `step` whole intervals after ``date``.
+    private func gridMoment(_ step: Int) -> Date {
+        date.addingTimeInterval(Double(step) * Self.reminderInterval)
+    }
+
+    /// The first step on its grid, 1 at least, whose moment lies after `moment`.
+    private func step(after moment: Date) -> Int {
+        // Rounded down, then stepped on, so the moment is computed the same way however it is asked for.
+        var step = max(1, Int((moment.timeIntervalSince(date) / Self.reminderInterval).rounded(.down)))
+        while gridMoment(step) <= moment {
+            step += 1
+        }
+        return step
     }
 
     /// Whether `plan`, made for `now`, needs other notifications than
