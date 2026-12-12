@@ -90,6 +90,9 @@ private let sliverCases = [
     SliverCase("starts 20 s before the meeting", at: at(100), [
         "meeting block 09:29:40–10:00:00", "work block 10:00:00–10:30:00",
     ]) { try acmeWorks($0, from: at(29, 40), to: at(90)) },
+    SliverCase("starts exactly a minute before the meeting", at: at(100), [
+        "work block 09:29:00–09:30:00", "meeting block 09:30:00–10:00:00", "work block 10:00:00–10:30:00",
+    ]) { try acmeWorks($0, from: at(29), to: at(90)) },
     SliverCase("starts 20 s before the meeting and ends 30 s after it", at: at(70), [
         "meeting block 09:29:40–10:00:30",
     ]) { try acmeWorks($0, from: at(29, 40), to: at(60, 30)) },
