@@ -58,6 +58,8 @@ struct SettingsView: View {
     @Bindable var navigation: SettingsNavigation
     /// The working day's hours, which General sets.
     var workingHours = WorkingHoursSetting(defaults: nil)
+    /// The setting "Start planned blocks", which General sets.
+    var startPlanned = StartPlannedSetting(defaults: nil)
 
     var body: some View {
         TabView(selection: $navigation.tab) {
@@ -65,6 +67,7 @@ struct SettingsView: View {
                 GeneralPane(
                     awaySettings: awaySettings, outsideCommands: outsideCommands,
                     instruction: hookSetup.commandInstruction, alerts: alerts, workingHours: workingHours,
+                    startPlanned: startPlanned,
                 )
             }
             Tab("Workspaces", systemImage: "square.grid.2x2", value: .workspaces) {
@@ -134,15 +137,16 @@ struct SettingsView: View {
     }
 }
 
-/// The General tab: the working hours, the alerts' switches, the question
-/// about time away, the Start at login switch, commands from outside, and the
-/// app's version at the bottom.
+/// The General tab: the working hours, the alerts' switches, whether planned
+/// blocks start by themselves, the question about time away, the Start at
+/// login switch, commands from outside, and the app's version at the bottom.
 private struct GeneralPane: View {
     let awaySettings: AwaySettings
     let outsideCommands: OutsideCommands
     let instruction: OutsideCommandInstruction?
     let alerts: AlertCenter?
     let workingHours: WorkingHoursSetting
+    @Bindable var startPlanned: StartPlannedSetting
     @State private var isNotificationRefused = false
 
     var body: some View {
@@ -152,7 +156,17 @@ private struct GeneralPane: View {
             AlertSection("When a break ends", kind: .breakEnd)
             AlertSection("When a focus interval ends", kind: .focusEnd)
             AlertSection("5 minutes before a block ends", kind: .warning)
-            AlertSection("When a planned block or break is due", kind: .plannedBlockDue)
+            AlertSection("When a planned block or break is due", kind: .plannedBlockDue) {
+                Picker("Start planned blocks", selection: $startPlanned.value) {
+                    Text("Ask").tag(AutoStart.Setting.ask)
+                    Text("When the block before ends").tag(AutoStart.Setting.whenBlockEnds)
+                    Text("At their time").tag(AutoStart.Setting.atTheirTime)
+                }
+                .accessibilityLabel("Start planned blocks")
+                Text("Starts only what you planned, and never a block while you're away. Undo lasts 5 minutes.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             AlertSection("When a session waits for you", kind: .sessionWaiting)
             AlertSection("When a session finishes", kind: .sessionFinished)
             AwaySection(settings: awaySettings)
@@ -213,22 +227,25 @@ private struct GeneralPane: View {
     }
 }
 
-/// One alert's two switches: its notification and its sound.
-private struct AlertSection: View {
+/// One alert's two switches, its notification and its sound, below `extra`.
+private struct AlertSection<Extra: View>: View {
     let title: LocalizedStringKey
     let kind: AlertKind
+    let extra: Extra
     @AppStorage private var notifies: Bool
     @AppStorage private var plays: Bool
 
-    init(_ title: LocalizedStringKey, kind: AlertKind) {
+    init(_ title: LocalizedStringKey, kind: AlertKind, @ViewBuilder extra: () -> Extra = { EmptyView() }) {
         self.title = title
         self.kind = kind
+        self.extra = extra()
         _notifies = AppStorage(wrappedValue: AlertSettings.standard.notifications.contains(kind), kind.notificationKey)
         _plays = AppStorage(wrappedValue: AlertSettings.standard.sounds.contains(kind), kind.soundKey)
     }
 
     var body: some View {
         Section(title) {
+            extra
             Toggle("Notification", isOn: $notifies)
                 .accessibilityLabel(spoken.notification)
             Toggle("Sound (\(kind.soundName))", isOn: $plays)

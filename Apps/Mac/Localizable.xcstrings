@@ -2,6 +2,7 @@
   "sourceLanguage" : "en",
   "strings" : {
     "%@ %@" : {
+      "comment" : "A notification's title: what ran out, then what the plan started right after it.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -42,6 +43,9 @@
 
     },
     "%@ didn't answer. A dialog may be open." : {
+
+    },
+    "%@ ended." : {
 
     },
     "%@ finished" : {
@@ -175,6 +179,26 @@
     },
     "%@ proposed" : {
 
+    },
+    "%@ started, until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ started, until %2$@"
+          }
+        }
+      }
+    },
+    "%@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ to %2$@"
+          }
+        }
+      }
     },
     "%@ to send" : {
 
@@ -889,10 +913,16 @@
     "Archived" : {
 
     },
+    "Ask" : {
+
+    },
     "Ask what the time away was" : {
 
     },
     "Assigned to me" : {
+
+    },
+    "At their time" : {
 
     },
     "Away for %@" : {
@@ -926,6 +956,9 @@
     "Block" : {
 
     },
+    "Block ended." : {
+
+    },
     "Block finished" : {
 
     },
@@ -936,6 +969,9 @@
 
     },
     "Break" : {
+
+    },
+    "Break ended." : {
 
     },
     "Break for" : {
@@ -980,6 +1016,9 @@
           }
         }
       }
+    },
+    "Break started, until %@" : {
+
     },
     "Break, %@" : {
 
@@ -1730,6 +1769,9 @@
     "Nothing tracked on %@." : {
 
     },
+    "Nothing undone" : {
+
+    },
     "Nothing was removed from the file" : {
 
     },
@@ -1909,6 +1951,9 @@
 
     },
     "Planned block is due" : {
+
+    },
+    "Planned block started, until %@" : {
 
     },
     "Planned break" : {
@@ -2305,6 +2350,9 @@
     "Start now runs %@." : {
 
     },
+    "Start planned blocks" : {
+
+    },
     "Start the planned %@ block %@" : {
       "localizations" : {
         "en" : {
@@ -2368,6 +2416,19 @@
     "Started a %@ break" : {
 
     },
+    "Started by the plan" : {
+
+    },
+    "Started by the plan, %@ to %@. Undo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Started by the plan, %1$@ to %2$@. Undo"
+          }
+        }
+      }
+    },
     "Started the planned block" : {
 
     },
@@ -2375,6 +2436,9 @@
 
     },
     "Starts at" : {
+
+    },
+    "Starts only what you planned, and never a block while you're away. Undo lasts 5 minutes." : {
 
     },
     "Stays out until you choose an issue." : {
@@ -2423,6 +2487,9 @@
 
     },
     "Testing" : {
+
+    },
+    "That block no longer runs." : {
 
     },
     "That leaves the block no time." : {
@@ -2811,6 +2878,12 @@
     "Type the shortcut" : {
 
     },
+    "Undo" : {
+
+    },
+    "Undo lasts 5 minutes after the start, while the app runs." : {
+
+    },
     "Uninstall" : {
 
     },
@@ -2939,6 +3012,9 @@
     "When a session waits for you, sound" : {
 
     },
+    "When the block before ends" : {
+
+    },
     "When you're away from the Mac" : {
 
     },
@@ -2988,6 +3064,12 @@
 
     },
     "Your own time per issue: %lld min" : {
+
+    },
+    "Your plan started it." : {
+
+    },
+    "Your plan started it. Undo works for 5 minutes." : {
 
     },
     "a block tracked %@" : {

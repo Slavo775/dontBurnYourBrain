@@ -20,22 +20,53 @@ extension Countdown {
         return try (dayOff, DuePlan(dayOff, in: context, calendar: .current))
     }
 
-    /// Plays the sound of an alert whose moment passed since the last settle,
-    /// one when several did, the timer's before a planned block's, and
-    /// replans the pending notifications, the planned blocks' too.
-    func announce(_ status: TimerStatus, rhythm: FocusRhythm?, workspace: String, at now: Date) {
+    /// Decides what the plan starts by itself, see ``PlanStarts``, plays the
+    /// sound of an alert whose moment passed since the last settle, one when
+    /// several did, the timer's before a planned block's, and a start's as a
+    /// planned block's, and replans the pending notifications, the planned
+    /// blocks' too. A notification whose moment may bring a start by the
+    /// plan is not planned ahead: the start says so instead, and an end that
+    /// started nothing shows at its moment. While the start's notification
+    /// is off, an end's own shows as before.
+    func announce(_ status: TimerStatus, rhythm: FocusRhythm?, block: TimeBlock?, at now: Date) {
+        planStarts.follow(status, block: block, plan: plan, settled: settled, at: now)
         defer { settled = Settled(status: status, rhythm: rhythm, time: now) }
         guard let alerts else { return }
         let settings = alerts.settings
+        let (rule, decision) = (planStarts.rule, planStarts.decision)
+        // The start's notification, which an end's waits for, follows the switch of a planned item that is due.
+        let startNotifies = settings.notifications.contains(.plannedBlockDue)
         if let settled, let kind = settings.sound(among: [
             AlertKind.due(from: settled.status, rhythm: settled.rhythm, at: settled.time, to: status, at: now),
-            plan?.isAnnounced(since: settled.time) == true ? .plannedBlockDue : nil,
+            decision.isStart ? .plannedBlockDue : nil,
+            plan?.isAnnounced(since: settled.time, except: decision.waiting) == true ? .plannedBlockDue : nil,
         ]) {
             alerts.play(kind)
         }
+        let workspace = block?.workspace?.name ?? ""
         let timer = PlannedAlert.plan(for: status, rhythm: rhythm, workspace: workspace, settings: settings, at: now)
-        alerts.schedule(timer, at: now)
-        alerts.schedule(due: plan?.alerts(notifying: settings) ?? [], at: now)
+        alerts.schedule(timer.filter { !startNotifies || !startsAfter($0, of: status) }, at: now)
+        let runsOut = status.state == .idleBreak ? status.breakTimeLeft.map(now.addingTimeInterval) : status.plannedEnd
+        alerts.schedule(due: rule.scheduledAhead(plan?.alerts(notifying: settings) ?? [], runsOut: runsOut), at: now)
+        guard startNotifies, let settled, !decision.isStart, let plan,
+              let end = AutoStart.runOut(from: settled.status, at: settled.time, to: status, at: now),
+              rule.startsAfterRunOut(at: end, in: plan)
+        else { return }
+        // A break with nothing running names no workspace.
+        let (kind, name): (AlertKind, String?) = settled.status.state == .idleBreak
+            ? (.breakEnd, nil) : (.blockEnd, planStarts.lastRunName ?? "")
+        if settings.notifications.contains(kind) {
+            alerts.notifyNow(PlannedAlert(kind: kind, date: end, workspace: name))
+        }
+    }
+
+    /// Whether `alert`, of the timer reporting `status`, announces the end of
+    /// what runs that a planned item may start at, see ``AutoStart/startsAfterRunOut(at:in:)``.
+    private func startsAfter(_ alert: PlannedAlert, of status: TimerStatus) -> Bool {
+        guard let plan, alert.kind == .blockEnd || alert.kind == .breakEnd && status.state == .idleBreak else {
+            return false
+        }
+        return planStarts.rule.startsAfterRunOut(at: alert.date, in: plan)
     }
 
     /// Starts the planned `block` now, through ``TimerEngine/start(planned:at:)``:

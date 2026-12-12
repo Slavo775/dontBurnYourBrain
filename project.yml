@@ -142,9 +142,12 @@ targets:
       - Apps/Mac/Countdown+Breaks.swift
       - Apps/Mac/Countdown+DayOff.swift
       - Apps/Mac/Countdown+Plan.swift
+      - Apps/Mac/PlanStarts.swift
+      - Apps/Mac/Presence.swift
       - Apps/Mac/WorkingHoursSetting.swift
       - Apps/Mac/AlertCenter.swift
       - Apps/Mac/AlertCenter+Plan.swift
+      - Apps/Mac/AlertCenter+Start.swift
       - Apps/Mac/AwayQuestion.swift
       - Apps/Mac/AwayWatcher.swift
       - Apps/Mac/ShownName.swift
