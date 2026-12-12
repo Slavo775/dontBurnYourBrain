@@ -94,7 +94,7 @@ struct AwayQuestionView: View {
     private func row(
         _ title: LocalizedStringKey, effect: LocalizedStringKey, answer: AwayAnswer, meeting: CalendarEvent?,
     ) -> some View {
-        QuestionRow(title: title, effect: effect) {
+        QuestionRow(title: title, effect: effect, isTile: fit.pairsAnswers) {
             if let meeting {
                 countdown.answer(answer, naming: meeting, in: calendars?.choices.workspaceID(of: meeting))
             } else {
@@ -110,25 +110,42 @@ struct AwayQuestionView: View {
 }
 
 /// One answer to a question in the panel: its word, and what it does to the
-/// entries, muted, at the row's end. Outlined, with no key.
+/// entries, muted, at the row's end. Outlined, with no key. As a tile, while
+/// the answers sit two by two, the word sits over what it does, centred, as
+/// the prototype's `m-quick two`, and as tall as the row.
 struct QuestionRow: View {
-    /// How tall it is: an outlined ``StartRow``.
+    /// How tall it is: an outlined ``StartRow``, and its tile too.
     static let height: CGFloat = 44
 
     let title: LocalizedStringKey
     let effect: LocalizedStringKey
+    var isTile = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            StartRow(key: nil, isGhost: true) {
-                Text(title)
-                    .fontWeight(.semibold)
-                Spacer(minLength: 8)
-                Text(effect)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.muted)
-                    .lineLimit(1)
+            if isTile {
+                VStack(spacing: 1) {
+                    Text(title)
+                        .fontWeight(.semibold)
+                    Text(effect)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.muted)
+                }
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: Self.height)
+                .startRowSurface(isGhost: true)
+            } else {
+                StartRow(key: nil, isGhost: true) {
+                    Text(title)
+                        .fontWeight(.semibold)
+                    Spacer(minLength: 8)
+                    Text(effect)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.muted)
+                        .lineLimit(1)
+                }
             }
         }
         .buttonStyle(.plain)

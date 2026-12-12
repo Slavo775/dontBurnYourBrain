@@ -14,7 +14,7 @@ struct CompactPanelView: View {
     var body: some View {
         FittedColumn(
             room: navigation.heightCap - 40, scrolls: navigation.page != .issue,
-            shownRow: navigation.shownRow(countdown),
+            shownRow: navigation.shownRow(countdown), gutter: 20,
         ) {
             TimerPart(countdown: countdown, navigation: navigation, sessions: needsYou.column, section: .top)
         } middle: {

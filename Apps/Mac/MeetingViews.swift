@@ -222,19 +222,24 @@ struct PanelTodayList: View {
     }
 }
 
-/// Under the shortened "Today": "+3 more", which opens the window on Today.
-/// One VoiceOver button.
+/// Under the shortened "Today": "+3 more" and a chevron, which opens the
+/// window on Today, as the prototype's `m-link` opens more, muted like the
+/// rows' times. One VoiceOver button.
 private struct PanelMoreRow: View {
     let count: Int
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
-            Text("+\(count) more")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color.muted)
-                .frame(maxWidth: .infinity, minHeight: PanelTodayList.rowHeight, alignment: .leading)
-                .contentShape(.rect)
+            HStack(spacing: 2) {
+                Text("+\(count) more")
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Color.muted)
+            .frame(maxWidth: .infinity, minHeight: PanelTodayList.rowHeight, alignment: .leading)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(count) more today, open Today")

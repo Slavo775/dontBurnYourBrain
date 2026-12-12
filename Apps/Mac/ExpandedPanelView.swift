@@ -53,7 +53,7 @@ struct ExpandedPanelView: View {
             ColumnHeight(minimum: 500, maximum: navigation.heightCap - footerHeight) {
                 FittedColumn(
                     room: navigation.heightCap - footerHeight - 44, scrolls: navigation.page != .issue,
-                    isExpanded: true, shownRow: navigation.shownRow(countdown),
+                    isExpanded: true, shownRow: navigation.shownRow(countdown), gutter: 22,
                 ) {
                     TimerPart(countdown: countdown, navigation: navigation, sessions: sessions, section: .top)
                 } middle: {

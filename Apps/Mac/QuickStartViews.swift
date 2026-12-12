@@ -71,30 +71,32 @@ struct WorkspaceList: View {
         let off = countdown.dayOff.off(workspace.id)
         // Hatched while a start asks first. Time off later today only says so.
         let isOff = off?.asksBeforeStart == true
+        let key = WorkspaceRoster.quickStartKey(at: position).map { "\($0)" }
         return Button {
             navigation.start(workspace, with: countdown)
         } label: {
-            StartRow(
-                key: WorkspaceRoster.quickStartKey(at: position).map { "\($0)" },
-                hatching: isOff ? workspace.color : nil,
-            ) {
-                WorkspaceDot(color: workspace.color, isOutlined: isOff)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 4) {
-                        Text(workspace.name.shownName)
-                            .fontWeight(.semibold)
-                            .lineLimit(1)
-                        if !isOff {
-                            Text(blockLength(workspace.defaultBlockMinutes))
-                                .foregroundStyle(Color.muted)
-                                .fixedSize()
+            if fit.pairsWorkspaces {
+                WorkspaceTile(workspace: workspace, key: key, off: off, isOff: isOff)
+            } else {
+                StartRow(key: key, hatching: isOff ? workspace.color : nil) {
+                    WorkspaceDot(color: workspace.color, isOutlined: isOff)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 4) {
+                            Text(workspace.name.shownName)
+                                .fontWeight(.semibold)
+                                .lineLimit(1)
+                            if !isOff {
+                                Text(blockLength(workspace.defaultBlockMinutes))
+                                    .foregroundStyle(Color.muted)
+                                    .fixedSize()
+                            }
                         }
-                    }
-                    if let off {
-                        Text(outOfOfficeText(off))
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.muted)
-                            .lineLimit(1)
+                        if let off {
+                            Text(outOfOfficeText(off))
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.muted)
+                                .lineLimit(1)
+                        }
                     }
                 }
             }
@@ -153,20 +155,7 @@ struct StartRow<Content: View>: View {
         .padding(.vertical, 10)
         // The panel's fit counts on these, see ``WorkspaceList/rowHeight`` and ``QuestionRow/height``.
         .frame(maxWidth: .infinity, minHeight: isGhost ? 44 : 56)
-        .background(isGhost || hatching != nil ? Color.clear : Color.sunken, in: .rect(cornerRadius: 12))
-        .background {
-            if let hatching {
-                Hatching(color: hatching.color).clipShape(.rect(cornerRadius: 12))
-            }
-        }
-        .overlay {
-            if isDefault {
-                RoundedRectangle(cornerRadius: 12).strokeBorder(Color.ink, lineWidth: 2)
-            } else if isGhost {
-                RoundedRectangle(cornerRadius: 12).strokeBorder(Color.line)
-            }
-        }
-        .contentShape(.rect(cornerRadius: 12))
+        .startRowSurface(isGhost: isGhost, isDefault: isDefault, hatching: hatching)
     }
 }
 

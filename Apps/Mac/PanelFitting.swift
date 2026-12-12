@@ -54,12 +54,15 @@ struct FittedColumn<Top: View, Middle: View, Bottom: View>: View {
     /// The `id` of the middle's row to keep in view, such as the
     /// preselected length in "Break for", which Return starts, or `nil`.
     var shownRow: AnyHashable?
+    /// The panel's room at the column's trailing edge, where the scroll bar
+    /// sits, so it never covers a row and the rows keep their width while it shows.
+    var gutter: CGFloat = 0
     @ViewBuilder let top: Top
     @ViewBuilder let middle: Middle
     @ViewBuilder let bottom: Bottom
 
-    /// The column's height as drawn.
-    @State private var height: CGFloat = 0
+    /// The column's size as drawn.
+    @State private var size = CGSize.zero
     @State private var parts = PanelParts()
 
     var body: some View {
@@ -80,24 +83,31 @@ struct FittedColumn<Top: View, Middle: View, Bottom: View>: View {
                 ForEach(views) { $0.fixedSize(horizontal: false, vertical: true) }
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .onPreferenceChange(PanelParts.self) { parts = $0 }
         .environment(\.panelFit, fit)
     }
 
     /// The middle in one scroll view that is as tall as its rows while they
-    /// fit, with no bounce then, and measured for the steps.
+    /// fit, with no bounce then, and measured for the steps. It reaches into
+    /// the gutter, and its rows keep the column's width, so its bar sits
+    /// beside them, whether it overlays or takes room. It shows only while
+    /// the rows scroll.
     private func scrolling(_ views: SubviewsCollection) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) { views }
+                    .frame(width: size.width > 0 ? size.width : nil, alignment: .leading)
                     .background {
                         GeometryReader {
                             Color.clear.preference(key: PanelParts.self, value: .init(rows: $0.size.height))
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators((parts.rows ?? 0) > (parts.viewport ?? 0) + 1 ? .automatic : .never)
+            .padding(.trailing, -gutter)
             .background {
                 GeometryReader { Color.clear.preference(key: PanelParts.self, value: .init(viewport: $0.size.height)) }
             }
@@ -113,7 +123,7 @@ struct FittedColumn<Top: View, Middle: View, Bottom: View>: View {
     private var fit: PanelFit {
         let scrolled = (parts.rows ?? 0) - (parts.viewport ?? 0)
         return PanelFit(
-            room: room, height: height + scrolled, answers: parts.answers,
+            room: room, height: size.height + scrolled, answers: parts.answers,
             workspaces: isExpanded ? parts.workspaces : nil, today: isExpanded ? parts.today : nil,
             moreHeight: PanelTodayList.rowHeight,
         )
