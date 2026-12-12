@@ -32,6 +32,8 @@ final class TrackerConnections {
     @ObservationIgnored private let fetcher = URLSessionFetcher()
     /// The time review's sender of worklogs for each store, see ``worklogSender(in:)``.
     @ObservationIgnored private var worklogSenders: [ObjectIdentifier: WorklogSender] = [:]
+    /// The issue titles Proposed and Time review look up, for each store, see ``issueTitles(in:)``.
+    @ObservationIgnored private var titles: [ObjectIdentifier: IssueTitles] = [:]
 
     init(
         secrets: any SecretStoring, isSample: Bool, trelloStandIn: String? = nil, jiraStandIn: String? = nil,
@@ -55,8 +57,10 @@ final class TrackerConnections {
     /// `jiraStandIn`, from `-DontBurnJiraAddress`, by the same rule, for Jira
     /// accounts at that address, see ``useJiraStandIn(in:)``. Only the Dev
     /// build with the sample data takes `sampleState`, from
-    /// `-DontBurnTrackerState failing` or `loading`, which makes every sample
-    /// tracker fail every request, or answer none.
+    /// `-DontBurnTrackerState failing`, `loading` or `refused`, which makes
+    /// every sample tracker fail every request, or answer none, or makes
+    /// every sample account's tracker fail to be made, as a denied Keychain
+    /// read does.
     static func current(
         sampleData: Bool, trelloStandIn: String?, jiraStandIn: String? = nil, sampleState: String? = nil,
     ) -> TrackerConnections? {
@@ -120,6 +124,7 @@ final class TrackerConnections {
         for account: TrackerAccount, scope: String? = nil, in context: ModelContext,
     ) throws -> any IssueTracking {
         if isSampled(account.baseAddress) {
+            guard sampleState != .refused else { throw SecretStoreError.keychain(errSecAuthFailed) }
             let sample = sampleTrackers[account.kind] ?? SampleData.tracker(for: account.kind)
             sampleTrackers[account.kind] = sample
             return sampleState.map { StalledSampleTracker(state: $0, capabilities: sample.capabilities) } ?? sample
@@ -142,6 +147,25 @@ final class TrackerConnections {
         }
         worklogSenders[ObjectIdentifier(context)] = sender
         return sender
+    }
+
+    /// The titles Proposed and Time review look up over `context`, one for
+    /// the launch, so a lookup that outlives its page still keeps its
+    /// answer, and a key is looked up once. It makes each tracker as
+    /// ``tracker(for:scope:in:)`` does, so a sign-in read before is read
+    /// from memory, and logs each make with the account's identifier only.
+    func issueTitles(in context: ModelContext) -> IssueTitles {
+        if let titles = titles[ObjectIdentifier(context)] {
+            return titles
+        }
+        // Unowned: the connections last for the launch, longer than the titles they keep.
+        let titles = IssueTitles { [unowned self] account, scope in
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "trackers")
+                .info("Making the tracker of account \(account.id.uuidString, privacy: .public) for issue titles")
+            return try tracker(for: account, scope: scope, in: context)
+        }
+        self.titles[ObjectIdentifier(context)] = titles
+        return titles
     }
 
     /// Whether `account`'s tracker keeps time, so its projects' time shows in

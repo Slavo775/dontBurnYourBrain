@@ -39,6 +39,8 @@ struct ProposalSection: View {
 ///
 /// The rules live in ``DontBurnCore/ProposedTime``. The look follows Time
 /// review's: project headings, then one row per issue with a line above it.
+/// Each opening looks up the titles the proposals lack, through
+/// ``DontBurnCore/IssueTitles``.
 struct ProposedView: View {
     let context: ModelContext
     let monitor: SessionMonitor
@@ -57,6 +59,19 @@ struct ProposedView: View {
             .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
                 savedAt = .now
             }
+            .onAppear(perform: lookUpTitles)
+    }
+
+    /// The titles the proposals' tracker accounts give, or `nil` without trackers.
+    private var titles: IssueTitles? {
+        trackers?.issueTitles(in: context)
+    }
+
+    /// Starts an opening, and looks up the titles the proposals lack.
+    private func lookUpTitles() {
+        guard let titles, let proposed = proposed(at: fixedTime ?? .now) else { return }
+        titles.beginOpening()
+        titles.lookUp(proposed.proposals)
     }
 
     /// The proposals as the store stood at `savedAt` and the agents' time stands now.
@@ -87,7 +102,9 @@ struct ProposedView: View {
                                 ForEach(project.proposals) { proposal in
                                     Color.line.frame(height: 1)
                                     ProposalRow(
-                                        proposal: proposal, workspace: project.workspace,
+                                        proposal: proposal,
+                                        title: titles?.title(of: proposal) ?? proposal.issueTitle,
+                                        workspace: project.workspace,
                                         accept: { accept(proposal) }, dismiss: { monitor.close(proposal.id) },
                                     )
                                 }
@@ -164,6 +181,8 @@ private enum ProposalColumns {
 /// time on the issue, then Accept and Dismiss.
 private struct ProposalRow: View {
     let proposal: ProposedTime.Proposal
+    /// The issue's title, its own or looked up, or `nil` for none.
+    let title: String?
     let workspace: Workspace
     let accept: () -> Void
     let dismiss: () -> Void
@@ -233,7 +252,7 @@ private struct ProposalRow: View {
                     .fontWeight(.semibold)
             }
             .lineLimit(1)
-            if let title = proposal.issueTitle, !title.isEmpty {
+            if let title, !title.isEmpty {
                 Text(verbatim: title)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.muted)

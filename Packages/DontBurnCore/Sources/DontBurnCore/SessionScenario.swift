@@ -94,7 +94,9 @@ public enum SessionScenario: String, CaseIterable, Sendable {
     /// `ACM-436`, cut after 0:18; a day earlier 1:40 on `ACM-415`; and 0:30
     /// of Mobile app on `ACM-413`, which keeps no time, so it is never
     /// proposed. With Acme's step of 15 minutes and his own 0:15 each,
-    /// Proposed offers 1:15, 0:30 and 2:00. Every stretch has ended.
+    /// Proposed offers 1:15, 0:30 and 2:00. Every stretch has ended. Only
+    /// `ACM-412`'s and `ACM-413`'s have the agent's title, so Proposed looks
+    /// the others up in Acme's Jira.
     public func agentTime(projects: [Project], now: Date) -> AgentTimeLog {
         var log = AgentTimeLog()
         guard !samples.isEmpty else { return log }
@@ -185,7 +187,8 @@ public enum SessionScenario: String, CaseIterable, Sendable {
         let session: Int
         let project: String
         let key: String
-        let title: String
+        /// The agent's title, or `nil` when the session had none.
+        let title: String?
         /// From how many minutes ago to how many.
         let minutesAgo: ClosedRange<Double>
         var isCut = false
@@ -200,12 +203,10 @@ public enum SessionScenario: String, CaseIterable, Sendable {
                 minutesAgo: 140 ... 160,
             ),
             SampleStretch(
-                session: 1, project: "Web shop", key: "ACM-436", title: "Payment page times out on slow networks",
-                minutesAgo: 62 ... 80, isCut: true,
+                session: 1, project: "Web shop", key: "ACM-436", title: nil, minutesAgo: 62 ... 80, isCut: true,
             ),
             SampleStretch(
-                session: 1, project: "Web shop", key: "ACM-415", title: "Order history shows the wrong currency",
-                minutesAgo: 1640 ... 1740,
+                session: 1, project: "Web shop", key: "ACM-415", title: nil, minutesAgo: 1640 ... 1740,
             ),
             SampleStretch(
                 session: 2, project: "Mobile app", key: "ACM-413", title: "App icon looks blurry",

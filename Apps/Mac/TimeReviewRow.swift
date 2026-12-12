@@ -11,6 +11,8 @@ import SwiftUI
 /// offers nothing.
 struct ReviewRow: View {
     let row: TimeReview.Row
+    /// The issue's title, its own or looked up, or `nil` for none.
+    let title: String?
     let workspace: Workspace
     /// Why its issue was not changed, or `nil`.
     let refusal: String?
@@ -109,7 +111,7 @@ struct ReviewRow: View {
                 }
             }
             .lineLimit(1)
-            if let title = row.issue?.title, !title.isEmpty {
+            if let title, !title.isEmpty {
                 Text(verbatim: title)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.muted)
