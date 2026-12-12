@@ -162,6 +162,10 @@ private struct GeneralPane: View {
                     Text("When the block before ends").tag(AutoStart.Setting.whenBlockEnds)
                     Text("At their time").tag(AutoStart.Setting.atTheirTime)
                 }
+                .accessibilityLabel("Start planned blocks")
+                Text("Starts only what you planned, and never a block while you're away. Undo lasts 5 minutes.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             AlertSection("When a session waits for you", kind: .sessionWaiting)
             AlertSection("When a session finishes", kind: .sessionFinished)

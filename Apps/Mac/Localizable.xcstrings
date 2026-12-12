@@ -190,6 +190,16 @@
         }
       }
     },
+    "%@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ to %2$@"
+          }
+        }
+      }
+    },
     "%@ to send" : {
 
     },
@@ -410,9 +420,6 @@
 
     },
     "%@. Press Return again to start anyway." : {
-
-    },
-    "%@. Undo" : {
 
     },
     "%@. Work, %@. Breaks, %@. Total, %@." : {
@@ -2409,12 +2416,15 @@
     "Started a %@ break" : {
 
     },
-    "Started at %@ by the plan, until %@" : {
+    "Started by the plan" : {
+
+    },
+    "Started by the plan, %@ to %@. Undo" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Started at %1$@ by the plan, until %2$@"
+            "value" : "Started by the plan, %1$@ to %2$@. Undo"
           }
         }
       }
@@ -2426,6 +2436,9 @@
 
     },
     "Starts at" : {
+
+    },
+    "Starts only what you planned, and never a block while you're away. Undo lasts 5 minutes." : {
 
     },
     "Stays out until you choose an issue." : {
