@@ -38,11 +38,11 @@ struct CompactPanelView: View {
 
 /// The running block or break, its four quick actions and End block, the list
 /// of workspaces to switch to, the break's lengths, the issue picker, the
-/// question before a start for a workspace that is off, or, when nothing
-/// runs, the quick start list, or the day off, and the custom block form. A
-/// question about time away, or else one about a meeting, waits above the
-/// main page. The compact panel's content, and the expanded panel's left
-/// column, each `section` of it in its place, see ``FittedColumn``.
+/// question before a start for a workspace that is off, or, when nothing runs,
+/// the quick start list, the day off, and the custom block form. A start by the
+/// plan to undo, then a question about time away, or else one about a meeting,
+/// wait above the main page. The compact panel's content, and the expanded
+/// panel's left column, each `section` of it in its place, see ``FittedColumn``.
 struct TimerPart: View {
     let countdown: Countdown
     let navigation: PanelNavigation
@@ -52,6 +52,9 @@ struct TimerPart: View {
 
     var body: some View {
         if section == .top, navigation.page == .main {
+            if let started = countdown.undoableStart {
+                PlanStartLine(start: started.start, end: started.end) { countdown.undoPlanStart() }
+            }
             if let away = countdown.away?.timeAway {
                 // At the top, where he looks first when he opens the panel.
                 AwayQuestionView(away: away, countdown: countdown)

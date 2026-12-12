@@ -105,6 +105,7 @@ The owner's decisions are in [decisions.md](decisions.md#phase-6-sync-the-iphone
 - Test sync early in signed builds, because it can work from Xcode and still fail in a distributed build. The same for the Focus button's Apple events, which phase 0 never sent from a signed, hardened build
 - Conflicts: iCloud's last writer wins per field, plus the app's rules: of two running blocks the later start wins, an end wins over a resume, and the open entry closes at the block's end; records created twice are merged when read
 - The day's working hours move from the Mac's defaults into synced data
+- "Start planned blocks" (card #187) is per device, and the iPhone keeps Ask. Two devices that start the same block before they sync are settled by the conflict rule above, and only the device that started a running block starts the next one when it runs out. See [decisions.md](decisions.md#conflicts-between-devices)
 - iPhone app: Now, Today, History and Log in a tab bar, Settings as a sheet, working offline
 - Live Activity and Dynamic Island with a StandBy layout. Local notifications with actions. Siri and Shortcuts through the same App Intents
 - Install on your phone through TestFlight. Not on the iPhone in this phase: calendars, sessions, sending worklogs, terminal focus, hooks, the command bar, shortcuts, outside commands and home screen widgets

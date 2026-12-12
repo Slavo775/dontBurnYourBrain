@@ -40,7 +40,7 @@ public enum DayPlanError: Error, Equatable, Sendable {
 /// is not overlapping. Every change reads the store again at the moment it is
 /// given, refuses before changing anything, and saves the context. Nothing
 /// here starts a block: ``TimerEngine/start(planned:at:)`` does, when the user
-/// asks.
+/// asks, or as ``AutoStart`` says.
 public struct DayPlanner {
     /// The step a planned block moves and changes its length by, in
     /// minutes: a drag lands on it, and a key moves by one.
