@@ -15,6 +15,10 @@ import Foundation
 /// with no step, and what each step saves, never from the height it has
 /// after a step, so a step never undoes itself and the panel never flips
 /// between two layouts. With room for everything it takes no step.
+///
+/// Only while the parts that stay in place no longer fit under the cap on
+/// their own, after the steps, they scroll with the rest, and only the
+/// footer stays, see ``scrollsTop``. The owner's rule of 12 Dec 2026.
 public struct PanelFit: Equatable, Sendable {
     /// The room kept free between the panel and the screen's visible edges.
     public static let margin = 12.0
@@ -65,6 +69,12 @@ public struct PanelFit: Equatable, Sendable {
     /// rest, or `nil` for up to ``todayLimit`` and no such row.
     public private(set) var todayRows: Int?
 
+    /// Whether the parts that stay in place scroll with the rest, from the
+    /// top, so only the footer stays: when, with the answers as the steps
+    /// draw them, they no longer fit in the room on their own. It is chosen
+    /// from their height with no step, so it never switches back and forth.
+    public private(set) var scrollsTop = false
+
     /// The panel with room for everything: no step taken.
     public init() {}
 
@@ -74,8 +84,13 @@ public struct PanelFit: Equatable, Sendable {
     /// `workspaces` the workspace rows, and `today` the rows of "Today", each
     /// `nil` when the panel does not show it or may not make it shorter. The
     /// "+N more" row is `moreHeight` tall, and `today.spacing` apart from the
-    /// rows above it.
-    public init(room: Double, height: Double, answers: Rows?, workspaces: Rows?, today: Rows?, moreHeight: Double) {
+    /// rows above it. `pinned` is the height the parts that stay in place
+    /// take now, with the room between them, the footer and `answers`
+    /// included, and nothing between them that scrolls, or `nil` for none.
+    public init(
+        room: Double, height: Double, answers: Rows?, workspaces: Rows?, today: Rows?, moreHeight: Double,
+        pinned: Double? = nil,
+    ) {
         let lists = [answers, workspaces, today].compactMap(\.self)
         let natural = height - lists.map(\.drawn).reduce(0, +)
             + (answers.map { $0.height(ofRows: $0.count) } ?? 0)
@@ -92,6 +107,11 @@ public struct PanelFit: Equatable, Sendable {
         }
         if over > 0, let today {
             todayRows = Self.todayRows(today, over: over, moreHeight: moreHeight)
+        }
+        if let pinned {
+            let answersNow = answers?.drawn ?? 0
+            let answersAfter = answers.map { $0.height(ofRows: $0.count) - (pairsAnswers ? $0.pairingSaves : 0) }
+            scrollsTop = pinned - answersNow + (answersAfter ?? 0) > room
         }
     }
 

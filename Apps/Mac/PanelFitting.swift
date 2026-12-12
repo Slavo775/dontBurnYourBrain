@@ -38,7 +38,10 @@ extension EnvironmentValues {
 
 /// A panel's column under its cap: the top, the middle in one scroll view,
 /// and the bottom, 20 pt apart as the panel's parts are. Under the cap only
-/// the middle gives way. With no middle there is no scroll view at all. It
+/// the middle gives way, until the top and the bottom no longer fit on their
+/// own: then the top scrolls with the middle, from its top, see
+/// ``PanelFit/scrollsTop``, and its views and the middle's start afresh. With
+/// no middle and room for the top there is no scroll view at all. It
 /// measures itself and the lists that report themselves with
 /// ``SwiftUI/View/panelRows(_:count:height:spacing:)``, and hands their
 /// ``PanelFit`` down through the environment.
@@ -75,25 +78,53 @@ struct FittedColumn<Top: View, Middle: View, Bottom: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            // Each in place at its full height, so only the middle gives way.
-            Group(subviews: top) { views in
-                ForEach(views) { $0.fixedSize(horizontal: false, vertical: true) }
-            }
-            // With no middle, nothing at all, so no gap either.
-            Group(subviews: middle) { views in
-                if !views.isEmpty, scrolls {
-                    scrolling(views)
-                } else if !views.isEmpty {
-                    VStack(alignment: .leading, spacing: 20) { views }
+            Group(subviews: top) { tops in
+                Group(subviews: middle) { middles in
+                    if scrolls, fit.scrollsTop {
+                        // In the reading order, and the scroll opens at its top.
+                        scrolling {
+                            pinned(tops)
+                            if !middles.isEmpty {
+                                rows(middles)
+                            }
+                        }
+                    } else {
+                        pinned(tops)
+                        // With no middle, nothing at all, so no gap either.
+                        if !middles.isEmpty, scrolls {
+                            scrolling { rows(middles) }
+                        } else if !middles.isEmpty {
+                            rows(middles)
+                        }
+                    }
                 }
             }
             Group(subviews: bottom) { views in
-                ForEach(views) { $0.fixedSize(horizontal: false, vertical: true) }
+                if !views.isEmpty {
+                    pinnedStack(views).reportsHeight(\.bottom)
+                }
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .onPreferenceChange(PanelParts.self) { parts = $0 }
         .environment(\.panelFit, fit)
+    }
+
+    /// The top, each part at its full height, so only the middle gives way.
+    @ViewBuilder private func pinned(_ views: SubviewsCollection) -> some View {
+        if !views.isEmpty {
+            pinnedStack(views).reportsHeight(\.top)
+        }
+    }
+
+    private func pinnedStack(_ views: SubviewsCollection) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            ForEach(views) { $0.fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private func rows(_ views: SubviewsCollection) -> some View {
+        VStack(alignment: .leading, spacing: 20) { views }.reportsHeight(\.middle)
     }
 
     /// The middle in one scroll view that is as tall as its rows while they
@@ -102,16 +133,13 @@ struct FittedColumn<Top: View, Middle: View, Bottom: View>: View {
     /// beside them, whether it overlays or takes room. It shows only while
     /// the rows scroll. While more waits below, the rows fade out over their
     /// last points, so a row there reads as cut off. The bar does not fade.
-    private func scrolling(_ views: SubviewsCollection) -> some View {
-        ScrollViewReader { proxy in
+    private func scrolling(@ViewBuilder _ content: () -> some View) -> some View {
+        let content = content()
+        return ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) { views }
+                VStack(alignment: .leading, spacing: 20) { content }
                     .frame(width: size.width > 0 ? size.width : nil, alignment: .leading)
-                    .background {
-                        GeometryReader {
-                            Color.clear.preference(key: PanelParts.self, value: .init(rows: $0.size.height))
-                        }
-                    }
+                    .reportsHeight(\.rows)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -132,9 +160,7 @@ struct FittedColumn<Top: View, Middle: View, Bottom: View>: View {
                 }
             }
             .padding(.trailing, -gutter)
-            .background {
-                GeometryReader { Color.clear.preference(key: PanelParts.self, value: .init(viewport: $0.size.height)) }
-            }
+            .reportsHeight(\.viewport)
             .onChange(of: shownRow, initial: true) {
                 if let shownRow {
                     proxy.scrollTo(shownRow)
@@ -143,13 +169,16 @@ struct FittedColumn<Top: View, Middle: View, Bottom: View>: View {
         }
     }
 
-    /// The steps, from the column's height with nothing scrolled.
+    /// The steps, from the column's height with nothing scrolled, and the
+    /// top and the bottom with a middle of no height between them.
     private var fit: PanelFit {
         let scrolled = (parts.rows ?? 0) - (parts.viewport ?? 0)
+        let present = [parts.top, parts.middle, parts.bottom].compactMap(\.self)
+        let pinned = (parts.top ?? 0) + (parts.bottom ?? 0) + 20 * CGFloat(max(present.count - 1, 0))
         return PanelFit(
             room: room, height: size.height + scrolled, answers: parts.answers,
             workspaces: isExpanded ? parts.workspaces : nil, today: isExpanded ? parts.today : nil,
-            moreHeight: PanelTodayList.rowHeight,
+            moreHeight: PanelTodayList.rowHeight, pinned: present.isEmpty ? nil : pinned,
         )
     }
 }
@@ -168,6 +197,10 @@ struct PanelParts: PreferenceKey, Equatable {
     var viewport: CGFloat?
     /// The height of the rows in the scroll view.
     var rows: CGFloat?
+    /// The heights of the top, the middle and the bottom, each `nil` when empty.
+    var top: CGFloat?
+    var middle: CGFloat?
+    var bottom: CGFloat?
 
     static let defaultValue = PanelParts()
 
@@ -178,6 +211,24 @@ struct PanelParts: PreferenceKey, Equatable {
         value.today = next.today ?? value.today
         value.viewport = next.viewport ?? value.viewport
         value.rows = next.rows ?? value.rows
+        value.top = next.top ?? value.top
+        value.middle = next.middle ?? value.middle
+        value.bottom = next.bottom ?? value.bottom
+    }
+}
+
+private extension View {
+    /// Reports this view's height to its ``FittedColumn`` as `part`.
+    func reportsHeight(_ part: WritableKeyPath<PanelParts, CGFloat?>) -> some View {
+        background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: PanelParts.self, value: {
+                    var parts = PanelParts()
+                    parts[keyPath: part] = proxy.size.height
+                    return parts
+                }())
+            }
+        }
     }
 }
 
