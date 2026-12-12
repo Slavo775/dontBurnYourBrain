@@ -185,6 +185,26 @@ struct PlanStartsTests {
         #expect(other.away?.timeAway == earlier)
     }
 
+    @Test func `an undone block stays skipped until its planned end, not its started end, across a relaunch`() throws {
+        let container = try store()
+        let due = try dueBlock(container)
+        let globex = try #require(countdown(container, .ask).workspaces.first { $0.name == "Globex" })
+        // Globex ran out 10 minutes ago, so the due block starts at full length, 10 minutes past its plan.
+        try TimerEngine(context: container.mainContext).start(globex, minutes: 5, at: Sample.start - 15 * 60)
+        try withDefaults { defaults in
+            let countdown = countdown(container, .whenBlockEnds, defaults: defaults)
+            try #require(countdown.undoableStart?.end == Sample.start + 30 * 60)
+
+            #expect(countdown.undoPlanStart() == nil)
+
+            let skipped = defaults.dictionary(forKey: PlanStarts.skippedKey)
+            #expect(skipped?[due.id.uuidString] as? Date == Sample.start + 20 * 60)
+            let relaunched = self.countdown(container, .atTheirTime, defaults: defaults, at: Sample.start + 60)
+            #expect(relaunched.state == .idle)
+            #expect(relaunched.plan?.offered === due)
+        }
+    }
+
     @Test func `switching the setting to At their time while a block is due starts it at the change`() throws {
         let container = try store()
         let due = try dueBlock(container)
