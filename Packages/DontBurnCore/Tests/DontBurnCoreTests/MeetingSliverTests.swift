@@ -6,9 +6,11 @@ import Testing
 // Card #192: taking a meeting leaves no entry under a minute. A piece of done
 // work under a minute before or after the meeting joins the meeting entry,
 // work reaching under a minute into it stays work, and a gap under a minute
-// stays empty. A running entry is never trimmed. The meeting is 9:30 to 10:00,
-// `at(30)` to `at(60)`, taken in Acme, and Acme works in one block of three
-// hours unless a case says otherwise.
+// stays empty. A running entry is never trimmed. Card #201: each cut lies the
+// whole number of minutes after the entry's start nearest the meeting's edge,
+// a half minute rounding later. The meeting is 9:30 to 10:00, `at(30)` to
+// `at(60)`, taken in Acme, and Acme works in one block of three hours unless a
+// case says otherwise.
 
 /// The meeting every case takes.
 private let review = meetingEvent(30, 60)
@@ -76,7 +78,7 @@ struct SliverCase: Sendable, CustomTestStringConvertible {
 
 private let sliverCases = [
     SliverCase("ends 30 s after the meeting, as the sample's entry does", at: at(70), [
-        "work block 09:10:30–09:30:00", "meeting block 09:30:00–10:00:30",
+        "work block 09:10:30–09:30:30", "meeting block 09:30:30–10:00:30",
     ]) { try acmeWorks($0, from: at(10, 30), to: at(60, 30)) },
     SliverCase("ends with the meeting", at: at(70), [
         "work block 09:10:00–09:30:00", "meeting block 09:30:00–10:00:00",
@@ -88,7 +90,7 @@ private let sliverCases = [
         "work block 09:00:00–09:30:00", "meeting block 09:30:00–10:00:00", "work block 10:00:00–10:01:00",
     ]) { try acmeWorks($0, from: at(0), to: at(61)) },
     SliverCase("starts 20 s before the meeting", at: at(100), [
-        "meeting block 09:29:40–10:00:00", "work block 10:00:00–10:30:00",
+        "meeting block 09:29:40–09:59:40", "work block 09:59:40–10:30:00",
     ]) { try acmeWorks($0, from: at(29, 40), to: at(90)) },
     SliverCase("starts exactly a minute before the meeting", at: at(100), [
         "work block 09:29:00–09:30:00", "meeting block 09:30:00–10:00:00", "work block 10:00:00–10:30:00",
@@ -100,11 +102,11 @@ private let sliverCases = [
         "work block 09:10:00–09:30:00", "meeting block 09:30:00–10:00:00", "work block 10:00:00–…",
     ]) { try acmeWorks($0, from: at(10), to: nil) },
     SliverCase("starts 20 s into the meeting", at: at(100), [
-        "meeting block 09:30:20–10:00:00", "work block 10:00:00–10:30:00",
+        "meeting block 09:30:20–10:00:20", "work block 10:00:20–10:30:00",
     ]) { try acmeWorks($0, from: at(30, 20), to: at(90)) },
     SliverCase("pauses 30 s inside the meeting", at: at(100), [
         "work block 09:00:00–09:30:00", "meeting block 09:30:00–09:45:00",
-        "meeting block 09:45:30–10:00:00", "work block 10:00:00–10:30:00",
+        "meeting block 09:45:30–10:00:30", "work block 10:00:30–10:30:00",
     ]) { try acmeWorks($0, from: at(0), to: at(90), pause: DateInterval(start: at(45), end: at(45, 30))) },
     SliverCase("is not there at all", at: at(70), ["meeting none 09:30:00–10:00:00"]) { _ in },
     SliverCase("reaches 20 s into the meeting", at: at(70), [
@@ -114,7 +116,7 @@ private let sliverCases = [
         "meeting none 09:30:00–09:59:40", "work block 09:59:40–10:30:00",
     ]) { try acmeWorks($0, from: at(59, 40), to: at(90)) },
     SliverCase("is cut in two 20 s into the meeting", at: at(100), [
-        "work block 09:00:00–09:30:20", "meeting block 09:30:20–10:00:00", "work block 10:00:00–10:30:00",
+        "work block 09:00:00–09:30:20", "meeting block 09:30:20–10:00:20", "work block 10:00:20–10:30:00",
     ]) { try acmeWorks($0, from: at(0), to: at(90), pause: DateInterval(start: at(30, 20), duration: 0)) },
     SliverCase("reaches exactly a minute into the meeting", at: at(70), [
         "work block 09:00:00–09:30:00", "meeting block 09:30:00–09:31:00", "meeting none 09:31:00–10:00:00",
@@ -161,7 +163,7 @@ func `taking a meeting leaves no entry under a minute, trims no running entry an
     try engine.take(weekly, in: acme.id, at: now)
 
     #expect(try lines(today(), in: prague) == [
-        "work block 09:10:30–09:30:00", "meeting block 09:30:00–10:00:30", "break block 10:00:30–10:10:30",
+        "work block 09:10:30–09:30:30", "meeting block 09:30:30–10:00:30", "break block 10:00:30–10:10:30",
         "work block 10:10:30–10:40:30", "meeting none 10:40:30–11:10:30",
     ])
     #expect(try covered(today(), at: now) == before)
