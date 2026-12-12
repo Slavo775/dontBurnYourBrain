@@ -14,7 +14,7 @@ Acme, Globex, Personal and the issue keys are sample data. Users create their ow
 - One strong color per screen: the color of the workspace. Everything else stays neutral.
 - Time left is the largest thing on screen. Seconds are small on purpose.
 - Light and dark from the first screen.
-- The app only asks. It never starts a timer, sends a worklog or changes another tool's settings by itself. For a project whose time is not tracked, it does not even ask. A command the user sends on purpose, through a door from outside that they switched on in Settings, counts as their own click.
+- The app only asks. It never starts a timer, sends a worklog or changes another tool's settings by itself. For a project whose time is not tracked, it does not even ask. A command the user sends on purpose, through a door from outside that they switched on in Settings, counts as their own click. So does a planned block or break that starts at its time while the user is present, once they chose that in Settings, see rule 10 in `CLAUDE.md` and [Start planned blocks](#start-planned-blocks).
 
 ## The four surfaces
 
@@ -172,7 +172,7 @@ A workspace [without a name](#settings) reads "5 min break, then back to work", 
 - They are fractions of the block's planned length, and a pause does not count. So they follow a pause, a break by hand and +15.
 - They lie over the filled and the empty part, at 62 % of the surface color in light and of the line color in dark (`breakGap` in the code). The prototype draws the surface color in both, which nearly hides the gaps on the empty part in dark.
 
-**A break that is due** only tells, and nothing starts by itself:
+**A break that is due** only tells, and nothing starts by itself, unless the setting [Start planned blocks](#start-planned-blocks) is on:
 
 - The Break button reads "Break now", with a filled cup, in the same place. Its label for VoiceOver is "Break now, 5 minutes".
 - The button or B starts the break at once, at its planned length, without "Break for". It does not change the remembered last length.
@@ -194,7 +194,7 @@ What card 128 builds. All of it needs access to the calendars and at least one c
 
 ### The plan in the panel
 
-What card #134 builds, in `Apps/Mac/PanelPlan.swift`, `AlertCenter+Plan.swift` and `Countdown+Plan.swift`, with the rules in `DuePlan`, `DueBlockAlert`, `FooterNext`, `DayTimeline` and `BarCommand` in `DontBurnCore`. These are the owner's decisions on card #134, 8 Dec, see [decisions.md](decisions.md). The app only asks: a planned block never starts by itself, and one click, Return or a key from the notification starts it.
+What card #134 builds, in `Apps/Mac/PanelPlan.swift`, `AlertCenter+Plan.swift` and `Countdown+Plan.swift`, with the rules in `DuePlan`, `DueBlockAlert`, `FooterNext`, `DayTimeline` and `BarCommand` in `DontBurnCore`. These are the owner's decisions on card #134, 8 Dec, see [decisions.md](decisions.md). The app only asks: a planned block never starts by itself, and one click, Return or a key from the notification starts it. Since card #187 the setting "Start planned blocks" can change that, see [Start planned blocks](#start-planned-blocks). Ask is the default, and this section describes it.
 
 - **Due and missed.** A block is due from its planned start to its planned end, and missed after that. This is worked out from the times, never stored. The panel shows a due block whatever the alert switches say.
 - **The plan line,** in "Nothing is running", above the quick start rows. It is drawn like a quick start row: the dot, the name and length, "ACM-412, due now" or "ACM-412, planned" under them, the start time at the right and then the Return key, with the outline of the row Return takes. It shows the due block, or else today's next one. Since card #153 a planned break can be the due item: the line reads "Start Lunch, due now, since 12:00", and one click starts a break of the planned length, counted from now, and ends a running block first. A click, Return or keypad Enter starts it. Starting early is allowed, and the length counts from now. A block started late after a pause keeps its end, see [A late start](#a-late-start-after-a-pause). Return was free on that page. A shortened offer reads "Acme 0:20 of 0:30" over "ACM-412, until 16:20" (or "due now, until 16:20" with no issue key), with the start time and the Return key at the right. Names up to about Acme or Globex stay whole, and longer ones are cut with "…" first.
@@ -212,6 +212,47 @@ What card #134 builds, in `Apps/Mac/PanelPlan.swift`, `AlertCenter+Plan.swift` a
 - **Without the plan,** with no planned block, a day off, or no store, none of the lines above show, and the panel is as it was. The alert is its own layer: with its switches off, the panel still shows the plan.
 - **Known limits.** A meeting removed or shortened after a block's start can move the announcement into the past, and the block is then never announced, though the panel shows it. A block moved later is announced again at its new time. Editing a due block that overlaps the running block can be refused with "in the way" before the start.
 - **Known limits of a late start.** The block can end up to 59 s after its planned end, because the length is rounded up to a whole minute. If the clock was moved back, the start is raised to the latest entry, the offer reads the plan's moment, and its length can differ from what the start gives, though both end at the planned end. A shortened offer can show up to a minute late when work ended exactly at the plan's moment.
+
+#### Start planned blocks
+
+What card #187 builds, the owner's decisions of 12 Dec 2026. The rule is `AutoStart` in `DontBurnCore`, with `DuePlan` and `DayPlan`. The app side is `Apps/Mac/PlanStarts.swift`, `Presence.swift`, `AlertCenter+Start.swift`, `PlanStartLine.swift`, `Countdown+Plan.swift` and `SettingsView.swift`. A start at the plan's time counts as one of the user's own clicks, see the exception in rule 10 of `CLAUDE.md`. Everything above this section about a plan that "only asks" is what Ask does, and Ask is the default.
+
+- **The setting "Start planned blocks"** is in Settings, General, in the section "When a planned block or break is due", as a picker with three values.
+  - **Ask**, the default. Everything is as card #134 made it.
+  - **When the block before ends.** A planned block or break that is due when a block or a break runs out starts then. With nothing running, nothing starts. Ending a block by hand is not running out.
+  - **At their time.** Every planned item starts at its time, also with nothing running.
+  - The note under the picker reads "Starts only what you planned, and never a block while you're away. Undo lasts 5 minutes." VoiceOver reads the picker by its name.
+- **When an item starts.**
+  - While he is present, at the plan's moment: the planned start, the moment the block or break before runs out, or the end of a counted meeting that held it. So blocks that touch also touch in the entries.
+  - After time away, at his first input. A wake with no input, such as a dark wake, starts nothing. The app's launch counts as a return.
+  - The length follows card #184's rule ([A late start after a pause](#a-late-start-after-a-pause)) at the real start, so the block ends at its planned end.
+  - A return after the item's planned end starts nothing.
+- **Presence.** He is away when any of these holds: he has been idle for the time-away threshold of card #59, even with the question about time away switched off; the screen is locked; the Mac sleeps. Idle is the system's time since the last input. Presence reads no key and no screen.
+- **Never interrupted.** A running, paused or breaking block, and a break with nothing running, is never ended to start an item.
+- **What holds a start.** The item is then offered as in Ask.
+  - A counted meeting. The start comes when the meeting ends, and until then the panel shows the item as due, without saying why.
+  - A workspace that is off, and a day off.
+  - A project whose time is not tracked, which is not even offered.
+- **Ending by hand.** When he ends a block by hand while the next item is due, nothing starts, and that item never starts by itself again, not even after a relaunch.
+  - A step taken at or right after a block's run-out, such as +15, Pause or End pressed at 0:00, counts as after the run-out. The due item still starts, at the refresh after the step, with Undo offered.
+  - A switch to another block right after the run-out keeps his block.
+- **Planned breaks** start at their time even while he is away, and have no Undo.
+- **Late time away.** Time away after a start is counted from the block's start at the earliest (`TimeAway`).
+- **Undo.**
+  - It exists for a block only, while that block still runs, for 5 minutes from its start, in the panel and in the notification.
+  - It deletes every entry of the block and restores every field the start changed. The block goes back to planned and due. It also drops a waiting question about time away for that block.
+  - Undo is kept in memory, so quitting drops it. A notification's Undo for a block that no longer runs answers "Nothing undone".
+  - A block whose start was undone never starts by itself again. Its id is kept in the defaults as `planStarts.skipped` until its planned end, at most 64 ids. The same holds for items skipped by an end by hand.
+- **The row in the panel.** At the top of the main page, above the question about time away when one waits, a row of two lines: "Started by the plan" over "10:00 to 12:00", with an Undo button at the right and a 1 pt line under it. It is about 52 pt high, drawn like the question's rows, and takes no keys. VoiceOver reads it as one button, "Started by the plan, 10:00 to 12:00. Undo". It shows for 5 minutes, and without the notification permission it is how he learns what started.
+- **The notification.** One per start, with the words from [Sounds and notifications](#sounds-and-notifications). Never an issue title, a meeting title or a note, and it never asks for the permission. No "is due" notification as well for an item that starts by itself.
+- **Storage.** No schema change. The setting is kept in the app's own defaults as `plan.startPlanned`, read back with a size and value check, and a value the app does not know reads as Ask. With `-DontBurnSampleData`, both `plan.startPlanned` and `planStarts.skipped` stay in memory.
+- **Phase 6.** The setting is per device, and the iPhone keeps Ask. If both devices start the same block before they sync, the rule of [Conflicts between devices](decisions.md#conflicts-between-devices) resolves it. Only the device that started a running block starts the next one when it runs out. No code does this yet.
+- **When a part is missing.** With no plan, the setting does nothing. With notifications refused, items still start, and the panel says what started. With no calendar, no meeting holds a start.
+- **Dev arguments.** `-DontBurnStartPlanned`, and the existing `-DontBurnSimulatedIdle`, `-DontBurnAwayMinutes` and `-DontBurnSamplePlan`, see [dev-setup.md](dev-setup.md#launch-arguments). `-DontBurnFixedTime` freezes the clock and gives no presence: the plan takes him as present since the launch, so a simulated idle or time away changes nothing there.
+- **Known limits.**
+  - Card #184 rounds a shortened length up to a whole minute, so a start at a return can end up to 59 s after the planned end, and the next touching block starts that much later.
+  - With a setting other than Ask, the block-end and "is due" notifications of an item that may start are not handed to the system ahead of time (`Countdown+Plan.swift`). If the app is quit at that moment, neither shows.
+  - Undo does not survive a quit, while the skipped ids do.
 
 #### A late start after a pause
 
@@ -303,7 +344,7 @@ A break of the length the owner needs, such as lunch, also when no block runs. T
 - **The panel** has a muted cup and "Break", or the break's note in its place, for a header, the countdown, "No block running" under it, the strip, which fills in the muted color as the break is used up, the four actions and the footer. Pause is disabled. End break ends it with no sound and returns to "Nothing running". +15 lengthens it and keeps its note, but a break never runs longer than a day from its start: past that, +15 is refused. A new break without a note replaces the note. Switch opens the start list, and choosing a workspace ends the break and starts that block. With no workspaces, Switch is disabled. There is no End block row.
 - **The right-click menu** holds End break and Add 15 minutes, with no Pause and no End block.
 - **Its note** shows in the panel's header in place of "Break", on one line and cut, with the whole note on hover. VoiceOver reads "Break, <note>". It is never in the menu bar or in a notification: the item shows the cup and the time, and the alert says "Break is over".
-- **When it runs out,** the break-end alert plays its sound and shows "Break is over" and "Start a block when you're ready." The panel returns to "Nothing running", and nothing starts by itself. A break asks for the notification permission under the same rule as a block, see [Sounds and notifications](#sounds-and-notifications).
+- **When it runs out,** the break-end alert plays its sound and shows "Break is over" and "Start a block when you're ready." The panel returns to "Nothing running", and nothing starts by itself, unless [Start planned blocks](#start-planned-blocks) starts a planned item. A break asks for the notification permission under the same rule as a block, see [Sounds and notifications](#sounds-and-notifications).
 - **Starting a block** in any way ends the break first, with no sound.
 - **Restarts.** It survives quitting the app. A break that ended while the app was quit plays no sound at launch.
 - **Where it is kept.** The app's own defaults hold the latest break with nothing running, running or finished, as `break.idle.start` and `break.idle.end`, and the last length used as `break.lastMinutes`. Since card #177 they also hold the break's note as `break.idle.note`, removed when it has none, and the recent picks as `break.recentNotes`, a list of text. None of it is in SwiftData, so the data model did not change, and the notes stay on this Mac and are not synced. Under `-DontBurnSampleData` all of it stays in memory, and the defaults are never read or written. The picks then start as "Lunch" and "Walk".
@@ -1208,6 +1249,14 @@ Four alerts, each with a notification and a sound that can be switched off on th
 | A focus interval ends, so a planned break is due | Ping | "Time for a break", "5 min break from Acme." | Yes |
 | 5 minutes before a block ends | Purr | "5 minutes left", "The Acme block ends soon." | No |
 | A planned block is due (card #134) | Hero | "Acme block is due", "Planned 10:30 to 12:00.", with a **Start** action | Yes |
+| A planned item starts by itself (card #187) | Hero, the same switches as the row above | "Globex started, until 14:00". After a run-out, "Acme ended. Globex started, until 14:00". A block's notification has an **Undo** action | Yes |
+
+**What card #187 adds to the table.** Its rules are in [Start planned blocks](#start-planned-blocks).
+
+- One notification per start, and no "is due" notification as well. The two switches of "When a planned block or break is due" govern it, and one sound plays per moment.
+- When a block or a break ran out into the start, the text starts with "<name> ended." and replaces that run-out's own end notification. After a quit, a start at launch names the block that ran out while the app was quit, and a block with an empty name reads "Block ended.".
+- With the plan's notification switch off and "When a block ends" or "When a break ends" on, a run-out into a start shows that run-out's own end notification, as before. With both on, only the combined text shows. With the plan's switch on and the block-end switch off, the combined text still begins "Acme ended.".
+- Never an issue title, a meeting title or a note. It never asks for the permission: without it, items still start, and the panel row says what started.
 
 **Where the sounds come from.** They are the macOS system sounds in `/System/Library/Sounds`, played by name with `NSSound`. No sound file is in the repository, so no license is needed. The owner chose them. `AlertKind.soundName` in `Apps/Mac/AlertCenter.swift` records this.
 
@@ -1240,7 +1289,7 @@ How it works:
 
 **Permission.** It is asked at a start of a block or a break made while the compact panel is open, while macOS has not asked yet, and never at launch. The expanded panel counts as the panel. A start from the command bar or the right-click menu does not ask, because both close before the macOS question appears and it would come with no reason. A start that failed does not ask either. The question comes at the next start made in the panel, where the line below shows. This is the owner's decision on card 99. The limit he accepted: someone who starts only from the command bar or the menu, and never installs the hook, is never asked. Sounds still play, and nothing nags. Since card 53 an install of the hook in [Settings → Sessions](#sessions) that worked asks too, while macOS has not asked yet. A session alert never asks. This is the owner's decision on card 53. While the system prompt is open, the compact panel shows one line under the actions of a running block or break, and Settings → Sessions a line in its footer. After a refusal only the note in Settings → General remains. When it is allowed later in System Settings, the app picks it up at the next change of plan.
 
-**Settings → General** is a grouped form that starts with "Working hours" since card #133, a start and an end in 15-minute steps, 9:00 to 17:00 by default, kept as `workingHours.start` and `workingHours.end` on this Mac only until card #161 moves them into synced data ([Phase 6](decisions.md#phase-6-sync-the-iphone-app-and-live-activity)). Its explanation reads "The same on every day, for each workspace without working hours of its own." Then come four alert sections: When a block ends, When a break ends, When a focus interval ends, and 5 minutes before a block ends. Since card #134 "When a planned block is due" follows them, before the session sections. Each has a Notification switch and a "Sound (Name)" switch, and both are on by default. Two sections for the [session alerts](#what-card-53-builds) follow them since card 53, "When a session waits for you" and "When a session finishes". "When you're away from the Mac" follows those since card 59 ([its switches](#the-question-about-time-away)), and "Start at login" follows that since card 62 ([its switch](#start-at-login)). "Commands from outside" ends the form since card #139, after "Start at login" where that shows. The switches are stored in the defaults as `alert.<kind>.notification` and `alert.<kind>.sound`, such as `alert.focusEnd.notification`. When notifications are refused, a note says "Notifications are off for <app name>. Allow them in System Settings → Notifications." with an Open button, which only opens that pane. The version is the last row. The form is taller than the window and scrolls. The three sections that are on by default show without scrolling.
+**Settings → General** is a grouped form that starts with "Working hours" since card #133, a start and an end in 15-minute steps, 9:00 to 17:00 by default, kept as `workingHours.start` and `workingHours.end` on this Mac only until card #161 moves them into synced data ([Phase 6](decisions.md#phase-6-sync-the-iphone-app-and-live-activity)). Its explanation reads "The same on every day, for each workspace without working hours of its own." Then come four alert sections: When a block ends, When a break ends, When a focus interval ends, and 5 minutes before a block ends. Since card #134 "When a planned block is due" follows them, before the session sections. Since card #187 that section is named "When a planned block or break is due" and holds the picker "Start planned blocks" under its two switches, see [Start planned blocks](#start-planned-blocks). Each has a Notification switch and a "Sound (Name)" switch, and both are on by default. Two sections for the [session alerts](#what-card-53-builds) follow them since card 53, "When a session waits for you" and "When a session finishes". "When you're away from the Mac" follows those since card 59 ([its switches](#the-question-about-time-away)), and "Start at login" follows that since card 62 ([its switch](#start-at-login)). "Commands from outside" ends the form since card #139, after "Start at login" where that shows. The switches are stored in the defaults as `alert.<kind>.notification` and `alert.<kind>.sound`, such as `alert.focusEnd.notification`. When notifications are refused, a note says "Notifications are off for <app name>. Allow them in System Settings → Notifications." with an Open button, which only opens that pane. The version is the last row. The form is taller than the window and scrolls. The three sections that are on by default show without scrolling.
 
 **Without notifications** the timer and the sounds work, nothing is scheduled, and Settings shows the way back. The badge and the needs-you strip work too.
 
