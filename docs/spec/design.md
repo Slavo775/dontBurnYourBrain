@@ -14,7 +14,7 @@ Acme, Globex, Personal and the issue keys are sample data. Users create their ow
 - One strong color per screen: the color of the workspace. Everything else stays neutral.
 - Time left is the largest thing on screen. Seconds are small on purpose.
 - Light and dark from the first screen.
-- The app only asks. It never starts a timer, sends a worklog or changes another tool's settings by itself. For a project whose time is not tracked, it does not even ask. A command the user sends on purpose, through a door from outside that they switched on in Settings, counts as their own click. So does a planned block or break that starts at its time while the user is present, once they chose that in Settings, see rule 10 in `CLAUDE.md` and [Start planned blocks](#start-planned-blocks).
+- The app only asks. It never starts a timer, sends a worklog or changes another tool's settings by itself. For a project whose time is not tracked, it does not even ask. A command the user sends on purpose, through a door from outside that they switched on in Settings, counts as their own click. So does a planned block or break that starts at its time, once they chose that in Settings, see rule 10 in `CLAUDE.md` and [Start planned blocks](#start-planned-blocks).
 
 ## The four surfaces
 
@@ -223,8 +223,8 @@ What card #187 builds, the owner's decisions of 12 Dec 2026. The rule is `AutoSt
   - **At their time.** Every planned item starts at its time, also with nothing running.
   - The note under the picker reads "Starts only what you planned, and never a block while you're away. Undo lasts 5 minutes." VoiceOver reads the picker by its name.
 - **When an item starts.**
-  - While he is present, at the plan's moment: the planned start, the moment the block or break before runs out, or the end of a counted meeting that held it. So blocks that touch also touch in the entries.
-  - After time away, at his first input. A wake with no input, such as a dark wake, starts nothing. The app's launch counts as a return.
+  - A block, while he is present, at the plan's moment: the planned start, the moment the block or break before runs out, or the end of a counted meeting that held it. So blocks that touch also touch in the entries.
+  - A block, after time away, at his first input. A wake with no input, such as a dark wake, starts nothing. The app's launch counts as a return.
   - The length follows card #184's rule ([A late start after a pause](#a-late-start-after-a-pause)) at the real start, so the block ends at its planned end.
   - A return after the item's planned end starts nothing.
 - **Presence.** He is away when any of these holds: he has been idle for the time-away threshold of card #59, even with the question about time away switched off; the screen is locked; the Mac sleeps. Idle is the system's time since the last input. Presence reads no key and no screen.
