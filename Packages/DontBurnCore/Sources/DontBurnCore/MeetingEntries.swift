@@ -20,14 +20,22 @@ public enum MeetingEntryError: Error, Equatable, Sendable {
 }
 
 public extension TimerEngine {
+    /// The shortest piece, in seconds, that taking a meeting leaves as an
+    /// entry of its own, as a split by hand keeps at least a minute. A
+    /// shorter piece of work outside the meeting joins the meeting entry,
+    /// shorter work inside it stays work, and a shorter stretch with no
+    /// entry stays empty. See ``take(_:in:at:)``.
+    internal static let shortestPieceSeconds: TimeInterval = 60
+
     /// Whether `meeting` can become meeting entries at `now`: it is over, no
     /// entry carries it, and some of its time is a block's work or holds no
-    /// entry at all. Today marks such a meeting as not tracked. Call it
-    /// after ``settle(at:)``.
+    /// entry, either for at least ``shortestPieceSeconds``. Today marks such
+    /// a meeting as not tracked. Call it after ``settle(at:)``.
     ///
     /// Pass only a meeting that counts, such as one of ``MeetingDay/meetings``.
-    /// One whose whole time is meeting entries, breaks or entries typed by
-    /// hand is not offered.
+    /// One whose whole time is meeting entries, breaks, entries typed by
+    /// hand, or a block's work or stretches with no entry each shorter than
+    /// that, is not offered.
     func offers(_ meeting: CalendarEvent, at now: Date) throws -> Bool {
         guard meeting.end <= now, try !isTaken(meeting) else { return false }
         let time = try time(of: meeting, at: now)
@@ -62,11 +70,18 @@ public extension TimerEngine {
     ///
     /// A block's work inside its hours becomes a meeting entry inside that
     /// block, and the work before and after it stays, so the block's end does
-    /// not move and a running entry runs on after it. In a block of that
-    /// workspace, or with none, the entry keeps the block's project and the
-    /// work's issue. In another, it has neither. Time that holds no entry
-    /// becomes a meeting entry with no block, in that workspace, or with none
-    /// in the workspace of the first block that worked during the meeting.
+    /// not move and a running entry runs on after it. A work entry inside its
+    /// hours for less than ``shortestPieceSeconds`` is not split and stays
+    /// work, so it leaves no meeting entry that short. A piece of done work
+    /// before or after the meeting shorter than ``shortestPieceSeconds`` is
+    /// not kept on its own but joins the meeting entry, so no time is lost
+    /// and no sliver is left. The running entry's work after the meeting is
+    /// never joined. In a block of that workspace, or with none, the entry
+    /// keeps the block's project and the work's issue. In another, it has
+    /// neither. Time that holds no entry for at least
+    /// ``shortestPieceSeconds`` becomes a meeting entry with no block, in that
+    /// workspace, or with none in the workspace of the first block whose
+    /// work during the meeting is taken. A shorter such stretch stays empty.
     /// Breaks, entries typed by hand and other meeting entries stay as they
     /// are. Each entry made has the source calendar, the title as its note,
     /// and the meeting's key, so it is never offered again.
@@ -97,16 +112,18 @@ public extension TimerEngine {
     }
 
     /// Whether the panel may ask about `meeting` at `now`: it is over, no
-    /// entry carries it, and a block's work ran during it. Call it after
-    /// ``settle(at:)``.
+    /// entry carries it, and a block's work ran during it for at least
+    /// ``shortestPieceSeconds``. Call it after ``settle(at:)``.
     internal func isWorked(_ meeting: CalendarEvent, at now: Date) throws -> Bool {
         guard meeting.end <= now, try !isTaken(meeting) else { return false }
         return try !time(of: meeting, at: now).work.isEmpty
     }
 
-    /// The timer's work entries in blocks that ran during `meeting`, by
-    /// start, and the stretches of its hours that hold no entry at all, each
-    /// running entry counted up to `now`.
+    /// The timer's work entries in blocks that ran during `meeting` for at
+    /// least ``shortestPieceSeconds``, by start, and the stretches of its
+    /// hours that hold no entry at all for at least as long, each running
+    /// entry counted up to `now`. Shorter work stays work, and a shorter
+    /// stretch was never tracked, so leaving either out loses nothing.
     private func time(of meeting: CalendarEvent, at now: Date) throws -> (work: [TimeEntry], empty: [DateInterval]) {
         let start = meeting.start
         let end = meeting.end
@@ -133,18 +150,26 @@ public extension TimerEngine {
         }
         let work = entries.filter { entry in
             entry.kind == .work && entry.source == .timer && entry.block != nil
-                && min(entry.end ?? now, end) > max(entry.start, start)
+                && min(entry.end ?? now, end).timeIntervalSince(max(entry.start, start)) >= Self.shortestPieceSeconds
         }
-        return (work, empty)
+        return (work, empty.filter { $0.duration >= Self.shortestPieceSeconds })
     }
 
     /// Makes the part of the block's work `entry` inside `meeting`'s hours a
-    /// meeting entry in its block, as ``take(_:in:at:)`` says.
+    /// meeting entry in its block, as ``take(_:in:at:)`` says. A piece left
+    /// before the meeting, or after it when `entry` has an end, that is
+    /// shorter than ``shortestPieceSeconds`` becomes part of the meeting entry.
     private func split(_ entry: TimeEntry, for meeting: CalendarEvent, in workspace: Workspace?) throws {
         guard let block = entry.block else { return }
-        let start = max(entry.start, meeting.start)
-        let end = min(entry.end ?? meeting.end, meeting.end)
         let rest = entry.end
+        var start = max(entry.start, meeting.start)
+        var end = min(rest ?? meeting.end, meeting.end)
+        if start.timeIntervalSince(entry.start) < Self.shortestPieceSeconds {
+            start = entry.start
+        }
+        if let rest, rest.timeIntervalSince(end) < Self.shortestPieceSeconds {
+            end = rest
+        }
         guard end > start else { return }
         // The work after the meeting first, so it keeps the issue the entry has now.
         if rest.map({ $0 > end }) ?? true {
