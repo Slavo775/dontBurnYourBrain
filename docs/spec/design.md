@@ -345,14 +345,13 @@ What card #177 builds. These are the owner's decisions on card #177, 10 Dec, see
   - The custom block form has a "Note" row, the last one, so the rows above keep their places. It is drawn like the other rows, with the field at the right.
   - "Break for" has an optional note, see [A break with nothing running](#a-break-with-nothing-running).
   - The entry sheet's Note row is as before.
-- **What a note does.** A block started with a note, from the custom block form or from the plan, keeps it, and each work entry it opens starts with it, as card #173 sets. The work entry after a break starts with the block's note again. A break started inside a running block takes the note given to "Break for". A note survives start, pause, switch and end.
+- **What a note does.** A block started with a note, from the custom block form or from the plan, keeps it, and each work entry it opens starts with it, as card #173 sets. The work entry after a break starts with the block's note again. A split by time away or a taken meeting continues the same entry (card #195): its new work part keeps the entry's own note, as edited or emptied, never the block's. The block's note is copied only at a start, a resume or a switch. A break started inside a running block takes the note given to "Break for". A note survives start, pause, switch and end.
 - **Where a note shows.** On [Today's timeline](#the-timeline-in-today), in the day's list as the entry's Note column, in a past day, in the panel's header for a break with nothing running, and to VoiceOver everywhere. A long note never makes an item taller than its time: it is cut, and hover and VoiceOver give the whole note.
 - **With no note,** nothing changes in how an item looks.
 - **Time review** offers the notes of an issue's work entries as the worklog comment, see [Time review: the hours are yours to change](#time-review-the-hours-are-yours-to-change).
 - **Out of scope.** A checklist of tasks. A note on a meeting from the calendar: its title stays its title, and the timeline draws no note on a meeting.
 - **Known limits, open on the Backlog.**
   - Card #194: in the day's list, an older note with several lines shows only its first line, VoiceOver reads its raw line break, and there is no hover. A note saved since card #177 is one line.
-  - Card #195: a split made by time away or a meeting answer gives the new work part the block's note, not the note the entry was edited to.
   - Card #196: at 601 pt, three lanes squeeze the meeting suggestions.
   - Card #193: card #175 puts the day's planned items in the list as rows. Until its follow-up applies the one-line rule, those rows show a block's raw note. Without card #175, the list holds entries only, and shows each entry's note in its Note column, cut by the column.
 
