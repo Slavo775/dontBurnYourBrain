@@ -14,12 +14,21 @@ import SwiftUI
 ///
 /// When the time away overlaps a meeting that counts and is not taken, the
 /// question names it and lists Meeting first, and Meeting takes it. With no
-/// calendar it asks as before.
+/// calendar it asks as before. The answers sit two by two when the panel
+/// would pass its cap, see ``PanelFit``.
 struct AwayQuestionView: View {
     let away: TimeAway
     let countdown: Countdown
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+    @Environment(\.panelFit) private var fit
+
+    /// An answer: its word, what it does, and the answer itself.
+    private struct Answer {
+        let title: LocalizedStringKey
+        let effect: LocalizedStringKey
+        let answer: AwayAnswer
+    }
 
     var body: some View {
         let meeting = meeting
@@ -39,20 +48,27 @@ struct AwayQuestionView: View {
             .accessibilityLabel("Away for \(spokenLength). \(line(meeting))")
             .accessibilityAddTraits(.isHeader)
 
-            if meeting != nil {
-                row("Meeting", effect: "becomes a meeting", answer: .meeting, meeting: meeting)
+            let answers = answers(meeting)
+            PanelRows(count: answers.count, inPairs: fit.pairsAnswers) { position in
+                let answer = answers[position]
+                row(answer.title, effect: answer.effect, answer: answer.answer, meeting: meeting)
             }
-            row("Work", effect: "nothing changes", answer: .work, meeting: meeting)
-            if meeting == nil {
-                row("Meeting", effect: "becomes a meeting", answer: .meeting, meeting: nil)
-            }
-            row("Break", effect: "becomes a break", answer: .break, meeting: meeting)
-            row("Discard", effect: "cut out like a pause", answer: .discard, meeting: meeting)
+            .panelRows(\.answers, count: answers.count, height: QuestionRow.height, spacing: 8)
         }
         .padding(.bottom, 16)
         .overlay(alignment: .bottom) {
             Color.line.frame(height: 1)
         }
+    }
+
+    /// The four answers, Meeting first when the time away overlaps `meeting`.
+    private func answers(_ meeting: CalendarEvent?) -> [Answer] {
+        let work = Answer(title: "Work", effect: "nothing changes", answer: .work)
+        let asMeeting = Answer(title: "Meeting", effect: "becomes a meeting", answer: .meeting)
+        return (meeting == nil ? [work, asMeeting] : [asMeeting, work]) + [
+            Answer(title: "Break", effect: "becomes a break", answer: .break),
+            Answer(title: "Discard", effect: "cut out like a pause", answer: .discard),
+        ]
     }
 
     /// The meeting the time away overlaps, or `nil` with none, or once the
@@ -96,6 +112,9 @@ struct AwayQuestionView: View {
 /// One answer to a question in the panel: its word, and what it does to the
 /// entries, muted, at the row's end. Outlined, with no key.
 struct QuestionRow: View {
+    /// How tall it is: an outlined ``StartRow``.
+    static let height: CGFloat = 44
+
     let title: LocalizedStringKey
     let effect: LocalizedStringKey
     let action: () -> Void

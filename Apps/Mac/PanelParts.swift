@@ -215,6 +215,24 @@ private struct StripSurface: ViewModifier {
 final class KeyPanel: NSPanel {
     var onKey: ((NSEvent) -> Bool)?
 
+    /// A panel that floats over every app, in every Space and over full
+    /// screen, with its own background, and never makes the app active.
+    static func floating() -> KeyPanel {
+        let panel = KeyPanel(
+            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
+        )
+        panel.isFloatingPanel = true
+        panel.level = .popUpMenu
+        // The app is never active, so a panel that hides on deactivation would never show.
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
+        return panel
+    }
+
     override var canBecomeKey: Bool {
         true
     }

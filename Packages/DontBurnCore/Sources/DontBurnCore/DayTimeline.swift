@@ -230,6 +230,15 @@ public extension DayTimeline {
             }
         }
 
+        /// The planned block or break, or `nil` for a meeting or the running block.
+        public var plannedItem: PlannedItem? {
+            switch self {
+            case .item: nil
+            case let .planned(block): .block(block)
+            case let .plannedBreak(plannedBreak): .plannedBreak(plannedBreak)
+            }
+        }
+
         /// Unique on the day.
         public var id: String {
             switch self {

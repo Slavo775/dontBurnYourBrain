@@ -7,92 +7,99 @@ import SwiftUI
 ///
 /// Titled "Switch to", with Back, while a block or a break runs, and "Nothing
 /// running", with the planned block above, and "Custom block" and "Take a
-/// break" below, while nothing runs. With
-/// nothing running and more than nine workspaces the rows scroll; the first nine fit.
+/// break" below, while nothing runs. The title and the planned block are the
+/// top, see ``PanelSection``, and the rows the middle, which scrolls under the
+/// panel's cap. In the expanded panel the workspaces may sit two by two, see ``PanelFit``.
 struct WorkspaceList: View {
     let title: LocalizedStringKey
     let countdown: Countdown
     let navigation: PanelNavigation
+    let section: PanelSection
+
+    @Environment(\.panelFit) private var fit
+
+    /// How tall a workspace's row is, and the room between two, before they sit two by two.
+    static let rowHeight: CGFloat = 56
+    static let spacing: CGFloat = 8
 
     var body: some View {
         let isSwitching = countdown.panel != nil
-        PanelTitle(title) {
-            if !isSwitching {
-                FreeTimeLine(now: countdown.now, dayOff: countdown.dayOff)
+        switch section {
+        case .top:
+            PanelTitle(title) {
+                if !isSwitching {
+                    FreeTimeLine(now: countdown.now, dayOff: countdown.dayOff)
+                }
+            } trailing: {
+                if isSwitching {
+                    PanelBackButton { navigation.page = .main }
+                } else {
+                    ExpandButton(navigation: navigation)
+                }
             }
-        } trailing: {
-            if isSwitching {
-                PanelBackButton { navigation.page = .main }
-            } else {
-                ExpandButton(navigation: navigation)
-            }
-        }
-
-        // The planned block, above the rows and outside their scrolling. Only while nothing runs.
-        PanelPlanLine(countdown: countdown, navigation: navigation)
-
-        let workspaces = countdown.workspaces
-        let rows = VStack(spacing: 8) {
-            ForEach(Array(workspaces.enumerated()), id: \.element.id) { position, workspace in
-                let off = countdown.dayOff.off(workspace.id)
-                // Hatched while a start asks first. Time off later today only says so.
-                let isOff = off?.asksBeforeStart == true
-                Button {
-                    navigation.start(workspace, with: countdown)
-                } label: {
-                    StartRow(
-                        key: WorkspaceRoster.quickStartKey(at: position).map { "\($0)" },
-                        hatching: isOff ? workspace.color : nil,
-                    ) {
-                        WorkspaceDot(color: workspace.color, isOutlined: isOff)
-                        VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: 4) {
-                                Text(workspace.name.shownName)
-                                    .fontWeight(.semibold)
-                                    .lineLimit(1)
-                                if !isOff {
-                                    Text(blockLength(workspace.defaultBlockMinutes))
-                                        .foregroundStyle(Color.muted)
-                                        .fixedSize()
-                                }
-                            }
-                            if let off {
-                                Text(outOfOfficeText(off))
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(Color.muted)
-                                    .lineLimit(1)
-                            }
+            // The planned block, above the rows and outside their scrolling. Only while nothing runs.
+            PanelPlanLine(countdown: countdown, navigation: navigation)
+        case .middle:
+            VStack(spacing: Self.spacing) {
+                let workspaces = countdown.workspaces
+                PanelRows(count: workspaces.count, inPairs: fit.pairsWorkspaces, spacing: Self.spacing) { position in
+                    row(workspaces[position], at: position)
+                }
+                .panelRows(\.workspaces, count: workspaces.count, height: Self.rowHeight, spacing: Self.spacing)
+                if !isSwitching, !workspaces.isEmpty {
+                    Button {
+                        navigation.openCustomBlock(workspaces)
+                    } label: {
+                        StartRow(key: "⌘N", isGhost: true) {
+                            Text("Custom block")
+                                .fontWeight(.semibold)
                         }
                     }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+                if !isSwitching, countdown.hasStore {
+                    TakeABreakRow(navigation: navigation)
+                }
             }
-            if !isSwitching, !workspaces.isEmpty {
-                Button {
-                    navigation.openCustomBlock(workspaces)
-                } label: {
-                    StartRow(key: "⌘N", isGhost: true) {
-                        Text("Custom block")
+        case .bottom:
+            EmptyView()
+        }
+    }
+
+    /// The row of `workspace`, the list's `position`th, with its number key.
+    private func row(_ workspace: Workspace, at position: Int) -> some View {
+        let off = countdown.dayOff.off(workspace.id)
+        // Hatched while a start asks first. Time off later today only says so.
+        let isOff = off?.asksBeforeStart == true
+        return Button {
+            navigation.start(workspace, with: countdown)
+        } label: {
+            StartRow(
+                key: WorkspaceRoster.quickStartKey(at: position).map { "\($0)" },
+                hatching: isOff ? workspace.color : nil,
+            ) {
+                WorkspaceDot(color: workspace.color, isOutlined: isOff)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 4) {
+                        Text(workspace.name.shownName)
                             .fontWeight(.semibold)
+                            .lineLimit(1)
+                        if !isOff {
+                            Text(blockLength(workspace.defaultBlockMinutes))
+                                .foregroundStyle(Color.muted)
+                                .fixedSize()
+                        }
+                    }
+                    if let off {
+                        Text(outOfOfficeText(off))
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.muted)
+                            .lineLimit(1)
                     }
                 }
-                .buttonStyle(.plain)
-            }
-            if !isSwitching, countdown.hasStore {
-                TakeABreakRow(navigation: navigation)
             }
         }
-
-        if !isSwitching, workspaces.count > WorkspaceRoster.quickStartKeyCount {
-            // Nine rows of 56 pt and their gaps: the first nine fit, the rest
-            // scroll. "Switch to" never scrolls, as design.md says.
-            ScrollView {
-                rows
-            }
-            .frame(height: 9 * 56 + 8 * 8)
-        } else {
-            rows
-        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -144,6 +151,7 @@ struct StartRow<Content: View>: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        // The panel's fit counts on these, see ``WorkspaceList/rowHeight`` and ``QuestionRow/height``.
         .frame(maxWidth: .infinity, minHeight: isGhost ? 44 : 56)
         .background(isGhost || hatching != nil ? Color.clear : Color.sunken, in: .rect(cornerRadius: 12))
         .background {
@@ -191,17 +199,33 @@ struct KeyCap: View {
 /// Without a tracked project in the workspace, or without any preset, that row is left out. The
 /// issue opens on the one of the project's session that waits or works, and a click on it opens
 /// the picker. Return starts, Escape goes back to the list: the panel's keys, as ``CustomBlockKey`` says.
+/// The title is the top and Start the bottom, see ``PanelSection``, so Start
+/// stays in view while the rows scroll under the panel's cap.
 struct CustomBlockForm: View {
     let countdown: Countdown
     @Bindable var navigation: PanelNavigation
     /// The sessions, whose issues and trackers the issue picker offers.
     let sessions: SessionColumn
+    let section: PanelSection
 
     var body: some View {
-        PanelTitle("Custom block") {
-            PanelBackButton { navigation.page = .main }
+        switch section {
+        case .top:
+            PanelTitle("Custom block") {
+                PanelBackButton { navigation.page = .main }
+            }
+        case .middle:
+            rows
+        case .bottom:
+            Button("Start") {
+                navigation.startCustomBlock(with: countdown)
+            }
+            .buttonStyle(PanelWideButtonStyle())
+            .disabled(navigation.customWorkspace == nil)
         }
+    }
 
+    private var rows: some View {
         VStack(spacing: 8) {
             StartRow(key: nil) {
                 Text("Workspace")
@@ -287,12 +311,6 @@ struct CustomBlockForm: View {
             }
             MeetingNote(now: countdown.now, minutes: navigation.customMinutes, dayOff: countdown.dayOff)
         }
-
-        Button("Start") {
-            navigation.startCustomBlock(with: countdown)
-        }
-        .buttonStyle(PanelWideButtonStyle())
-        .disabled(navigation.customWorkspace == nil)
     }
 
     /// The project, whose choice also chooses the issue the form opens on.
@@ -302,29 +320,37 @@ struct CustomBlockForm: View {
 }
 
 /// With a store but no workspace: says so, and leads to Settings. A break
-/// needs no workspace, so "Take a break" is offered here too.
+/// needs no workspace, so "Take a break" is offered here too. The title is
+/// the top, and the rest the middle, see ``PanelSection``.
 struct NoWorkspaces: View {
     let navigation: PanelNavigation
+    let section: PanelSection
 
     var body: some View {
-        PanelTitle("Nothing running") {
-            ExpandButton(navigation: navigation)
+        switch section {
+        case .top:
+            PanelTitle("Nothing running") {
+                ExpandButton(navigation: navigation)
+            }
+        case .middle:
+            // The prototype's note, as in its "Day off" panel.
+            VStack(alignment: .leading, spacing: 2) {
+                Text("No workspaces yet")
+                    .fontWeight(.semibold)
+                Text("Add a workspace in Settings to start a block.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.muted)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.sunken, in: .rect(cornerRadius: 12))
+            TakeABreakRow(navigation: navigation)
+            OpenSettingsButton()
+                .buttonStyle(PanelWideButtonStyle())
+        case .bottom:
+            EmptyView()
         }
-        // The prototype's note, as in its "Day off" panel.
-        VStack(alignment: .leading, spacing: 2) {
-            Text("No workspaces yet")
-                .fontWeight(.semibold)
-            Text("Add a workspace in Settings to start a block.")
-                .font(.system(size: 12))
-                .foregroundStyle(Color.muted)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.sunken, in: .rect(cornerRadius: 12))
-        TakeABreakRow(navigation: navigation)
-        OpenSettingsButton()
-            .buttonStyle(PanelWideButtonStyle())
     }
 }
 

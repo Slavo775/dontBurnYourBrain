@@ -1,0 +1,231 @@
+import DontBurnCore
+import SwiftUI
+
+// How the panel fits under its cap, see ``PanelFit``: each page draws a top
+// and a bottom that stay in place, and a middle that scrolls once the panel
+// would still pass its cap after the steps. With room for everything the
+// panel is as it was, with no scroll area to see.
+
+/// Which part of a panel page a view draws, see ``FittedColumn``.
+enum PanelSection {
+    /// The top, which stays in place: the question, the title or the
+    /// header, the countdown and the actions, and the plan line.
+    case top
+    /// The middle, which scrolls once the panel would pass its cap.
+    case middle
+    /// The bottom, which stays in place, such as the custom block form's Start.
+    case bottom
+}
+
+@MainActor
+extension PanelFit {
+    /// The screen height `-DontBurnPanelMaxHeight <points>` stands in for, or `nil`.
+    private static let heightStandIn = DontBurnApp.launchArgument("DontBurnPanelMaxHeight")
+        .flatMap(PanelHeightStandIn.height(from:))
+
+    /// The most the panel may be tall on `screen`, or else the main screen,
+    /// see ``cap(visibleHeight:standIn:)``, or no cap without a screen.
+    static func cap(on screen: NSScreen?) -> CGFloat {
+        guard let visible = (screen ?? NSScreen.main)?.visibleFrame else { return .infinity }
+        return cap(visibleHeight: visible.height, standIn: heightStandIn)
+    }
+}
+
+extension EnvironmentValues {
+    /// The steps the panel takes to fit under its cap, none by default.
+    @Entry var panelFit = PanelFit()
+}
+
+/// A panel's column under its cap: the top, the middle in one scroll view,
+/// and the bottom, 20 pt apart as the panel's parts are. Under the cap only
+/// the middle gives way. With no middle there is no scroll view at all. It
+/// measures itself and the lists that report themselves with
+/// ``SwiftUI/View/panelRows(_:count:height:spacing:)``, and hands their
+/// ``PanelFit`` down through the environment.
+struct FittedColumn<Top: View, Middle: View, Bottom: View>: View {
+    /// The most height the column may take.
+    let room: CGFloat
+    /// Whether the middle scrolls. The issue picker's list scrolls by
+    /// itself, so it gives way with no scroll view around it.
+    var scrolls = true
+    /// Whether the workspaces may sit two by two and "Today" may show fewer
+    /// rows: in the expanded panel only.
+    var isExpanded = false
+    /// The `id` of the middle's row to keep in view, such as the
+    /// preselected length in "Break for", which Return starts, or `nil`.
+    var shownRow: AnyHashable?
+    @ViewBuilder let top: Top
+    @ViewBuilder let middle: Middle
+    @ViewBuilder let bottom: Bottom
+
+    /// The column's height as drawn.
+    @State private var height: CGFloat = 0
+    @State private var parts = PanelParts()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            // Each in place at its full height, so only the middle gives way.
+            Group(subviews: top) { views in
+                ForEach(views) { $0.fixedSize(horizontal: false, vertical: true) }
+            }
+            // With no middle, nothing at all, so no gap either.
+            Group(subviews: middle) { views in
+                if !views.isEmpty, scrolls {
+                    scrolling(views)
+                } else if !views.isEmpty {
+                    VStack(alignment: .leading, spacing: 20) { views }
+                }
+            }
+            Group(subviews: bottom) { views in
+                ForEach(views) { $0.fixedSize(horizontal: false, vertical: true) }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .onPreferenceChange(PanelParts.self) { parts = $0 }
+        .environment(\.panelFit, fit)
+    }
+
+    /// The middle in one scroll view that is as tall as its rows while they
+    /// fit, with no bounce then, and measured for the steps.
+    private func scrolling(_ views: SubviewsCollection) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) { views }
+                    .background {
+                        GeometryReader {
+                            Color.clear.preference(key: PanelParts.self, value: .init(rows: $0.size.height))
+                        }
+                    }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .background {
+                GeometryReader { Color.clear.preference(key: PanelParts.self, value: .init(viewport: $0.size.height)) }
+            }
+            .onChange(of: shownRow, initial: true) {
+                if let shownRow {
+                    proxy.scrollTo(shownRow)
+                }
+            }
+        }
+    }
+
+    /// The steps, from the column's height with nothing scrolled.
+    private var fit: PanelFit {
+        let scrolled = (parts.rows ?? 0) - (parts.viewport ?? 0)
+        return PanelFit(
+            room: room, height: height + scrolled, answers: parts.answers,
+            workspaces: isExpanded ? parts.workspaces : nil, today: isExpanded ? parts.today : nil,
+            moreHeight: PanelTodayList.rowHeight,
+        )
+    }
+}
+
+/// What a ``FittedColumn`` measures in itself: the lists the steps can make
+/// shorter, as each reports itself, and its scroll view and the rows in it.
+/// A part that is not drawn is `nil`.
+struct PanelParts: PreferenceKey, Equatable {
+    /// The answers about time away.
+    var answers: PanelFit.Rows?
+    /// The workspace rows.
+    var workspaces: PanelFit.Rows?
+    /// The rows of "Today".
+    var today: PanelFit.Rows?
+    /// The height of the scroll view.
+    var viewport: CGFloat?
+    /// The height of the rows in the scroll view.
+    var rows: CGFloat?
+
+    static let defaultValue = PanelParts()
+
+    static func reduce(value: inout PanelParts, nextValue: () -> PanelParts) {
+        let next = nextValue()
+        value.answers = next.answers ?? value.answers
+        value.workspaces = next.workspaces ?? value.workspaces
+        value.today = next.today ?? value.today
+        value.viewport = next.viewport ?? value.viewport
+        value.rows = next.rows ?? value.rows
+    }
+}
+
+extension View {
+    /// Reports this list to its ``FittedColumn`` as `part`: `count` items,
+    /// in rows `height` tall and `spacing` apart with room for everything,
+    /// and the height it is drawn at now.
+    func panelRows(
+        _ part: WritableKeyPath<PanelParts, PanelFit.Rows?>, count: Int, height: CGFloat, spacing: CGFloat,
+    ) -> some View {
+        background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: PanelParts.self, value: {
+                    var parts = PanelParts()
+                    parts[keyPath: part] = PanelFit.Rows(
+                        count: count, height: height, spacing: spacing, drawn: proxy.size.height,
+                    )
+                    return parts
+                }())
+            }
+        }
+    }
+}
+
+/// `count` rows, one per line, or two by two, line by line, so VoiceOver
+/// reads them in the same order either way. An odd last row keeps half the width.
+struct PanelRows<Row: View>: View {
+    let count: Int
+    var inPairs = false
+    var spacing: CGFloat = 8
+    @ViewBuilder let row: (Int) -> Row
+
+    var body: some View {
+        VStack(spacing: spacing) {
+            if inPairs {
+                ForEach(Array(stride(from: 0, to: count, by: 2)), id: \.self) { first in
+                    HStack(spacing: spacing) {
+                        row(first)
+                        if first + 1 < count {
+                            row(first + 1)
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+                        }
+                    }
+                }
+            } else {
+                ForEach(0 ..< count, id: \.self) { row($0) }
+            }
+        }
+    }
+}
+
+/// A column at least `minimum` tall, never taller than its content beyond
+/// that, nor than `maximum`, at the top, whatever room it is offered. So its
+/// least, ideal and most heights are one, and a window around it follows
+/// the content both ways: a scroll view or a frame that may grow would keep
+/// the window at its tallest after a page shrinks, and one that may shrink
+/// would keep it at its shortest after a page grows. As the expanded panel's
+/// timer column, its scroll view neither stretches nor passes the cap.
+struct ColumnHeight: Layout {
+    var minimum: CGFloat = 0
+    var maximum = CGFloat.infinity
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        guard let column = subviews.first else { return .zero }
+        let ideal = column.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: ideal.width, height: min(max(ideal.height, minimum), maximum))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        guard let column = subviews.first else { return }
+        let ideal = column.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+        column.place(
+            at: bounds.origin, anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: min(ideal.height, bounds.height)),
+        )
+    }
+}
+
+extension View {
+    /// The panel at its content's height, at most `cap`, see ``ColumnHeight``.
+    func panelHeight(atMost cap: CGFloat) -> some View {
+        ColumnHeight(maximum: cap) { self }
+    }
+}

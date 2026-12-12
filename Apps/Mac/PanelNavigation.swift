@@ -46,6 +46,10 @@ final class PanelNavigation {
     /// panel was refused, so the panel says it is no longer planned.
     private(set) var planStartFailed = false
 
+    /// The most height the panel may take, see ``PanelFit/cap(visibleHeight:standIn:)``.
+    /// Read again each time the panel opens or fits, as it may open on another screen.
+    var heightCap = CGFloat.infinity
+
     /// Whether the panel is wide, with the sessions beside the block. It stays
     /// so until it is collapsed, also while the panel is closed.
     var isExpanded = false {
@@ -103,6 +107,12 @@ final class PanelNavigation {
     @ObservationIgnored private var takeIssue: ((Issue?) -> Void)?
     /// Opens the current issue's address, an `https` one, in the browser.
     @ObservationIgnored private var openAddress: ((URL) -> Void)?
+
+    /// The `id` of the row the page keeps in view, the one Return starts
+    /// in its scrolled part: the preselected length in "Break for", or `nil`.
+    func shownRow(_ countdown: Countdown) -> AnyHashable? {
+        page == .breakLength ? AnyHashable(countdown.breakMinutes) : nil
+    }
 
     /// Opens the custom block form with the first of `workspaces` chosen,
     /// from "Start a block anyway" when `anyway`.

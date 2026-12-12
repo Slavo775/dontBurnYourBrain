@@ -31,22 +31,12 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     private var openedSinceFocusStart = false
 
     private lazy var panel: KeyPanel = {
-        let panel = KeyPanel(
-            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
-        )
-        panel.isFloatingPanel = true
-        panel.level = .popUpMenu
-        // The app is never active, so a panel that hides on deactivation would never show.
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = true
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
+        let panel = KeyPanel.floating()
         panel.contentView = NSHostingView(rootView: PanelView(
             countdown: countdown, sessions: sessions, needsYou: needsYou, navigation: navigation, settings: settings,
-            calendars: calendars,
-        ) { [weak self] in self?.openWindow() })
+            calendars: calendars, openWindow: { [weak self] in self?.openWindow() },
+            openToday: { [weak self] in self?.openWindow(onToday: true) },
+        ))
         panel.delegate = self
         // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open. Then every key while
         // the block's or the custom block's issue picker shows or the question before a start, and the plan's Return.
@@ -159,9 +149,9 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         updateSessions()
     }
 
-    private func openWindow() {
+    private func openWindow(onToday: Bool = false) {
         closePanel()
-        mainWindow.show()
+        mainWindow.show(onToday: onToday)
     }
 
     /// While a block runs: P pauses and resumes, B opens "Break for" while working, starts a planned
@@ -355,10 +345,12 @@ private extension StatusItemController {
         sessions.isShown = countdown.isPanelOpen && navigation.isExpanded
     }
 
-    /// Sizes the panel to its content. Widening only raises it to the wide
-    /// panel's least height, so a taller left column, such as one with
-    /// today's meetings, would run under the footer.
+    /// Sizes the panel to its content, at most its cap on the item's screen,
+    /// read again each time, as it may open on another screen. Widening only
+    /// raises it to the wide panel's least height, so a taller left column,
+    /// such as one with today's meetings, would run under the footer.
     func fitPanel() {
+        navigation.heightCap = PanelFit.cap(on: statusItem.button?.window?.screen)
         if let content = panel.contentView {
             panel.setContentSize(content.fittingSize)
         }

@@ -3,19 +3,28 @@ import SwiftData
 import SwiftUI
 
 /// The compact panel: the timer, the needs-you strip on the main page while
-/// a session waits, and today's tracked time below them.
+/// a session waits, and today's tracked time below them. At most as tall as
+/// its cap: the needs-you strip scrolls with the page's middle, and the
+/// footer stays at the bottom.
 struct CompactPanelView: View {
     let countdown: Countdown
     let navigation: PanelNavigation
     let needsYou: NeedsYou
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            TimerPart(countdown: countdown, navigation: navigation, sessions: needsYou.column)
+        FittedColumn(
+            room: navigation.heightCap - 40, scrolls: navigation.page != .issue,
+            shownRow: navigation.shownRow(countdown),
+        ) {
+            TimerPart(countdown: countdown, navigation: navigation, sessions: needsYou.column, section: .top)
+        } middle: {
+            TimerPart(countdown: countdown, navigation: navigation, sessions: needsYou.column, section: .middle)
             // Under the actions, so they keep their places. The expanded panel lists the sessions instead.
             if navigation.page == .main, !needsYou.rows.isEmpty {
                 NeedsYouStrip(needsYou: needsYou, navigation: navigation)
             }
+        } bottom: {
+            TimerPart(countdown: countdown, navigation: navigation, sessions: needsYou.column, section: .bottom)
             if let tracked = countdown.panel?.trackedToday ?? countdown.trackedToday {
                 PanelFooter(tracked: tracked, countdown: countdown)
             }
@@ -23,6 +32,7 @@ struct CompactPanelView: View {
         .padding(20)
         .frame(width: 328, alignment: .leading)
         .panelSurface()
+        .panelHeight(atMost: navigation.heightCap)
     }
 }
 
@@ -31,48 +41,56 @@ struct CompactPanelView: View {
 /// question before a start for a workspace that is off, or, when nothing
 /// runs, the quick start list, or the day off, and the custom block form. A
 /// question about time away, or else one about a meeting, waits above the
-/// main page. The compact panel's content, and the expanded panel's left column.
+/// main page. The compact panel's content, and the expanded panel's left
+/// column, each `section` of it in its place, see ``FittedColumn``.
 struct TimerPart: View {
     let countdown: Countdown
     let navigation: PanelNavigation
     /// The sessions, whose issues and trackers the issue picker offers.
     let sessions: SessionColumn
+    let section: PanelSection
 
     var body: some View {
-        if navigation.page == .main, let away = countdown.away?.timeAway {
-            // At the top, where he looks first when he opens the panel.
-            AwayQuestionView(away: away, countdown: countdown)
-        } else if navigation.page == .main {
-            // One question at a time, so the panel never grows by two.
-            MeetingQuestionView(countdown: countdown)
+        if section == .top, navigation.page == .main {
+            if let away = countdown.away?.timeAway {
+                // At the top, where he looks first when he opens the panel.
+                AwayQuestionView(away: away, countdown: countdown)
+            } else {
+                // One question at a time, so the panel never grows by two.
+                MeetingQuestionView(countdown: countdown)
+            }
         }
         if navigation.page == .issue, let picker = navigation.issuePicker {
-            IssuePickerView(
-                picker: picker, close: navigation.closeIssuePicker, take: navigation.takeIssueRow,
-                isForSession: false,
-            )
-            // The list scrolls inside a fixed height, so the panel does not grow with it.
-            .frame(height: 360)
+            if section == .middle {
+                IssuePickerView(
+                    picker: picker, close: navigation.closeIssuePicker, take: navigation.takeIssueRow,
+                    isForSession: false,
+                )
+                // The list scrolls inside a fixed height, so the panel does not grow with it, and less under the cap.
+                .frame(minHeight: 0, idealHeight: 360, maxHeight: 360)
+            }
         } else if navigation.page == .breakLength {
-            BreakLengthList(countdown: countdown, navigation: navigation, picks: countdown.recentBreakNotes)
+            BreakLengthList(
+                countdown: countdown, navigation: navigation, picks: countdown.recentBreakNotes, section: section,
+            )
         } else if navigation.page == .confirmStart, let pending = navigation.pendingStart {
-            ConfirmStartView(pending: pending, countdown: countdown, navigation: navigation)
+            ConfirmStartView(pending: pending, countdown: countdown, navigation: navigation, section: section)
         } else if let panel = countdown.panel {
             if navigation.page == .switching {
-                WorkspaceList(title: "Switch to", countdown: countdown, navigation: navigation)
-            } else {
+                WorkspaceList(title: "Switch to", countdown: countdown, navigation: navigation, section: section)
+            } else if section == .top {
                 RunningBlock(panel: panel, countdown: countdown, navigation: navigation, sessions: sessions)
             }
         } else if navigation.page == .customBlock {
-            CustomBlockForm(countdown: countdown, navigation: navigation, sessions: sessions)
+            CustomBlockForm(countdown: countdown, navigation: navigation, sessions: sessions, section: section)
         } else if countdown.hasStore, countdown.workspaces.isEmpty {
-            NoWorkspaces(navigation: navigation)
+            NoWorkspaces(navigation: navigation, section: section)
         } else if countdown.dayOff.isQuiet {
-            DayOffPart(countdown: countdown, navigation: navigation)
+            DayOffPart(countdown: countdown, navigation: navigation, section: section)
         } else {
-            WorkspaceList(title: "Nothing running", countdown: countdown, navigation: navigation)
+            WorkspaceList(title: "Nothing running", countdown: countdown, navigation: navigation, section: section)
         }
-        if countdown.panel != nil, countdown.alerts?.isAskingPermission == true {
+        if section == .middle, countdown.panel != nil, countdown.alerts?.isAskingPermission == true {
             // Below the actions, so they keep their places.
             Text("Allow notifications for blocks, breaks and agents")
                 .font(.system(size: 12))
@@ -296,24 +314,6 @@ private struct QuickButtonStyle: ButtonStyle {
             .background(configuration.isPressed ? Color.line : Color.sunken, in: .rect(cornerRadius: 12))
             .contentShape(.rect(cornerRadius: 12))
             .opacity(isEnabled ? 1 : 0.45)
-    }
-}
-
-extension Countdown {
-    /// A countdown over the sample data in `scenario`, frozen at the sample's time, for previews.
-    static func preview(_ scenario: TimerScenario) -> Countdown {
-        let now = Date(timeIntervalSince1970: 1_768_466_490)
-        let container = ModelContainer.sample
-        if let context = container?.mainContext {
-            // A preview without the scenario still shows the panel, so failing is fine here.
-            try? scenario.apply(to: context, now: now)
-        }
-        return Countdown(
-            container: container,
-            fixedTime: now,
-            idleBreak: scenario.idleBreak(at: now),
-            timeAway: scenario.timeAway(at: now),
-        )
     }
 }
 
