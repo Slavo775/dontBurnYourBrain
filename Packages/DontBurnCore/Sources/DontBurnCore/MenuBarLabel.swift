@@ -18,6 +18,10 @@ public enum MenuBarLabel: Equatable, Sendable {
     /// Nothing runs: the outline dot, and after 15 minutes the untracked time
     /// in hours and minutes.
     case idle(untracked: String?)
+    /// Nothing runs and a planned block is due, see
+    /// ``DuePlan/remindedBlock(timer:skipped:)``: the dot as an outline in its
+    /// workspace's color, its name and "due". Untracked time is not shown.
+    case due(name: String, color: WorkspaceColor)
     /// Nothing runs and the whole day is off, see ``DayOff/isQuiet``: the
     /// day off's icon and "Off". Untracked time is not counted.
     case dayOff
@@ -42,7 +46,9 @@ public enum MenuBarLabel: Equatable, Sendable {
     /// `workspace` is the running block's workspace, ignored when nothing
     /// runs. `untrackedSince` is where the untracked time starts, see
     /// ``untrackedStart(in:appStart:now:calendar:idleBreak:)``. With nothing
-    /// running and `isDayOff`, the whole day off, it is ``dayOff``.
+    /// running and `isDayOff`, the whole day off, it is ``dayOff``. Otherwise,
+    /// with nothing running and `due`, the workspace of the planned block
+    /// due, it is ``due(name:color:)``.
     ///
     /// Every time is rounded down to the whole minute or second, as in the
     /// panel: a two-hour block shows `2:00` only at its first instant, then
@@ -50,6 +56,7 @@ public enum MenuBarLabel: Equatable, Sendable {
     /// `0:00` in its last second, until the next redraw settles it.
     public init(
         status: TimerStatus, workspace: Workspace?, untrackedSince: Date, at now: Date, isDayOff: Bool = false,
+        due: Workspace? = nil,
     ) {
         let name = Self.shortened(workspace?.name ?? "")
         let color = workspace?.color ?? .teal
@@ -57,8 +64,12 @@ public enum MenuBarLabel: Equatable, Sendable {
         case .idle where isDayOff:
             self = .dayOff
         case .idle:
-            let untracked = now.timeIntervalSince(untrackedSince)
-            self = .idle(untracked: untracked >= Self.untrackedThreshold ? Self.hoursAndMinutes(untracked) : nil)
+            if let due {
+                self = .due(name: Self.shortened(due.name), color: due.color)
+            } else {
+                let untracked = now.timeIntervalSince(untrackedSince)
+                self = .idle(untracked: untracked >= Self.untrackedThreshold ? Self.hoursAndMinutes(untracked) : nil)
+            }
         case .paused:
             self = .paused(name: name, color: color)
         case .onBreak, .idleBreak:

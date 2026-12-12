@@ -45,6 +45,9 @@
     "%@ didn't answer. A dialog may be open." : {
 
     },
+    "%@ due" : {
+      "comment" : "The menu bar item while a planned block is due and nothing runs: its workspace's name."
+    },
     "%@ ended." : {
 
     },
@@ -960,6 +963,9 @@
 
     },
     "Block" : {
+
+    },
+    "Block due" : {
 
     },
     "Block ended." : {
@@ -2283,6 +2289,9 @@
 
     },
     "Site address" : {
+
+    },
+    "Skip" : {
 
     },
     "Slate" : {

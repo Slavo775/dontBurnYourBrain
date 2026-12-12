@@ -3,9 +3,11 @@ import DontBurnCore
 import UserNotifications
 
 /// The notifications of planned blocks that are due: one per block, planned
-/// ahead and replaced on every change of the plan, as the timer's are, and a
-/// Start that starts the block. The rules are ``DuePlan``'s and
-/// ``DueBlockAlert``'s.
+/// ahead and replaced on every change of the plan, as the timer's are, with
+/// a Start that starts the block and a Skip that skips it. While a block is
+/// still due with nothing running, it is shown again every 10 minutes under
+/// the same identifier, which replaces the one shown. The rules are
+/// ``DuePlan``'s, ``DueBlockAlert``'s and ``AutoStart``'s.
 extension AlertCenter {
     /// Replaces the pending notifications of planned blocks with `plan`, the
     /// one for `now`, when it changed, as ``DueBlockAlert/isChange(from:to:at:)``
@@ -14,6 +16,27 @@ extension AlertCenter {
         guard wantedDue.map({ DueBlockAlert.isChange(from: $0, to: plan, at: now) }) ?? true else { return }
         wantedDue = plan
         enqueue { [self] in await replacePendingDue(with: plan) }
+    }
+
+    /// Shows `alert` again at once, as a reminder that its block is still
+    /// due, under the block's own identifier, so it replaces the one shown
+    /// and never stacks. It is not planned ahead: adding a request under that
+    /// identifier would take the one shown off the screen. Silent, as every
+    /// notification is, and only when notifications are allowed: this never
+    /// asks for the permission.
+    func remind(_ alert: DueBlockAlert) {
+        enqueue { [self] in
+            let status = await center.notificationSettings().authorizationStatus
+            guard status == .authorized || status == .provisional else { return }
+            do {
+                // No trigger: it shows now.
+                try await center.add(UNNotificationRequest(
+                    identifier: Self.identifier(ofBlock: alert.block), content: Self.content(of: alert), trigger: nil,
+                ))
+            } catch {
+                log.error("Could not remind of a planned block: \(error.localizedDescription)")
+            }
+        }
     }
 
     /// Shows at once that a notification's Start started nothing, and why in
@@ -36,10 +59,23 @@ extension AlertCenter {
         }
     }
 
-    /// The category of a planned block's notification, which offers Start.
+    /// The category of a planned block's notification, which offers Start and Skip.
     static var plannedBlockCategory: UNNotificationCategory {
         UNNotificationCategory(
             identifier: plannedBlockCategoryID,
+            actions: [
+                UNNotificationAction(identifier: startAction, title: String(localized: "Start"), options: []),
+                UNNotificationAction(identifier: skipAction, title: String(localized: "Skip"), options: []),
+            ],
+            intentIdentifiers: [],
+            options: [],
+        )
+    }
+
+    /// The category of a planned break's notification, which offers Start alone.
+    static var plannedBreakCategory: UNNotificationCategory {
+        UNNotificationCategory(
+            identifier: plannedBreakCategoryID,
             actions: [UNNotificationAction(identifier: startAction, title: String(localized: "Start"), options: [])],
             intentIdentifiers: [],
             options: [],
@@ -48,11 +84,27 @@ extension AlertCenter {
 
     /// The Start action's identifier.
     nonisolated static let startAction = "start"
+    /// The Skip action's identifier.
+    nonisolated static let skipAction = "skip"
     /// The key of the planned block's id in a notification's `userInfo`.
     nonisolated static let blockKey = "block"
 
     private static var plannedBlockCategoryID: String {
         "\(Bundle.main.bundleIdentifier ?? "").plannedBlock"
+    }
+
+    private static var plannedBreakCategoryID: String {
+        "\(Bundle.main.bundleIdentifier ?? "").plannedBreak"
+    }
+
+    /// What the notification of `alert` shows and carries: its text, its
+    /// actions, and the planned item's id for them.
+    private static func content(of alert: DueBlockAlert) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        (content.title, content.body) = alert.text
+        content.categoryIdentifier = alert.isBreak ? plannedBreakCategoryID : plannedBlockCategoryID
+        content.userInfo = [blockKey: alert.block.uuidString]
+        return content
     }
 
     /// The identifier of the notification of the planned block `id`, named
@@ -78,10 +130,7 @@ extension AlertCenter {
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else { return }
         for alert in plan {
-            let content = UNMutableNotificationContent()
-            (content.title, content.body) = alert.text
-            content.categoryIdentifier = Self.plannedBlockCategoryID
-            content.userInfo = [Self.blockKey: alert.block.uuidString]
+            let content = Self.content(of: alert)
             let moment = Calendar.current.dateComponents(
                 [.year, .month, .day, .hour, .minute, .second], from: alert.date,
             )
@@ -118,20 +167,23 @@ private extension DueBlockAlert {
 }
 
 /// Shows a notification as a banner even while the app is in front, and
-/// hands a session notification's Focus, a planned block's Start and the
-/// Undo of a start by the plan on.
+/// hands a session notification's Focus, a planned block's Start and Skip
+/// and the Undo of a start by the plan on.
 final class ForegroundPresenter: NSObject, UNUserNotificationCenterDelegate, Sendable {
     private let focus: @MainActor @Sendable (AgentSession.ID) -> Void
     private let start: @MainActor @Sendable (UUID) -> Void
+    private let skip: @MainActor @Sendable (UUID) -> Void
     private let undo: @MainActor @Sendable (UUID) -> Void
 
     init(
         focus: @escaping @MainActor @Sendable (AgentSession.ID) -> Void,
         start: @escaping @MainActor @Sendable (UUID) -> Void,
+        skip: @escaping @MainActor @Sendable (UUID) -> Void,
         undo: @escaping @MainActor @Sendable (UUID) -> Void,
     ) {
         self.focus = focus
         self.start = start
+        self.skip = skip
         self.undo = undo
     }
 
@@ -144,6 +196,9 @@ final class ForegroundPresenter: NSObject, UNUserNotificationCenterDelegate, Sen
         case AlertCenter.startAction:
             guard let id = Self.block(in: info) else { return }
             await start(id)
+        case AlertCenter.skipAction:
+            guard let id = Self.block(in: info) else { return }
+            await skip(id)
         case AlertCenter.undoAction:
             guard let id = Self.block(in: info) else { return }
             await undo(id)

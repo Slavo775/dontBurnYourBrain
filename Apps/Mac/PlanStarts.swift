@@ -186,14 +186,17 @@ extension Countdown {
         return refresh(at: now)
     }
 
-    /// Notes the launch for the plan's starts, before the first settle, and
-    /// reads the plan again at each change of the setting and each return.
+    /// Notes the launch for the plan's starts, before the first settle, reads
+    /// the plan again at each change of the setting and each return, and
+    /// hands the Start, Skip and Undo of the plan's notifications on.
     func followPlanStarts() {
         // Read before the first settle on purpose. Failing is fine: a run-out while quit then counts as no run-out.
         let running = try? context.map { try TimerEngine(context: $0).runningBlock() }
         planStarts.noteLaunch(at: now, running: running ?? nil)
         planStarts.setting.onChange = { [weak self] in self?.reschedule() }
         planStarts.presence?.onReturn = { [weak self] in self?.reschedule() }
+        alerts?.onStartPlanned = { [weak self] in self?.start(fromAlertOf: $0) }
+        alerts?.onSkipPlanned = { [weak self] in self?.skip(fromAlertOf: $0) }
         alerts?.onUndoPlanned = { [weak self] in self?.undoPlanStart(fromAlertOf: $0) }
     }
 

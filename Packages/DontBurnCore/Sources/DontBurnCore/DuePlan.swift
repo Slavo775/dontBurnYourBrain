@@ -207,10 +207,47 @@ public struct DuePlan {
         }
     }
 
+    /// The announced planned blocks the app reminds of at ``now``, by moment:
+    /// those whose announcement came by ``now`` and that are still due, see
+    /// ``announcements``, so card #134's rules hold here too. None unless
+    /// `timer` is ``TimerState/idle``, so none while a block runs or is
+    /// paused, or a break with nothing running counts down, and none in
+    /// `skipped`, the items the user skipped, whose start was undone or that
+    /// were due when he ended what ran by hand, see ``AutoStart/skipped``. A
+    /// planned break is never reminded of: its one notification is all. The
+    /// menu bar shows the first as due.
+    public func reminded(timer: TimerState, skipped: Set<UUID>) -> [DueBlockAlert] {
+        guard timer == .idle else { return [] }
+        return announcements.filter {
+            !$0.isBreak && !skipped.contains($0.block) && $0.date <= now && now < $0.planned.end
+        }
+    }
+
+    /// The planned block the menu bar shows as due at ``now``: the first of
+    /// ``reminded(timer:skipped:)``, or `nil`.
+    public func remindedBlock(timer: TimerState, skipped: Set<UUID>) -> TimeBlock? {
+        reminded(timer: timer, skipped: skipped).first.flatMap { alert in plan.blocks.first { $0.id == alert.block } }
+    }
+
+    /// The blocks of ``reminded(timer:skipped:)`` with a reminder moment
+    /// after `then`, the latest settle before, and by ``now``, see
+    /// ``DueBlockAlert/reminder(after:)``: each is announced again now,
+    /// once, however many moments passed, such as while the Mac slept.
+    public func reminders(since then: Date, timer: TimerState, skipped: Set<UUID>) -> [DueBlockAlert] {
+        reminded(timer: timer, skipped: skipped).filter { $0.reminder(after: then).map { $0 <= now } ?? false }
+    }
+
+    /// The next moment after ``now`` when a block of
+    /// ``reminded(timer:skipped:)`` is announced again, or `nil`.
+    public func nextReminder(timer: TimerState, skipped: Set<UUID>) -> Date? {
+        reminded(timer: timer, skipped: skipped).compactMap { $0.reminder(after: now) }.min()
+    }
+
     /// The next moment after `moment` when what the plan offers or announces
     /// changes: a planned block's or a break's start or end, an
     /// announcement, or a change of the length a due block's start gives, see
     /// ``length(of:)``, as seen from ``now``. `nil` when none lies ahead today.
+    /// The reminders are left out: see ``nextReminder(timer:skipped:)``.
     public func nextChange(after moment: Date) -> Date? {
         let items = plan.blocks.map(\.plannedInterval) + breaksOffered.map(\.plannedInterval)
         let moments = items.flatMap { [$0.start, $0.end] } + announcements.map(\.date) + lengthChanges
@@ -256,6 +293,25 @@ public struct DueBlockAlert: Equatable, Sendable {
         self.workspace = workspace
         self.planned = planned
         self.isBreak = isBreak
+    }
+
+    /// How long after its announcement, and after each reminder, a planned
+    /// block that is still due is announced again, see
+    /// ``DuePlan/reminded(timer:skipped:)``.
+    public static let reminderInterval: TimeInterval = 10 * 60
+
+    /// The first moment after `moment` on its grid of reminders, a whole
+    /// ``reminderInterval`` after ``date`` and never at it, while that lies
+    /// before its planned end, or `nil`. Always `nil` for a break.
+    public func reminder(after moment: Date) -> Date? {
+        guard !isBreak else { return nil }
+        // Rounded down, then stepped on, so the moment is computed the same way however it is asked for.
+        var step = max(1, Int((moment.timeIntervalSince(date) / Self.reminderInterval).rounded(.down)))
+        while date.addingTimeInterval(Double(step) * Self.reminderInterval) <= moment {
+            step += 1
+        }
+        let next = date.addingTimeInterval(Double(step) * Self.reminderInterval)
+        return next < planned.end ? next : nil
     }
 
     /// Whether `plan`, made for `now`, needs other notifications than
