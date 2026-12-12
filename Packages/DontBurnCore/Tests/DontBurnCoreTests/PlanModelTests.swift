@@ -274,19 +274,19 @@ private func checkoutStarted(minutes: Int = 120) throws -> Desk {
     #expect(try entryLines(desk.context) == ["work 0–41 ACM-412", "work 41–… ACM-415"])
 }
 
-@Test func `the work reopened after a meeting taken starts with the block's note as it is then`() throws {
+@Test func `the work reopened after a meeting taken keeps the split entry's note, not the block's later one`() throws {
     let desk = try checkoutStarted()
     try noteRunning(desk.engine, "Later")
     let review = meetingEvent(20, 40)
 
     try desk.engine.take(review, in: desk.acme.id, at: at(50))
 
-    #expect(try noteLines(desk.context) == ["work 'Checkout'", "meeting 'Design review'", "work 'Later'"])
+    #expect(try noteLines(desk.context) == ["work 'Checkout'", "meeting 'Design review'", "work 'Checkout'"])
     try expectHistoryKeepsRules(desk.context)
 }
 
 @Test(arguments: [AwayAnswer.break, .meeting])
-func `the work reopened after time away starts with the block's note, and the time away has none`(
+func `the work reopened after time away keeps the split entry's note, and the time away has none`(
     answer: AwayAnswer,
 ) throws {
     let desk = try checkoutStarted()
@@ -296,7 +296,7 @@ func `the work reopened after time away starts with the block's note, and the ti
     try desk.engine.settle(away, as: answer, at: at(41))
 
     let awayLine = answer == .break ? "break ''" : "meeting ''"
-    #expect(try noteLines(desk.context) == ["work 'Checkout'", awayLine, "work 'Later'"])
+    #expect(try noteLines(desk.context) == ["work 'Checkout'", awayLine, "work 'Checkout'"])
     try expectHistoryKeepsRules(desk.context)
 }
 
