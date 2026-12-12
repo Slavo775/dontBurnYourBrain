@@ -100,6 +100,8 @@ final class PlanStarts {
         launch = start
         launchBlock = running
         wasRunning = running != nil
+        // So a start right as it ran out while the app was quit names it.
+        runningName = running?.workspace?.name
         skips = AutoStart.skips(readBack: defaults?.object(forKey: Self.skippedKey), at: start)
         skip([:], at: start)
     }
@@ -152,6 +154,12 @@ final class PlanStarts {
         undo = nil
     }
 
+    /// Forgets the latest decision before a refresh, so one that fails
+    /// before it decides again starts nothing.
+    func forgetDecision() {
+        decision = .none
+    }
+
     /// Never starts the planned items `items` by themselves, each until its
     /// planned end, and drops those whose end passed at `now`.
     func skip(_ items: [UUID: Date], at now: Date) {
@@ -171,6 +179,7 @@ extension Countdown {
     /// Refreshes at `now`, starts what the plan starts by itself then, and
     /// refreshes again after a start. Returns when to refresh next.
     func refreshStartingPlan(at now: Date) -> Date {
+        planStarts.forgetDecision()
         let next = refresh(at: now)
         guard case let .start(item, moment, afterRunOut) = planStarts.decision else { return next }
         startByPlan(item, at: moment, afterRunOut: afterRunOut)
@@ -197,6 +206,18 @@ extension Countdown {
     /// out, so what is due then never starts by itself, see ``noteStep(at:)``.
     func endBlock() {
         act("end the block") { try $0.end(at: $1) }
+    }
+
+    /// Before a step of the user at `now`, settles what ran out since the
+    /// latest settle, so it counts as a run-out, never as an end by hand.
+    /// What the plan starts then waits for the refresh after the step.
+    func settleRunOut(at now: Date) {
+        guard let settled else { return }
+        let (status, then) = (settled.status, settled.time)
+        let end = status.state == .idleBreak ? status.breakTimeLeft.map(then.addingTimeInterval) : status.plannedEnd
+        if let end, end <= now {
+            refresh(at: now)
+        }
     }
 
     /// After a step of the user at `now` that ended what ran by hand, what
@@ -253,6 +274,9 @@ extension Countdown {
     private func startByPlan(_ item: PlannedItem, at moment: Date, afterRunOut: Bool) {
         guard let context else { return }
         let engine = TimerEngine(context: context)
+        // A start ends whatever runs, so it starts nothing unless nothing runs right now,
+        // a block or a break with nothing running. A read that fails counts as something running.
+        guard (try? engine.settle(at: now))?.state == .idle, idleBreak?.isOver(at: now) != false else { return }
         let started: PlanStartNotice.Item
         let until: Date
         do {

@@ -26,13 +26,16 @@ extension Countdown {
     /// planned block's, and replans the pending notifications, the planned
     /// blocks' too. A notification whose moment may bring a start by the
     /// plan is not planned ahead: the start says so instead, and an end that
-    /// started nothing shows at its moment.
+    /// started nothing shows at its moment. While the start's notification
+    /// is off, an end's own shows as before.
     func announce(_ status: TimerStatus, rhythm: FocusRhythm?, block: TimeBlock?, at now: Date) {
         planStarts.follow(status, block: block, plan: plan, settled: settled, at: now)
         defer { settled = Settled(status: status, rhythm: rhythm, time: now) }
         guard let alerts else { return }
         let settings = alerts.settings
         let (rule, decision) = (planStarts.rule, planStarts.decision)
+        // The start's notification, which an end's waits for, follows the switch of a planned item that is due.
+        let startNotifies = settings.notifications.contains(.plannedBlockDue)
         if let settled, let kind = settings.sound(among: [
             AlertKind.due(from: settled.status, rhythm: settled.rhythm, at: settled.time, to: status, at: now),
             decision.isStart ? .plannedBlockDue : nil,
@@ -42,10 +45,10 @@ extension Countdown {
         }
         let workspace = block?.workspace?.name ?? ""
         let timer = PlannedAlert.plan(for: status, rhythm: rhythm, workspace: workspace, settings: settings, at: now)
-        alerts.schedule(timer.filter { !startsAfter($0, of: status) }, at: now)
+        alerts.schedule(timer.filter { !startNotifies || !startsAfter($0, of: status) }, at: now)
         let runsOut = status.state == .idleBreak ? status.breakTimeLeft.map(now.addingTimeInterval) : status.plannedEnd
         alerts.schedule(due: rule.scheduledAhead(plan?.alerts(notifying: settings) ?? [], runsOut: runsOut), at: now)
-        guard let settled, !decision.isStart, let plan,
+        guard startNotifies, let settled, !decision.isStart, let plan,
               let end = AutoStart.runOut(from: settled.status, at: settled.time, to: status, at: now),
               rule.startsAfterRunOut(at: end, in: plan)
         else { return }

@@ -54,21 +54,22 @@ struct PlanStartNotice: Equatable {
 /// The notifications of the plan's own starts: one per start, which says what
 /// started and offers Undo for a block, and the end that a planned item might
 /// have started at, shown at its moment when nothing started there. None of
-/// them ever asks for the permission, and each shows only while the switch of
-/// "When a planned block or break is due" is on.
+/// them ever asks for the permission. The start's shows only while the switch
+/// of "When a planned block or break is due" is on. While it is off, an end's
+/// notification is planned ahead as before, and shows by its own switch.
 extension AlertCenter {
     /// Shows at once what the plan started, as `notice` says, replacing the
     /// last such notification. The started item's notification that it is
     /// due goes, and after a run-out the notification of that end too, so
-    /// only the start's stays.
+    /// only the start's stays. While the start's is off, the end's stays.
     func notifyPlanStart(_ notice: PlanStartNotice) {
+        let shows = settings.notifications.contains(.plannedBlockDue)
         var gone = [Self.identifier(ofBlock: notice.item)]
-        switch notice.ended {
+        switch shows ? notice.ended : nil {
         case .block: gone.append(AlertKind.blockEnd.identifier)
         case .plannedBreak: gone.append(AlertKind.breakEnd.identifier)
         case nil: break
         }
-        let shows = settings.notifications.contains(.plannedBlockDue)
         enqueue { [self, gone] in
             center.removeDeliveredNotifications(withIdentifiers: gone)
             guard shows else { return }

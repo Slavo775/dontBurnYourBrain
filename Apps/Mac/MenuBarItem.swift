@@ -318,10 +318,11 @@ final class Countdown {
 
     /// Takes a step on the timer. Unless `keepsTimeAway`, one that succeeds
     /// drops the question about time away, which then counts as worked. One
-    /// that ends what ran keeps what is due from starting by itself.
+    /// that ends what ran by hand, not a run-out just before it, keeps what is due from starting by itself.
     func act(_ what: String, keepsTimeAway: Bool = false, _ body: (TimerEngine, Date) throws -> Void) {
         guard let context else { return }
         let now = fixedTime ?? .now
+        settleRunOut(at: now)
         do {
             try body(TimerEngine(context: context), now)
             lastStepFailed = false
