@@ -5,13 +5,23 @@ import SwiftData
 public enum DayPlanError: Error, Equatable, Sendable {
     /// A length of zero minutes or less.
     case invalidMinutes
+    /// A planned break's length of zero minutes or less.
+    case breakInvalidMinutes
     /// The block would start before the moment it is added or moved.
     case startInPast
+    /// The planned break would start before the moment it is added or moved.
+    case breakStartInPast
     /// A change of length would end the block at or before the moment of the change.
     case endInPast
+    /// A change of length would end the planned break at or before the
+    /// moment of the change.
+    case breakEndInPast
     /// The block would not lie inside the day it is planned on, from its
     /// midnight to the next.
     case outsideDay
+    /// The planned break would not lie inside the day it is planned on,
+    /// from its midnight to the next.
+    case breakOutsideDay
     /// Something takes part of the block's time.
     case inTheWay(DayPlan.Obstacle)
     /// The block is not planned any longer: it was started, or removed.
@@ -133,7 +143,10 @@ public struct DayPlanner {
     /// Throws a ``DayPlanError`` before changing anything.
     public func move(_ block: TimeBlock, to start: Date, on day: MeetingDay, now: Date) throws {
         let block = try Self.onPlan(block, in: context)
-        try check(start, minutes: block.plannedMinutes, on: day, now: now, ignoring: block.persistentModelID)
+        try check(
+            start, minutes: block.plannedMinutes, on: day, now: now, ignoring: block.persistentModelID,
+            isBreak: block.kind == .break,
+        )
         block.plannedStart = start
         try context.save()
     }
@@ -149,7 +162,7 @@ public struct DayPlanner {
         let block = try Self.onPlan(block, in: context)
         try check(
             block.plannedStart, minutes: minutes, on: day, now: now, ignoring: block.persistentModelID,
-            keepsStart: true,
+            isBreak: block.kind == .break, keepsStart: true,
         )
         block.plannedMinutes = minutes
         try context.save()
@@ -208,24 +221,28 @@ public struct DayPlanner {
     /// planned items, and every planned block when it `passesBlocks`, as an
     /// insert does. When it `keepsStart`, as a change of length does, only
     /// its end must lie after `now`, otherwise its start must not lie before it.
+    /// The item is a break when `isBreak`, otherwise a block, and a break is
+    /// refused with its own case, such as ``DayPlanError/breakStartInPast``
+    /// for ``DayPlanError/startInPast``.
     func check(
         _ start: Date,
         minutes: Int,
         on day: MeetingDay,
         now: Date,
         ignoring ignored: PersistentIdentifier?,
+        isBreak: Bool = false,
         keepsStart: Bool = false,
         passesBlocks: Bool = false,
     ) throws {
-        guard minutes > 0 else { throw DayPlanError.invalidMinutes }
+        guard minutes > 0 else { throw isBreak ? DayPlanError.breakInvalidMinutes : .invalidMinutes }
         let interval = DateInterval(start: start, duration: TimeInterval(minutes) * 60)
         if keepsStart {
-            guard interval.end > now else { throw DayPlanError.endInPast }
+            guard interval.end > now else { throw isBreak ? DayPlanError.breakEndInPast : .endInPast }
         } else {
-            guard start >= now else { throw DayPlanError.startInPast }
+            guard start >= now else { throw isBreak ? DayPlanError.breakStartInPast : .startInPast }
         }
         guard interval.start >= day.bounds.start, interval.end <= day.bounds.end else {
-            throw DayPlanError.outsideDay
+            throw isBreak ? DayPlanError.breakOutsideDay : .outsideDay
         }
         let plan = try DayPlan(day, in: context, now: now)
         if let obstacle = plan.obstacle(to: interval, ignoring: ignored, passesBlocks: passesBlocks) {

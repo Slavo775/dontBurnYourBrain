@@ -19,16 +19,6 @@ private func openEntry(_ context: ModelContext) throws -> TimeEntry {
 }
 
 @Test(arguments: [
-    (5, 5), (15, 15), (30, 30), (60, 60),
-    (0, 5), (-5, 5), (7, 5), (10, 5), (45, 5), (61, 5), (Int.max, 5), (Int.min, 5),
-] as [(Int, Int)])
-func `a remembered break length is kept only when it is one of the four, otherwise it is five minutes`(
-    remembered: Int, length: Int,
-) {
-    #expect(TimerEngine.breakLength(remembered: remembered) == length)
-}
-
-@Test(arguments: [
     (1, 5), (2, 15), (3, 30), (4, 60),
     (0, nil), (5, nil), (9, nil), (-1, nil), (Int.max, nil), (Int.min, nil),
 ] as [(Int, Int?)])

@@ -54,13 +54,6 @@ public enum BreakLengthKey: Equatable, Sendable {
 }
 
 public extension TimerEngine {
-    /// The length of a break, in minutes, read back from outside, such as
-    /// the last one used: `minutes` when it is one of
-    /// ``breakLengthChoices``, otherwise ``defaultBreakMinutes``.
-    static func breakLength(remembered minutes: Int) -> Int {
-        breakLengthChoices.contains(minutes) ? minutes : defaultBreakMinutes
-    }
-
     /// The break length on number `key`, 1 for the shortest, or `nil` when no length is on it.
     static func breakLength(onKey key: Int) -> Int? {
         (1 ... breakLengthChoices.count).contains(key) ? breakLengthChoices[key - 1] : nil

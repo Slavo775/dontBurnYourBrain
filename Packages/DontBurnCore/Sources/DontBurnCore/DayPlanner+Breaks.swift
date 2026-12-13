@@ -12,7 +12,7 @@ public extension DayPlanner {
     func addBreak(
         at start: Date, minutes: Int, name: String = "", on day: MeetingDay, now: Date,
     ) throws -> TimeBlock {
-        try check(start, minutes: minutes, on: day, now: now, ignoring: nil)
+        try check(start, minutes: minutes, on: day, now: now, ignoring: nil, isBreak: true)
         let plannedBreak = planBreak(at: start, minutes: minutes, name: name)
         try context.save()
         return plannedBreak
@@ -35,7 +35,7 @@ public extension DayPlanner {
         let plannedBreak = try Self.stored(plannedBreak, in: context)
         try check(
             draft.start, minutes: draft.minutes, on: day, now: now, ignoring: plannedBreak.persistentModelID,
-            keepsStart: draft.start == plannedBreak.plannedStart,
+            isBreak: true, keepsStart: draft.start == plannedBreak.plannedStart,
         )
         plannedBreak.plannedStart = draft.start
         plannedBreak.plannedMinutes = draft.minutes

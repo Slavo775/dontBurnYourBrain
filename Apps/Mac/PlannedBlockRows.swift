@@ -113,7 +113,7 @@ struct PlannedBlockRows: View {
 /// that a start now runs only until its planned end, see ``PlannedLength``,
 /// then "Outside Acme's hours (7:00 to 9:00)", see
 /// ``PlanningDay/outsideHours(of:)``, and "Acme is off at this time", see
-/// ``PlanningDay/isOff(_:at:)``. None refuses the block. A break has none.
+/// ``PlanningDay/offWorkspace(of:)``. None refuses the block. A break has none.
 /// A new item over planned blocks says which of
 /// their parts are dropped for being too short, "Acme's 10 min left over is
 /// dropped, shorter than 15 min", see ``PlanCut``. Muted 12 pt
@@ -139,7 +139,7 @@ struct PlannedBlockNotes: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
         }
-        if !draft.isBreak, let workspace = draft.workspace, planning.isOff(workspace, at: draft.start) {
+        if let workspace = planning.offWorkspace(of: draft) {
             Text("\(workspace.name.shownName) is off at this time")
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
