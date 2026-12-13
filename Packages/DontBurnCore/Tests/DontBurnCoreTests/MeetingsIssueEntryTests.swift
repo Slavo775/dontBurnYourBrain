@@ -263,6 +263,8 @@ func `a calendar issue that cannot be used falls back to today's rule`(reason: U
 
     let made = try #require(try entries(carrying: standUp, in: review.context).first)
     #expect(made.issueLink?.title == issue412.title)
+    #expect(made.issueLink?.webAddress == issue412.webAddress?.absoluteString)
+    #expect(review.webShop.recentIssues().first == issue412)
     #expect(try review.row(issue412.key).issue?.title == issue412.title)
     let first = try #require(try entries(review.context).first)
     #expect(first.issueLink?.title == issue412.title)
@@ -271,4 +273,18 @@ func `a calendar issue that cannot be used falls back to today's rule`(reason: U
     )
     let issue = try #require(totals.totals.first?.projects.first?.issues.first { $0.key == issue412.key })
     #expect(issue.title == issue412.title)
+}
+
+@Test func `a meetings issue no entry of its project names with a title is logged by its key alone`() throws {
+    let issues = try IssueDesk()
+    try issues.webShopEntry(0, 10, on: issue412)
+    let review = meetingEvent(20, 40)
+
+    try issues.engine.take(review, in: issues.desk.acme.id, issue: acm100(issues), at: at(50))
+
+    let made = try #require(try entries(carrying: review, in: issues.context).first)
+    #expect(made.issueLink?.key == "ACM-100")
+    #expect(made.issueLink?.title == "")
+    #expect(made.issueLink?.webAddress == nil)
+    #expect(issues.webShop.recentIssues().map(\.title) == ["", issue412.title])
 }
