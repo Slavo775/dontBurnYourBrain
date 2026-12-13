@@ -350,10 +350,10 @@ What card #177 builds. These are the owner's decisions on card #177, 10 Dec, see
 - **With no note,** nothing changes in how an item looks.
 - **Time review** offers the notes of an issue's work entries as the worklog comment, see [Time review: the hours are yours to change](#time-review-the-hours-are-yours-to-change).
 - **Out of scope.** A checklist of tasks. A note on a meeting from the calendar: its title stays its title, and the timeline draws no note on a meeting.
+- **In the day's list,** a planned block's row shows the block's note by the same one-line rule (card #193). An entry's note is shown in its Note column, cut by the column.
 - **Known limits, open on the Backlog.**
   - Card #194: in the day's list, an older note with several lines shows only its first line, VoiceOver reads its raw line break, and there is no hover. A note saved since card #177 is one line.
   - Card #196: at 601 pt, three lanes squeeze the meeting suggestions.
-  - Card #193: card #175 puts the day's planned items in the list as rows. Until its follow-up applies the one-line rule, those rows show a block's raw note. Without card #175, the list holds entries only, and shows each entry's note in its Note column, cut by the column.
 
 ### A break with nothing running
 
@@ -980,7 +980,7 @@ Since card #175 the List shows the same day as the timeline, as rows, in `Apps/M
 - **The columns** stay: Time, Workspace, Kind, Length and Note. Each kind of row carries its timeline cue.
   - An entry is as before.
   - The running block is one row in place of its own entries. Kind says "running", "paused" or "on a break", and Note says how long is left.
-  - A planned block has a dashed dot and reads "planned", or "missed" once its time has passed. Its length is muted. Its Note shows the project or issue, then the block's note.
+  - A planned block has a dashed dot and reads "planned", or "missed" once its time has passed. Its length is muted. Its Note shows the project or issue, then the block's note, as the timeline shows it under the block's name: one line, line breaks as spaces, and nothing for a blank note (card #193).
   - A planned break has the cup and reads "planned", or "taken".
   - A meeting has a grey dot and the calendar's workspace, or a muted "no workspace". It reads "meeting", "not tracked" or "not counted", and a meeting that does not count is hatched. A meeting marked "Not going" is muted like a free row, with a faded dot and "not going" in the Kind column (card #185). A meeting row offers its step, "Add as meeting", "Count for <workspace>" or "Remove from tracked time", and a counted one shows its workspace and reads "counted". See [Meetings on any day](#meetings-on-any-day).
   - Time off for part of a day has the away door, is hatched, and reads "off".
@@ -1002,7 +1002,7 @@ Since card #175 the List shows the same day as the timeline, as rows, in `Apps/M
 - **Undo.** ⌘Z, Edit ▸ Undo Insert, undoes an insert made from the list's form, through the same code as the timeline. It is offered only when the insert cut a planned block. After the undo nothing is chosen (`DayList.chosen(afterUndo:from:)`), and a refused undo keeps the choice. Edit ▸ Undo Insert covers an insert from "Insert here…", I or "Insert…" as well. A refused undo says why in the list's refusal line, the one at the bottom that also shows a refused removal. The undo is dropped when the day changes or the list closes, and there is no redo.
 - **A past day** shows its meetings and its plan. Its planned rows are read only, and its meetings offer their steps. Its entries can still be edited.
 - **No calendar:** there are no meeting rows and no time-off rows.
-- **VoiceOver** reads each row with the timeline's wording, in the same order. A free row has the actions "Add block…" and "Add break…", and a meeting has the actions of [Meetings on any day](#meetings-on-any-day).
+- **VoiceOver** reads each row with the timeline's wording, in the same order. A planned break is read with the same words on both views. A free row has the actions "Add block…" and "Add break…", and a meeting has the actions of [Meetings on any day](#meetings-on-any-day).
 - **Without a readable day.** This holds in both positions of the Timeline/List switch, on today, a later day and a past day. If the entries cannot be read, the page says "The entries could not be read". If the plan cannot be read, the first row says "The plan could not be read. Only the entries are shown." If the timeline cannot be read, it says "The timeline could not be read. Only the entries are shown." Below that line come the day's entries alone, with Edit, Split and Delete, and the totals above them when there is tracked time. With no entries, the line stands alone, with no "Nothing planned…" or "Nothing tracked…". The list has no meeting, planned, free or time-off rows then. The plan is read first, and when it fails the timeline is not read. The line has the look of the list's other refusal lines. The rule is `DayRead` in `DontBurnCore`. Each failure is logged once per read, with no personal data. The Dev build cannot make a read fail, so tests cover it.
 - **Known limits.** When the plan or the timeline cannot be read, the Timeline/List switch still shows Timeline over the entries-only list, and with a calendar connected the time-off bands keep the timeline's inset. A planned block's note about working hours is not shown in the list, only on the timeline. At 601 pt the list cuts its Length column (card #183).
 
