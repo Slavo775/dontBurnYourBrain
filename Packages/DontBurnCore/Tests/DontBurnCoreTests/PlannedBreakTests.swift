@@ -105,16 +105,16 @@ import Testing
 @Test func `a break never starts in the past, never ends there by a change, and stays inside its day`() throws {
     let desk = try Desk()
 
-    #expect(throws: DayPlanError.startInPast) { try desk.addBreak(monday(7, 45), 30) }
-    #expect(throws: DayPlanError.outsideDay) { try desk.addBreak(monday(23, 30), 60) }
-    #expect(throws: DayPlanError.invalidMinutes) { try desk.addBreak(monday(12), 0) }
+    #expect(throws: DayPlanError.breakStartInPast) { try desk.addBreak(monday(7, 45), 30) }
+    #expect(throws: DayPlanError.breakOutsideDay) { try desk.addBreak(monday(23, 30), 60) }
+    #expect(throws: DayPlanError.breakInvalidMinutes) { try desk.addBreak(monday(12), 0) }
     let early = try desk.addBreak(monday(8, 15), 60)
 
     // At 8:30 it has started on the plan: a length to 8:30 ends in the past, a start before now is past.
-    #expect(throws: DayPlanError.endInPast) {
+    #expect(throws: DayPlanError.breakEndInPast) {
         try desk.planner.changeLength(of: early, to: 15, on: mondayMeetings, now: monday(8, 30))
     }
-    #expect(throws: DayPlanError.startInPast) {
+    #expect(throws: DayPlanError.breakStartInPast) {
         try desk.planner.move(early, to: monday(8), on: mondayMeetings, now: monday(8, 30))
     }
     try desk.planner.changeLength(of: early, to: 30, on: mondayMeetings, now: monday(8, 30))
