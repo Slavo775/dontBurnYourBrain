@@ -94,10 +94,13 @@ struct CalendarsPane: View {
             save { try calendars.setMeetingsMode(mode, calendarID: row.id) }
         } pick: {
             let projects = ProjectRoster.offered(in: workspace)
+            let project = projects.first { $0.id == issue?.projectID }
+            let current = issue.map {
+                project?.titledIssue(key: $0.key) ?? Issue(trackerKind: nil, key: $0.key, title: "")
+            }
             picking = MeetingsPicking(
                 title: title, message: mode == .perMonth ? IssuePickerIntro.newMonth(now, earlier: nil) : nil,
-                projects: projects, project: projects.first { $0.id == issue?.projectID } ?? projects.first,
-                current: issue.map { Issue(trackerKind: nil, key: $0.key, title: "") },
+                projects: projects, project: project ?? projects.first, current: current,
             ) { issue in
                 save { try calendars.setMeetingsIssue(issue, calendarID: row.id, at: now, calendar: .current) }
             }

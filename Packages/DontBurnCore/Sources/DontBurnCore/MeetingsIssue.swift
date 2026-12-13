@@ -246,17 +246,18 @@ struct MeetingsLink {
 }
 
 extension TimerEngine {
-    /// `issue` as a meeting entry in `workspace` names it, or `nil` when
-    /// there is none, or its project is gone, belongs to another workspace,
-    /// is not time tracked or cannot link it. The meeting is then logged as
-    /// if the calendar named no issue.
+    /// `issue` as a meeting entry in `workspace` names it, with the title and
+    /// address the project's entries know for its key, or `nil` when there
+    /// is none, or its project is gone, belongs to another workspace, is not
+    /// time tracked or cannot link it. The meeting is then logged as if the
+    /// calendar named no issue.
     func meetingsLink(_ issue: MeetingsIssue?, in workspace: Workspace?) throws -> MeetingsLink? {
         guard let issue, let projectID = issue.projectID, let workspace else { return nil }
         let project = try context.fetch(FetchDescriptor<Project>(predicate: #Predicate { $0.id == projectID })).first
         // `try?` turns the refusal into "no calendar issue", which is all a refusal means here.
-        guard let project, (try? project.checkAssignable(to: workspace)) != nil,
-              let linked = Issue(trackerKind: nil, key: issue.key, title: "").linkable(for: project)
-        else { return nil }
+        guard let project, (try? project.checkAssignable(to: workspace)) != nil else { return nil }
+        let known = project.titledIssue(key: issue.key) ?? Issue(trackerKind: nil, key: issue.key, title: "")
+        guard let linked = known.linkable(for: project) else { return nil }
         return MeetingsLink(project: project, issue: linked.issue, account: linked.account)
     }
 
