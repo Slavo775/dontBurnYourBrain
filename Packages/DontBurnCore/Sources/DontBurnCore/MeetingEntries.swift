@@ -25,7 +25,7 @@ public extension TimerEngine {
     /// shorter piece of work outside the meeting joins the meeting entry,
     /// shorter work inside it stays work, and a shorter stretch with no
     /// entry stays empty. A piece after the meeting is measured once its cut
-    /// lies on a whole minute after the work's start. See ``take(_:in:at:)``.
+    /// lies on a whole minute after the work's start. See ``take(_:in:issue:at:)``.
     internal static let shortestPieceSeconds: TimeInterval = 60
 
     /// Whether `meeting` can become meeting entries at `now`: it is over, no
@@ -67,7 +67,9 @@ public extension TimerEngine {
     }
 
     /// Settles at `now`, then makes the whole of `meeting` meeting entries,
-    /// in the workspace `workspaceID` names, or none.
+    /// in the workspace `workspaceID` names, or none, with `issue`, the issue
+    /// its calendar names for its month, see
+    /// ``CalendarChoices/step(logging:in:calendar:)``, or none.
     ///
     /// A block's work inside its hours becomes a meeting entry inside that
     /// block, and the work before and after it stays, so the block's end does
@@ -87,6 +89,10 @@ public extension TimerEngine {
     /// ``shortestPieceSeconds`` becomes a meeting entry with no block, in that
     /// workspace, or with none in the workspace of the first block whose
     /// work during the meeting is taken. A shorter such stretch stays empty.
+    /// Every meeting entry, inside a block of any workspace or with none,
+    /// takes `issue` and its project in that workspace instead, while
+    /// ``meetingsLink(_:in:)`` finds them, and the work before and after it
+    /// keeps the block's issue.
     /// Breaks, entries typed by hand and other meeting entries stay as they
     /// are. Each entry made has the source calendar, the title as its note,
     /// and the meeting's key, so it is never offered again.
@@ -94,16 +100,17 @@ public extension TimerEngine {
     /// Throws ``MeetingEntryError`` and changes nothing but settling when the
     /// meeting is not over at `now`, was taken, or has time with no entry and
     /// no workspace for it.
-    func take(_ meeting: CalendarEvent, in workspaceID: UUID?, at now: Date) throws {
+    func take(_ meeting: CalendarEvent, in workspaceID: UUID?, issue: MeetingsIssue? = nil, at now: Date) throws {
         try settle(at: now)
         guard meeting.end <= now else { throw MeetingEntryError.notOver }
         guard try !isTaken(meeting) else { throw MeetingEntryError.taken }
         let workspace = try workspace(withID: workspaceID)
+        let link = try meetingsLink(issue, in: workspace)
         let time = try time(of: meeting, at: now)
         let emptyWorkspace = workspace ?? time.work.first?.block?.workspace
         guard time.empty.isEmpty || emptyWorkspace != nil else { throw MeetingEntryError.noWorkspace }
         for entry in time.work {
-            try split(entry, for: meeting, in: workspace, at: now)
+            try split(entry, for: meeting, in: workspace, link: link, at: now)
         }
         for stretch in time.empty {
             let entry = TimeEntry(
@@ -112,6 +119,9 @@ public extension TimerEngine {
             )
             entry.calendarEventKey = meeting.key
             context.insert(entry)
+            if let link {
+                try give(entry, link)
+            }
         }
         try context.save()
     }
@@ -161,7 +171,7 @@ public extension TimerEngine {
     }
 
     /// Makes the part of the block's work `entry` inside `meeting`'s hours a
-    /// meeting entry in its block, as ``take(_:in:at:)`` says. Each cut lies
+    /// meeting entry in its block, as ``take(_:in:issue:at:)`` says. Each cut lies
     /// the whole number of minutes after `entry`'s start nearest the
     /// meeting's edge, a half minute rounding later, so the rows Today rounds
     /// down still add up to the entry's. A piece left before the meeting, or
@@ -171,7 +181,7 @@ public extension TimerEngine {
     /// the cut before the meeting entry rounds earlier when the entry would
     /// be shorter than ``shortestPieceSeconds``.
     private func split(
-        _ entry: TimeEntry, for meeting: CalendarEvent, in workspace: Workspace?, at now: Date,
+        _ entry: TimeEntry, for meeting: CalendarEvent, in workspace: Workspace?, link: MeetingsLink?, at now: Date,
     ) throws {
         guard let block = entry.block else { return }
         let rest = entry.end
@@ -205,23 +215,28 @@ public extension TimerEngine {
             entry.end = start
         }
         part.end = end
-        try mark(part, from: meeting, in: workspace, block: block)
+        try mark(part, from: meeting, in: workspace, link: link, block: block)
     }
 
     /// Makes `entry`, a part of `block`, a meeting entry made from `meeting`:
     /// the kind meeting, the source calendar, the title as its note, and the
-    /// meeting's key. In `workspace`, when it is another than the block's, it
-    /// has neither project nor issue. Otherwise, as with none, it keeps the
-    /// block's workspace and project and its own issue. The one rule for
-    /// ``take(_:in:at:)`` and for the answer Meeting about time away.
+    /// meeting's key. With `link`, the calendar's issue, it takes that issue,
+    /// its project and its workspace, in any block. Otherwise in `workspace`,
+    /// when it is another than the block's, it has neither project nor
+    /// issue, and with none or the block's, it keeps the block's workspace
+    /// and project and its own issue. The one rule for
+    /// ``take(_:in:issue:at:)`` and for the answer Meeting about time away.
     internal func mark(
-        _ entry: TimeEntry, from meeting: CalendarEvent, in workspace: Workspace?, block: TimeBlock,
+        _ entry: TimeEntry, from meeting: CalendarEvent, in workspace: Workspace?, link: MeetingsLink?,
+        block: TimeBlock,
     ) throws {
         entry.kind = .meeting
         entry.source = .calendar
         entry.note = meeting.title
         entry.calendarEventKey = meeting.key
-        if let workspace, workspace !== block.workspace {
+        if let link {
+            try give(entry, link)
+        } else if let workspace, workspace !== block.workspace {
             entry.workspace = workspace
             entry.project = nil
             try entry.link(nil)

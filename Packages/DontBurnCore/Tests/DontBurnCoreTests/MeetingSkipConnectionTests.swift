@@ -160,9 +160,13 @@ private enum ReleasedLocalPlanV2: SchemaMigrationPlan {
                 ModelContainer(for: schema, migrationPlan: ReleasedLocalPlanV2.self, configurations: configuration),
             )
             released.insert(ProjectFolder(projectID: webShop, path: "~/code/acme-web"))
-            released.insert(CalendarChoice(calendarID: acmeTeam, isCounted: true, workspaceID: acmeWorkspace))
+            released.insert(LocalSchemaV2.CalendarChoice(
+                calendarID: acmeTeam, isCounted: true, workspaceID: acmeWorkspace,
+            ))
             // A calendar he switched off, with no workspace: card #154 needs every choice back as it was.
-            released.insert(CalendarChoice(calendarID: globexProjects, isCounted: false, workspaceID: nil))
+            released.insert(LocalSchemaV2.CalendarChoice(
+                calendarID: globexProjects, isCounted: false, workspaceID: nil,
+            ))
             try released.save()
         }
 

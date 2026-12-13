@@ -5,16 +5,31 @@ import Foundation
 public extension Project {
     /// The issues this project's entries named, the latest first, each key
     /// once, at most `limit`, and only those it can still link, see
-    /// ``Issue/linkable(for:)``.
+    /// ``Issue/linkable(for:)``. Each is named as its latest entry with a
+    /// title names it, as History's issue totals, so an entry linked by its
+    /// key alone, such as a meeting's, blanks no title the project knows.
     func recentIssues(limit: Int = SessionIssues.earlierLimit) -> [Issue] {
+        let issues = linkedIssues
+        var keys: Set<String> = []
+        return issues.filter { keys.insert($0.key).inserted }.prefix(limit).map { issue in
+            issue.title.isEmpty ? issues.first { $0.key == issue.key && !$0.title.isEmpty } ?? issue : issue
+        }
+    }
+
+    /// `key` as this project's latest entry with a title names it, with that
+    /// entry's address, or `nil` when no entry it can still link names it
+    /// with a title.
+    func titledIssue(key: String) -> Issue? {
+        linkedIssues.first { $0.key == key && !$0.title.isEmpty }
+    }
+
+    /// The issues this project's entries named, the latest first, that it can
+    /// still link.
+    private var linkedIssues: [Issue] {
         // ponytail: every entry of the project, sorted in memory. Fetch the
         // newest with a limit if a project's entries ever make this slow.
         let linked = (entries ?? []).filter { $0.issueLink != nil }.sorted { $0.start > $1.start }
-        var keys: Set<String> = []
-        let issues = linked.compactMap(\.issueLink?.issue).filter {
-            $0.linkable(for: self) != nil && keys.insert($0.key).inserted
-        }
-        return Array(issues.prefix(limit))
+        return linked.compactMap(\.issueLink?.issue).filter { $0.linkable(for: self) != nil }
     }
 
     /// The current issues of the `sessions` in this project that wait or

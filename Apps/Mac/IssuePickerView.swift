@@ -19,6 +19,8 @@ struct IssuePickerView: View {
     /// Whether the issue is a session's, whose earlier issues are its own,
     /// or a block's or an entry's, whose are the project's recent ones.
     var isForSession = true
+    /// What shows between the title and the field for a meetings issue, or `nil`.
+    var intro: IssuePickerIntro?
 
     @FocusState private var isFieldFocused: Bool
 
@@ -32,6 +34,7 @@ struct IssuePickerView: View {
             }
             // One line, so a long name is cut and never pushes Back.
             .lineLimit(1)
+            intro
             // Nothing to type for a picker that offers no issue, only the current one's actions.
             if picker.offersIssues {
                 HStack(spacing: 6) {
@@ -72,7 +75,8 @@ struct IssuePickerView: View {
             // the app, and typed keys would go nowhere.
             Task { isFieldFocused = true }
         }
-        .task {
+        // Again for another picker, as when a meetings issue's project changes.
+        .task(id: ObjectIdentifier(picker)) {
             await picker.loadAssigned()
         }
         .task(id: picker.text) {
@@ -240,50 +244,6 @@ extension IssuePicker {
             return event.modifierFlags.isDisjoint(with: [.command, .control]) ? false : nil
         }
         return true
-    }
-}
-
-extension View {
-    /// Gives `picker`'s keys, as ``IssuePicker/handle(_:close:take:)`` reads
-    /// them, to a picker shown in a window of the app's own, such as a sheet,
-    /// while that window is key. The panel hands them over itself.
-    func issuePickerKeys(
-        _ picker: IssuePicker, close: @escaping @MainActor () -> Void,
-        take: @escaping @MainActor (IssuePicker.Row) -> Void,
-    ) -> some View {
-        modifier(IssuePickerKeys(picker: picker, close: close, take: take))
-    }
-}
-
-/// See ``SwiftUICore/View/issuePickerKeys(_:close:take:)``.
-private struct IssuePickerKeys: ViewModifier {
-    let picker: IssuePicker
-    let close: @MainActor () -> Void
-    let take: @MainActor (IssuePicker.Row) -> Void
-
-    @State private var monitor: Any?
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear {
-                // The picker opens from a click in its window, so that window is key now.
-                let window = NSApp.keyWindow?.windowNumber
-                // Only this app's own keys, so no permission is needed.
-                monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [picker, close, take] event in
-                    let isUsed = MainActor.assumeIsolated {
-                        // Keys go to the key window, so only keys while the picker's own window is key are its.
-                        guard window != nil, NSApp.keyWindow?.windowNumber == window else { return false }
-                        return picker.handle(event, close: close, take: take) == true
-                    }
-                    return isUsed ? nil : event
-                }
-            }
-            .onDisappear {
-                if let monitor {
-                    NSEvent.removeMonitor(monitor)
-                }
-                monitor = nil
-            }
     }
 }
 

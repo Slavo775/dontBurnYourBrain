@@ -42,23 +42,38 @@ public extension CalendarEvent {
     }
 }
 
-/// Which calendars count, and the workspace each belongs to, as the user's
-/// stored choices say.
+/// Which calendars count, the workspace each belongs to, and where its
+/// meetings are logged, as the user's stored choices say.
 ///
 /// A calendar with no choice, or one that is not counted, does not count.
-/// When several choices name one calendar, the first one read wins.
+/// When several choices name one calendar, the first one read wins, and so
+/// does the first issue read for one month. Only a counted calendar with a
+/// workspace logs its meetings to an issue, see ``meetingsMode(ofCalendar:)``.
 public struct CalendarChoices: Hashable, Sendable {
     private let counted: Set<String>
     private let workspaces: [String: UUID]
+    /// Where the meetings of each counted calendar with a workspace are logged.
+    let meetings: [String: CalendarMeetings]
 
-    /// The choices in `choices`, as read from the local store.
-    public init(_ choices: [CalendarChoice]) {
+    /// The choices in `choices`, with the issues of `months`, as read from the local store.
+    public init(_ choices: [CalendarChoice], months: [MeetingsMonth] = []) {
         let byCalendar = Dictionary(choices.map { ($0.calendarID, $0) }) { first, _ in first }
         let chosen = byCalendar.values.filter(\.isCounted)
         counted = Set(chosen.map(\.calendarID))
         workspaces = Dictionary(uniqueKeysWithValues: chosen.compactMap { choice in
             choice.workspaceID.map { (choice.calendarID, $0) }
         })
+        var meetings: [String: CalendarMeetings] = [:]
+        for choice in chosen where choice.workspaceID != nil {
+            meetings[choice.calendarID] = CalendarMeetings(choice)
+        }
+        for row in months where !row.issueKey.isEmpty {
+            let month = YearMonth(year: row.year, month: row.month)
+            if meetings[row.calendarID]?.months[month] == nil {
+                meetings[row.calendarID]?.months[month] = MeetingsIssue(projectID: row.projectID, key: row.issueKey)
+            }
+        }
+        self.meetings = meetings
     }
 
     /// Whether the meetings of the calendar `calendarID` count.
