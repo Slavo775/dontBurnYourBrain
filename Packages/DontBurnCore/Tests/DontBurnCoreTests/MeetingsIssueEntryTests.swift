@@ -250,11 +250,11 @@ func `a calendar issue that cannot be used falls back to today's rule`(reason: U
     #expect(try reviewLines(review.review()) == ["Web shop ACM-412 90/0 → 90", "Web shop ACM-415 15/0 → 15"])
 }
 
-@Test func `a meetings issue linked by its key alone keeps the title other entries know, in Time review and History`(
+@Test func `a meetings issue kept by key alone takes its project's title, in the entry, Time review and History`(
 ) throws {
     let review = try ReviewDesk()
     try review.entry(0, 60, on: issue412)
-    // The meeting is the latest entry on ACM-412, and its link has no title.
+    // The calendar keeps only the key, and the meeting is the latest entry on ACM-412.
     let standUp = meetingEvent(70, 100, title: "Stand-up")
     try review.issues.engine.take(
         standUp, in: review.acme.id, issue: MeetingsIssue(projectID: review.webShop.id, key: issue412.key),
@@ -262,7 +262,7 @@ func `a calendar issue that cannot be used falls back to today's rule`(reason: U
     )
 
     let made = try #require(try entries(carrying: standUp, in: review.context).first)
-    #expect(made.issueLink?.title == "")
+    #expect(made.issueLink?.title == issue412.title)
     #expect(try review.row(issue412.key).issue?.title == issue412.title)
     let first = try #require(try entries(review.context).first)
     #expect(first.issueLink?.title == issue412.title)
