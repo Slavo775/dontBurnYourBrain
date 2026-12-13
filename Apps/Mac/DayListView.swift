@@ -5,7 +5,9 @@ import SwiftUI
 // Today's list: the same day as its timeline, as rows in the columns of
 // ``EntryColumns``, see ``DayList``. Entries keep Edit, Split and Delete.
 // Today's and a later day's planned blocks and breaks open their form, and
-// free time the form of a new item, as on the timeline. A meeting has its
+// free time the form of a new item, as on the timeline. A planned block
+// that takes one opens the form of a new item inside it, which splits it,
+// and ⌘Z puts it back, as on the timeline. A meeting has its
 // button, menu, keys and VoiceOver actions as on the timeline, on any day:
 // "Add as meeting", "Count for Acme" and "Remove from tracked time", and
 // "Not going", "Not going to any" and "Going after all", taken by the
@@ -21,7 +23,9 @@ import SwiftUI
 /// marks it "Not going", and ⇧Delete "Not going to any", as
 /// ``DayList/action(_:on:)`` says. L on an entry opens Time review on its
 /// row where the day's review offers "Log to KEY…", see
-/// ``DayList/entryToLog(on:)`` and ``DayReview``. The list takes the focus
+/// ``DayList/entryToLog(on:)`` and ``DayReview``. I on a planned block, its
+/// "Insert here…" and VoiceOver's "Insert…" open the form of a new item
+/// inside it, see ``DayList/insert(on:now:)``. The list takes the focus
 /// when it shows, so the keys work with Keyboard navigation off too.
 /// VoiceOver reads each row as its timeline item, with the same actions.
 struct DayListView: View {
@@ -41,7 +45,7 @@ struct DayListView: View {
     @Environment(Countdown.self) private var countdown: Countdown?
     @Environment(\.meetingActions) private var meetingActions
     /// The shown day's review, which marks an entry "logged" and offers "Log to KEY…".
-    @Environment(\.dayReview) private var dayReview
+    @Environment(\.dayReview) var dayReview
     /// The window's, where ⌘Z, Edit ▸ Undo, finds an insert to undo.
     @Environment(\.undoManager) private var undoManager
     @State private var chosen: DayList.Row.ID?
@@ -85,13 +89,12 @@ struct DayListView: View {
                         // says, and ⌘Z puts them back.
                         let insertion = try DayPlanner(context: context)
                             .insert(draft, on: planning.plan.day, now: fixedTime ?? .now)
-                        chosen = DayList.rowID(of: insertion.item)
+                        chosen = DayList.chosen(afterAdding: insertion)
                         undoManager?.registerInsert(insertion, on: undoTarget) { change in
-                            // Once undone the new item is gone, so nothing is chosen, as on the timeline.
-                            // A refused undo keeps the choice.
                             act { planner, now in
-                                try change(planner, now)
-                                chosen = nil
+                                let undo = Result { try change(planner, now) }
+                                chosen = DayList.chosen(afterUndo: undo, from: chosen)
+                                try undo.get()
                             }
                         }
                     },
@@ -156,11 +159,16 @@ struct DayListView: View {
         }
         .onDeleteCommand { press(.remove, on: chosen) }
         .onKeyPress(keys: [KeyEquivalent("l"), KeyEquivalent("L")], phases: .down, action: logChosen)
+        .onKeyPress(keys: [KeyEquivalent("i"), KeyEquivalent("I")], phases: .down) { key in
+            // ⌘ keys pass on.
+            guard !key.modifiers.contains(.command) else { return .ignored }
+            return insert(on: chosen) ? .handled : .ignored
+        }
     }
 
     /// `row` with what it takes: a click on an entry, a planned item or free
-    /// time, which an entry's context menu and free time's VoiceOver actions
-    /// add to, and on a meeting that offers a step its button, with the same
+    /// time, which an entry's context menu, free time's VoiceOver actions and
+    /// a planned block's Insert add to, and on a meeting that offers a step its button, with the same
     /// context menu and VoiceOver actions as on the timeline.
     @ViewBuilder
     private func rowView(_ row: DayList.Row) -> some View {
@@ -181,8 +189,15 @@ struct DayListView: View {
                 meetingRow(row, item: item)
             }
         case .planned:
+            let block = list.blockTakingInsert(on: row, now: now)
             button(row) {
                 DayListRow(row: row, now: now, adding: nil)
+            }
+            .modifier(InsertMenu(block: block) { _ in insert(on: row.id) })
+            .accessibilityActions {
+                if block != nil {
+                    Button("Insert…") { insert(on: row.id) }
+                }
             }
         case .free:
             button(row) {
@@ -229,6 +244,23 @@ struct DayListView: View {
             return true
         }
         guard let action = list.action(intent, on: id) else { return false }
+        take(action, on: id)
+        return true
+    }
+
+    /// Opens the form of a new item inside the planned block of the row
+    /// `id`, as "Insert here…", I and "Insert…" ask, see
+    /// ``DayList/insert(on:now:)``, and returns whether it did. The row is
+    /// chosen first, so the keys go on from it.
+    @discardableResult
+    private func insert(on id: DayList.Row.ID?) -> Bool {
+        guard let item = list.insert(on: id, now: fixedTime ?? .now) else { return false }
+        take(.add(item), on: id)
+        return true
+    }
+
+    /// Takes `action` on the row `id`, choosing the row ``DayList/chosen(after:on:)`` says.
+    private func take(_ action: DayList.Action, on id: DayList.Row.ID?) {
         chosen = DayList.chosen(after: action, on: id)
         switch action {
         case let .edit(entry): entries.edit(entry)
@@ -238,7 +270,6 @@ struct DayListView: View {
         case let .add(item): form = .new(item)
         case let .meeting(step, offer): meetingActions?.take(step, offer)
         }
-        return true
     }
 
     /// Removes `item` from the plan.
@@ -298,16 +329,6 @@ struct DayListView: View {
         dayReview.open(log.row)
         return .handled
     }
-
-    /// The line of an empty day, with its weekday: "Nothing planned for
-    /// Thursday. Draw on the timeline." or "Nothing tracked on Monday."
-    private func emptyLine(_ empty: DayList.Empty) -> String {
-        let weekday = list.bounds.start.formatted(.dateTime.weekday(.wide))
-        return switch empty {
-        case .nothingPlanned: String(localized: "Nothing planned for \(weekday). Draw on the timeline.")
-        case .nothingTracked: String(localized: "Nothing tracked on \(weekday).")
-        }
-    }
 }
 
 private extension DayListView {
@@ -331,38 +352,6 @@ private extension DayListView {
             .meetingMenu(offer, attendance)
             // A meeting of a workspace that is off, hatched as on the timeline. Its words say so too.
             .listRowBackground(item.isCounted ? nil : Hatching(color: item.barColor))
-    }
-
-    /// What VoiceOver reads of `row`, worded as its timeline item.
-    func spokenLabel(of row: DayList.Row) -> Text {
-        switch row.kind {
-        case let .item(item):
-            let label = item.spokenStatusLabel
-            return dayReview?.entryLog(for: item)?.isLogged == true ? Text("\(label), logged") : label
-        case let .planned(item):
-            let interval = item.plannedInterval
-            let from = timeOfDay(interval.start), until = timeOfDay(interval.end)
-            switch item {
-            case let .block(block):
-                let isMissed = item.isMissed(at: now)
-                return plannedSpokenLabel(block, from: interval.start, to: interval.end, isMissed: isMissed)
-            case let .plannedBreak(plannedBreak):
-                return plannedBreak.isStarted
-                    ? Text("\(plannedBreak.breakName) from \(from) to \(until), taken break")
-                    : Text("\(plannedBreak.breakName) from \(from) to \(until), planned break")
-            }
-        case let .pastPlanned(block):
-            return plannedSpokenLabel(
-                block.block, from: block.interval.start, to: block.interval.end, isMissed: block.isMissed,
-            )
-        case let .offHours(off):
-            let name = off.workspace?.name.shownName ?? String(localized: "Every workspace")
-            let hours = offHoursText(DateInterval(start: off.start, end: off.end), in: list.bounds)
-            return Text(verbatim: String(AttributedString(localized: "**\(name) out of office** \(hours)").characters))
-        case let .free(opening):
-            let from = timeOfDay(opening.interval.start), until = timeOfDay(opening.interval.end)
-            return Text("\(freeLength(opening.interval)) free, from \(from) to \(until)")
-        }
     }
 }
 

@@ -101,7 +101,9 @@ public struct DayList {
         /// The planned item is removed, as Delete on the timeline does.
         case remove(PlannedItem)
         /// The form of a new item opens, as Return on chosen free time does
-        /// on the timeline. Once it is added, its row is chosen, see ``rowID(of:)``.
+        /// on the timeline, or as an insert into a planned block does, see
+        /// ``insert(on:now:)``. Once it is added, its row is chosen, see
+        /// ``chosen(afterAdding:)``.
         case add(NewPlanItem)
         /// The meeting's step, as Return and Delete take it on the timeline,
         /// see ``PlanChoice``: added or counted in the offer's workspace, or
@@ -287,6 +289,49 @@ public struct DayList {
     /// The identifier of the row of `item`, which is chosen once a form added it.
     public static func rowID(of item: PlannedItem) -> Row.ID {
         Row(kind: .planned(item), start: item.plannedStart, end: item.plannedInterval.end).id
+    }
+
+    /// The planned block of `row` when it takes a new item inside it at
+    /// `now`, as "Insert here…" in its menu, the key I and VoiceOver's
+    /// "Insert…" ask, by the timeline's rule, see
+    /// ``PlanChoice/takesInsert(_:now:)``: a planned block of today or a
+    /// later day that is not missed. `nil` for a break, a missed or started
+    /// block, a past day's plan and every other row, which offer none of the three.
+    public func blockTakingInsert(on row: Row, now: Date) -> TimeBlock? {
+        guard case let .planned(item) = row.kind, case let .block(block) = item,
+              PlanChoice.takesInsert(item, now: now)
+        else { return nil }
+        return block
+    }
+
+    /// The new item an insert into the row `id` opens at `now`: the one the
+    /// timeline's I opens on the same block, see
+    /// ``NewPlanItem/init(inserting:at:now:)``. The list has no clicked time,
+    /// so "Insert here…" opens it as I and "Insert…" do. `nil` where
+    /// ``blockTakingInsert(on:now:)`` offers nothing, with no row chosen, and
+    /// for a block with no time left. Its row stays chosen, as after
+    /// ``Action/add(_:)``, see ``chosen(after:on:)``.
+    public func insert(on id: Row.ID?, now: Date) -> NewPlanItem? {
+        guard let row = rows.first(where: { $0.id == id }), let block = blockTakingInsert(on: row, now: now)
+        else { return nil }
+        return NewPlanItem(inserting: block, now: now)
+    }
+
+    /// The row chosen once the list's form added `insertion`: its new
+    /// item's, as on the timeline, see ``rowID(of:)``.
+    public static func chosen(afterAdding insertion: PlanInsertion) -> Row.ID {
+        rowID(of: insertion.item)
+    }
+
+    /// The row chosen once ⌘Z tried to take back an insert the list's form
+    /// made, with `undo` its outcome, while the row `chosen` was chosen:
+    /// none once it is undone, as its new item is gone, as on the timeline.
+    /// A refused undo keeps `chosen`.
+    public static func chosen(afterUndo undo: Result<Void, any Error>, from chosen: Row.ID?) -> Row.ID? {
+        switch undo {
+        case .success: nil
+        case .failure: chosen
+        }
     }
 }
 
