@@ -103,7 +103,10 @@ public extension DayPlanner {
             try draft.project?.checkAssignable(to: workspace)
             try draft.issue?.checkLinkable(for: draft.project)
         }
-        try check(draft.start, minutes: draft.minutes, on: day, now: now, ignoring: nil, passesBlocks: true)
+        try check(
+            draft.start, minutes: draft.minutes, on: day, now: now, ignoring: nil, isBreak: draft.isBreak,
+            passesBlocks: true,
+        )
         let interval = DateInterval(start: draft.start, duration: TimeInterval(draft.minutes) * 60)
         let cuts = try DayPlan(day, in: context, now: now).cuts(by: interval)
         let before = cuts.map { PlanRecord($0.block) }

@@ -706,6 +706,15 @@
     "A break can't be longer than a day." : {
 
     },
+    "A break can't end in the past." : {
+
+    },
+    "A break can't start in the past." : {
+
+    },
+    "A break has to stay inside its day." : {
+
+    },
     "A break is already running." : {
 
     },
@@ -2508,6 +2517,9 @@
 
     },
     "That leaves the block no time." : {
+
+    },
+    "That leaves the break no time." : {
 
     },
     "That planned item is no longer due." : {

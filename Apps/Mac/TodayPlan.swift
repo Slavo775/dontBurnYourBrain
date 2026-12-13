@@ -316,12 +316,20 @@ extension DayPlanError {
         switch self {
         case .invalidMinutes:
             String(localized: "That leaves the block no time.")
+        case .breakInvalidMinutes:
+            String(localized: "That leaves the break no time.")
         case .startInPast:
             String(localized: "A block can't start in the past.")
+        case .breakStartInPast:
+            String(localized: "A break can't start in the past.")
         case .endInPast:
             String(localized: "A block can't end in the past.")
+        case .breakEndInPast:
+            String(localized: "A break can't end in the past.")
         case .outsideDay:
             String(localized: "A block has to stay inside its day.")
+        case .breakOutsideDay:
+            String(localized: "A break has to stay inside its day.")
         case let .inTheWay(.meeting(time)):
             String(localized: "A meeting from \(timeOfDay(time.start)) to \(timeOfDay(time.end)) is in the way.")
         case let .inTheWay(.runningBlock(time)):
