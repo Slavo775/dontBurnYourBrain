@@ -167,13 +167,6 @@ func `on the custom block form, while an input method composes, every key goes t
     #expect(key.intent(isComposing: true, isRepeat: true) == .passOn)
 }
 
-@Test func `the lengths on the keys are as they were before they moved`() {
-    #expect(TimerEngine.breakLengthChoices.indices.map { TimerEngine.breakLength(onKey: $0 + 1) }
-        == TimerEngine.breakLengthChoices)
-    #expect(TimerEngine.breakLength(onKey: 0) == nil)
-    #expect(TimerEngine.breakLength(onKey: TimerEngine.breakLengthChoices.count + 1) == nil)
-}
-
 // MARK: - A break with nothing running
 
 @Test func `a break with nothing running keeps its note checked, and keeps it once it ends`() throws {

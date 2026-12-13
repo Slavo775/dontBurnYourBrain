@@ -284,6 +284,22 @@ func cutLine(_ cut: PlanCut) -> String {
 }
 
 @MainActor
+@Test func `an inserted break is refused in a break's words, and a block on the same path in a block's`() throws {
+    var splitting = try Splitting()
+    try splitting.plan(splitting.desk.acme, monday(11), 120)
+    splitting.now = monday(11, 20)
+    let globex = splitting.desk.globex
+
+    #expect(throws: DayPlanError.breakStartInPast) { try splitting.insert(nil, monday(11, 10), 30) }
+    #expect(throws: DayPlanError.startInPast) { try splitting.insert(globex, monday(11, 10), 30) }
+    #expect(throws: DayPlanError.breakInvalidMinutes) { try splitting.insert(nil, monday(11, 30), 0) }
+    #expect(throws: DayPlanError.invalidMinutes) { try splitting.insert(globex, monday(11, 30), 0) }
+    #expect(throws: DayPlanError.breakOutsideDay) { try splitting.insert(nil, monday(23, 30), 60) }
+    #expect(throws: DayPlanError.outsideDay) { try splitting.insert(globex, monday(23, 30), 60) }
+    #expect(try splitting.lines() == ["Acme 11:00+120"])
+}
+
+@MainActor
 @Test func `a running block, a planned break or a meeting in the way is refused, and nothing changes`() throws {
     var splitting = try Splitting()
     try splitting.plan(splitting.desk.acme, monday(12), 90)

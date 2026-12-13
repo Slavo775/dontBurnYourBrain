@@ -138,6 +138,96 @@ private func click(_ start: Date, isBreak: Bool = false) -> NewPlanItem {
     #expect(day.minutes(choosing: false, in: stretched, for: drawn, lastBreakMinutes: 15) == 90)
 }
 
+// Card #172: where the end of the free time, or a block's next time off,
+// cuts the new kind's default under 15 minutes, the switch keeps the length.
+
+/// `draft` as the form's Kind switches it, to a break when `isBreak`,
+/// otherwise to a block, with the length
+/// ``PlanningDay/minutes(choosing:in:for:lastBreakMinutes:)`` gives it for `item`.
+private func switched(
+    _ draft: PlanDraft, toBreak isBreak: Bool, for item: NewPlanItem, on day: PlanningDay, last: Int? = nil,
+) -> PlanDraft {
+    var switched = draft
+    switched.minutes = day.minutes(choosing: isBreak, in: draft, for: item, lastBreakMinutes: last)
+    switched.isBreak = isBreak
+    return switched
+}
+
+@Test func `switching the kind after Start moved past the free time keeps the length both ways, never 0`() throws {
+    let desk = try Desk()
+    let day = try desk.planningDay([], at: monday(6))
+    // Free time from 11:00 to 12:00 clicked, an Acme block of 60, then Start moved to 12:30.
+    let clicked = NewPlanItem(start: monday(11), minutes: nil, end: monday(12))
+    var block = day.draft(for: clicked)
+    #expect(block.minutes == 60)
+    block.start = monday(12, 30)
+
+    let pause = switched(block, toBreak: true, for: clicked, on: day)
+    #expect(pause.minutes == 60)
+    #expect(switched(pause, toBreak: false, for: clicked, on: day).minutes == 60)
+    #expect(([nil, 5, 15, 60] as [Int?]).map { switched(block, toBreak: true, for: clicked, on: day, last: $0).minutes }
+        == [60, 60, 60, 60])
+    // A block with no workspace, cut to the free time alone.
+    var bare = pause
+    bare.workspace = nil
+    bare.minutes = 20
+    #expect(switched(bare, toBreak: false, for: clicked, on: day).minutes == 20)
+    // Start right at the free time's end leaves no room either.
+    block.start = monday(12)
+    #expect(switched(block, toBreak: true, for: clicked, on: day).minutes == 60)
+}
+
+@Test func `with under 15 minutes left the switch keeps the length, and with 15 it gives the cut default`() throws {
+    let desk = try Desk()
+    let day = try desk.planningDay([], at: monday(6))
+    let clicked = NewPlanItem(start: monday(11), minutes: nil, end: monday(12))
+    var block = day.draft(for: clicked)
+    block.start = monday(11, 46)
+    var pause = block
+    pause.isBreak = true
+    pause.minutes = 30
+
+    #expect(switched(block, toBreak: true, for: clicked, on: day).minutes == 60)
+    #expect(switched(block, toBreak: true, for: clicked, on: day, last: 15).minutes == 60)
+    #expect(switched(pause, toBreak: false, for: clicked, on: day).minutes == 30)
+    block.start = monday(11, 45)
+    pause.start = monday(11, 45)
+    #expect(switched(block, toBreak: true, for: clicked, on: day).minutes == 15)
+    #expect(switched(pause, toBreak: false, for: clicked, on: day).minutes == 15)
+}
+
+@Test func `a last break of 5 minutes still gives 5 where it fits, and the length is kept where not`() throws {
+    let desk = try Desk()
+    let day = try desk.planningDay([], at: monday(6))
+    let clicked = NewPlanItem(start: monday(11), minutes: nil, end: monday(12))
+    var block = day.draft(for: clicked)
+
+    #expect(switched(block, toBreak: true, for: clicked, on: day, last: 5).minutes == 5)
+    block.start = monday(11, 50)
+    #expect(switched(block, toBreak: true, for: clicked, on: day, last: 5).minutes == 5)
+    block.start = monday(11, 56)
+    #expect(switched(block, toBreak: true, for: clicked, on: day, last: 5).minutes == 60)
+}
+
+@Test func `a block its workspace's next time off cuts under 15 minutes keeps the length on the switch`() throws {
+    let desk = try Desk()
+    let day = try desk.planningDay([outOfOffice(monday(13), monday(15))], at: monday(6))
+    let clicked = click(monday(11))
+    var pause = day.draft(for: clicked)
+    pause.isBreak = true
+    pause.minutes = 20
+    pause.workspace = desk.acme
+    pause.start = monday(12, 50)
+
+    // Acme is off from 13:00, which leaves it 10 minutes.
+    #expect(switched(pause, toBreak: false, for: clicked, on: day).minutes == 20)
+    pause.start = monday(12, 30)
+    #expect(switched(pause, toBreak: false, for: clicked, on: day).minutes == 30)
+    pause.start = monday(12, 50)
+    pause.workspace = desk.globex
+    #expect(switched(pause, toBreak: false, for: clicked, on: day).minutes == 45)
+}
+
 // MARK: - Time off
 
 @Test func `a workspace off at a time can be planned there, and the form opens on the next one not off`() throws {
@@ -158,6 +248,26 @@ private func click(_ start: Date, isBreak: Bool = false) -> NewPlanItem {
     draft.minutes = 60
     try desk.planner.add(draft, on: day.plan.day, now: monday(6))
     #expect(try blockLines(desk.planningDay([acmeAfternoon], at: monday(6)).plan.blocks) == ["Acme 13:30+60"])
+}
+
+@Test func `the off note names a block's workspace while it is off at its start, never a break's`() throws {
+    let desk = try Desk()
+    let day = try desk.planningDay([outOfOffice(monday(13), monday(15))], at: monday(6))
+    var draft = day.draft(for: click(monday(13, 30)))
+    draft.workspace = desk.acme
+
+    #expect(day.offWorkspace(of: draft) === desk.acme)
+    draft.isBreak = true
+    #expect(day.offWorkspace(of: draft) == nil)
+    draft.isBreak = false
+    draft.workspace = nil
+    #expect(day.offWorkspace(of: draft) == nil)
+    draft.workspace = desk.globex
+    #expect(day.offWorkspace(of: draft) == nil)
+    // From 12:30 it runs into Acme's time off, yet only its start counts.
+    draft.workspace = desk.acme
+    draft.start = monday(12, 30)
+    #expect(day.offWorkspace(of: draft) == nil)
 }
 
 @Test func `on a day off for everyone every workspace is off, and the form opens on the first`() throws {

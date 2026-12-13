@@ -125,6 +125,33 @@ import Testing
     #expect(try breakLines(desk.storedBreaks()) == ["Coffee 8:15+30"])
 }
 
+@Test func `a break moved, resized or changed is refused in a break's words, and nothing changes`() throws {
+    let desk = try Desk()
+    let lunch = try desk.addBreak(monday(12), 60)
+    func changed(_ start: Date, _ minutes: Int, now: Date = morning) throws {
+        var draft = PlanDraft(lunch)
+        draft.start = start
+        draft.minutes = minutes
+        try desk.planner.change(lunch, to: draft, on: mondayMeetings, now: now)
+    }
+
+    #expect(throws: DayPlanError.breakOutsideDay) {
+        try desk.planner.move(lunch, to: monday(23, 30), on: mondayMeetings, now: morning)
+    }
+    #expect(throws: DayPlanError.breakInvalidMinutes) {
+        try desk.planner.changeLength(of: lunch, to: 0, on: mondayMeetings, now: morning)
+    }
+    #expect(throws: DayPlanError.breakOutsideDay) {
+        try desk.planner.changeLength(of: lunch, to: 12 * 60 + 1, on: mondayMeetings, now: morning)
+    }
+    #expect(throws: DayPlanError.breakStartInPast) { try changed(monday(7, 45), 60) }
+    #expect(throws: DayPlanError.breakInvalidMinutes) { try changed(monday(12), 0) }
+    #expect(throws: DayPlanError.breakOutsideDay) { try changed(monday(23, 30), 60) }
+    // At 12:30 it has started on the plan: a length to 12:30 ends in the past.
+    #expect(throws: DayPlanError.breakEndInPast) { try changed(monday(12), 30, now: monday(12, 30)) }
+    #expect(try breakLines(desk.storedBreaks()) == ["Lunch 12:00+60"])
+}
+
 @Test func `a break removed here or in another context is no longer planned for any change`() throws {
     let desk = try Desk()
     let lunch = try desk.addBreak(monday(12), 60)
