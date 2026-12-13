@@ -24,7 +24,8 @@ public extension TimerEngine {
     /// entry of its own, as a split by hand keeps at least a minute. A
     /// shorter piece of work outside the meeting joins the meeting entry,
     /// shorter work inside it stays work, and a shorter stretch with no
-    /// entry stays empty. See ``take(_:in:at:)``.
+    /// entry stays empty. A piece after the meeting is measured once its cut
+    /// lies on a whole minute after the work's start. See ``take(_:in:at:)``.
     internal static let shortestPieceSeconds: TimeInterval = 60
 
     /// Whether `meeting` can become meeting entries at `now`: it is over, no
@@ -70,7 +71,11 @@ public extension TimerEngine {
     ///
     /// A block's work inside its hours becomes a meeting entry inside that
     /// block, and the work before and after it stays, so the block's end does
-    /// not move and a running entry runs on after it. A work entry inside its
+    /// not move and a running entry runs on after it. Each cut lies a whole
+    /// number of minutes after the work's start, the one nearest the
+    /// meeting's edge with a half minute rounding later, so the rows Today
+    /// rounds down add up to the same totals as before, and a meeting inside
+    /// the work keeps its length. A work entry inside its
     /// hours for less than ``shortestPieceSeconds`` is not split and stays
     /// work, so it leaves no meeting entry that short. A piece of done work
     /// before or after the meeting shorter than ``shortestPieceSeconds`` is
@@ -98,7 +103,7 @@ public extension TimerEngine {
         let emptyWorkspace = workspace ?? time.work.first?.block?.workspace
         guard time.empty.isEmpty || emptyWorkspace != nil else { throw MeetingEntryError.noWorkspace }
         for entry in time.work {
-            try split(entry, for: meeting, in: workspace)
+            try split(entry, for: meeting, in: workspace, at: now)
         }
         for stretch in time.empty {
             let entry = TimeEntry(
@@ -156,19 +161,39 @@ public extension TimerEngine {
     }
 
     /// Makes the part of the block's work `entry` inside `meeting`'s hours a
-    /// meeting entry in its block, as ``take(_:in:at:)`` says. A piece left
-    /// before the meeting, or after it when `entry` has an end, that is
-    /// shorter than ``shortestPieceSeconds`` becomes part of the meeting entry.
-    private func split(_ entry: TimeEntry, for meeting: CalendarEvent, in workspace: Workspace?) throws {
+    /// meeting entry in its block, as ``take(_:in:at:)`` says. Each cut lies
+    /// the whole number of minutes after `entry`'s start nearest the
+    /// meeting's edge, a half minute rounding later, so the rows Today rounds
+    /// down still add up to the entry's. A piece left before the meeting, or
+    /// after it when `entry` has an end, that is shorter than
+    /// ``shortestPieceSeconds`` becomes part of the meeting entry. The cut
+    /// before running work rounds earlier when it would lie after `now`, and
+    /// the cut before the meeting entry rounds earlier when the entry would
+    /// be shorter than ``shortestPieceSeconds``.
+    private func split(
+        _ entry: TimeEntry, for meeting: CalendarEvent, in workspace: Workspace?, at now: Date,
+    ) throws {
         guard let block = entry.block else { return }
         let rest = entry.end
-        var start = max(entry.start, meeting.start)
-        var end = min(rest ?? meeting.end, meeting.end)
-        if start.timeIntervalSince(entry.start) < Self.shortestPieceSeconds {
-            start = entry.start
+        let cut = { (time: Date, rule: FloatingPointRoundingRule) in
+            entry.start.addingTimeInterval((time.timeIntervalSince(entry.start) / 60).rounded(rule) * 60)
         }
-        if let rest, rest.timeIntervalSince(end) < Self.shortestPieceSeconds {
-            end = rest
+        let meetingStart = max(entry.start, meeting.start)
+        let meetingEnd = min(rest ?? meeting.end, meeting.end)
+        // Read before rounding, so work that starts under a minute before
+        // the meeting joins it whichever way the cut would round.
+        var start = meetingStart.timeIntervalSince(entry.start) < Self.shortestPieceSeconds
+            ? entry.start : cut(meetingStart, .toNearestOrAwayFromZero)
+        var end = cut(meetingEnd, .toNearestOrAwayFromZero)
+        if let rest {
+            if rest.timeIntervalSince(end) < Self.shortestPieceSeconds {
+                end = rest
+            }
+        } else if end > now {
+            end = cut(meetingEnd, .down)
+        }
+        if end.timeIntervalSince(start) < Self.shortestPieceSeconds {
+            start = cut(meetingStart, .down)
         }
         guard end > start else { return }
         // The work after the meeting first, so it keeps the issue the entry has now.
