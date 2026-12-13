@@ -161,15 +161,19 @@ private enum ReleasedLocalPlanV2: SchemaMigrationPlan {
             )
             released.insert(ProjectFolder(projectID: webShop, path: "~/code/acme-web"))
             released.insert(CalendarChoice(calendarID: acmeTeam, isCounted: true, workspaceID: acmeWorkspace))
+            // A calendar he switched off, with no workspace: card #154 needs every choice back as it was.
+            released.insert(CalendarChoice(calendarID: globexProjects, isCounted: false, workspaceID: nil))
             try released.save()
         }
 
         do {
             let local = try ModelContext(ModelStore.localOnDisk(in: directory))
-            #expect(try local.fetch(FetchDescriptor<ProjectFolder>()).map(\.path) == ["~/code/acme-web"])
-            let choices = try local.fetch(FetchDescriptor<CalendarChoice>())
-            #expect(choices.map(\.calendarID) == [acmeTeam])
-            #expect(choices.map(\.workspaceID) == [acmeWorkspace])
+            let folders = try local.fetch(FetchDescriptor<ProjectFolder>())
+            #expect(folders.map { "\($0.projectID) \($0.path)" } == ["\(webShop) ~/code/acme-web"])
+            let choices = try local.fetch(FetchDescriptor<CalendarChoice>(sortBy: [SortDescriptor(\.calendarID)]))
+            #expect(choices.map { "\($0.calendarID) \($0.isCounted) \($0.workspaceID?.uuidString ?? "-")" } == [
+                "\(acmeTeam) true \(acmeWorkspace)", "\(globexProjects) false -",
+            ])
             #expect(try local.fetchCount(FetchDescriptor<SkippedMeeting>()) == 0)
             try Attendance.notGoingToAny.apply(
                 to: #require(SampleData.meetings(on: monday(12), in: prague).first { $0.seriesKey != nil }), in: local,
@@ -180,6 +184,6 @@ private enum ReleasedLocalPlanV2: SchemaMigrationPlan {
         let marks = try local.fetch(FetchDescriptor<SkippedMeeting>())
         #expect(marks.map(\.key) == ["sample-acme-weekly"])
         #expect(marks.map(\.isSeries) == [true])
-        #expect(try local.fetchCount(FetchDescriptor<CalendarChoice>()) == 1)
+        #expect(try local.fetchCount(FetchDescriptor<CalendarChoice>()) == 2)
     }
 }
