@@ -274,10 +274,7 @@ struct PlannedItemView: View {
             guard let outsideNote else { return label }
             return Text("\(label), \(outsideNote)")
         case let .plannedBreak(plannedBreak):
-            let from = timeOfDay(interval.start), until = timeOfDay(interval.end)
-            return plannedBreak.isStarted
-                ? Text("\(plannedBreak.breakName) from \(from) to \(until), taken break")
-                : Text("\(plannedBreak.breakName) from \(from) to \(until), planned break")
+            return plannedBreakSpokenLabel(plannedBreak, from: interval.start, to: interval.end)
         }
     }
 
