@@ -20,7 +20,7 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
     GCC_TREAT_WARNINGS_AS_ERRORS: YES
-    MARKETING_VERSION: 0.6.0
+    MARKETING_VERSION: 0.5.1
     CURRENT_PROJECT_VERSION: 1
     # Identity and team come from Signing.xcconfig: sign to run locally unless
     # the git-ignored Local.xcconfig names a team.
