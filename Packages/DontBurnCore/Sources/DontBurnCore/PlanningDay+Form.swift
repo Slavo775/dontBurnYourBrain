@@ -21,14 +21,22 @@ public extension PlanningDay {
     /// the new kind's default from the draft's start, see
     /// ``defaultMinutes(isBreak:of:from:until:lastBreakMinutes:)``, with
     /// `lastBreakMinutes`, the last break length used, or `nil` for none.
+    /// When the end of the free time, or a block's next time off, cuts that
+    /// default under ``DayPlanner/step``, as after Start moved past the free
+    /// time, the draft keeps its length, so it never becomes 0. A default
+    /// that is short uncut, such as a last break of 5 minutes, stays.
     func minutes(
         choosing isBreak: Bool, in draft: PlanDraft, for item: NewPlanItem, lastBreakMinutes: Int?,
     ) -> Int {
         guard item.minutes == nil else { return draft.minutes }
-        return defaultMinutes(
+        let minutes = defaultMinutes(
             isBreak: isBreak, of: draft.workspace, from: draft.start, until: item.end,
             lastBreakMinutes: lastBreakMinutes,
         )
+        let uncut = isBreak
+            ? lastBreakMinutes ?? Self.newBreakMinutes
+            : draft.workspace?.defaultBlockMinutes ?? WorkspaceRoster.defaultBlockMinutes
+        return minutes < min(uncut, DayPlanner.step) ? draft.minutes : minutes
     }
 
     /// The hours a block of `workspace` over `interval` lies outside of, see
