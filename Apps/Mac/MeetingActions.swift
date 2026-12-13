@@ -165,6 +165,7 @@ struct MeetingDesk: ViewModifier {
             ask: { asking = Asking(step: $0, offer: $1) }, prompt: { picking = $0 }, onChange: onChange,
         )
         content
+            .modifier(MeetingFormStandIn(context: context, fixedTime: fixedTime))
             .environment(\.meetingActions, actions)
             .sheet(item: $picking) { picking in
                 MeetingsIssueSheet(picking: picking, trackers: trackers, context: context) { self.picking = nil }
