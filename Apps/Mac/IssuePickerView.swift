@@ -247,50 +247,6 @@ extension IssuePicker {
     }
 }
 
-extension View {
-    /// Gives `picker`'s keys, as ``IssuePicker/handle(_:close:take:)`` reads
-    /// them, to a picker shown in a window of the app's own, such as a sheet,
-    /// while that window is key. The panel hands them over itself.
-    func issuePickerKeys(
-        _ picker: IssuePicker, close: @escaping @MainActor () -> Void,
-        take: @escaping @MainActor (IssuePicker.Row) -> Void,
-    ) -> some View {
-        modifier(IssuePickerKeys(picker: picker, close: close, take: take))
-    }
-}
-
-/// See ``SwiftUICore/View/issuePickerKeys(_:close:take:)``.
-private struct IssuePickerKeys: ViewModifier {
-    let picker: IssuePicker
-    let close: @MainActor () -> Void
-    let take: @MainActor (IssuePicker.Row) -> Void
-
-    @State private var monitor: Any?
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear {
-                // The picker opens from a click in its window, so that window is key now.
-                let window = NSApp.keyWindow?.windowNumber
-                // Only this app's own keys, so no permission is needed.
-                monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [picker, close, take] event in
-                    let isUsed = MainActor.assumeIsolated {
-                        // Keys go to the key window, so only keys while the picker's own window is key are its.
-                        guard window != nil, NSApp.keyWindow?.windowNumber == window else { return false }
-                        return picker.handle(event, close: close, take: take) == true
-                    }
-                    return isUsed ? nil : event
-                }
-            }
-            .onDisappear {
-                if let monitor {
-                    NSEvent.removeMonitor(monitor)
-                }
-                monitor = nil
-            }
-    }
-}
-
 extension SessionColumn {
     /// A key for the sessions' issues, while the column is shown: ⌥⌘1 to
     /// ⌥⌘9, with ⌥⌘ alone, open the picker of the session listed at that
