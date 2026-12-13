@@ -13,15 +13,12 @@ extension DayListView {
             return dayReview?.entryLog(for: item)?.isLogged == true ? Text("\(label), logged") : label
         case let .planned(item):
             let interval = item.plannedInterval
-            let from = timeOfDay(interval.start), until = timeOfDay(interval.end)
             switch item {
             case let .block(block):
                 let isMissed = item.isMissed(at: now)
                 return plannedSpokenLabel(block, from: interval.start, to: interval.end, isMissed: isMissed)
             case let .plannedBreak(plannedBreak):
-                return plannedBreak.isStarted
-                    ? Text("\(plannedBreak.breakName) from \(from) to \(until), taken break")
-                    : Text("\(plannedBreak.breakName) from \(from) to \(until), planned break")
+                return plannedBreakSpokenLabel(plannedBreak, from: interval.start, to: interval.end)
             }
         case let .pastPlanned(block):
             return plannedSpokenLabel(

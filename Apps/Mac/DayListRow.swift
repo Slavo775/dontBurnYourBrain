@@ -221,9 +221,10 @@ struct DayListRow: View {
     }
 
     /// A planned block's project or issue, as the timeline shows it beside
-    /// the name, then its note, or `nil` for neither.
+    /// the name, then its note as one line, as the timeline shows it below,
+    /// or `nil` for neither.
     private func plannedNote(of block: TimeBlock) -> Text? {
-        let parts = [plannedDetail(of: block), block.note].compactMap(\.self).filter { !$0.isEmpty }
+        let parts = [plannedDetail(of: block), block.note.shownNote].compactMap(\.self).filter { !$0.isEmpty }
         return parts.isEmpty ? nil : Text(verbatim: parts.joined(separator: ", "))
     }
 

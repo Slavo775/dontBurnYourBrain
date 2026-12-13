@@ -263,6 +263,16 @@ extension TimeBlock {
     }
 }
 
+/// What VoiceOver reads of a break planned from `start` to `end`, on the
+/// timeline and in the day's list alike, such as "Lunch from 12:00 to 12:30,
+/// planned break", or "taken break" once started.
+func plannedBreakSpokenLabel(_ plannedBreak: TimeBlock, from start: Date, to end: Date) -> Text {
+    let from = timeOfDay(start), until = timeOfDay(end)
+    return plannedBreak.isStarted
+        ? Text("\(plannedBreak.breakName) from \(from) to \(until), taken break")
+        : Text("\(plannedBreak.breakName) from \(from) to \(until), planned break")
+}
+
 /// What the planned `block` is at `now`, after its issue's key when it has
 /// one, as the prototype's planned row says it: "ACM-412, due now" while it
 /// is due, otherwise "ACM-412, planned". A planned break has no issue, so it
