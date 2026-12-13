@@ -5,7 +5,8 @@ import Foundation
 /// Time between blocks belongs to nothing, so this break is never stored as an
 /// entry, names no workspace and counts toward no total. It only counts down,
 /// and its end is announced like the end of a break in a block. The app keeps
-/// it in its defaults, so it survives a restart. Starting a block ends it.
+/// it in its defaults, so it survives a restart, with its note, which is
+/// checked again when it is read back. Starting a block ends it.
 ///
 /// Once it stops running it is kept as finished, with the end it really had,
 /// since untracked time starts after it. See
@@ -20,13 +21,18 @@ public struct IdleBreak: Equatable, Sendable {
     public let start: Date
     /// When it ends.
     public private(set) var end: Date
+    /// His note for it, such as "Walk", or empty for none. Shown in the
+    /// panel only, never in the menu bar or a notification.
+    public let note: String
 
-    /// A break from `start` to `end`, or `nil` when it ends before it starts
-    /// or runs longer than ``maximumLength``.
-    public init?(start: Date, end: Date) {
+    /// A break from `start` to `end` with `note`, as ``BreakNote/checked(_:)``
+    /// keeps it, or `nil` when it ends before it starts or runs longer than
+    /// ``maximumLength``.
+    public init?(start: Date, end: Date, note: String = "") {
         guard start <= end, end.timeIntervalSince(start) <= Self.maximumLength else { return nil }
         self.start = start
         self.end = end
+        self.note = BreakNote.checked(note)
     }
 
     /// The time left at `now`, never below zero.

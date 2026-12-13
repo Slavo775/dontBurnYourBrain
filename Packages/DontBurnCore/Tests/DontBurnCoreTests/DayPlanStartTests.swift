@@ -22,6 +22,8 @@ private func found(_ block: TimeBlock, in context: ModelContext) throws -> TimeB
         desk.acme, at: monday(11), minutes: 60, project: issueDesk.webShop, issue: issue412,
         on: mondayMeetings, now: morning,
     )
+    // He sat in the Acme weekly until 11:00, so 11:07 is no pause of more than 30 minutes.
+    try insert(desk.context, desk.acme, monday(10), monday(11), kind: .meeting, source: .calendar)
 
     try desk.engine.start(planned: block, at: monday(11, 7))
 
@@ -31,7 +33,7 @@ private func found(_ block: TimeBlock, in context: ModelContext) throws -> TimeB
     #expect(try desk.engine.settle(at: monday(11, 30)) == TimerStatus(
         state: .working, plannedEnd: monday(12, 7), blockTimeLeft: mins(37), breakTimeLeft: nil,
     ))
-    let entry = try #require(try entries(desk.context).first)
+    let entry = try #require(try entries(desk.context).last)
     #expect(entry.kind == .work)
     #expect(entry.start == monday(11, 7))
     #expect(entry.end == nil)
@@ -41,19 +43,20 @@ private func found(_ block: TimeBlock, in context: ModelContext) throws -> TimeB
     try expectHistoryKeepsRules(desk.context)
 }
 
-@Test func `a planned block started early or late counts its length from the real start`() throws {
-    for start in [monday(10, 40), monday(11, 30), monday(14, 10)] {
+@Test func `a planned block started early or missed keeps its minutes, late after a pause ends at its plan`() throws {
+    // No work before any of them: early at 10:40, late at 11:30, and at 14:10, after its planned end.
+    for (start, minutes) in [(monday(10, 40), 60.0), (monday(11, 30), 30), (monday(14, 10), 60)] {
         let desk = try Desk()
         let block = try desk.add(desk.acme, monday(11), 60)
 
         try desk.engine.start(planned: block, at: start)
 
         let plan = try desk.dayPlan(at: start)
-        #expect(plan.running == DateInterval(start: start, duration: mins(60)))
+        #expect(plan.running == DateInterval(start: start, duration: mins(minutes)))
         #expect(plan.blocks.isEmpty)
         #expect(plan.missed.isEmpty)
-        #expect(try desk.engine.settle(at: start + mins(60)) == .idle)
-        #expect(try entries(desk.context).map(\.end) == [start + mins(60)])
+        #expect(try desk.engine.settle(at: start + mins(minutes)) == .idle)
+        #expect(try entries(desk.context).map(\.end) == [start + mins(minutes)])
     }
 }
 

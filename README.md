@@ -45,7 +45,7 @@ open -g DerivedData/Build/Products/Debug/DontBurn.app
 
 Launch arguments that freeze the clock, set light or dark, load sample data, put the timer into one state or give the Claude Code profiles a stand-in home folder for one launch are in [docs/spec/dev-setup.md](docs/spec/dev-setup.md#launch-arguments).
 
-No Apple developer account is needed. The build is signed to run locally.
+No Apple developer account is needed. The build is signed to run locally. A paid team is optional, for iCloud sync later: [docs/spec/dev-setup.md](docs/spec/dev-setup.md#signing-with-a-team).
 
 The Debug build is a separate app, "Don't Burn Your Brain Dev", with its own bundle identifier (`io.github.slavo775.dontburn.dev`). Its data, settings and permissions stay apart from a Release build on the same Mac. It shows "DEV" in the menu bar and has an orange icon. The maintainer installs his daily Release copy with `./scripts/install-release`, described in [docs/process/releases.md](docs/process/releases.md#on-the-mac).
 

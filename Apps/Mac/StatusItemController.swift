@@ -12,7 +12,7 @@ import SwiftUI
 @MainActor
 final class StatusItemController: NSObject, NSWindowDelegate {
     private let countdown: Countdown
-    private let sessions: SessionColumn
+    let sessions: SessionColumn
     private let needsYou: NeedsYou
     private let mainWindow: MainWindowController
     private let settings: SettingsNavigation
@@ -27,24 +27,16 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     private var shown: (label: MenuBarLabel, needsYou: Int)?
     /// Whether the next resize, the one that widens or collapses the panel, fits it to its content.
     private var fitsOnResize = false
+    /// Whether the panel opened since the last Focus started.
+    private var openedSinceFocusStart = false
 
     private lazy var panel: KeyPanel = {
-        let panel = KeyPanel(
-            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
-        )
-        panel.isFloatingPanel = true
-        panel.level = .popUpMenu
-        // The app is never active, so a panel that hides on deactivation would never show.
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = true
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
+        let panel = KeyPanel.floating()
         panel.contentView = NSHostingView(rootView: PanelView(
             countdown: countdown, sessions: sessions, needsYou: needsYou, navigation: navigation, settings: settings,
-            calendars: calendars,
-        ) { [weak self] in self?.openWindow() })
+            calendars: calendars, openWindow: { [weak self] in self?.openWindow() },
+            openToday: { [weak self] in self?.openWindow(onToday: true) },
+        ))
         panel.delegate = self
         // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open. Then every key while
         // the block's or the custom block's issue picker shows or the question before a start, and the plan's Return.
@@ -78,8 +70,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             self?.updateSessions()
             self?.fitsOnResize = true
         }
-        // The tab is in front now, and the panel would cover it.
-        sessions.onFocused = { [weak self] in self?.closePanel() }
+        closePanelAfterFocus()
         if let button = statusItem.button {
             button.target = self
             button.action = #selector(clicked)
@@ -138,6 +129,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     }
 
     private func openPanel() {
+        openedSinceFocusStart = true
         navigation.page = .main
         countdown.isPanelOpen = true
         // The strip names the projects as Settings has them now.
@@ -157,39 +149,28 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         updateSessions()
     }
 
-    private func openWindow() {
+    private func openWindow(onToday: Bool = false) {
         closePanel()
-        mainWindow.show()
+        mainWindow.show(onToday: onToday)
     }
 
-    /// Puts the panel's top edge just under the item, inside the screen.
-    private func placePanel() {
-        guard let itemFrame = statusItem.button?.window?.frame else { return }
-        let size = panel.frame.size
-        let screen = statusItem.button?.window?.screen?.visibleFrame ?? itemFrame
-        let margin: CGFloat = 8
-        let left = min(max(itemFrame.minX, screen.minX + margin), screen.maxX - size.width - margin)
-        let top = min(itemFrame.minY, screen.maxY) - 6
-        panel.setFrameOrigin(NSPoint(x: left, y: top - size.height))
-    }
-
-    /// While a block runs: P pauses and resumes, B opens "Break for" while
-    /// working, starts a planned break that is due and ends a break, + adds 15
-    /// minutes, S switches and E ends the block. On a break with nothing
-    /// running, B ends it, + lengthens it and S switches. In a list of
-    /// workspaces, 1 to 9 start the workspace on that key. In "Break for", 1
-    /// to 4 start a break of that length, and Return or the keypad's Enter the
-    /// preselected one. With nothing running, B opens "Break for", and ⌘N the
-    /// custom block form, where Return starts and Escape goes back. Elsewhere
-    /// Escape closes. ⌘O closes the panel and opens the window, and ⌘E widens
-    /// and collapses the panel, on every page. In the wide panel, ⌘1 to ⌘9
-    /// focus the sessions in the order they are listed under the chosen chip.
-    /// ⌥⌘1 to ⌥⌘9 and the keys of an open issue picker come first, see
-    /// ``SessionColumn/handleIssueKey(_:)``. Returns whether the key was used.
+    /// While a block runs: P pauses and resumes, B opens "Break for" while working, starts a planned
+    /// break that is due and ends a break, + adds 15 minutes, S switches and E ends the block. On a
+    /// break with nothing running, B ends it, + lengthens it and S switches. In a list of workspaces,
+    /// 1 to 9 start the workspace on that key. With nothing running, B opens "Break for", and ⌘N the
+    /// custom block form, where keys without ⌘, ⌃ or ⌥ do as ``BreakLengthKey`` and ``CustomBlockKey``
+    /// say. Elsewhere Escape closes. ⌘O closes the panel and opens the window, and ⌘E widens and
+    /// collapses the panel, on every page. In the wide panel, ⌘1 to ⌘9 focus the sessions in the order
+    /// they are listed under the chosen chip. ⌥⌘1 to ⌥⌘9 and the keys of an open issue picker come
+    /// first, see ``SessionColumn/handleIssueKey(_:)``. Returns whether the key was used.
     ///
     /// A held key acts once. Repeats would extend again and again, pause and
     /// resume into near-empty entries, or start block after block.
     private func handleKey(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+        if modifiers.isEmpty, let used = handleFormKey(event) {
+            return used
+        }
         if event.keyCode == 53 {
             if navigation.page == .customBlock {
                 navigation.page = .main
@@ -198,7 +179,6 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             }
             return true
         }
-        let modifiers = event.modifierFlags.intersection([.command, .control, .option])
         let key = event.charactersIgnoringModifiers?.lowercased()
         if modifiers == .command, key == "n" {
             return openCustomBlock(event)
@@ -226,12 +206,6 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     /// A key without ⌘, ⌃ or ⌥, on the page the panel shows.
     private func handlePlainKey(_ event: NSEvent) -> Bool {
         let isIdle = countdown.panel == nil
-        if navigation.page == .breakLength {
-            return startBreak(event)
-        }
-        if isIdle, navigation.page == .customBlock {
-            return startCustomBlock(event)
-        }
         if isIdle, countdown.hasStore, event.characters?.lowercased() == "b" {
             if !event.isARepeat {
                 navigation.page = .breakLength
@@ -258,27 +232,34 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         return true
     }
 
-    /// Return or the keypad's Enter, in the custom block form.
-    private func startCustomBlock(_ event: NSEvent) -> Bool {
-        guard event.keyCode == 36 || event.keyCode == 76 else { return false }
-        if !event.isARepeat {
-            navigation.startCustomBlock(with: countdown)
+    /// A key without ⌘, ⌃ or ⌥ in "Break for", or on the custom block form with nothing running, as
+    /// ``CustomBlockKey`` says, or `nil` on another page.
+    private func handleFormKey(_ event: NSEvent) -> Bool? {
+        if navigation.page == .breakLength {
+            return handleBreakLengthKey(event)
+        }
+        guard navigation.page == .customBlock, countdown.panel == nil else { return nil }
+        switch CustomBlockKey(event).intent(isComposing: panel.isComposing, isRepeat: event.isARepeat) {
+        case .start: navigation.startCustomBlock(with: countdown)
+        case .goBack: navigation.page = .main
+        case .held: break
+        case .passOn: return false
         }
         return true
     }
 
-    /// 1 to 4, Return or the keypad's Enter, in "Break for".
-    private func startBreak(_ event: NSEvent) -> Bool {
-        let minutes: Int
-        if event.keyCode == 36 || event.keyCode == 76 {
-            minutes = countdown.breakMinutes
-        } else if let key = event.characters.flatMap({ Int($0) }), let length = TimerEngine.breakLength(onKey: key) {
-            minutes = length
-        } else {
-            return false
-        }
-        if !event.isARepeat {
-            navigation.startBreak(minutes: minutes, with: countdown)
+    /// A key without ⌘, ⌃ or ⌥ in "Break for", as ``BreakLengthKey`` says. The note field has
+    /// the focus while its field editor, a text view, is the panel's first responder.
+    private func handleBreakLengthKey(_ event: NSEvent) -> Bool {
+        switch BreakLengthKey(event).intent(
+            isNoteFocused: panel.firstResponder is NSText, isComposing: panel.isComposing,
+            isRepeat: event.isARepeat, preselected: countdown.breakMinutes,
+        ) {
+        case let .start(minutes): navigation.startBreak(minutes: minutes, with: countdown)
+        case .leaveNote: panel.makeFirstResponder(nil)
+        case .closePanel: closePanel()
+        case .held: break
+        case .passOn: return false
         }
         return true
     }
@@ -364,27 +345,38 @@ private extension StatusItemController {
         sessions.isShown = countdown.isPanelOpen && navigation.isExpanded
     }
 
-    /// Sizes the panel to its content. Widening only raises it to the wide
-    /// panel's least height, so a taller left column, such as one with
-    /// today's meetings, would run under the footer.
+    /// Sizes the panel to its content, at most its cap on the item's screen,
+    /// read again each time, as it may open on another screen. Widening only
+    /// raises it to the wide panel's least height, so a taller left column,
+    /// such as one with today's meetings, would run under the footer.
     func fitPanel() {
+        navigation.heightCap = PanelFit.cap(on: statusItem.button?.window?.screen)
         if let content = panel.contentView {
             panel.setContentSize(content.fittingSize)
         }
     }
 
-    /// ⌘1 to ⌘9, with ⌘ alone, in the wide panel: focuses the session listed
-    /// at that place under the chosen chip. A row without Focus does nothing,
-    /// and the column ignores it while another Focus runs. Returns whether
-    /// the key was one of them.
-    func focusSession(_ event: NSEvent) -> Bool {
-        guard !event.modifierFlags.contains(.shift), let number = event.charactersIgnoringModifiers.flatMap(Int.init),
-              (1 ... SessionList.keyedRowCount).contains(number)
-        else { return false }
-        if !event.isARepeat, let row = sessions.list.focusableRow(onKey: number) {
-            sessions.focus(row.id)
+    /// Puts the panel's top edge just under the item, inside the screen.
+    func placePanel() {
+        guard let itemFrame = statusItem.button?.window?.frame else { return }
+        let size = panel.frame.size
+        let screen = statusItem.button?.window?.screen?.visibleFrame ?? itemFrame
+        let margin: CGFloat = 8
+        let left = min(max(itemFrame.minX, screen.minX + margin), screen.maxX - size.width - margin)
+        let top = min(itemFrame.minY, screen.maxY) - 6
+        panel.setFrameOrigin(NSPoint(x: left, y: top - size.height))
+    }
+
+    /// After a Focus brought a tab forward, closes the panel, which would
+    /// cover the tab. A panel the user opened again while the Focus ran, as
+    /// during Terminal's wait, stays open. Every Focus, from a row, the strip,
+    /// ⌘1 to ⌘9, the menu, a notification or the switcher, runs through the column.
+    func closePanelAfterFocus() {
+        sessions.onFocusStart = { [weak self] in self?.openedSinceFocusStart = false }
+        sessions.onFocused = { [weak self] in
+            guard let self, !openedSinceFocusStart else { return }
+            closePanel()
         }
-        return true
     }
 
     /// Sets the item's image, only when the label or the number of waiting sessions changed.

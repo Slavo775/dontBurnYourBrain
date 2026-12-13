@@ -21,7 +21,7 @@ One command, `./scripts/check`, runs everything in this order and stops at the f
 1. SwiftFormat in lint mode, with the rules in `.swiftformat`
 2. SwiftLint, strict, with the rules in `.swiftlint.yml`
 3. `xcodegen generate`
-4. Build of the Mac app and the hook tool in Swift 6 mode, with warnings treated as errors
+4. Build of the Mac app and the hook tool in Swift 6 mode, with warnings treated as errors. It always signs to run locally, whatever `Local.xcconfig` says, so it never needs a team, a provisioning profile or Apple. The app tests (step 8) do the same
 5. The variant and commit of the built Dev app, described below
 6. The string catalog against the strings the build extracted, described below
 7. Unit tests of `DontBurnCore`, with code coverage

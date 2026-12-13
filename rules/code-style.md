@@ -17,6 +17,7 @@ The compiler runs in Swift 6 mode with warnings as errors, SwiftFormat owns the 
 
 - A rule, a calculation or a state change belongs in `DontBurnCore`. It imports no SwiftUI and no AppKit.
 - A view reads state and sends the user's intent on. If a view needs an `if` that is about the business and not about layout, the rule moves to `DontBurnCore`.
+- What a key or a shortcut does, and which item is chosen after each action, is a rule too. It lives in a plain type that a test target compiles: in `DontBurnCore`, or, when it has to stay in `Apps/Mac`, in a file that the `DontBurnTests` target lists in `project.yml`. The view only turns key events into intents, sends them on and draws the choice.
 - A Mac-only service sits in `Apps/Mac` behind a small protocol, with one adapter per agent tool and per terminal. When its part is not set up, not installed or not permitted, the service says so, and the interface leaves that part out. Nothing else breaks and nothing nags.
 - Time is passed in, as a `Date` or a clock. `DontBurnCore` never reads the system clock itself (`Date()`, `Date.now`, `ContinuousClock.now`), and never sleeps. It asks only the date or the clock it was given. When a rule depends on the calendar or the time zone, those are passed in too.
 - The version, the bundle identifier and the app's name are never written in code. See [releases.md](releases.md).

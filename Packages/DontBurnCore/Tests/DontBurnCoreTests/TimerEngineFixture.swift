@@ -46,9 +46,13 @@ func entries(_ context: ModelContext) throws -> [TimeEntry] {
     try context.fetch(FetchDescriptor<TimeEntry>(sortBy: [SortDescriptor(\.start)]))
 }
 
-/// Every block in the store, earliest first.
+/// Every workspace block in the store, of kind work, earliest first. Planned
+/// breaks are blocks too, of kind break, and are left out.
 func blocks(_ context: ModelContext) throws -> [TimeBlock] {
-    try context.fetch(FetchDescriptor<TimeBlock>(sortBy: [SortDescriptor(\.plannedStart)]))
+    let work = TimeEntryKind.work.rawValue
+    return try context.fetch(FetchDescriptor<TimeBlock>(
+        predicate: #Predicate { $0.kindRaw == work }, sortBy: [SortDescriptor(\.plannedStart)],
+    ))
 }
 
 /// Checks the rules every history keeps: at most one running entry and one

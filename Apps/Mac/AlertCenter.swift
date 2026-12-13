@@ -24,6 +24,10 @@ final class AlertCenter {
     @ObservationIgnored var onFocus: ((AgentSession.ID) -> Void)?
     /// Called with a planned block's id when its notification's Start is pressed.
     @ObservationIgnored var onStartPlanned: ((UUID) -> Void)?
+    /// Called with a planned block's id when its notification's Skip is pressed.
+    @ObservationIgnored var onSkipPlanned: ((UUID) -> Void)?
+    /// Called with a block's id when the Undo of the notification of its start by the plan is pressed.
+    @ObservationIgnored var onUndoPlanned: ((UUID) -> Void)?
 
     @ObservationIgnored let center = UNUserNotificationCenter.current()
     /// The notification center's delegate, which it does not keep itself.
@@ -47,11 +51,13 @@ final class AlertCenter {
         UserDefaults.standard.register(defaults: AlertKind.defaults)
         let presenter = ForegroundPresenter(
             focus: { [weak self] id in self?.onFocus?(id) }, start: { [weak self] id in self?.onStartPlanned?(id) },
+            skip: { [weak self] id in self?.onSkipPlanned?(id) }, undo: { [weak self] id in self?.onUndoPlanned?(id) },
         )
         self.presenter = presenter
         // Without a delegate, a notification due while the app is in front, such as with Settings open, is dropped.
         center.delegate = presenter
-        // No option: Focus brings the session's terminal forward, and Start starts a block, neither this app.
+        // No option: Focus brings the session's terminal forward, Start starts a block and Skip skips it, none
+        // of them this app.
         center.setNotificationCategories([
             UNNotificationCategory(
                 identifier: Self.focusCategory,
@@ -64,6 +70,8 @@ final class AlertCenter {
                 options: [],
             ),
             Self.plannedBlockCategory,
+            Self.plannedBreakCategory,
+            Self.planStartCategory,
         ])
         // A question about time away does not outlive the app, so neither does its
         // notification: removed on quit, and again at launch after a crash. On quit
@@ -346,7 +354,7 @@ extension AlertKind {
     }
 }
 
-private extension PlannedAlert {
+extension PlannedAlert {
     /// The title and the body.
     var text: (String, String) {
         // A workspace may have an empty or blank name, and the text then names none.

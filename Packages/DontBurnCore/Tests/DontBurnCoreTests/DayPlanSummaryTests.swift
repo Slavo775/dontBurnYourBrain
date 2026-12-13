@@ -86,6 +86,8 @@ private func sampleDesk() throws -> Desk {
     let desk = try Desk()
     let block = try desk.add(desk.acme, monday(11), 60)
     try desk.add(desk.acme, monday(15), 30)
+    // Started straight after the Acme weekly, a meeting entry and no done work, the block keeps its 60 minutes.
+    try insert(desk.context, desk.acme, monday(10), monday(11), kind: .meeting, source: .calendar)
     try desk.engine.start(planned: block, at: monday(11, 10))
 
     let summary = try desk.dayPlan(at: monday(11, 40)).summary(of: mondayWorkingDay)

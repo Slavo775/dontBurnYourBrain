@@ -64,6 +64,9 @@ public struct CompactPanel: Equatable, Sendable {
     /// Whether the panel shows the issue line, see ``Issue/isShown(_:for:)``.
     /// Never on a break with no block.
     public let showsIssue: Bool
+    /// The note of the break with no block, see ``IdleBreak/note``, or
+    /// empty for none, as always while a block runs.
+    public let note: String
 
     /// What the panel shows for `status`, or `nil` when nothing runs.
     ///
@@ -89,12 +92,14 @@ public struct CompactPanel: Equatable, Sendable {
         issue = block.issueLink?.issue
         offersIssue = Issue.isOffered(for: block.project)
         showsIssue = Issue.isShown(issue, for: block.project)
+        note = ""
     }
 
     /// What the panel shows for `idleBreak`, the break with nothing running, at `now`.
     ///
-    /// It names no workspace, and the countdown and the progress are the
-    /// break's. `tracked` is today's tracked time, which the break leaves alone.
+    /// It names no workspace, and the countdown, the progress and the note
+    /// are the break's. `tracked` is today's tracked time, which the break
+    /// leaves alone.
     public init(idleBreak: IdleBreak, at now: Date, tracked: TimeInterval) {
         name = ""
         color = .teal
@@ -108,6 +113,7 @@ public struct CompactPanel: Equatable, Sendable {
         issue = nil
         offersIssue = false
         showsIssue = false
+        note = idleBreak.note
     }
 
     /// The line under the countdown for a block of `planned` seconds in the
@@ -173,7 +179,7 @@ public enum QuickAction: CaseIterable, Sendable {
     case pauseOrResume
     /// Take a break of the default length while working, End break on a
     /// break, with or without a block. A break of a chosen length starts
-    /// through ``startBreak(minutes:with:idleBreak:at:)``.
+    /// through ``startBreak(minutes:note:with:idleBreak:at:)``.
     case breakOrEndBreak
     /// Add ``TimerEngine/defaultExtendMinutes`` to the block, and on a break
     /// to the break too, or to the break with no block alone.
@@ -198,15 +204,18 @@ public enum QuickAction: CaseIterable, Sendable {
         state == .working || state == .idle
     }
 
-    /// Starts a break of `minutes` at `now`.
+    /// Starts a break of `minutes` with `note` at `now`.
     ///
-    /// While working, the engine starts it inside the block. While nothing
-    /// runs, `idleBreak` becomes a new break with no block, which nothing
-    /// stores. Throws ``TimerEngineError/invalidMinutes`` when `minutes` is
-    /// zero or less, or longer than ``IdleBreak/maximumLength`` with nothing
-    /// running, and ``TimerEngineError/notAllowed(_:)`` in any other state.
+    /// While working, the engine starts it inside the block, and its break
+    /// entry takes the note. While nothing runs, `idleBreak` becomes a new
+    /// break with no block and the note, which nothing stores, and an empty
+    /// note so replaces an earlier one. Throws ``TimerEngineError/invalidMinutes``
+    /// when `minutes` is zero or less, or longer than ``IdleBreak/maximumLength``
+    /// with nothing running, and ``TimerEngineError/notAllowed(_:)`` in any
+    /// other state.
     public static func startBreak(
         minutes: Int,
+        note: String = "",
         with engine: TimerEngine,
         idleBreak: inout IdleBreak?,
         at now: Date,
@@ -217,11 +226,13 @@ public enum QuickAction: CaseIterable, Sendable {
         let state = idleBreak == nil ? status.state : .idleBreak
         guard canStartBreak(in: state) else { throw TimerEngineError.notAllowed(state) }
         if state == .working {
-            try engine.startBreak(minutes: minutes, at: now)
+            try engine.startBreak(minutes: minutes, note: note, at: now)
             return
         }
         let end = now.addingTimeInterval(TimeInterval(minutes) * 60)
-        guard let started = IdleBreak(start: now, end: end) else { throw TimerEngineError.invalidMinutes }
+        guard let started = IdleBreak(start: now, end: end, note: note) else {
+            throw TimerEngineError.invalidMinutes
+        }
         idleBreak = started
     }
 
@@ -229,7 +240,7 @@ public enum QuickAction: CaseIterable, Sendable {
     /// the running block through `engine`, as ``perform(with:at:)``.
     ///
     /// On a break with no block, End break ends it, with nothing after it, and
-    /// +15 moves its end later. Throws ``TimerEngineError/notAllowed(_:)``
+    /// +15 moves its end later, keeping its note. Throws ``TimerEngineError/notAllowed(_:)``
     /// when the action is not available in the state at `now`, and
     /// ``TimerEngineError/invalidMinutes`` when +15 would make the break
     /// longer than ``IdleBreak/maximumLength``. A break that is over at `now`
@@ -243,7 +254,9 @@ public enum QuickAction: CaseIterable, Sendable {
         case .extend:
             let added = TimeInterval(TimerEngine.defaultExtendMinutes) * 60
             guard let running = idleBreak,
-                  let longer = IdleBreak(start: running.start, end: running.end.addingTimeInterval(added))
+                  let longer = IdleBreak(
+                      start: running.start, end: running.end.addingTimeInterval(added), note: running.note,
+                  )
             else { throw TimerEngineError.invalidMinutes }
             idleBreak = longer
         case .pauseOrResume: break

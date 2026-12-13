@@ -22,10 +22,12 @@ private func sampleMeetings(on now: Date) -> MeetingDay {
     ])
 }
 
-@Test func `with a calendar each sample block moves past the sample meetings in its way`() {
-    // 11:15 would meet Acme design review until 11:30, and 13:00 Globex all hands until 14:00.
+@Test func `with a calendar each sample block moves past the sample meetings and the lunch break in its way`() {
+    // 11:15 would meet Acme design review until 11:30, 11:30 the lunch break
+    // from 12:00 to 13:00, and 13:00 Globex all hands until 14:00. Half an
+    // hour after 15:00, 15:30 would meet Acme focus time until 16:00.
     #expect(SampleData.plannedStarts(after: tuesday(9, 5), minutes: [60, 45], calendar: prague) == [
-        tuesday(11, 30), tuesday(14),
+        tuesday(14), tuesday(16),
     ])
 }
 

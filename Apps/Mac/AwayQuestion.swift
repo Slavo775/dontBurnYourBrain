@@ -54,6 +54,12 @@ final class AwayQuestion {
         watcher?.isWatching = settings.asks && state == .working
     }
 
+    /// Looks for a return from time away now, so its question is asked
+    /// before a planned block starts by itself at that return.
+    func lookForReturn() {
+        watcher?.lookNow()
+    }
+
     /// Drops the question, so the time away counts as worked.
     func drop() {
         guard timeAway != nil else { return }

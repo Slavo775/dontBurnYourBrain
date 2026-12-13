@@ -2,6 +2,7 @@
   "sourceLanguage" : "en",
   "strings" : {
     "%@ %@" : {
+      "comment" : "A notification's title: what ran out, then what the plan started right after it.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -44,11 +45,37 @@
     "%@ didn't answer. A dialog may be open." : {
 
     },
+    "%@ due" : {
+      "comment" : "The menu bar item while a planned block is due and nothing runs: its workspace's name."
+    },
+    "%@ ended." : {
+
+    },
     "%@ finished" : {
 
     },
     "%@ free, click to add a block" : {
 
+    },
+    "%@ free, from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ free, from %2$@ to %3$@"
+          }
+        }
+      }
+    },
+    "%@ from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@ to %3$@"
+          }
+        }
+      }
     },
     "%@ from %@ to %@, %@" : {
       "localizations" : {
@@ -70,16 +97,52 @@
         }
       }
     },
+    "%@ from %@ to %@, planned break" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@ to %3$@, planned break"
+          }
+        }
+      }
+    },
+    "%@ from %@ to %@, taken break" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ from %2$@ to %3$@, taken break"
+          }
+        }
+      }
+    },
     "%@ in breaks" : {
 
     },
     "%@ is not running." : {
 
     },
+    "%@ is off at this time" : {
+
+    },
     "%@ is out of office" : {
 
     },
     "%@ is out of office now. Start it in the panel to work anyway." : {
+
+    },
+    "%@ is running until %@. Use Switch to change to another workspace." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ is running until %2$@. Use Switch to change to another workspace."
+          }
+        }
+      }
+    },
+    "%@ left" : {
 
     },
     "%@ less than tracked" : {
@@ -101,6 +164,16 @@
         }
       }
     },
+    "%@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
     "%@ off" : {
 
     },
@@ -108,6 +181,29 @@
 
     },
     "%@ proposed" : {
+
+    },
+    "%@ started, until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ started, until %2$@"
+          }
+        }
+      }
+    },
+    "%@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ to %2$@"
+          }
+        }
+      }
+    },
+    "%@ to send" : {
 
     },
     "%@ was in your calendar" : {
@@ -119,6 +215,26 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@'s %@ before and %@ after are dropped, each shorter than %lld min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@'s %2$@ before and %3$@ after are dropped, each shorter than %4$lld min"
+          }
+        }
+      }
+    },
+    "%@'s %@ left over is dropped, shorter than %lld min" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@'s %2$@ left over is dropped, shorter than %3$lld min"
           }
         }
       }
@@ -166,6 +282,16 @@
     "%@, Dev build" : {
 
     },
+    "%@, chosen %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, chosen %2$@"
+          }
+        }
+      }
+    },
     "%@, done %@" : {
       "localizations" : {
         "en" : {
@@ -198,6 +324,12 @@
           }
         }
       }
+    },
+    "%@, logged" : {
+
+    },
+    "%@, not going" : {
+
     },
     "%@, not tracked" : {
 
@@ -234,6 +366,16 @@
     "%@, running" : {
 
     },
+    "%@, until %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, until %2$@"
+          }
+        }
+      }
+    },
     "%@, you %@, to log %@, %@" : {
       "localizations" : {
         "en" : {
@@ -246,6 +388,16 @@
     },
     "%@." : {
 
+    },
+    "%@. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@. %2$@"
+          }
+        }
+      }
     },
     "%@. %@ In all, %@." : {
       "localizations" : {
@@ -295,6 +447,28 @@
     },
     "%@–now" : {
 
+    },
+    "%lld changes to send" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld change to send"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld changes to send"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld d" : {
 
@@ -413,6 +587,9 @@
         }
       }
     },
+    "%lld more today, open Today" : {
+
+    },
     "%lld proposed" : {
 
     },
@@ -496,6 +673,9 @@
     "+%@ proposed" : {
 
     },
+    "+%lld more" : {
+
+    },
     "5 minutes before a block ends" : {
 
     },
@@ -520,7 +700,19 @@
     "A block has to stay inside its day." : {
 
     },
+    "A block needs a workspace. Add one in Settings, or plan a break." : {
+
+    },
     "A break can't be longer than a day." : {
+
+    },
+    "A break can't end in the past." : {
+
+    },
+    "A break can't start in the past." : {
+
+    },
+    "A break has to stay inside its day." : {
 
     },
     "A break is already running." : {
@@ -555,6 +747,16 @@
         }
       }
     },
+    "A planned break from %@ to %@ is in the way." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A planned break from %1$@ to %2$@ is in the way."
+          }
+        }
+      }
+    },
     "A preset splits a block into focus intervals and breaks." : {
 
     },
@@ -579,23 +781,7 @@
     "Add %@" : {
 
     },
-    "Add %@ block" : {
-
-    },
-    "Add %@ block, %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Add %1$@ block, %2$@"
-          }
-        }
-      }
-    },
     "Add 15 minutes" : {
-
-    },
-    "Add a block" : {
 
     },
     "Add a comment" : {
@@ -628,16 +814,34 @@
     "Add an account in System Settings → Internet Accounts, with Calendars on." : {
 
     },
-    "Add an entry by hand with the + button." : {
+    "Add an issue" : {
 
     },
-    "Add an issue" : {
+    "Add and change %lld blocks" : {
+
+    },
+    "Add and replace %@" : {
+
+    },
+    "Add and shorten %@" : {
+
+    },
+    "Add and split %@" : {
 
     },
     "Add as meeting" : {
 
     },
     "Add as meeting in %@" : {
+
+    },
+    "Add as meeting in which workspace?" : {
+
+    },
+    "Add block…" : {
+
+    },
+    "Add break…" : {
 
     },
     "Add entry" : {
@@ -703,6 +907,9 @@
     "Another file stands at this path since the install, so another app may have written it." : {
 
     },
+    "Any time it took from a block becomes work in that block again. The calendar does not change." : {
+
+    },
     "Anywhere in the tracker" : {
 
     },
@@ -724,10 +931,16 @@
     "Archived" : {
 
     },
+    "Ask" : {
+
+    },
     "Ask what the time away was" : {
 
     },
     "Assigned to me" : {
+
+    },
+    "At their time" : {
 
     },
     "Away for %@" : {
@@ -746,13 +959,25 @@
     "Back" : {
 
     },
+    "Back to %@" : {
+
+    },
     "Back to %@." : {
+
+    },
+    "Back to today" : {
 
     },
     "Back to work." : {
 
     },
     "Block" : {
+
+    },
+    "Block due" : {
+
+    },
+    "Block ended." : {
 
     },
     "Block finished" : {
@@ -767,10 +992,16 @@
     "Break" : {
 
     },
+    "Break ended." : {
+
+    },
     "Break for" : {
 
     },
     "Break for %@" : {
+
+    },
+    "Break is due" : {
 
     },
     "Break is over" : {
@@ -806,6 +1037,12 @@
           }
         }
       }
+    },
+    "Break started, until %@" : {
+
+    },
+    "Break, %@" : {
+
     },
     "Breaks" : {
 
@@ -934,6 +1171,21 @@
     "Copy the text for your assistant" : {
 
     },
+    "Count" : {
+
+    },
+    "Count for %@" : {
+
+    },
+    "Count for which workspace?" : {
+
+    },
+    "Count for…" : {
+
+    },
+    "Counted for %@" : {
+
+    },
     "Create a preset" : {
 
     },
@@ -991,7 +1243,13 @@
     "Dismiss %@" : {
 
     },
+    "Drag to move, drag the bottom edge to change the length, right-click to insert here. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, I inserts a block or a break, Delete removes it." : {
+
+    },
     "Drag to move, drag the bottom edge to change the length. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, Delete removes it." : {
+
+    },
+    "Due now: %@" : {
 
     },
     "Due now: %@ block" : {
@@ -1054,9 +1312,6 @@
     "Every workspace has today off. Type off alone to take it back." : {
 
     },
-    "Every workspace is off then." : {
-
-    },
     "Everything is in the tracker" : {
 
     },
@@ -1090,6 +1345,9 @@
     "Found in %@" : {
 
     },
+    "Free" : {
+
+    },
     "Free for the rest of the day" : {
 
     },
@@ -1103,6 +1361,9 @@
 
     },
     "Goes to the tracker" : {
+
+    },
+    "Going after all" : {
 
     },
     "History" : {
@@ -1130,6 +1391,15 @@
 
     },
     "Indigo" : {
+
+    },
+    "Insert" : {
+
+    },
+    "Insert here…" : {
+
+    },
+    "Insert…" : {
 
     },
     "Install" : {
@@ -1229,6 +1499,12 @@
     "Loading…" : {
 
     },
+    "Log to %@…" : {
+
+    },
+    "Logged" : {
+
+    },
     "Long break" : {
 
     },
@@ -1239,6 +1515,9 @@
 
     },
     "Meeting" : {
+
+    },
+    "Meeting actions" : {
 
     },
     "Meeting from %@ to %@, %@" : {
@@ -1267,6 +1546,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Meeting from %1$@ to %2$@, %3$@, %4$@, not counted"
+          }
+        }
+      }
+    },
+    "Meeting from %@ to %@, %@, counted for %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Meeting from %1$@ to %2$@, %3$@, counted for %4$@"
           }
         }
       }
@@ -1331,6 +1620,9 @@
 
     },
     "Next day" : {
+
+    },
+    "Next day, %@" : {
 
     },
     "Next month" : {
@@ -1441,6 +1733,12 @@
     "Not a meeting" : {
 
     },
+    "Not going" : {
+
+    },
+    "Not going to any" : {
+
+    },
     "Note" : {
 
     },
@@ -1465,6 +1763,9 @@
     "Nothing is running." : {
 
     },
+    "Nothing planned for %@. Draw on the timeline." : {
+
+    },
     "Nothing proposed" : {
 
     },
@@ -1484,6 +1785,12 @@
 
     },
     "Nothing tracked" : {
+
+    },
+    "Nothing tracked on %@." : {
+
+    },
+    "Nothing undone" : {
 
     },
     "Nothing was removed from the file" : {
@@ -1573,7 +1880,42 @@
     "Out of office until %@" : {
 
     },
+    "Outside %@'s hours (%@ to %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Outside %1$@'s hours (%2$@ to %3$@)"
+          }
+        }
+      }
+    },
+    "Outside hours" : {
+
+    },
+    "Outside your working hours (%@ to %@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Outside your working hours (%1$@ to %2$@)"
+          }
+        }
+      }
+    },
+    "Own working day ends at" : {
+
+    },
+    "Own working day starts at" : {
+
+    },
+    "Own working hours" : {
+
+    },
     "Page" : {
+
+    },
+    "Part of it was already sent as a worklog, and nothing is taken back from the tracker." : {
 
     },
     "Paste the token" : {
@@ -1632,6 +1974,12 @@
     "Planned block is due" : {
 
     },
+    "Planned block started, until %@" : {
+
+    },
+    "Planned break" : {
+
+    },
     "Presets can't be shown or changed right now." : {
 
     },
@@ -1642,6 +1990,9 @@
 
     },
     "Previous day" : {
+
+    },
+    "Previous day, %@" : {
 
     },
     "Previous month" : {
@@ -1683,6 +2034,9 @@
     "Recent" : {
 
     },
+    "Recent notes" : {
+
+    },
     "Release" : {
 
     },
@@ -1717,6 +2071,18 @@
     "Remove block" : {
 
     },
+    "Remove break" : {
+
+    },
+    "Remove from tracked time" : {
+
+    },
+    "Remove from tracked time?" : {
+
+    },
+    "Remove from tracked time…" : {
+
+    },
     "Remove this account" : {
 
     },
@@ -1738,6 +2104,12 @@
     "Resumed the block" : {
 
     },
+    "Review this day's time" : {
+
+    },
+    "Review…" : {
+
+    },
     "Rhythm" : {
 
     },
@@ -1754,9 +2126,6 @@
 
     },
     "Save" : {
-
-    },
-    "Save this day's entries as a CSV file" : {
 
     },
     "Save this month's entries as a CSV file" : {
@@ -1913,6 +2282,9 @@
     "Show menu" : {
 
     },
+    "Show the whole day" : {
+
+    },
     "Shown on key %lld" : {
 
     },
@@ -1926,6 +2298,9 @@
 
     },
     "Site address" : {
+
+    },
+    "Skip" : {
 
     },
     "Slate" : {
@@ -1971,6 +2346,16 @@
         }
       }
     },
+    "Start %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start %1$@, %2$@"
+          }
+        }
+      }
+    },
     "Start a block anyway" : {
 
     },
@@ -1986,12 +2371,38 @@
     "Start now" : {
 
     },
+    "Start now runs %@." : {
+
+    },
+    "Start planned blocks" : {
+
+    },
+    "Start the planned %@ block %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start the planned %1$@ block %2$@"
+          }
+        }
+      }
+    },
     "Start the planned %@ block for %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "Start the planned %1$@ block for %2$@"
+          }
+        }
+      }
+    },
+    "Start the planned %@ block until %@, %@ of %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start the planned %1$@ block until %2$@, %3$@ of %4$@, %5$@"
           }
         }
       }
@@ -2029,6 +2440,19 @@
     "Started a %@ break" : {
 
     },
+    "Started by the plan" : {
+
+    },
+    "Started by the plan, %@ to %@. Undo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Started by the plan, %1$@ to %2$@. Undo"
+          }
+        }
+      }
+    },
     "Started the planned block" : {
 
     },
@@ -2036,6 +2460,9 @@
 
     },
     "Starts at" : {
+
+    },
+    "Starts only what you planned, and never a block while you're away. Undo lasts 5 minutes." : {
 
     },
     "Stays out until you choose an issue." : {
@@ -2086,10 +2513,16 @@
     "Testing" : {
 
     },
+    "That block no longer runs." : {
+
+    },
     "That leaves the block no time." : {
 
     },
-    "That planned block is no longer due." : {
+    "That leaves the break no time." : {
+
+    },
+    "That planned item is no longer due." : {
 
     },
     "The %@ block ends soon." : {
@@ -2209,7 +2642,13 @@
     "The last %lld days" : {
 
     },
+    "The plan changed since, so this can't be undone." : {
+
+    },
     "The plan could not be changed." : {
+
+    },
+    "The plan could not be read. Only the entries are shown." : {
 
     },
     "The profile has no settings.json." : {
@@ -2224,7 +2663,7 @@
     "The running block is in the way until %@." : {
 
     },
-    "The same on every day. The day plan's target is their length." : {
+    "The same on every day, for each workspace without working hours of its own." : {
 
     },
     "The session switcher uses this shortcut." : {
@@ -2255,6 +2694,9 @@
 
     },
     "The time off stays in History, marked as worked anyway." : {
+
+    },
+    "The timeline could not be read. Only the entries are shown." : {
 
     },
     "The tracker asked to wait. Try again in a few minutes." : {
@@ -2314,6 +2756,9 @@
 
     },
     "This block is no longer planned." : {
+
+    },
+    "This break is no longer planned." : {
 
     },
     "This can't be done right now." : {
@@ -2466,6 +2911,12 @@
     "Type the shortcut" : {
 
     },
+    "Undo" : {
+
+    },
+    "Undo lasts 5 minutes after the start, while the app runs." : {
+
+    },
     "Uninstall" : {
 
     },
@@ -2567,13 +3018,13 @@
     "When a focus interval ends, sound" : {
 
     },
-    "When a planned block is due" : {
+    "When a planned block or break is due" : {
 
     },
-    "When a planned block is due, notification" : {
+    "When a planned block or break is due, notification" : {
 
     },
-    "When a planned block is due, sound" : {
+    "When a planned block or break is due, sound" : {
 
     },
     "When a session finishes" : {
@@ -2592,6 +3043,9 @@
 
     },
     "When a session waits for you, sound" : {
+
+    },
+    "When the block before ends" : {
 
     },
     "When you're away from the Mac" : {
@@ -2627,6 +3081,9 @@
     "Workspaces can't be shown or changed right now." : {
 
     },
+    "Yesterday" : {
+
+    },
     "You" : {
 
     },
@@ -2640,6 +3097,12 @@
 
     },
     "Your own time per issue: %lld min" : {
+
+    },
+    "Your plan started it." : {
+
+    },
+    "Your plan started it. Undo works for 5 minutes." : {
 
     },
     "a block tracked %@" : {
@@ -2675,6 +3138,9 @@
     "changed, tracker has %@" : {
 
     },
+    "counted" : {
+
+    },
     "cut" : {
 
     },
@@ -2688,6 +3154,9 @@
 
     },
     "due now, since %@" : {
+
+    },
+    "due now, until %@" : {
 
     },
     "failed" : {
@@ -2744,6 +3213,9 @@
     "less than 1 min" : {
 
     },
+    "logged" : {
+
+    },
     "macOS asks once. Nothing counts until you switch a calendar on." : {
 
     },
@@ -2757,6 +3229,9 @@
 
     },
     "macOS runs this copy from a temporary place, so a hook would stop working. Move the app to Applications, then open it again." : {
+
+    },
+    "meeting" : {
 
     },
     "midnight" : {
@@ -2777,10 +3252,16 @@
     "no breaks" : {
 
     },
+    "no workspace" : {
+
+    },
     "not counted" : {
 
     },
     "not found" : {
+
+    },
+    "not going" : {
 
     },
     "not installed" : {
@@ -2795,6 +3276,9 @@
     "not tracked" : {
 
     },
+    "not tracked any longer" : {
+
+    },
     "nothing changes" : {
 
     },
@@ -2802,6 +3286,9 @@
 
     },
     "now" : {
+
+    },
+    "off" : {
 
     },
     "on a break" : {
@@ -2882,6 +3369,12 @@
     "start a workspace" : {
 
     },
+    "taken" : {
+
+    },
+    "taken, %@" : {
+
+    },
     "to remove" : {
 
     },
@@ -2891,12 +3384,42 @@
     "until %@" : {
 
     },
+    "until %@, %@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "until %1$@, %2$@ of %3$@"
+          }
+        }
+      }
+    },
     "“%@” already belongs to %@." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "“%1$@” already belongs to %2$@."
+          }
+        }
+      }
+    },
+    "“%@” from %@ to %@ in %@ is not tracked any longer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” from %2$@ to %3$@ in %4$@ is not tracked any longer."
+          }
+        }
+      }
+    },
+    "“%@” from %@ to %@ is not tracked any longer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” from %2$@ to %3$@ is not tracked any longer."
           }
         }
       }

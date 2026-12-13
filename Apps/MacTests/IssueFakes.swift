@@ -1,5 +1,6 @@
 import DontBurnCore
 import Foundation
+import Observation
 import Security
 import SwiftData
 import Synchronization
@@ -23,15 +24,18 @@ final class FakeChannel: HookMessageReceiving {
 }
 
 /// A tracker that only looks issues up: it finds the issues in `found` by
-/// key, or fails every lookup with `failure`. It keeps each key it was asked
-/// about, and those whose lookup was cancelled, and with a `hold` waits
-/// until the test lets each lookup go on.
+/// key, and with a `failure` fails the lookup of every other key. It keeps
+/// each key it was asked about, and those whose lookup was cancelled. The
+/// first lookup waits on the first of `holds` until the test lets it go on,
+/// the second on the second, and those past the last go on at once.
 final class LookUpTracker: IssueTracking {
     let capabilities: Set<TrackerCapability> = [.lookUp]
     private let found: [String: DontBurnCore.Issue]
     private let failure: IssueTrackerError?
-    private let hold: Hold?
+    private let holds: [Hold]
     private let log = Mutex(Log())
+    /// One element as each lookup ends, read by ``waitUntilEnded(_:sourceLocation:)``.
+    private let ends = AsyncStream<Void>.makeStream()
 
     private struct Log {
         var asked: [String] = []
@@ -39,10 +43,10 @@ final class LookUpTracker: IssueTracking {
         var ended = 0
     }
 
-    init(found: [DontBurnCore.Issue] = [], failure: IssueTrackerError? = nil, hold: Hold? = nil) {
+    init(found: [DontBurnCore.Issue] = [], failure: IssueTrackerError? = nil, holds: [Hold] = []) {
         self.found = Dictionary(uniqueKeysWithValues: found.map { ($0.key, $0) })
         self.failure = failure
-        self.hold = hold
+        self.holds = holds
     }
 
     /// The keys asked about, in order.
@@ -75,16 +79,41 @@ final class LookUpTracker: IssueTracking {
     }
 
     func issue(for reference: String) async throws -> DontBurnCore.Issue? {
-        log.withLock { $0.asked.append(reference) }
-        await hold?.wait()
+        let call = log.withLock { log in
+            log.asked.append(reference)
+            return log.asked.count
+        }
+        if call <= holds.count {
+            await holds[call - 1].wait()
+        }
         if Task.isCancelled {
             log.withLock { $0.cancelled.append(reference) }
         }
-        defer { log.withLock { $0.ended += 1 } }
+        defer {
+            log.withLock { $0.ended += 1 }
+            ends.continuation.yield()
+        }
+        if let issue = found[reference] {
+            return issue
+        }
         if let failure {
             throw failure
         }
-        return found[reference]
+        return nil
+    }
+
+    /// Returns once `count` lookups have answered, or failed. It waits for
+    /// each lookup's end, never for a time or a count of yields. The column
+    /// takes the answer after that, on the main actor.
+    ///
+    /// When the test is cancelled first, as its time limit does, it stops
+    /// waiting and fails, so a lookup that never ends fails the test instead
+    /// of hanging the run.
+    func waitUntilEnded(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
+        for await _ in ends.stream where ended >= count {
+            return
+        }
+        Testing.Issue.record("Only \(ended) of \(count) lookups ended", sourceLocation: sourceLocation)
     }
 }
 
@@ -207,20 +236,28 @@ final class TrackerMaker {
     }
 }
 
-/// Lets the main actor run the jobs that are waiting already, such as the
-/// last step of a lookup whose tracker answered.
-@MainActor
-func settle() async {
-    for _ in 0 ..< 20 {
-        await Task.yield()
-    }
-}
-
-/// Returns once `condition` holds, letting the lookups run meanwhile. The
-/// suite's time limit stops a wait for something that never comes.
-@MainActor
-func waitUntil(_ condition: () -> Bool) async {
-    while !condition() {
-        await Task.yield()
+extension SessionColumn {
+    /// Returns once `condition` holds: at once when it holds already, or after
+    /// the change of ``list`` that makes it hold, as when the column took a
+    /// lookup's answer. It waits for those changes, never for a time or a
+    /// count of yields, so a busy machine only makes it later.
+    ///
+    /// When the test is cancelled first, as its time limit does, it stops
+    /// waiting and fails, so a change that never comes fails the test instead
+    /// of hanging the run.
+    func waitUntil(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
+        let (changes, changed) = AsyncStream<Void>.makeStream()
+        // The first look, before any change.
+        changed.yield()
+        for await _ in changes {
+            if condition() {
+                return
+            }
+            // Called once, at the next change, which comes from the main actor
+            // like this test. So the test goes on only after the column's step
+            // that made the change, such as taking a lookup's answer, has ended.
+            withObservationTracking { _ = list } onChange: { changed.yield() }
+        }
+        Testing.Issue.record("The column never got there", sourceLocation: sourceLocation)
     }
 }

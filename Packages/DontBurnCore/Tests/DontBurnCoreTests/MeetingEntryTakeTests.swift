@@ -236,3 +236,61 @@ func `two meetings that overlap each take only what the other left, in either or
     #expect(try blocks(desk.context).last?.plannedStart == at(60))
     try expectIntervalsKeepRules(desk.context)
 }
+
+/// Takes a meeting from 20 to 40 with nothing running and splits its entry at 30.
+private func splitTaken(_ meeting: CalendarEvent, in desk: Desk) throws -> [TimeEntry] {
+    try desk.engine.take(meeting, in: desk.acme.id, at: at(50))
+    let first = try #require(try entries(carrying: meeting, in: desk.context).first)
+    let second = try EntryEditor(context: desk.context).split(first, at: at(30), now: at(50), calendar: prague)
+    return [first, second]
+}
+
+@Test func `a split meeting entry keeps the meeting's key on both halves, and on every piece of a half split again`(
+) throws {
+    let desk = try Desk()
+    let review = meetingEvent(20, 40)
+    let halves = try splitTaken(review, in: desk)
+    try expectMade(from: review, count: 2, in: desk.restarted().context)
+
+    try EntryEditor(context: desk.context).split(halves[1], at: at(35), now: at(50), calendar: prague)
+
+    #expect(try pieces(desk.context) == [meeting(20, 30), meeting(30, 35), meeting(35, 40)])
+    try expectMade(from: review, count: 3, in: desk.restarted().context)
+}
+
+@Test(arguments: [0, 1])
+func `deleting either half of a split meeting entry leaves the meeting taken`(deleted: Int) throws {
+    let desk = try Desk()
+    let review = meetingEvent(20, 40)
+    let halves = try splitTaken(review, in: desk)
+
+    try EntryEditor(context: desk.context).delete(halves[deleted], at: at(50))
+
+    try expectMade(from: review, count: 1, in: desk.context)
+    #expect(try desk.engine.isTaken(review))
+    #expect(try !desk.engine.offers(review, at: at(50)))
+    #expect(throws: MeetingEntryError.taken) { try desk.engine.take(review, in: desk.acme.id, at: at(50)) }
+}
+
+@Test func `deleting both halves of a split meeting entry offers the meeting again`() throws {
+    let desk = try Desk()
+    let review = meetingEvent(20, 40)
+    let editor = EntryEditor(context: desk.context)
+
+    for half in try splitTaken(review, in: desk) {
+        try editor.delete(half, at: at(50))
+    }
+
+    #expect(try !desk.engine.isTaken(review))
+    #expect(try desk.engine.offers(review, at: at(50)))
+}
+
+@Test func `a split entry that is not a meeting leaves both halves with no meeting's key`() throws {
+    let desk = try Desk()
+    let entry = try insert(desk.context, desk.acme, at(-90), at(-30))
+
+    let second = try EntryEditor(context: desk.context).split(entry, at: at(-60), now: nine, calendar: prague)
+
+    #expect(try entries(desk.restarted().context).map(\.calendarEventKey) == [nil, nil])
+    #expect(second.calendarEventKey == nil)
+}

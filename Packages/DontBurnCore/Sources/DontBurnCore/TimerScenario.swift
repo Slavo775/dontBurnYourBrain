@@ -43,6 +43,10 @@ public enum TimerScenario: String, CaseIterable, Sendable {
     /// As ``running``, and the question about 25 minutes away from the Mac
     /// waits, from 32 to 7 minutes ago. See ``timeAway(at:)``.
     case away
+    /// As ``idle``, so Acme's block ran out at its planned end ten minutes
+    /// ago, and the question about the 25 minutes away before that waits
+    /// above "Nothing running", from 35 to 10 minutes ago. See ``timeAway(at:)``.
+    case awayIdle = "away-idle"
     /// As ``running``, and the panel asks about a meeting that ended in the
     /// last 30 minutes while the block worked, see ``meetingQuestion(at:)``.
     /// With the clock at 11:40 and the sample calendars, that is Acme design
@@ -89,7 +93,7 @@ public enum TimerScenario: String, CaseIterable, Sendable {
         case .onBreak:
             try engine.start(acme, minutes: 120, at: ago(40 * 60))
             try engine.startBreak(minutes: 5, at: ago(48))
-        case .idle:
+        case .idle, .awayIdle:
             try engine.start(acme, minutes: 30, at: ago(40 * 60))
         case .untracked:
             try engine.start(acme, minutes: 20, at: ago(35 * 60))
@@ -145,8 +149,11 @@ public enum TimerScenario: String, CaseIterable, Sendable {
     /// The question lives in memory, like the break with no block, so
     /// ``apply(to:now:)`` cannot store it. The app keeps it.
     public func timeAway(at now: Date) -> TimeAway? {
-        guard self == .away else { return nil }
-        return TimeAway(start: now.addingTimeInterval(-32 * 60), end: now.addingTimeInterval(-7 * 60))
+        switch self {
+        case .away: TimeAway(start: now.addingTimeInterval(-32 * 60), end: now.addingTimeInterval(-7 * 60))
+        case .awayIdle: TimeAway(start: now.addingTimeInterval(-35 * 60), end: now.addingTimeInterval(-10 * 60))
+        default: nil
+        }
     }
 
     /// The question about meetings this scenario starts with at `now`, or

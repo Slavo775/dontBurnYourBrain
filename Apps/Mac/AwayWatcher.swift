@@ -110,6 +110,11 @@ final class AwayWatcher {
         schedule(in: 0)
     }
 
+    /// Reads the idle time now, so a return under way is reported at once.
+    func lookNow() {
+        check()
+    }
+
     private func check() {
         let idle = idleTime.secondsSinceLastInput()
         let lastInput = Date.now.addingTimeInterval(-idle)

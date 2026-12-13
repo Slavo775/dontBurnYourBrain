@@ -92,12 +92,24 @@ public struct CalendarChoices: Hashable, Sendable {
 /// that count make it busy, and an Out of office entry never does. A meeting
 /// that crosses midnight belongs to both days, clipped to each. With no
 /// calendar, or none that counts, the whole day is free.
+///
+/// A meeting he marked "Not going", see ``MeetingSkips``, is no meeting
+/// here: it is in ``skipped`` alone, so it is free time to every reader of
+/// the day. It makes no busy stretch, is in no plan's way, holds no due
+/// block, is never next, never "not tracked", never offered as an entry and
+/// counts in no total.
 public struct MeetingDay: Hashable, Sendable {
     /// The day, from its midnight to the next.
     public let bounds: DateInterval
     /// The meetings that count and lie at least partly inside the day, whole,
-    /// by start.
+    /// by start. Those he is not going to are left out, see ``skipped``.
     public let meetings: [CalendarEvent]
+    /// The meetings that would count but that ``skips`` skips, whole, by
+    /// start: drawn faded on the day's timeline and in its list, and nowhere
+    /// else.
+    public let skipped: [CalendarEvent]
+    /// The "Not going" marks the day was read with.
+    public let skips: MeetingSkips
     /// The Out of office entries of calendars that count that lie at least
     /// partly inside the day, whole, by start. See ``TimeOffDay``.
     public let outOfOffice: [CalendarEvent]
@@ -111,23 +123,28 @@ public struct MeetingDay: Hashable, Sendable {
 
     /// The day that holds `date` in `calendar`, its meetings and Out of
     /// office entries among `events` by `choices`, an Out of office entry
-    /// being known by `outOfOfficeNames`.
+    /// being known by `outOfOfficeNames`, and the meetings `skips` skips
+    /// set apart, see ``skipped``.
     public init(
         _ date: Date,
         in calendar: Calendar,
         events: [CalendarEvent],
         choices: CalendarChoices,
         outOfOfficeNames: [String] = CalendarEvent.outOfOfficeNames,
+        skips: MeetingSkips = MeetingSkips(),
     ) {
         let bounds = Self.bounds(ofDayContaining: date, in: calendar)
         self.bounds = bounds
         self.choices = choices
         self.calendar = calendar
+        self.skips = skips
         let inDay = events
             .filter { choices.counts($0.calendarID) }
             .filter { $0.start < bounds.end && $0.end > bounds.start && $0.start < $0.end }
             .sorted { $0.start < $1.start }
-        meetings = inDay.filter { $0.countsAsMeeting(outOfOfficeNames: outOfOfficeNames) }
+        let counting = inDay.filter { $0.countsAsMeeting(outOfOfficeNames: outOfOfficeNames) }
+        meetings = counting.filter { !skips.skips($0) }
+        skipped = counting.filter(skips.skips)
         outOfOffice = inDay.filter { $0.isOutOfOffice(names: outOfOfficeNames) }
         var busy: [DateInterval] = []
         for meeting in meetings {
@@ -231,26 +248,32 @@ public extension MeetingDay {
 }
 
 /// What the compact panel's footer names in place of today's tracked time
-/// while a block runs: the next meeting, or the planned block that is due
-/// or next.
+/// while a block runs: the next meeting, or the planned block or break that
+/// is due or next.
 public enum FooterNext: Equatable {
     /// The next meeting: "Next: Acme weekly at 9:30".
     case meeting(CalendarEvent)
-    /// The planned block offered, see ``DuePlan/offered``, due at the moment
-    /// when `isDue`, otherwise still ahead.
+    /// The planned block offered, see ``DuePlan/offeredItem``, due at the
+    /// moment when `isDue`, otherwise still ahead.
     case planned(TimeBlock, isDue: Bool)
+    /// The planned break offered, see ``DuePlan/offeredItem``, due at the
+    /// moment when `isDue`, otherwise still ahead.
+    case plannedBreak(TimeBlock, isDue: Bool)
 
     /// What the footer names at `moment` while a block runs in `state`,
     /// working, paused or on a break: whichever comes first of the next
     /// meeting of `meetings`, see ``MeetingDay/footerMeeting(at:while:)``,
-    /// and `planned`, the planned block offered. A meeting wins a tie, and a
-    /// planned block that is due comes before any meeting ahead. `nil` while
+    /// and `planned`, the planned item offered. A meeting wins a tie, and a
+    /// planned item that is due comes before any meeting ahead. `nil` while
     /// none runs, or with neither, and the footer shows the tracked time.
-    public init?(at moment: Date, while state: TimerState, meetings: MeetingDay?, planned: TimeBlock?) {
+    public init?(at moment: Date, while state: TimerState, meetings: MeetingDay?, planned: PlannedItem?) {
         guard state.hasBlock else { return nil }
         let meeting = meetings?.footerMeeting(at: moment, while: state)
         if let planned, meeting.map({ $0.start > planned.plannedStart }) ?? true {
-            self = .planned(planned, isDue: planned.isDue(at: moment))
+            switch planned {
+            case let .block(block): self = .planned(block, isDue: block.isDue(at: moment))
+            case let .plannedBreak(pause): self = .plannedBreak(pause, isDue: pause.isDue(at: moment))
+            }
         } else if let meeting {
             self = .meeting(meeting)
         } else {

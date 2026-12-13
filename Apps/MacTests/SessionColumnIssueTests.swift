@@ -19,19 +19,24 @@ struct SessionColumnIssueTests {
 
         try desk.start(Sample.acme)
         try desk.report(Sample.acme, "ACM-412")
-        await settle()
+        // Twice, so a lookup for each report while hidden would ask twice before the one below.
+        try desk.report(Sample.acme, "ACM-412")
         #expect(desk.tracker.asked.isEmpty)
         #expect(desk.current(Sample.acme)?.title == "Agent's title")
 
         desk.column.isShown = true
-        await waitUntil { desk.current(Sample.acme)?.title == "Tracker's title" }
+        await desk.column.waitUntil { desk.current(Sample.acme)?.title == "Tracker's title" }
         #expect(desk.tracker.asked == ["ACM-412"])
         #expect(desk.current(Sample.acme)?.origin == .agent)
 
         desk.column.isShown = false
         desk.column.isShown = true
-        await settle()
         #expect(desk.tracker.asked == ["ACM-412"])
+        // Another session's lookup, taken: one the showing started would have been asked before it.
+        try desk.start(Sample.globex)
+        try desk.report(Sample.globex, "ACM-415")
+        await desk.column.waitUntil { desk.current(Sample.globex)?.isNotFound == true }
+        #expect(desk.tracker.asked == ["ACM-412", "ACM-415"])
     }
 
     @Test func `while shown, each report and each choice is asked about once, and other events ask nothing`(
@@ -42,51 +47,56 @@ struct SessionColumnIssueTests {
 
         try desk.start(Sample.acme)
         try desk.send("UserPromptSubmit", Sample.acme)
-        await settle()
         #expect(desk.tracker.asked.isEmpty)
 
+        // The tracker knows none of these keys, so each answer that is taken marks its issue.
         try desk.report(Sample.acme, "ACM-412")
-        await waitUntil { desk.tracker.ended == 1 }
+        await desk.column.waitUntil { desk.current(Sample.acme)?.isNotFound == true }
         try desk.send("Stop", Sample.acme)
-        await settle()
         #expect(desk.tracker.asked == ["ACM-412"])
 
-        // The same key again: a tracker that failed before is asked again.
+        // The same key again: a tracker that failed before is asked again. A
+        // lookup that Stop started would have been asked before this one.
         try desk.report(Sample.acme, "ACM-412")
-        await waitUntil { desk.tracker.ended == 2 }
+        await desk.column.waitUntil { desk.current(Sample.acme)?.isNotFound == true }
         #expect(desk.tracker.asked == ["ACM-412", "ACM-412"])
 
         desk.column.openPicker(for: Sample.acme)
         desk.column.take(.use(DontBurnCore.Issue(trackerKind: nil, key: "ACM-415", title: "")))
-        await waitUntil { desk.tracker.ended == 3 }
-        await settle()
+        await desk.column.waitUntil {
+            desk.current(Sample.acme)?.key == "ACM-415" && desk.current(Sample.acme)?.isNotFound == true
+        }
         #expect(desk.tracker.asked == ["ACM-412", "ACM-412", "ACM-415"])
     }
 
     @Test func `a lookup running when the column hides is cancelled, takes nothing, and is asked again`() async throws {
-        let hold = Hold()
-        let desk = try IssueDesk(tracker: LookUpTracker(found: [checkout], hold: hold))
+        let (first, second) = (Hold(), Hold())
+        let desk = try IssueDesk(tracker: LookUpTracker(found: [checkout], holds: [first, second]))
         defer { desk.remove() }
         desk.column.isShown = true
         try desk.start(Sample.acme)
         try desk.report(Sample.acme, "ACM-412")
-        await hold.entry()
+        await first.entry()
 
         desk.column.isShown = false
-        hold.release()
-        await waitUntil { desk.tracker.ended == 1 }
-        await settle()
+        first.release()
+        await desk.tracker.waitUntilEnded(1)
         #expect(desk.tracker.cancelled == ["ACM-412"])
-        #expect(desk.current(Sample.acme)?.title == "Agent's title")
 
         desk.column.isShown = true
-        await waitUntil { desk.current(Sample.acme)?.title == "Tracker's title" }
+        // Asked again, and held there: the cancelled lookup would have taken its answer by now.
+        await second.entry()
+        #expect(desk.current(Sample.acme)?.title == "Agent's title")
+
+        second.release()
+        await desk.column.waitUntil { desk.current(Sample.acme)?.title == "Tracker's title" }
         #expect(desk.tracker.asked == ["ACM-412", "ACM-412"])
         #expect(desk.tracker.cancelled == ["ACM-412"])
     }
 
     @Test func `a lookup that fails takes nothing, and a key the tracker does not know is marked`() async throws {
-        let failing = try IssueDesk(tracker: LookUpTracker(failure: .unreachable))
+        // Fails every key but ACM-412, which it finds for the lookup that comes after.
+        let failing = try IssueDesk(tracker: LookUpTracker(found: [checkout], failure: .unreachable))
         let empty = try IssueDesk(tracker: LookUpTracker())
         defer {
             failing.remove()
@@ -98,8 +108,12 @@ struct SessionColumnIssueTests {
             try desk.start(Sample.acme)
             try desk.report(Sample.acme, "ACM-999")
         }
-        await waitUntil { empty.current(Sample.acme)?.isNotFound == true && failing.tracker.ended == 1 }
-        await settle()
+        await empty.column.waitUntil { empty.current(Sample.acme)?.isNotFound == true }
+        await failing.tracker.waitUntilEnded(1)
+        // Another session's lookup, taken: the failed one would have taken an answer by then.
+        try failing.start(Sample.globex)
+        try failing.report(Sample.globex, "ACM-412")
+        await failing.column.waitUntil { failing.current(Sample.globex)?.title == "Tracker's title" }
 
         #expect(failing.current(Sample.acme) == SessionIssue(key: "ACM-999", title: "Agent's title", origin: .agent))
         #expect(empty.current(Sample.acme)?.title == "Agent's title")
@@ -117,13 +131,18 @@ struct SessionColumnIssueTests {
         try desk.report(Sample.personal, "ACM-500")
         desk.column.isShown = false
         desk.column.isShown = true
-        await settle()
 
         #expect(desk.tracker.asked.isEmpty)
         #expect(desk.current(Sample.globex)?.key == "ACM-413")
         desk.column.openPicker(for: Sample.globex)
         #expect(desk.column.picker?.tracker == nil)
         #expect(desk.column.picker?.title == "Mobile app")
+
+        // A session in Web shop, whose lookup is taken: one for the others would have been asked before it.
+        try desk.start(Sample.acme)
+        try desk.report(Sample.acme, "ACM-412")
+        await desk.column.waitUntil { desk.current(Sample.acme)?.isNotFound == true }
+        #expect(desk.tracker.asked == ["ACM-412"])
     }
 
     // MARK: - The picker
@@ -136,7 +155,7 @@ struct SessionColumnIssueTests {
         try desk.start(Sample.acme)
         try desk.report(Sample.acme, "ACM-398")
         try desk.report(Sample.acme, "ACM-412")
-        await waitUntil { desk.current(Sample.acme)?.title == "Tracker's title" }
+        await desk.column.waitUntil { desk.current(Sample.acme)?.title == "Tracker's title" }
 
         desk.column.openPicker(for: Sample.acme)
         let picker = try #require(desk.column.picker)
@@ -146,8 +165,10 @@ struct SessionColumnIssueTests {
         #expect(picker.tracker?.kind == .jira)
 
         desk.column.take(.issue(DontBurnCore.Issue(trackerKind: .jira, key: "ACM-415", title: "Order history")))
-        await waitUntil { desk.tracker.asked.count == 3 && desk.tracker.ended == 3 }
-        await settle()
+        // The tracker knows no ACM-415, so the answer that is taken marks it.
+        await desk.column.waitUntil {
+            desk.current(Sample.acme)?.key == "ACM-415" && desk.current(Sample.acme)?.isNotFound == true
+        }
 
         #expect(desk.column.picker == nil)
         let saved = try #require(desk.saved().sessions.first?.issues)

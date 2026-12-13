@@ -4,22 +4,25 @@ import SwiftData
 /// How the store moves from one schema version to the next.
 ///
 /// A later version adds its schema and a stage here. Version 1 is what the
-/// stores of v0.1.0 hold and version 2 what those of v0.3.0 hold, so neither
-/// ever changes. Dev stores already hold versions 3 to 8, so they do not
-/// change either.
+/// stores of v0.1.0 hold, version 2 what those of v0.3.0 hold and version 9
+/// what those of v0.5.0 hold, so none ever changes. Dev stores already hold
+/// versions 3 to 11, so they do not change either.
 public enum DontBurnMigrationPlan: SchemaMigrationPlan {
     /// Every schema version, oldest first.
     public static var schemas: [any VersionedSchema.Type] {
         [
             SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
-            SchemaV8.self, SchemaV9.self,
+            SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self, SchemaV12.self, SchemaV13.self,
+            SchemaV14.self,
         ]
     }
 
     /// The steps between versions.
     public static var stages: [MigrationStage] {
-        // Only added models and fields, each with a default or optional, so
-        // SwiftData fills them in by itself.
+        // Up to version 12 only added models and fields, each with a default
+        // or optional, so SwiftData fills them in by itself. Version 13 drops
+        // the planned breaks, after its step folded each into a block, and
+        // version 14 adds an optional field again.
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
@@ -29,6 +32,14 @@ public enum DontBurnMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
             .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
             .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self),
+            .lightweight(fromVersion: SchemaV9.self, toVersion: SchemaV10.self),
+            .lightweight(fromVersion: SchemaV10.self, toVersion: SchemaV11.self),
+            .lightweight(fromVersion: SchemaV11.self, toVersion: SchemaV12.self),
+            .custom(
+                fromVersion: SchemaV12.self, toVersion: SchemaV13.self, willMigrate: SchemaV12.foldBreaks(in:),
+                didMigrate: nil,
+            ),
+            .lightweight(fromVersion: SchemaV13.self, toVersion: SchemaV14.self),
         ]
     }
 }
@@ -40,13 +51,16 @@ public enum DontBurnMigrationPlan: SchemaMigrationPlan {
 public enum LocalMigrationPlan: SchemaMigrationPlan {
     /// Every local schema version, oldest first.
     public static var schemas: [any VersionedSchema.Type] {
-        [LocalSchemaV1.self, LocalSchemaV2.self]
+        [LocalSchemaV1.self, LocalSchemaV2.self, LocalSchemaV3.self]
     }
 
     /// The steps between versions.
     public static var stages: [MigrationStage] {
-        // Version 2 only adds a model, so SwiftData moves the folders by itself.
-        [.lightweight(fromVersion: LocalSchemaV1.self, toVersion: LocalSchemaV2.self)]
+        // Versions 2 and 3 only add a model, so SwiftData moves the rest by itself.
+        [
+            .lightweight(fromVersion: LocalSchemaV1.self, toVersion: LocalSchemaV2.self),
+            .lightweight(fromVersion: LocalSchemaV2.self, toVersion: LocalSchemaV3.self),
+        ]
     }
 }
 
@@ -65,12 +79,12 @@ public enum ModelStore {
 
     /// The current schema.
     public static var schema: Schema {
-        Schema(versionedSchema: SchemaV9.self)
+        Schema(versionedSchema: SchemaV14.self)
     }
 
     /// The current local schema.
     public static var localSchema: Schema {
-        Schema(versionedSchema: LocalSchemaV2.self)
+        Schema(versionedSchema: LocalSchemaV3.self)
     }
 
     /// A container kept only in memory, for tests, previews and the sample data.

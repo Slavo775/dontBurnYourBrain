@@ -58,8 +58,7 @@ struct CountdownPlanTests {
 
     @Test func `the Start of a block whose workspace is off starts nothing, as only the app can start anyway`() throws {
         let acme = try #require(countdown.workspaces.first { $0.name == "Acme" })
-        try TimeOffPlanner(context: container.mainContext).takeDayOff(Sample.start, in: .current, for: acme)
-        countdown.reschedule()
+        try #require(countdown.takeDayOff(for: acme))
 
         countdown.start(fromAlertOf: due.id)
 

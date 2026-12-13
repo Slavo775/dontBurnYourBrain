@@ -103,14 +103,34 @@ public enum AwayStandIn {
     public static func secondsSinceLastInput(at now: Date, launch: Date, cycle: Int) -> TimeInterval {
         max(0, now.timeIntervalSince(launch)).truncatingRemainder(dividingBy: TimeInterval(max(1, cycle)))
     }
+}
 
-    private static func wholeNumber(from raw: String, in range: ClosedRange<Int>) -> Int? {
-        // At most six digits, so nothing longer is read at all.
-        guard (1 ... 6).contains(raw.utf8.count), raw.utf8.allSatisfy({ (0x30 ... 0x39).contains($0) }),
-              let value = Int(raw), range.contains(value)
-        else { return nil }
-        return value
+/// The Dev build's stand-in for the visible height of the screen the panel
+/// opens on, so a check can see the panel on a small screen without
+/// changing a display. It counts only where it is smaller than the real
+/// screen, see ``PanelFit/cap(visibleHeight:standIn:)``.
+///
+/// The value comes from a launch argument, which is input from outside the
+/// app, so its size and shape are checked before it is read.
+public enum PanelHeightStandIn {
+    /// The heights it takes, in points: from a small laptop screen's up.
+    static let range = 400 ... 9999
+
+    /// The height `raw` names, in points, or `nil` unless it is ASCII digits
+    /// alone, within ``range``.
+    public static func height(from raw: String) -> Double? {
+        wholeNumber(from: raw, in: range).map(Double.init)
     }
+}
+
+/// The whole number `raw` names, or `nil` unless it is ASCII digits alone,
+/// at most six of them, within `range`.
+func wholeNumber(from raw: String, in range: ClosedRange<Int>) -> Int? {
+    // At most six digits, so nothing longer is read at all.
+    guard (1 ... 6).contains(raw.utf8.count), raw.utf8.allSatisfy({ (0x30 ... 0x39).contains($0) }),
+          let value = Int(raw), range.contains(value)
+    else { return nil }
+    return value
 }
 
 /// Whether the Dev build opens the hook channel, which a launch with the
@@ -174,7 +194,8 @@ public struct ProfileReach: Equatable, Sendable {
 }
 
 /// What the sample trackers do with every request, in the Dev build with the
-/// sample data, so a check needs no tracker that is down or slow.
+/// sample data, so a check needs no tracker that is down or slow, and no
+/// Keychain that refuses.
 ///
 /// The raw values are the values `-DontBurnTrackerState` takes, so
 /// `SampleTrackerState(rawValue:)` reads it: any other value is `nil`, and
@@ -184,6 +205,8 @@ public enum SampleTrackerState: String, Sendable {
     case failing
     /// No request is ever answered.
     case loading
+    /// No tracker can be made, as when the Keychain is denied the sign-in.
+    case refused
 }
 
 public extension CalendarAccess {

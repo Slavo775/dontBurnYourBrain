@@ -91,7 +91,8 @@ enum MenuBarImage {
 
     private enum Symbol {
         case dot(WorkspaceColor)
-        case outline
+        /// The outline dot, in the label color, or in a workspace's color for a planned block that is due.
+        case outline(WorkspaceColor?)
         case cup
         /// The day off: a door with an arrow out, as the prototype's `i-away`.
         case away
@@ -139,8 +140,8 @@ enum MenuBarImage {
             case let .dot(color):
                 color.nsColor.setFill()
                 NSBezierPath(ovalIn: symbolRect).fill()
-            case .outline:
-                ink.setStroke()
+            case let .outline(color):
+                (color?.nsColor ?? ink).setStroke()
                 let path = NSBezierPath(ovalIn: symbolRect.insetBy(dx: 0.75, dy: 0.75))
                 path.lineWidth = 1.5
                 path.stroke()
@@ -209,9 +210,20 @@ enum MenuBarImage {
         case .onBreak(nil):
             return Parts(.cup, "", String(localized: "On a break"))
         case let .idle(untracked?):
-            return Parts(.outline, untracked, String(localized: "Nothing running, \(untracked) untracked"))
+            return Parts(.outline(nil), untracked, String(localized: "Nothing running, \(untracked) untracked"))
         case .idle(nil):
-            return Parts(.outline, "", String(localized: "Nothing running"))
+            return Parts(.outline(nil), "", String(localized: "Nothing running"))
+        case let .due(name, color):
+            let shown = fitted(name, font: font)
+            // A workspace may have a blank name, and the text then names none.
+            return Parts(
+                .outline(color),
+                shown.isEmpty ? String(localized: "Block due") : String(
+                    localized: "\(shown) due",
+                    comment: "The menu bar item while a planned block is due and nothing runs: its workspace's name.",
+                ),
+                name.isEmpty ? String(localized: "Planned block is due") : String(localized: "\(name) block is due"),
+            )
         case .dayOff:
             return Parts(.away, String(localized: "Off"), String(localized: "Day off, no reminders today"))
         }
@@ -242,6 +254,8 @@ enum MenuBarImage {
         Image(nsImage: MenuBarImage.image(for: .idle(untracked: nil)))
         Image(nsImage: MenuBarImage.image(for: .idle(untracked: "0:15")))
         Image(nsImage: MenuBarImage.image(for: .dayOff))
+        Image(nsImage: MenuBarImage.image(for: .due(name: "Globex", color: .indigo)))
+        Image(nsImage: MenuBarImage.image(for: .due(name: "", color: .teal)))
         Image(nsImage: MenuBarImage.image(for: .running(name: "Acme", color: .teal, time: "1:23"), needsYou: 1))
         Image(nsImage: MenuBarImage.image(for: .idle(untracked: nil), needsYou: 12))
     }

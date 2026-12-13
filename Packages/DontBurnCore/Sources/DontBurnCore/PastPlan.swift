@@ -30,7 +30,9 @@ public struct PastPlan {
 
     /// The day, from its midnight to the next.
     public let bounds: DateInterval
-    /// The working day of the hours given, clipped to the day.
+    /// The working day from its first start to its last end, holes
+    /// included, clipped to the day: each active workspace's hours as they
+    /// are now, or the day's hours given for one without.
     public let workingDay: DateInterval
     /// The blocks of the plan that lie at least partly inside the day, by planned start.
     public let blocks: [Block]
@@ -44,21 +46,23 @@ public struct PastPlan {
 
     /// The plan of `day`, read from `context` at `now`, beside `log`, the
     /// same day's entries. `day` holds its Out of office entries, or none
-    /// without a calendar, and the whole day off is read during `workingHours`.
+    /// without a calendar. The whole day off is read during each workspace's
+    /// own hours, or `workingHours`, the day's hours, for one without.
     public init(
         _ day: MeetingDay, log: DayLog, workingHours: WorkingHours, in context: ModelContext, now: Date,
     ) throws {
         try self.init(
-            day, log: log, candidates: Self.blocks(touching: day.bounds, in: context), workingHours: workingHours,
-            in: context, now: now,
+            day, log: log, candidates: Self.blocks(touching: day.bounds, in: context),
+            ownHours: Self.ownHours(in: context), workingHours: workingHours, in: context, now: now,
         )
     }
 
     /// The plan of `day` as ``init(_:log:workingHours:in:now:)`` reads it,
-    /// its blocks taken from `candidates`.
+    /// its blocks taken from `candidates`, with `ownHours` those of
+    /// ``ownHours(in:)``.
     init(
-        _ day: MeetingDay, log: DayLog, candidates: [TimeBlock], workingHours: WorkingHours,
-        in context: ModelContext, now: Date,
+        _ day: MeetingDay, log: DayLog, candidates: [TimeBlock], ownHours: [WorkingHours?],
+        workingHours: WorkingHours, in context: ModelContext, now: Date,
     ) throws {
         let bounds = day.bounds
         let blocks = candidates
@@ -85,27 +89,35 @@ public struct PastPlan {
         self.blocks = blocks
         compares = isOver && !blocks.isEmpty && !isDayOff
         comparison = PlanComparison(blocks, log: log, within: bounds)
-        workingDay = workingHours.interval(on: day, in: day.calendar)
+        workingDay = workingHours.span(of: workingHours.workingDay(of: ownHours, on: day), on: day)
+    }
+
+    /// The own working hours of each active workspace in `context`, `nil`
+    /// for one without, see ``SchemaV10/Workspace/workingHours``.
+    static func ownHours(in context: ModelContext) throws -> [WorkingHours?] {
+        try WorkspaceRoster(context: context).activeWorkspaces().map(\.workingHours)
     }
 
     /// The blocks that may lie on the plan of `interval`: those started from
     /// the plan, and those still planned, whose planned start lies before
-    /// its end and at most a day before its start.
+    /// its end and at most a day before its start. Only blocks of kind work,
+    /// so a planned break never counts.
     static func blocks(touching interval: DateInterval, in context: ModelContext) throws -> [TimeBlock] {
         // ponytail: a plan lies inside its day, so a day before is room enough.
         // Widen it if blocks may ever be planned across midnight.
         let from = interval.start.addingTimeInterval(-86400)
         let until = interval.end
         let planned = TimeBlockState.planned.rawValue
+        let work = TimeEntryKind.work.rawValue
         let started = try context.fetch(FetchDescriptor<TimeBlock>(predicate: #Predicate { block in
             if let start = block.keptPlannedStart {
-                start < until && start > from
+                block.kindRaw == work && start < until && start > from
             } else {
                 false
             }
         }))
         let still = try context.fetch(FetchDescriptor<TimeBlock>(predicate: #Predicate {
-            $0.stateRaw == planned && $0.plannedStart < until && $0.plannedStart > from
+            $0.kindRaw == work && $0.stateRaw == planned && $0.plannedStart < until && $0.plannedStart > from
         }))
         return started + still
     }
@@ -192,11 +204,13 @@ public struct PlanComparison {
             touching: DateInterval(start: first, end: MeetingDay.bounds(ofDayContaining: last, in: calendar).end),
             in: context,
         )
+        let ownHours = try PastPlan.ownHours(in: context)
         let compared = try logs.compactMap { log -> PlanComparison? in
             let day = meetings.first { $0.bounds.start == log.day }
                 ?? MeetingDay(log.day, in: calendar, events: [], choices: CalendarChoices([]))
             let plan = try PastPlan(
-                day, log: log, candidates: candidates, workingHours: workingHours, in: context, now: now,
+                day, log: log, candidates: candidates, ownHours: ownHours, workingHours: workingHours, in: context,
+                now: now,
             )
             return plan.compares ? plan.comparison : nil
         }

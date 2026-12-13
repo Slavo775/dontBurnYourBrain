@@ -10,11 +10,11 @@ import SwiftUI
 /// Each tick settles the timer engine, so a block whose time is up closes and
 /// the item returns to the outline dot. The item and the panel read the same
 /// settled state. Beside the engine it keeps the latest break with nothing
-/// running (``IdleBreak``) and the last break length, which no store holds. While
-/// the panel is open the countdown ticks every second, and otherwise only as
-/// often as the item needs. A `TimelineView` in a menu bar label kept the
-/// main thread busy updating the item from launch on, so the countdown ticks
-/// on a timer instead.
+/// running (``IdleBreak``), the last break length and the last break notes,
+/// which no store holds. While the panel is open the countdown ticks every
+/// second, and otherwise only as often as the item needs. A `TimelineView` in
+/// a menu bar label kept the main thread busy updating the item from launch
+/// on, so the countdown ticks on a timer instead.
 @MainActor
 @Observable
 final class Countdown {
@@ -29,8 +29,19 @@ final class Countdown {
     /// What the panel shows, or `nil` when nothing runs or there is no store.
     private(set) var panel: CompactPanel?
 
-    /// The break length the "Break for" list preselects: the last one used, in minutes.
-    private(set) var breakMinutes: Int
+    /// The break length the "Break for" list preselects: the last one used,
+    /// or the engine's default when none was, in minutes.
+    var breakMinutes: Int {
+        lastBreakMinutes ?? TimerEngine.defaultBreakMinutes
+    }
+
+    /// The last break length used, one "Break for" offers, in minutes, or
+    /// `nil` when none was. The day plan's new break opens with it.
+    private(set) var lastBreakMinutes: Int?
+
+    /// The notes of the last breaks started with one, newest first, which
+    /// "Break for" offers as quick picks, see ``BreakNote/recent(_:adding:)``.
+    private(set) var recentBreakNotes: [String]
 
     /// The workspaces to start or switch to, in their order. Empty without a store.
     ///
@@ -90,6 +101,8 @@ final class Countdown {
     let away: AwayQuestion?
     /// The question about a meeting that ended while a block worked, kept in memory.
     var meetingQuestion: MeetingQuestion
+    /// What the plan starts by itself, as the setting "Start planned blocks" says, and its Undo.
+    let planStarts: PlanStarts
 
     let context: ModelContext?
     /// The Mac's calendars, whose Out of office entries make a workspace
@@ -110,8 +123,8 @@ final class Countdown {
     /// `nil`. A finished one keeps the end it really had, where untracked time
     /// starts. The views read it through ``panel`` and ``label``.
     @ObservationIgnored private(set) var idleBreak: IdleBreak?
-    /// Where the break with nothing running and the last break length are
-    /// kept across launches, or `nil` to keep them in memory only.
+    /// Where the break with nothing running, the last break length and
+    /// notes are kept across launches, or `nil` to keep them in memory only.
     let defaults: UserDefaults?
     /// Whether a refresh is under way. Saving to the defaults posts a change,
     /// which would otherwise refresh again inside it.
@@ -123,15 +136,16 @@ final class Countdown {
     /// instant, acts at that instant, never ticks and gives no alerts.
     ///
     /// `defaults` keeps the latest break with nothing running, the last
-    /// break length and the working hours across launches. Without it, as
-    /// for the sample data, they stay in memory and start from `idleBreak`,
-    /// the default length and 9:00 to 17:00.
+    /// break length, the last break notes and the working hours across
+    /// launches. Without it, as for the sample data, they stay in memory and
+    /// start from `idleBreak`, the default length, `breakNotes` and 9:00 to 17:00.
     ///
     /// The question about time away follows `awaySettings`, and notices time
     /// away through `idleTime` unless the countdown is frozen. `timeAway` and
     /// `meetingQuestion` wait from the start, as in a scenario. Each new read
     /// of today's meetings in `calendars`, and each change of the working
-    /// hours, refreshes it, so the day off follows.
+    /// hours, refreshes it, so the day off follows. `planStarts` starts
+    /// planned items by themselves, as its setting says.
     init(
         container: ModelContainer?,
         fixedTime: Date?,
@@ -139,14 +153,17 @@ final class Countdown {
         alerts: AlertCenter? = nil,
         defaults: UserDefaults? = nil,
         idleBreak: IdleBreak? = nil,
+        breakNotes: [String] = [],
         awaySettings: AwaySettings = AwaySettings(defaults: nil),
         idleTime: (any IdleTimeReading)? = nil,
         timeAway: TimeAway? = nil,
         meetingQuestion: MeetingQuestion? = nil,
+        planStarts: PlanStarts = PlanStarts(),
     ) {
         context = container?.mainContext
         self.fixedTime = fixedTime
         self.calendars = calendars
+        self.planStarts = planStarts
         workingHours = WorkingHoursSetting(defaults: defaults)
         let alerts = fixedTime == nil ? alerts : nil
         self.alerts = alerts
@@ -158,18 +175,17 @@ final class Countdown {
                 idleTime: fixedTime == nil ? idleTime : nil, timeAway: timeAway,
             )
         }
-        breakMinutes = TimerEngine.breakLength(remembered: defaults?.integer(forKey: Self.breakMinutesKey) ?? 0)
-        if let defaults {
-            self.idleBreak = Self.storedIdleBreak(in: defaults)
-        } else {
-            self.idleBreak = idleBreak
-        }
+        lastBreakMinutes = (defaults?.integer(forKey: Self.breakMinutesKey))
+            .flatMap { TimerEngine.breakLengthChoices.contains($0) ? $0 : nil }
+        // With defaults, only what they keep, even none.
+        self.idleBreak = defaults.map { Self.storedIdleBreak(in: $0) } ?? idleBreak
+        recentBreakNotes = defaults.map { Self.storedBreakNotes(in: $0) } ?? BreakNote.recent(readBack: breakNotes)
         appStart = fixedTime ?? .now
         now = appStart
         self.meetingQuestion = meetingQuestion ?? MeetingQuestion(askedAfter: appStart)
-        let next = refresh(at: appStart)
+        followPlanStarts()
+        let next = refreshStartingPlan(at: appStart)
         followChanges()
-        alerts?.onStartPlanned = { [weak self] in self?.start(fromAlertOf: $0) }
         guard fixedTime == nil, context != nil else { return }
 
         let timer = Timer(fire: next, interval: MenuBarLabel.untrackedThreshold, repeats: true) { [weak self] _ in
@@ -218,18 +234,19 @@ final class Countdown {
         }
     }
 
-    /// Starts a break of `minutes` now, inside the running block or with
-    /// nothing running, and remembers the length for next time when "Break
-    /// for" offers it.
-    func startBreak(minutes: Int) {
+    /// Starts a break of `minutes` with `note` now, inside the running block
+    /// or with nothing running, and remembers the length for next time when
+    /// "Break for" offers it, and a note that is not empty among the last ones.
+    func startBreak(minutes: Int, note: String = "") {
         act("start a break") { engine, now in
             try changeBreak(with: engine, at: now) {
-                try QuickAction.startBreak(minutes: minutes, with: engine, idleBreak: &$0, at: now)
+                try QuickAction.startBreak(minutes: minutes, note: note, with: engine, idleBreak: &$0, at: now)
             }
             // Only a break that started moves the preselection, and only to a row of "Break for".
             if TimerEngine.breakLengthChoices.contains(minutes) {
-                breakMinutes = minutes
+                lastBreakMinutes = minutes
             }
+            recentBreakNotes = BreakNote.recent(recentBreakNotes, adding: note)
         }
         // Its end is announced too, so a break asks as a block's start does.
         askPermissionInPanel()
@@ -239,6 +256,20 @@ final class Countdown {
     /// remembered length alone, because he did not choose this one.
     func startPlannedBreak(minutes: Int) {
         act("take a planned break") { try $0.startBreak(minutes: minutes, at: $1) }
+        askPermissionInPanel()
+    }
+
+    /// Starts the planned `plannedBreak` now, through
+    /// ``TimerEngine/start(plannedBreak:at:)``: whatever runs ends first, and a
+    /// break with nothing running of its planned length and with its note
+    /// starts, counted from now. A break removed from the plan is refused,
+    /// which ``lastStepFailed`` then says. It leaves the remembered length
+    /// alone, and remembers a note that is not empty among the last ones.
+    func start(plannedBreak: TimeBlock) {
+        act("take a break from the plan") { engine, now in
+            try changeBreak(with: engine, at: now) { $0 = try engine.start(plannedBreak: plannedBreak, at: now) }
+            recentBreakNotes = BreakNote.recent(recentBreakNotes, adding: plannedBreak.note)
+        }
         askPermissionInPanel()
     }
 
@@ -262,29 +293,19 @@ final class Countdown {
         askPermission()
     }
 
-    /// Ends the running block now.
-    func endBlock() {
-        act("end the block") { try $0.end(at: $1) }
-    }
-
-    /// Changes the entries as `answer` says about the time away that waits.
-    func answer(_ answer: AwayAnswer) {
-        guard let timeAway = away?.timeAway else { return }
-        act("answer the question about time away") { try $0.settle(timeAway, as: answer, at: $1) }
-    }
-
-    /// Settles now, updates what the item and the panel show, and sets the next tick.
+    /// Settles now, starts what the plan starts by itself, updates what the
+    /// item and the panel show, and sets the next tick.
     func reschedule() {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
-        let next = refresh(at: fixedTime ?? .now)
+        let next = refreshStartingPlan(at: fixedTime ?? .now)
         timer?.fireDate = next
     }
 
     /// Passes the break with nothing running at `now`, or `nil`, to `change`.
     /// One that stops running there is kept as finished.
-    private func changeBreak(
+    func changeBreak(
         with engine: TimerEngine,
         at now: Date,
         _ change: (inout IdleBreak?) throws -> Void,
@@ -295,11 +316,14 @@ final class Countdown {
     }
 
     /// Takes a step on the timer. Unless `keepsTimeAway`, one that succeeds
-    /// drops the question about time away, which then counts as worked.
+    /// drops the question about time away, which then counts as worked. One
+    /// that ends what ran by hand, not a run-out just before it, keeps what is due from starting by itself.
     func act(_ what: String, keepsTimeAway: Bool = false, _ body: (TimerEngine, Date) throws -> Void) {
         guard let context else { return }
+        let now = fixedTime ?? .now
+        settleRunOut(at: now)
         do {
-            try body(TimerEngine(context: context), fixedTime ?? .now)
+            try body(TimerEngine(context: context), now)
             lastStepFailed = false
             if !keepsTimeAway {
                 away?.drop()
@@ -308,13 +332,14 @@ final class Countdown {
             lastStepFailed = true
             log.error("Could not \(what): \(error.localizedDescription)")
         }
+        noteStep(at: now)
         settled = nil
         reschedule()
     }
 
     /// Settles the timer at `now`, updates ``label`` and ``panel``, and returns when to refresh next.
     @discardableResult
-    private func refresh(at now: Date) -> Date {
+    func refresh(at now: Date) -> Date {
         self.now = now
         guard let context else {
             label = .idle(untracked: nil)
@@ -338,12 +363,10 @@ final class Countdown {
             let block = try engine.runningBlock()
             let rhythm = try engine.rhythm(at: now)
             (dayOff, plan) = try readDay(in: context, at: now)
-            announce(status, rhythm: rhythm, workspace: block?.workspace?.name ?? "", at: now)
+            announce(status, rhythm: rhythm, block: block, at: now)
             // A quiet day asks nothing about time away, as with nothing running.
             away?.follow(dayOff.isQuiet ? .idle : status.state)
-            label = MenuBarLabel(
-                status: status, workspace: block?.workspace, untrackedSince: since, at: now, isDayOff: dayOff.isQuiet,
-            )
+            label = menuBarLabel(for: status, block: block, untrackedSince: since)
             // Read once, for the tracked time and the totals alike.
             let today = try DayLog(day: now, in: context, now: now, calendar: .current)
             panel = running.map { CompactPanel(idleBreak: $0, at: now, tracked: today.total) }
@@ -355,8 +378,8 @@ final class Countdown {
             saveBreaks()
             let redraw = MenuBarLabel.nextRedraw(status: status, rhythm: rhythm, untrackedSince: since, after: now)
             let tick = isPanelOpen ? CompactPanel.nextRedraw(status: status, after: now) : nil
-            // Also when a planned block starts, ends or is announced, so its sound comes on time.
-            return [redraw, tick, plan?.nextChange(after: now)].compactMap(\.self).min() ?? redraw
+            // Also when the plan changes what it offers, announces or reminds of, see ``nextPlanCheck(timer:)``.
+            return [redraw, tick, nextPlanCheck(timer: status.state)].compactMap(\.self).min() ?? redraw
         } catch {
             log.error("The timer could not be read: \(error.localizedDescription)")
             settled = nil

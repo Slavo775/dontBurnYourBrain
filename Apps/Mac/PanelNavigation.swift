@@ -32,13 +32,23 @@ final class PanelNavigation {
     }
 
     var page = Page.main {
-        // A refusal belongs to the page it was made on.
-        didSet { planStartFailed = false }
+        didSet {
+            // A refusal belongs to the page it was made on.
+            planStartFailed = false
+            // "Break for" opens with no note, from its row, its button and B alike.
+            if page == .breakLength, oldValue != .breakLength {
+                breakNote = ""
+            }
+        }
     }
 
-    /// Whether the latest start of a planned block made in the panel was
-    /// refused, so the panel says it is no longer planned.
+    /// Whether the latest start of a planned block or break made in the
+    /// panel was refused, so the panel says it is no longer planned.
     private(set) var planStartFailed = false
+
+    /// The most height the panel may take, see ``PanelFit/cap(visibleHeight:standIn:)``.
+    /// Read again each time the panel opens or fits, as it may open on another screen.
+    var heightCap = CGFloat.infinity
 
     /// Whether the panel is wide, with the sessions beside the block. It stays
     /// so until it is collapsed, also while the panel is closed.
@@ -73,6 +83,13 @@ final class PanelNavigation {
     /// The issue the custom block names, or `nil` for none.
     var customIssue: Issue?
 
+    /// The custom block's note, empty for none.
+    var customNote = ""
+
+    /// The note "Break for" starts its break with, empty for none. Emptied
+    /// when the page opens and after each start.
+    var breakNote = ""
+
     /// Whether the custom block form was opened from "Start a block anyway"
     /// on a day off. Its Start then asks nothing more, since that was the confirmation.
     private(set) var isStartingAnyway = false
@@ -91,6 +108,12 @@ final class PanelNavigation {
     /// Opens the current issue's address, an `https` one, in the browser.
     @ObservationIgnored private var openAddress: ((URL) -> Void)?
 
+    /// The `id` of the row the page keeps in view, the one Return starts
+    /// in its scrolled part: the preselected length in "Break for", or `nil`.
+    func shownRow(_ countdown: Countdown) -> AnyHashable? {
+        page == .breakLength ? AnyHashable(countdown.breakMinutes) : nil
+    }
+
     /// Opens the custom block form with the first of `workspaces` chosen,
     /// from "Start a block anyway" when `anyway`.
     func openCustomBlock(_ workspaces: [Workspace], anyway: Bool = false) {
@@ -101,11 +124,12 @@ final class PanelNavigation {
         customPreset = workspaces.first?.focusPreset?.id
         customProject = nil
         customIssue = nil
+        customNote = ""
         issuePicker = nil
         page = .customBlock
     }
 
-    /// Starts the custom block on `countdown` and returns to the main page,
+    /// Starts the custom block with its note on `countdown` and returns to the main page,
     /// or asks first while its workspace is off, see ``start(_:with:_:)``.
     /// Opened from "Start a block anyway", it starts at once and marks the
     /// time off worked anyway.
@@ -115,9 +139,11 @@ final class PanelNavigation {
         let project = customProject.flatMap { ProjectRoster.offered(in: customWorkspace).contains($0) ? $0 : nil }
         // The issue was chosen for that project, so it goes with it.
         let issue = customProject != nil && project == nil ? nil : customIssue
-        let minutes = customMinutes, presetID = customPreset
+        let minutes = customMinutes, presetID = customPreset, note = customNote
         let start = { @MainActor (countdown: Countdown) in
-            countdown.start(customWorkspace, minutes: minutes, presetID: presetID, project: project, issue: issue)
+            countdown.start(
+                customWorkspace, minutes: minutes, presetID: presetID, project: project, issue: issue, note: note,
+            )
         }
         guard isStartingAnyway else { return self.start(customWorkspace, with: countdown, start) }
         isStartingAnyway = false
@@ -145,37 +171,45 @@ final class PanelNavigation {
         page = .confirmStart
     }
 
-    /// Starts the planned `block` on `countdown`, through
-    /// ``Countdown/start(planned:)``, and returns to the main page. While its
-    /// workspace is off, it asks once first, as ``start(_:with:_:)`` does.
-    func startPlanned(_ block: TimeBlock, with countdown: Countdown) {
-        guard let workspace = block.workspace else { return }
-        start(workspace, with: countdown) { [weak self] countdown in
-            countdown.start(planned: block)
-            self?.planStartFailed = countdown.lastStepFailed
+    /// Starts the planned block or break `item` on `countdown`, through
+    /// ``Countdown/start(planned:)``, and returns to the main page. While a
+    /// block's workspace is off, it asks once first, as ``start(_:with:_:)``
+    /// does. A break names no workspace, so it starts at once.
+    func startPlanned(_ item: PlannedItem, with countdown: Countdown) {
+        switch item {
+        case let .block(block):
+            guard let workspace = block.workspace else { return }
+            start(workspace, with: countdown) { [weak self] countdown in
+                countdown.start(planned: block)
+                self?.planStartFailed = countdown.lastStepFailed
+            }
+        case let .plannedBreak(plannedBreak):
+            page = .main
+            countdown.start(plannedBreak: plannedBreak)
+            planStartFailed = countdown.lastStepFailed
         }
     }
 
     /// Return or the keypad's Enter on the main page with nothing running:
-    /// starts the planned block the page offers, see
+    /// starts the planned block or break the page offers, see
     /// ``DuePlan/panelOffer(isRunning:hasWorkspaces:)``. `nil` when the page
     /// offers none, or for another key, which keeps its meaning.
     func handlePlanKey(_ event: NSEvent, with countdown: Countdown) -> Bool? {
         guard page == .main, [36, 76].contains(event.keyCode),
               event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
-              let block = countdown.plan?.panelOffer(
+              let item = countdown.plan?.panelOffer(
                   isRunning: countdown.panel != nil, hasWorkspaces: !countdown.workspaces.isEmpty,
               )
         else { return nil }
         if !event.isARepeat {
-            startPlanned(block, with: countdown)
+            startPlanned(item, with: countdown)
         }
         return true
     }
 
     /// The keys that start something on the page shown: those of the
     /// question before a start, see ``handleConfirmKey(_:with:)``, then
-    /// Return on the planned block, see ``handlePlanKey(_:with:)``.
+    /// Return on the planned block or break, see ``handlePlanKey(_:with:)``.
     func handleStartKey(_ event: NSEvent, with countdown: Countdown) -> Bool? {
         handleConfirmKey(event, with: countdown) ?? handlePlanKey(event, with: countdown)
     }
@@ -228,10 +262,12 @@ final class PanelNavigation {
         }
     }
 
-    /// Starts a break of `minutes` on `countdown` and returns to the main page.
+    /// Starts a break of `minutes` with ``breakNote`` on `countdown`, empties
+    /// the note and returns to the main page.
     func startBreak(minutes: Int, with countdown: Countdown) {
         page = .main
-        countdown.startBreak(minutes: minutes)
+        countdown.startBreak(minutes: minutes, note: breakNote)
+        breakNote = ""
     }
 }
 

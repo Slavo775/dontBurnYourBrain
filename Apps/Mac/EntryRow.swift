@@ -1,9 +1,12 @@
 import DontBurnCore
 import SwiftUI
 
-/// One entry's part of the day: time range, workspace, kind, length and note.
+/// One entry's part of the day: time range, workspace, kind, length and
+/// note, and "logged" at its end when its row of the day's review is in the
+/// tracker as it is here.
 struct EntryRow: View {
     let item: DayLog.Item
+    var isLogged = false
 
     var body: some View {
         HStack(spacing: EntryColumns.spacing) {
@@ -28,9 +31,19 @@ struct EntryRow: View {
                 .lineLimit(1)
                 .foregroundStyle(Color.muted)
             Spacer(minLength: 0)
+            if isLogged {
+                LoggedMark()
+            }
         }
         .frame(minHeight: 30)
     }
+}
+
+/// What the list does with an entry, through the sheets ``DayView`` holds.
+struct EntryActions {
+    let edit: (TimeEntry) -> Void
+    let split: (TimeEntry) -> Void
+    let delete: (TimeEntry) -> Void
 }
 
 /// The list's column widths and its header, after the prototype's History table.
@@ -38,7 +51,8 @@ enum EntryColumns {
     static let spacing: CGFloat = 16
     static let time: CGFloat = 130
     static let workspace: CGFloat = 130
-    static let kind: CGFloat = 70
+    /// Wide enough for the plan's and the meetings' words, "not counted" the widest.
+    static let kind: CGFloat = 80
     static let length: CGFloat = 50
 
     static var header: some View {

@@ -39,3 +39,21 @@ extension ModelContainer {
         }
     }
 }
+
+extension Countdown {
+    /// A countdown over the sample data in `scenario`, frozen at the sample's time, for previews.
+    static func preview(_ scenario: TimerScenario) -> Countdown {
+        let now = Date(timeIntervalSince1970: 1_768_466_490)
+        let container = ModelContainer.sample
+        if let context = container?.mainContext {
+            // A preview without the scenario still shows the panel, so failing is fine here.
+            try? scenario.apply(to: context, now: now)
+        }
+        return Countdown(
+            container: container,
+            fixedTime: now,
+            idleBreak: scenario.idleBreak(at: now),
+            timeAway: scenario.timeAway(at: now),
+        )
+    }
+}

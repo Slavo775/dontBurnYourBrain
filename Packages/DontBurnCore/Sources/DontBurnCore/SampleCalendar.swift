@@ -114,15 +114,16 @@ public extension SampleData {
     /// kept in `context`, and a stand-in permission that starts as `access`
     /// and never reaches macOS. With `now`, it also reads the meetings of the
     /// day that holds it, see ``CalendarConnection/today``. It also serves
-    /// `events`, such as ``outOfOffice(_:on:in:)``.
+    /// `events`, such as ``outOfOffice(_:on:in:)``. With `synced`, a meeting
+    /// that store tracks is never skipped.
     @MainActor
     static func calendarConnection(
         access: CalendarAccess, context: ModelContext, calendar: Calendar, now: (() -> Date)? = nil,
-        events: [CalendarEvent] = [],
+        events: [CalendarEvent] = [], synced: ModelContext? = nil,
     ) -> CalendarConnection {
         CalendarConnection(
             permission: StandInCalendarPermission(access), reader: calendarReader(in: calendar, events: events),
-            context: context, today: now.map { (calendar, $0) },
+            context: context, today: now.map { (calendar, $0) }, synced: synced,
         )
     }
 
@@ -147,37 +148,41 @@ public extension SampleData {
     /// A day of invented meetings on the day that holds `day`, with hours
     /// read in `calendar`, one of each kind the rules tell apart.
     ///
-    /// Acme weekly from 9:30 to 10:00, accepted. Globex planning from 10:00
+    /// Acme weekly from 9:30 to 10:00, accepted, which repeats: its series
+    /// key is `sample-acme-weekly`, and its key that with the occurrence's
+    /// start, as EventKit's adapter makes one. Globex planning from 10:00
     /// to 11:00, answered maybe, which touches it, and Acme design review
     /// from 10:30 to 11:30, not answered, which overlaps it, so when both
     /// calendars count the morning is busy from 9:30 to 11:30. Globex all
     /// hands from 13:00 to 14:00, which he declined, the all-day Acme offsite,
     /// and Acme focus time from 15:00 to 16:00, free with nobody else
-    /// invited, are no meetings. Each event's id holds its day, so it differs
-    /// from day to day.
+    /// invited, are no meetings. None of the others repeats. Each event's id
+    /// holds its day, so it differs from day to day.
     static func meetings(on day: Date, in calendar: Calendar) -> [CalendarEvent] {
         let bounds = MeetingDay.bounds(ofDayContaining: day, in: calendar)
         let acme = calendars[0].id
         let globex = calendars[1].id
         let stamp = Int(bounds.start.timeIntervalSince1970)
 
-        // An event from `time`, an hour and a minute, lasting `minutes`.
+        // An event from `time`, an hour and a minute, lasting `minutes`, of
+        // the series `series` when it repeats.
         func event(
             _ name: String, _ calendarID: String, _ time: (Int, Int), _ minutes: Int,
-            answer: InvitationAnswer = .accepted, alone: Bool = false,
+            answer: InvitationAnswer = .accepted, alone: Bool = false, series: String? = nil,
         ) -> CalendarEvent? {
             guard let start = calendar.date(bySettingHour: time.0, minute: time.1, second: 0, of: bounds.start),
                   let end = calendar.date(byAdding: .minute, value: minutes, to: start)
             else { return nil }
             return CalendarEvent(
-                id: "sample-\(name.lowercased().replacing(" ", with: "-"))-\(stamp)", calendarID: calendarID,
-                title: name, start: start, end: end, answer: answer,
+                id: "sample-\(name.lowercased().replacing(" ", with: "-"))-\(stamp)",
+                key: series.map { "\($0) \(Int(start.timeIntervalSince1970))" }, seriesKey: series,
+                calendarID: calendarID, title: name, start: start, end: end, answer: answer,
                 availability: alone ? .free : .busy, hasOtherAttendees: !alone,
             )
         }
 
         let timed = [
-            event("Acme weekly", acme, (9, 30), 30),
+            event("Acme weekly", acme, (9, 30), 30, series: "sample-acme-weekly"),
             event("Globex planning", globex, (10, 0), 60, answer: .tentative),
             event("Acme design review", acme, (10, 30), 60, answer: .unanswered),
             event("Globex all hands", globex, (13, 0), 60, answer: .declined),

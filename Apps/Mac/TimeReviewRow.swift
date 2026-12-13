@@ -11,6 +11,8 @@ import SwiftUI
 /// offers nothing.
 struct ReviewRow: View {
     let row: TimeReview.Row
+    /// The issue's title, its own or looked up, or `nil` for none.
+    let title: String?
     let workspace: Workspace
     /// Why its issue was not changed, or `nil`.
     let refusal: String?
@@ -109,7 +111,7 @@ struct ReviewRow: View {
                 }
             }
             .lineLimit(1)
-            if let title = row.issue?.title, !title.isEmpty {
+            if let title, !title.isEmpty {
                 Text(verbatim: title)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.muted)
@@ -203,6 +205,10 @@ struct ReviewRow: View {
     }
 
     /// His comment, kept as he types and cut to what the tracker takes.
+    /// The field writes its text back as the focus comes and goes, with no
+    /// key pressed. Keeping the notes the row offers keeps nothing, so that
+    /// is no change, and every key still reaches the store: a guard here
+    /// would compare with a row that has not caught up with fast typing.
     private var comment: Binding<String> {
         Binding(get: { row.comment }, set: { text in save { try row.keep(comment: text, in: context) } })
     }
@@ -295,45 +301,6 @@ private struct CommentField: View {
             .background(Color.surface, in: .rect(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.line))
             .accessibilityLabel(Text("Comment for \(key)"))
-    }
-}
-
-/// What goes to the tracker, typed as `h:mm` between − and +. Anything else
-/// goes back to the number before.
-private struct HoursField: View {
-    let key: String
-    let time: TimeInterval
-    let keep: (TimeInterval) -> Void
-
-    /// What is typed, or `nil` while it shows `time`.
-    @State private var typed: String?
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        TextField(
-            "Goes to the tracker",
-            text: Binding(get: { typed ?? MenuBarLabel.hoursAndMinutes(time) }, set: { typed = $0 }),
-        )
-        .labelsHidden()
-        .textFieldStyle(.plain)
-        .multilineTextAlignment(.center)
-        .font(.system(size: 14, weight: .semibold).monospacedDigit())
-        .frame(width: 46, height: 32)
-        .accessibilityLabel(Text("Hours for \(key)"))
-        .focused($isFocused)
-        .onSubmit(commit)
-        .onChange(of: isFocused) {
-            if !isFocused {
-                commit()
-            }
-        }
-    }
-
-    private func commit() {
-        if let typed, let time = TimeReview.time(typed: typed) {
-            keep(time)
-        }
-        typed = nil
     }
 }
 

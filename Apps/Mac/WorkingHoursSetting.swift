@@ -2,9 +2,10 @@ import DontBurnCore
 import Foundation
 import Observation
 
-/// The working day's hours, one start and one end for every day, as
-/// Settings, General sets them. The day plan's target is their length, and
-/// "off all day" and "the whole day off" are read during them.
+/// The day's hours, one start and one end for every day, as Settings,
+/// General sets them, for each workspace without hours of its own, see
+/// ``SchemaV10/Workspace/workingHours``. With no own hours anywhere they are
+/// the working day, whose length is the day plan's target.
 ///
 /// Kept in this Mac's defaults, so each Mac has its own and nothing syncs
 /// them. Until he sets them they are ``WorkingHours/standard``, 9:00 to 17:00,

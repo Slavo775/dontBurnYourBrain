@@ -125,18 +125,23 @@ public final class WorklogSender {
     /// An add is skipped when its row holds a worklog by then, or may, as
     /// after an earlier send of the same steps. Before an add goes out, its
     /// row is saved as maybe sent, so a quit before the answer leaves an add
-    /// that the next try looks for first. A failure that proves nothing was
-    /// made clears that again.
+    /// that the next try looks for first, and its comment is kept as his
+    /// own, so a comment the row offered from its entries' notes stays what
+    /// was sent. A failure that proves nothing was made undoes both in the
+    /// save of its result: the row's comment is as it was before, unless he
+    /// changed it while the add was out.
     public func send(_ steps: [WorklogStep], at now: () -> Date) async throws {
         try start(.sending)
         defer { work = nil }
         for step in steps {
             guard !Task.isCancelled else { break }
             let push = try push(of: step)
+            var restoreComment: (() throws -> Void)?
             if step.action == .add {
                 // In the tracker, or maybe, since the sheet: another add could make a second worklog.
                 guard push.worklogID == nil, !push.isOutcomeUnknown else { continue }
                 push.markAdding(step)
+                restoreComment = try keepComment(of: step)
                 try context.save()
             }
             do {
@@ -163,6 +168,9 @@ public final class WorklogSender {
                 context.delete(push)
             } catch {
                 push.fail(WorklogFailure(error), afterAdd: step.action == .add)
+                if !push.isOutcomeUnknown {
+                    try restoreComment?()
+                }
             }
             try context.save()
         }
@@ -278,6 +286,42 @@ public final class WorklogSender {
             $0.day == day && $0.projectID == projectID && $0.issueKey == key
         })).first
         return found ?? insertedPush(day: day, projectID: projectID, key: key, accountID: step.accountID)
+    }
+
+    /// Keeps the comment `step` sends as the row's own, see
+    /// ``TimeReview/Row/keep(comment:in:)``, and gives what puts the row
+    /// back as it was, read again when it runs: its earlier comment, or no
+    /// change when it had none and holds no minutes and is not left out
+    /// since, else an empty comment. A comment he changed meanwhile stays.
+    /// An empty one keeps nothing.
+    private func keepComment(of step: WorklogStep) throws -> (() throws -> Void)? {
+        guard !step.comment.isEmpty else { return nil }
+        let found = try reviewChange(of: step)
+        let change = found ?? ReviewChange(day: step.day, projectID: step.projectID, issueKey: step.issueKey)
+        let earlier = found?.comment
+        if found == nil {
+            context.insert(change)
+        }
+        change.comment = step.comment
+        return { [self] in
+            guard let change = try reviewChange(of: step), change.comment == step.comment else { return }
+            if let earlier {
+                change.comment = earlier
+            } else if change.minutes == nil, !change.isLeftOut {
+                context.delete(change)
+            } else {
+                change.comment = ""
+            }
+        }
+    }
+
+    /// The stored change of the row `step` is for, or `nil` for none.
+    private func reviewChange(of step: WorklogStep) throws -> ReviewChange? {
+        let (day, projectID, key) = (step.day, step.projectID, Optional(step.issueKey))
+        // ponytail: the first of several. Only sync can make a second one; merge them when it arrives.
+        return try context.fetch(FetchDescriptor<ReviewChange>(predicate: #Predicate {
+            $0.day == day && $0.projectID == projectID && $0.issueKey == key
+        })).first
     }
 
     private func insertedPush(day: Date, projectID: UUID, key: String, accountID: UUID) -> WorklogPush {

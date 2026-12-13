@@ -3,29 +3,54 @@ import os
 import SwiftData
 import SwiftUI
 
-// History compares a past day's plan with what happened: Today's timeline,
-// read-only, with each planned block an outline at its planned time behind
-// what was tracked, and the numbers beside it. Nothing here changes the plan.
+// A past day in Today compares its plan with what happened: Today's
+// timeline, read-only, with each planned block an outline at its planned
+// time behind what was tracked, and the numbers beside it. Nothing here
+// changes the plan.
 
-/// History's past day, for ``DayView``: its plan against what happened.
+/// A past day in ``DayView``: its plan against what happened.
 @MainActor
 struct PastDay {
     let context: ModelContext
-    /// The days History read, with their meetings and Out of office entries.
+    /// The days read for it, with their meetings and Out of office entries, see ``TimeOffReader``.
     let meetings: [MeetingDay]
     let workingHours: WorkingHours
 
-    /// The day of `log` on its timeline at `now`, with its plan behind what
-    /// was tracked, when the plan compares, or `nil`. Also `nil` once the
-    /// reason it could not be read is logged.
-    func view(of log: DayLog, at now: Date) -> HistoryPlanView? {
-        guard let (past, day) = plan(of: log, at: now), past.compares else { return nil }
+    /// The day whose entries `log` reads, at `now`, as far as it can be
+    /// read, see ``DayRead``: its timeline and its plan, which its read-only
+    /// timeline draws behind what was tracked and its list shows among the
+    /// rows, or its entries alone.
+    func read(_ log: () -> DayLog?, at now: Date) -> DayRead<PastPlan> {
+        DayRead(calendar: .current, log: log) { plan(of: $0, at: now) } timeline: { timeline(of: $0, at: now) }
+    }
+
+    /// Whether the plan of the day of `log` compares at `now`, so the day
+    /// opens on its timeline.
+    func compares(_ log: DayLog, at now: Date) -> Bool {
+        plan(of: log, at: now)?.compares == true
+    }
+
+    /// The plan of the day of `log` at `now`, or `nil` once the reason it
+    /// could not be read is logged.
+    private func plan(of log: DayLog, at now: Date) -> PastPlan? {
         do {
-            let timeline = try DayTimeline(
+            return try PastPlan(meetingDay(of: log), log: log, workingHours: workingHours, in: context, now: now)
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
+                .error("Could not read a past day's plan: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// The timeline of the day of `log` at `now`, or `nil` once the reason
+    /// it could not be read is logged.
+    private func timeline(of log: DayLog, at now: Date) -> DayTimeline? {
+        let day = meetingDay(of: log)
+        do {
+            return try DayTimeline(
                 day: log.day, entries: log.items, meetings: day, choices: day.choices, in: context, now: now,
                 calendar: .current, workingHours: workingHours,
             )
-            return HistoryPlanView(timeline: timeline, past: past, now: now)
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
                 .error("Could not read a past day's timeline: \(error.localizedDescription)")
@@ -33,30 +58,17 @@ struct PastDay {
         }
     }
 
-    /// Whether the plan of the day of `log` compares at `now`, so its header
-    /// has the Timeline/List switch.
-    func compares(_ log: DayLog, at now: Date) -> Bool {
-        plan(of: log, at: now)?.0.compares == true
-    }
-
-    /// The plan of the day of `log` at `now`, with the day's meetings as
-    /// History read them, or none for a day it has not read, as without a
-    /// calendar, or `nil` once the reason it could not be read is logged.
-    private func plan(of log: DayLog, at now: Date) -> (PastPlan, MeetingDay)? {
-        let day = meetings.first { $0.bounds.start == log.day }
+    /// The day of `log` with its meetings as read, or none for a day not
+    /// read yet, as without a calendar.
+    private func meetingDay(of log: DayLog) -> MeetingDay {
+        meetings.first { $0.bounds.start == log.day }
             ?? MeetingDay(log.day, in: .current, events: [], choices: CalendarChoices([]))
-        do {
-            return try (PastPlan(day, log: log, workingHours: workingHours, in: context, now: now), day)
-        } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
-                .error("Could not read a past day's plan: \(error.localizedDescription)")
-            return nil
-        }
     }
 }
 
-/// A past day with a plan: its timeline with the plan behind what was
-/// tracked, and its numbers beside it, or below it while the window is narrow.
+/// A past day: its timeline with the plan behind what was tracked, and,
+/// when the plan compares, its numbers beside it, or below it while the
+/// window is narrow.
 struct HistoryPlanView: View {
     let timeline: DayTimeline
     let past: PastPlan
@@ -68,21 +80,23 @@ struct HistoryPlanView: View {
         let layout = isNarrow
             ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
         layout {
-            TodayTimeline(timeline: timeline, now: now, workspaces: [], addMeeting: { _, _ in }, past: past)
+            TodayTimeline(timeline: timeline, now: now, past: past)
                 // A new timeline when the layout changes, so it scrolls to its working day again.
                 // The narrow layout kept the wide one's offset, and showed the night.
                 .id(isNarrow)
             // As Today's summary: beside the timeline, or below it under a hairline.
-            rail
-                .padding(isNarrow ? EdgeInsets(top: 14, leading: 20, bottom: 16, trailing: 28)
-                    : EdgeInsets(top: 10, leading: 16, bottom: 20, trailing: 28))
-                .frame(width: isNarrow ? nil : PlanSummaryRail.width + 16 + 28, alignment: .topLeading)
-                .frame(maxWidth: isNarrow ? .infinity : nil, alignment: .leading)
-                .overlay(alignment: .top) {
-                    if isNarrow {
-                        Color.line.frame(height: 1)
+            if past.compares {
+                rail
+                    .padding(isNarrow ? EdgeInsets(top: 14, leading: 20, bottom: 16, trailing: 28)
+                        : EdgeInsets(top: 10, leading: 16, bottom: 20, trailing: 28))
+                    .frame(width: isNarrow ? nil : PlanSummaryRail.width + 16 + 28, alignment: .topLeading)
+                    .frame(maxWidth: isNarrow ? .infinity : nil, alignment: .leading)
+                    .overlay(alignment: .top) {
+                        if isNarrow {
+                            Color.line.frame(height: 1)
+                        }
                     }
-                }
+            }
         }
         .onGeometryChange(for: Bool.self) { $0.size.width < 620 } action: { isNarrow = $0 }
     }
@@ -116,27 +130,6 @@ struct HistoryPlanView: View {
                 numbers
             }
         }
-    }
-}
-
-/// History's Timeline/List switch for a day whose plan compares, at the top
-/// of the day, since History's toolbar has no room left for it down to the
-/// smallest window.
-struct PastDaySwitch: View {
-    @Binding var showsList: Bool
-
-    var body: some View {
-        // Named apart from History's Day, Week and Month, which VoiceOver reads as "Show".
-        Picker("Timeline or list", selection: $showsList) {
-            Text("Timeline").tag(false)
-            Text("List").tag(true)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.horizontal, 28)
-        .padding(.vertical, 8)
     }
 }
 
@@ -187,6 +180,8 @@ struct ComparisonRail: View {
 struct PastPlannedItem: View {
     let block: PastPlan.Block
     let height: CGFloat
+    /// How many strips stand right of its own, for the words of what overlaps it behind.
+    var stripsAfter = 0
 
     var body: some View {
         let color = block.isMissed ? Color.muted : block.block.workspace?.color.color ?? Color.muted
@@ -221,6 +216,7 @@ struct PastPlannedItem: View {
                     .padding(.trailing, 8)
                     .padding(.top, isCentred ? 0 : 6)
                     .frame(width: TodayTimeline.pastStrip, alignment: .leading)
+                    .padding(.trailing, CGFloat(stripsAfter) * TodayTimeline.pastStrip)
                 }
             }
             .help(spokenLabel)
@@ -255,19 +251,46 @@ struct PastPlannedItem: View {
 
 extension TodayTimeline {
     /// The room the tracked items that meet a past day's plan leave at their
-    /// right for the words of the plan behind them, see ``meetsPlan(_:plan:)``.
+    /// right for the words of the plan behind them, see ``strips(_:behind:)``.
     static let pastStrip: CGFloat = 120
 
-    /// A past day's plan behind the tracked items: each block at its planned
-    /// time across the whole `width`, in lanes of their own, read by
-    /// VoiceOver with `priorities`, one per block, among the items.
+    /// Where what lies behind the items lies on the day: a past day's
+    /// planned blocks, then the meetings of `skipped`, which he is not going to.
+    func behindSpans(_ skipped: [DayTimeline.Item]) -> [(start: Date, end: Date)] {
+        (past?.blocks.map(span(of:)) ?? []) + skipped.map { ($0.start, $0.end) }
+    }
+
+    /// What lies behind the items and the plan, each across the whole
+    /// `width`: a past day's plan, see ``PastPlannedItem``, over the meetings
+    /// of `skipped`, see ``SkippedMeetingItem``, read by VoiceOver with
+    /// `priorities`, one each in the order of ``behindSpans(_:)``, among the
+    /// items. Those that overlap one another put their words side by side,
+    /// each in its own ``pastStrip``, in the order of their lanes.
     @ViewBuilder
-    func pastLayer(_ past: PastPlan, priorities: [Double], width: CGFloat) -> some View {
-        let spans = past.blocks.map(span(of:))
+    func behindLayer(_ skipped: [DayTimeline.Item], priorities: [Double], width: CGFloat) -> some View {
+        let blocks = past?.blocks ?? []
+        let spans = behindSpans(skipped)
         let places = Self.places(ofUnsorted: spans)
-        ForEach(Array(past.blocks.enumerated()), id: \.element.id) { index, block in
-            let slot = slot(from: spans[index].start, to: spans[index].end, in: places[index], width: width)
-            PastPlannedItem(block: block, height: slot.height)
+        let whole = Place(lane: 0, lanes: 1, priority: 0)
+        // Before a plan's outline, which then stays in sight over the meeting.
+        ForEach(Array(skipped.enumerated()), id: \.element.id) { index, item in
+            let place = places[blocks.count + index]
+            let slot = slot(from: item.start, to: item.end, in: whole, width: width)
+            let attendance = attendance(item)
+            SkippedMeetingItem(
+                item: item, height: slot.height, stripsAfter: place.lanes - 1 - place.lane, attendance: attendance,
+                isSelected: isSelected(item),
+            )
+            .overlay { FocusOutline(isFocused: isChosen(item), height: slot.height) }
+            .meetingMenu(nil, attendance)
+            .frame(width: slot.width, height: slot.height)
+            .offset(x: slot.minX, y: slot.minY)
+            .accessibilitySortPriority(priorities[blocks.count + index])
+        }
+        ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
+            let place = places[index]
+            let slot = slot(from: spans[index].start, to: spans[index].end, in: whole, width: width)
+            PastPlannedItem(block: block, height: slot.height, stripsAfter: place.lanes - 1 - place.lane)
                 .frame(width: slot.width, height: slot.height, alignment: .top)
                 .offset(x: slot.minX, y: slot.minY)
                 .accessibilitySortPriority(priorities[index])
@@ -280,19 +303,24 @@ extension TodayTimeline {
         return (start, max(start, min(block.interval.end, timeline.bounds.end)))
     }
 
-    /// Whether each of `spans` lies in a run of spans that overlap one
-    /// another, as ``places(ofUnsorted:)`` groups them into lanes, that meets
-    /// one of `plan`. Such a run leaves ``pastStrip`` free for the plan's
-    /// words, and the others take the whole width, so their words stay whole.
-    static func meetsPlan(_ spans: [(start: Date, end: Date)], plan: [(start: Date, end: Date)]) -> [Bool] {
-        var result = Array(repeating: false, count: spans.count)
+    /// How many strips each of `spans` leaves free at its right for the
+    /// words of what lies `behind`: none, unless it lies in a run of spans
+    /// that overlap one another, as ``places(ofUnsorted:)`` groups them into
+    /// lanes, that meets one of `behind`. Such a run leaves one ``pastStrip``
+    /// for each lane of the most lanes that what it meets behind takes, so
+    /// their words stay whole, and the others take the whole width.
+    static func strips(_ spans: [(start: Date, end: Date)], behind: [(start: Date, end: Date)]) -> [Int] {
+        let lanes = places(ofUnsorted: behind).map(\.lanes)
+        var result = Array(repeating: 0, count: spans.count)
         var run: [Int] = []
         var runEnd = Date.distantPast
         func closeRun() {
             guard let first = run.first else { return }
-            let meets = plan.contains { $0.start < runEnd && $0.end > spans[first].start }
+            let strips = behind.indices
+                .filter { behind[$0].start < runEnd && behind[$0].end > spans[first].start }
+                .map { lanes[$0] }.max() ?? 0
             for index in run {
-                result[index] = meets
+                result[index] = strips
             }
             run = []
         }

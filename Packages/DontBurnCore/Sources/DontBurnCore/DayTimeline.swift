@@ -10,7 +10,9 @@ import SwiftData
 /// entries. Each item's times are clipped to the day, and a meeting and the
 /// running block keep their whole times in their ``Kind``. With no meetings,
 /// such as when no calendar counts, it holds the entries and the running
-/// block alone.
+/// block alone. A meeting he is not going to, see ``MeetingDay/skipped``,
+/// is an item too, marked ``Item/isSkipped``, so it can be drawn faded and
+/// taken back. It offers nothing else, and the panel leaves it out.
 public struct DayTimeline {
     /// What an item is.
     public enum Kind {
@@ -48,6 +50,22 @@ public struct DayTimeline {
         /// off at the time, see ``TimeOffDay/counts(_:)``, which Today marks
         /// "not counted". Always `true` for an entry and the running block.
         public var isCounted = true
+        /// What a meeting that counts offers at the timeline's moment, see
+        /// ``MeetingOffers``. `nil` for a meeting that is not counted or
+        /// skipped, an entry and the running block.
+        public var offer: MeetingOffer?
+        /// Whether it is a meeting he is not going to, see
+        /// ``MeetingDay/skipped``: its time is free, and it offers "Going
+        /// after all" alone. Always `false` for an entry and the running block.
+        public var isSkipped = false
+
+        /// The marks its menu, its VoiceOver actions and its keys offer:
+        /// "Going after all" on a skipped meeting, otherwise its offer's,
+        /// see ``MeetingOffer/attendances``. None for an entry, the running
+        /// block and a meeting that is not counted.
+        public var attendances: [Attendance] {
+            isSkipped ? [.goingAfterAll] : offer?.attendances ?? []
+        }
 
         /// The meeting's or the running block's whole length, past the day's
         /// ends too, or an entry's length on the day.
@@ -90,8 +108,8 @@ public struct DayTimeline {
     /// of that day, the meetings of `meetings` when it is that day, each in
     /// the workspace `choices` give its calendar, and the running block read
     /// from `context` at `now`. Call it after ``TimerEngine/settle(at:)``.
-    /// Time off that covers the working day of `workingHours` has its band
-    /// alone, see ``offHours``.
+    /// Time off that covers its workspace's hours, its own or `workingHours`,
+    /// the day's hours, for one without, has its band alone, see ``offHours``.
     ///
     /// Pass no entries for meetings and the running block alone.
     public init(
@@ -115,23 +133,18 @@ public struct DayTimeline {
         let thisDay = meetings?.bounds == bounds ? meetings : nil
         // A meeting he worked anyway during counts.
         let timeOff = try thisDay.map { try TimeOffDay($0, in: context).withoutWorkedAnyway }
-        for meeting in thisDay?.meetings ?? [] {
-            try items.append(Item(
-                kind: .meeting(meeting),
-                start: max(meeting.start, bounds.start),
-                end: min(meeting.end, bounds.end),
-                workspace: choices.workspaceID(of: meeting).flatMap { workspaces[$0] },
-                id: "meeting \(meeting.id) \(meeting.start.timeIntervalSinceReferenceDate)",
-                isNotTracked: (timeOff?.counts(meeting) ?? true) && engine.offers(meeting, at: now),
+        let offers = try timeOff.map { try MeetingOffers($0, in: context, now: now) }
+        let workspace = { (meeting: CalendarEvent) in choices.workspaceID(of: meeting).flatMap { workspaces[$0] } }
+        items += (thisDay?.meetings ?? []).map { meeting in
+            Item(
+                meeting, in: bounds, workspace: workspace(meeting), offer: offers?.offer(for: meeting),
                 isCounted: timeOff?.counts(meeting) ?? true,
-            ))
+            )
         }
+        items += (thisDay?.skipped ?? []).map { Item($0, in: bounds, workspace: workspace($0), isSkipped: true) }
         let runningID = running?.persistentModelID
         for entry in entries where runningID == nil || entry.entry.block?.persistentModelID != runningID {
-            items.append(Item(
-                kind: .entry(entry), start: entry.start, end: entry.end, workspace: entry.entry.workspace,
-                id: "entry \(entry.entry.id)", isNotTracked: false,
-            ))
+            items.append(Item(entry))
         }
         if let running {
             let status = engine.status(of: running, at: now)
@@ -157,39 +170,78 @@ public struct DayTimeline {
 
     /// The meetings and the running block that are not over at `moment`, in
     /// time order: the expanded panel's short list of what is still ahead.
-    /// Entries are left out, since they are past.
+    /// Entries are left out, since they are past, and so are the meetings
+    /// he is not going to, which keeps the list short.
     public func ahead(of moment: Date) -> [Item] {
         items.filter { item in
             if case .entry = item.kind {
                 return false
             }
-            return item.end > moment
+            return item.end > moment && !item.isSkipped
         }
+    }
+}
+
+extension DayTimeline.Item {
+    /// The item of `meeting`, clipped to the day `bounds`, in `workspace`:
+    /// one that counts as `isCounted` says and offers `offer`, or with
+    /// `isSkipped` one he is not going to.
+    init(
+        _ meeting: CalendarEvent, in bounds: DateInterval, workspace: Workspace?, offer: MeetingOffer? = nil,
+        isCounted: Bool = true, isSkipped: Bool = false,
+    ) {
+        self.init(
+            kind: .meeting(meeting), start: max(meeting.start, bounds.start), end: min(meeting.end, bounds.end),
+            workspace: workspace, id: "meeting \(meeting.id) \(meeting.start.timeIntervalSinceReferenceDate)",
+            isNotTracked: offer?.step == .add, isCounted: isCounted, offer: offer, isSkipped: isSkipped,
+        )
+    }
+
+    /// The item of `entry`, its part of the day, as the timeline and a day's
+    /// list of its entries alone both have it.
+    init(_ entry: DayLog.Item) {
+        self.init(
+            kind: .entry(entry), start: entry.start, end: entry.end, workspace: entry.entry.workspace,
+            id: "entry \(entry.entry.id)", isNotTracked: false,
+        )
     }
 }
 
 public extension DayTimeline {
     /// One row of the expanded panel's "Today": an item of the timeline, or
-    /// a planned block, which a click starts.
+    /// a planned block or break, which a click starts.
     enum Row: Identifiable {
         /// A meeting or the running block, as ``DayTimeline/ahead(of:)`` gives it.
         case item(Item)
         /// A planned block of the day, due or still ahead.
         case planned(TimeBlock)
+        /// A planned break of the day, never started, due or still ahead.
+        case plannedBreak(TimeBlock)
 
-        /// Where it starts: the item's start, or the block's planned start.
+        /// Where it starts: the item's start, or the planned start.
         public var start: Date {
             switch self {
             case let .item(item): item.start
             case let .planned(block): block.plannedStart
+            case let .plannedBreak(plannedBreak): plannedBreak.plannedStart
             }
         }
 
-        /// Where it ends: the item's end, or the block's planned end.
+        /// Where it ends: the item's end, or the planned end.
         public var end: Date {
             switch self {
             case let .item(item): item.end
             case let .planned(block): block.plannedInterval.end
+            case let .plannedBreak(plannedBreak): plannedBreak.plannedInterval.end
+            }
+        }
+
+        /// The planned block or break, or `nil` for a meeting or the running block.
+        public var plannedItem: PlannedItem? {
+            switch self {
+            case .item: nil
+            case let .planned(block): .block(block)
+            case let .plannedBreak(plannedBreak): .plannedBreak(plannedBreak)
             }
         }
 
@@ -198,16 +250,19 @@ public extension DayTimeline {
             switch self {
             case let .item(item): item.id
             case let .planned(block): "planned \(block.id)"
+            case let .plannedBreak(plannedBreak): "planned break \(plannedBreak.id)"
             }
         }
     }
 
     /// The expanded panel's "Today" at `moment`: the meetings and the running
-    /// block of ``ahead(of:)``, and the blocks of `planned` that are still
-    /// planned and not over at `moment`, in time order. With no planned block
+    /// block of ``ahead(of:)``, the blocks of `planned` that are still
+    /// planned and not over at `moment`, and the breaks of `breaks` never
+    /// started and not over at `moment`, in time order. With no planned item
     /// it is ``ahead(of:)`` alone.
-    func rows(ahead moment: Date, planned: [TimeBlock]) -> [Row] {
+    func rows(ahead moment: Date, planned: [TimeBlock], breaks: [TimeBlock] = []) -> [Row] {
         let blocks = planned.filter { $0.isPlanned && $0.plannedInterval.end > moment }.map(Row.planned)
-        return (ahead(of: moment).map(Row.item) + blocks).sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+        let pauses = breaks.filter { !$0.isStarted && $0.plannedInterval.end > moment }.map(Row.plannedBreak)
+        return (ahead(of: moment).map(Row.item) + blocks + pauses).sorted { ($0.start, $0.end) < ($1.start, $1.end) }
     }
 }
