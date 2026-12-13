@@ -1,0 +1,49 @@
+import DontBurnCore
+import SwiftUI
+
+// What Today's list says: each row as VoiceOver reads it, and the line of
+// an empty day.
+
+extension DayListView {
+    /// What VoiceOver reads of `row`, worded as its timeline item.
+    func spokenLabel(of row: DayList.Row) -> Text {
+        switch row.kind {
+        case let .item(item):
+            let label = item.spokenStatusLabel
+            return dayReview?.entryLog(for: item)?.isLogged == true ? Text("\(label), logged") : label
+        case let .planned(item):
+            let interval = item.plannedInterval
+            let from = timeOfDay(interval.start), until = timeOfDay(interval.end)
+            switch item {
+            case let .block(block):
+                let isMissed = item.isMissed(at: now)
+                return plannedSpokenLabel(block, from: interval.start, to: interval.end, isMissed: isMissed)
+            case let .plannedBreak(plannedBreak):
+                return plannedBreak.isStarted
+                    ? Text("\(plannedBreak.breakName) from \(from) to \(until), taken break")
+                    : Text("\(plannedBreak.breakName) from \(from) to \(until), planned break")
+            }
+        case let .pastPlanned(block):
+            return plannedSpokenLabel(
+                block.block, from: block.interval.start, to: block.interval.end, isMissed: block.isMissed,
+            )
+        case let .offHours(off):
+            let name = off.workspace?.name.shownName ?? String(localized: "Every workspace")
+            let hours = offHoursText(DateInterval(start: off.start, end: off.end), in: list.bounds)
+            return Text(verbatim: String(AttributedString(localized: "**\(name) out of office** \(hours)").characters))
+        case let .free(opening):
+            let from = timeOfDay(opening.interval.start), until = timeOfDay(opening.interval.end)
+            return Text("\(freeLength(opening.interval)) free, from \(from) to \(until)")
+        }
+    }
+
+    /// The line of an empty day, with its weekday: "Nothing planned for
+    /// Thursday. Draw on the timeline." or "Nothing tracked on Monday."
+    func emptyLine(_ empty: DayList.Empty) -> String {
+        let weekday = list.bounds.start.formatted(.dateTime.weekday(.wide))
+        return switch empty {
+        case .nothingPlanned: String(localized: "Nothing planned for \(weekday). Draw on the timeline.")
+        case .nothingTracked: String(localized: "Nothing tracked on \(weekday).")
+        }
+    }
+}
