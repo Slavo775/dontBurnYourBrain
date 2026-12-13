@@ -3,7 +3,7 @@ import Foundation
 import SwiftData
 import Testing
 
-// Card #153: a store of version 9, as 0.5.0 writes it with its own models, opens in version 13
+// Card #153: a store of version 9, as 0.5.0 writes it with its own models, opens in the current version
 // with its plan intact and no planned break, and a break planned afterwards
 // survives closing and reopening the store. The Dev build's sample plan has a
 // lunch break, and `lunch` and `evening` change it. Each store lives in a
@@ -56,7 +56,7 @@ extension TimeBlock: StoredBlock {
 }
 
 /// One line per workspace, project, block, entry and time off, from their fields, so a store of
-/// version 9 and one of version 13 read the same.
+/// version 9 and one of the current version read the same.
 private enum StoreLine {
     static func workspace(_ id: UUID, _ name: String, _ order: Int, _ minutes: Int) -> String {
         "workspace \(id) \(name) \(order) \(minutes)"
@@ -143,7 +143,7 @@ private func writeV9Store(in folder: URL) throws -> [String] {
     return try v9Lines(context)
 }
 
-@Test func `a store from 0.5.0 opens in version 13 with its plan intact and no planned break`() throws {
+@Test func `a store from 0.5.0 opens in the current version with its plan intact and no planned break`() throws {
     let now = local(12, 7, 16)
     try withTemporaryFolder { folder in
         let written = try writeV9Store(in: folder.url)
