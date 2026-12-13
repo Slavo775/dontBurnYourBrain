@@ -19,6 +19,8 @@ struct IssuePickerView: View {
     /// Whether the issue is a session's, whose earlier issues are its own,
     /// or a block's or an entry's, whose are the project's recent ones.
     var isForSession = true
+    /// What shows between the title and the field for a meetings issue, or `nil`.
+    var intro: IssuePickerIntro?
 
     @FocusState private var isFieldFocused: Bool
 
@@ -32,6 +34,7 @@ struct IssuePickerView: View {
             }
             // One line, so a long name is cut and never pushes Back.
             .lineLimit(1)
+            intro
             // Nothing to type for a picker that offers no issue, only the current one's actions.
             if picker.offersIssues {
                 HStack(spacing: 6) {

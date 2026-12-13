@@ -435,6 +435,17 @@
         }
       }
     },
+    "%@: %@" : {
+      "comment" : "A month's meetings issue: December: ACM-120",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@"
+          }
+        }
+      }
+    },
     "%@: %@." : {
       "localizations" : {
         "en" : {
@@ -901,6 +912,9 @@
     "An entry can't reach into the future." : {
 
     },
+    "An issue per month" : {
+
+    },
     "Another app already uses this shortcut." : {
 
     },
@@ -932,6 +946,9 @@
 
     },
     "Ask" : {
+
+    },
+    "Ask each time" : {
 
     },
     "Ask what the time away was" : {
@@ -1096,6 +1113,12 @@
 
     },
     "Choose an issue" : {
+
+    },
+    "Choose the issue for %@" : {
+
+    },
+    "Choose the meetings issue for %@." : {
 
     },
     "Claude" : {
@@ -1499,6 +1522,9 @@
     "Loading…" : {
 
     },
+    "Log meetings to" : {
+
+    },
     "Log to %@…" : {
 
     },
@@ -1574,6 +1600,12 @@
 
     },
     "Meetings" : {
+
+    },
+    "Meetings issue of %@" : {
+
+    },
+    "Meetings of %@ log to" : {
 
     },
     "Minutes without input before it asks" : {
@@ -1821,6 +1853,9 @@
 
     },
     "On a break, then back to work" : {
+
+    },
+    "One issue" : {
 
     },
     "Only calendars switched on count." : {
@@ -2642,6 +2677,16 @@
     "The last %lld days" : {
 
     },
+    "The meetings issue %@ is set for %@. Choose the issue for %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The meetings issue %1$@ is set for %2$@. Choose the issue for %3$@."
+          }
+        }
+      }
+    },
     "The plan changed since, so this can't be undone." : {
 
     },
@@ -2864,6 +2909,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Tracked %1$@, going to the tracker %2$@"
+          }
+        }
+      }
+    },
+    "Tracked %@, including %@ of meetings, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tracked %1$@, including %2$@ of meetings, %3$@"
           }
         }
       }
@@ -3179,6 +3234,9 @@
 
     },
     "in the tracker" : {
+
+    },
+    "including %@ meetings" : {
 
     },
     "left of %@" : {

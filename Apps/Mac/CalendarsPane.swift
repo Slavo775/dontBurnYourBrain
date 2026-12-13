@@ -129,16 +129,26 @@ private struct RefusedSection: View {
     }
 }
 
-/// One calendar: its color, its name, whether it counts, and its workspace.
+/// One calendar: its color, its name, whether it counts, and its workspace,
+/// and under them where its meetings are logged.
 private struct CalendarRowView: View {
     let row: CalendarRow
     /// Every workspace, archived ones too, to find the chosen one.
     let workspaces: [Workspace]
     let calendars: CalendarConnection
+    /// Its "Log meetings to", or `nil` for a calendar that does not count or has no workspace.
+    var meetings: MeetingsIssueRow?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            calendar
+            meetings
+        }
+    }
+
+    private var calendar: some View {
         let title = row.calendar.title.shownName
-        HStack {
+        return HStack {
             Circle()
                 .fill(color)
                 .frame(width: 10, height: 10)
