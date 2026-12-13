@@ -7,7 +7,7 @@ import SwiftData
 /// The app asks what it was and keeps the question in memory only, so a quit
 /// drops it and the time counts as worked. See
 /// ``TimerEngine/timeAway(since:returnedAt:threshold:)`` and
-/// ``TimerEngine/settle(_:as:meeting:in:at:)``.
+/// ``TimerEngine/settle(_:as:meeting:in:issue:at:)``.
 public struct TimeAway: Equatable, Sendable {
     /// How long without input before the app asks, in minutes, before the user changes it.
     public static let defaultThresholdMinutes = 10
@@ -65,6 +65,13 @@ public enum AwayAnswer: CaseIterable, Sendable {
     case `break`
     /// Not tracked: the time counts like a pause, so a running block ends later by it.
     case discard
+
+    /// Whether the answer logs the meeting the question names, so it asks
+    /// first for the month's issue when the calendar needs one, see
+    /// ``CalendarConnection/log(_:in:calendar:by:)``.
+    public var logsMeeting: Bool {
+        self == .meeting
+    }
 }
 
 public extension TimerEngine {
@@ -105,15 +112,15 @@ public extension TimerEngine {
     /// before the return, as after the clock moved back, is raised to it.
     ///
     /// When the question named `meeting`, whose calendar belongs to the
-    /// workspace `workspaceID`, or none, a Meeting answer makes its meeting
-    /// entry one made from it, as ``take(_:in:at:)`` makes them: the source
-    /// calendar, the title as its note, the meeting's key, so it is taken,
-    /// and the same rule for its workspace, project and issue. With no
-    /// meeting named it stays the timer's, with the block's workspace and
-    /// project and the work's issue.
+    /// workspace `workspaceID`, or none, and names `issue` for its month, or
+    /// none, a Meeting answer makes its meeting entry one made from it, as
+    /// ``take(_:in:issue:at:)`` makes them: the source calendar, the title as
+    /// its note, the meeting's key, so it is taken, and the same rule for its
+    /// workspace, project and issue. With no meeting named it stays the
+    /// timer's, with the block's workspace and project and the work's issue.
     func settle(
         _ away: TimeAway, as answer: AwayAnswer, meeting: CalendarEvent? = nil, in workspaceID: UUID? = nil,
-        at now: Date,
+        issue: MeetingsIssue? = nil, at now: Date,
     ) throws {
         try settle(at: max(now, away.end))
         guard answer != .work, let entry = try workEntry(from: away.start, to: away.end),
@@ -121,6 +128,7 @@ public extension TimerEngine {
         else { return }
         // Read before anything changes, so a failed read leaves the entries as they were.
         let workspace = try workspace(withID: workspaceID)
+        let link = try meetingsLink(issue, in: workspace)
         let start = max(away.start, entry.start)
         let returned = max(away.end, start)
         let end = entry.end
@@ -154,7 +162,7 @@ public extension TimerEngine {
             made.append(next)
         }
         if let meeting, let part = made.first(where: { $0.kind == .meeting }) {
-            try mark(part, from: meeting, in: workspace, block: block)
+            try mark(part, from: meeting, in: workspace, link: link, block: block)
         }
         try context.save()
     }

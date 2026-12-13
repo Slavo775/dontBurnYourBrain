@@ -37,6 +37,9 @@ public struct TimeReview {
         public let issue: Issue?
         /// The tracked time and its part in breaks, as the day view counts them.
         public let time: Tally
+        /// The part of ``time`` its meeting entries hold, counted the same
+        /// way, or `nil` when it holds none.
+        public let meetings: TimeInterval?
         /// ``time`` rounded to the nearest step of the workspace, see
         /// ``TimeReview/rounded(_:toStep:)``, with ``proposed`` added.
         public let rounded: TimeInterval
@@ -252,10 +255,14 @@ extension TimeReview.Row {
         project: Project, day: Date, items: [DayLog.Item], workspace: Workspace, projectKeys: Set<String?>,
         change: ReviewChange?, push: WorklogPush?, pushAccount: TrackerAccount?, accepted: AcceptedProposal? = nil,
     ) {
-        var time = Tally()
+        var time = Tally(), meetings = Tally()
         for item in items {
             time.add(item)
+            if item.entry.kind == .meeting {
+                meetings.add(item)
+            }
         }
+        self.meetings = meetings.tracked > 0 ? meetings.tracked : nil
         let links = items.compactMap(\.entry.issueLink)
         self.project = project
         // As History's issue totals: the latest title that is not empty.

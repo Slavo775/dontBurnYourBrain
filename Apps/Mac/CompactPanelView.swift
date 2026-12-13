@@ -57,17 +57,17 @@ struct TimerPart: View {
             }
             if let away = countdown.away?.timeAway {
                 // At the top, where he looks first when he opens the panel.
-                AwayQuestionView(away: away, countdown: countdown)
+                AwayQuestionView(away: away, countdown: countdown, navigation: navigation, sessions: sessions)
             } else {
                 // One question at a time, so the panel never grows by two.
-                MeetingQuestionView(countdown: countdown)
+                MeetingQuestionView(countdown: countdown, navigation: navigation, sessions: sessions)
             }
         }
         if navigation.page == .issue, let picker = navigation.issuePicker {
             if section == .middle {
                 IssuePickerView(
                     picker: picker, close: navigation.closeIssuePicker, take: navigation.takeIssueRow,
-                    isForSession: false,
+                    isForSession: false, intro: navigation.issueIntro,
                 )
                 // The list scrolls inside a fixed height, so the panel does not grow with it, and less under the cap.
                 .frame(minHeight: 0, idealHeight: 360, maxHeight: 360)

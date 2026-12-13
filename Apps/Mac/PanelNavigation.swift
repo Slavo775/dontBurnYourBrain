@@ -107,6 +107,12 @@ final class PanelNavigation {
     @ObservationIgnored private var takeIssue: ((Issue?) -> Void)?
     /// Opens the current issue's address, an `https` one, in the browser.
     @ObservationIgnored private var openAddress: ((URL) -> Void)?
+    /// The meetings issue the open picker chooses, or `nil`.
+    private var meetingsPicking: MeetingsPicking?
+    /// The project whose issues the meetings issue's picker lists.
+    private var meetingsProject: Project?
+    /// Makes the meetings issue's picker for a project.
+    @ObservationIgnored private var meetingsPicker: ((Project?) -> IssuePicker)?
 
     /// The `id` of the row the page keeps in view, the one Return starts
     /// in its scrolled part: the preselected length in "Break for", or `nil`.
@@ -297,9 +303,38 @@ extension PanelNavigation {
         openIssuePicker(picker, open: sessions.open) { countdown.changeIssue(to: $0) }
     }
 
+    /// Opens the picker of a meetings issue in place of the page shown, with
+    /// `picking`'s sentence and projects above its field. Another project
+    /// makes the picker afresh, and taking an issue hands it to `picking`
+    /// with the project chosen. Closing it hands nothing.
+    func openMeetingsIssuePicker(_ picking: MeetingsPicking, sessions: SessionColumn) {
+        let make = { (project: Project?) in sessions.meetingsIssuePicker(picking, project: project) }
+        openIssuePicker(make(picking.project), open: sessions.open) { [weak self] issue in
+            picking.take(issue.map { MeetingsIssue(projectID: self?.meetingsProject?.id, key: $0.key) })
+        }
+        meetingsPicking = picking
+        meetingsProject = picking.project
+        meetingsPicker = make
+    }
+
+    /// What the picker shows above its field for a meetings issue: the
+    /// sentence and the projects of the calendar's workspace, or `nil`.
+    var issueIntro: IssuePickerIntro? {
+        meetingsPicking.map { picking in
+            IssuePickerIntro(
+                message: picking.message, projects: picking.projects,
+                project: Binding { self.meetingsProject } set: { project in
+                    self.meetingsProject = project
+                    self.issuePicker = self.meetingsPicker?(project) ?? self.issuePicker
+                },
+            )
+        }
+    }
+
     private func openIssuePicker(
         _ picker: IssuePicker, open: @escaping (URL) -> Void, take: @escaping (Issue?) -> Void,
     ) {
+        closeMeetingsPicking()
         issuePicker = picker
         takeIssue = take
         openAddress = open
@@ -312,7 +347,14 @@ extension PanelNavigation {
         issuePicker = nil
         takeIssue = nil
         openAddress = nil
+        closeMeetingsPicking()
         page = pageBeforePicker
+    }
+
+    private func closeMeetingsPicking() {
+        meetingsPicking = nil
+        meetingsProject = nil
+        meetingsPicker = nil
     }
 
     /// Does what `row` of the open picker offers: opens the current issue's

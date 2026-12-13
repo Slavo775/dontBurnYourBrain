@@ -10,10 +10,15 @@ import SwiftUI
 ///
 /// It is there only while a meeting waits, see ``MeetingQuestion``, and with
 /// no calendar never. Nothing notifies, sounds or opens for it. Meeting takes
-/// the meeting, and Not a meeting changes nothing. Either way it is not asked
-/// about again, and Today still shows a meeting that was not taken.
+/// the meeting, after the new-month prompt on the issue page when its
+/// calendar needs the month's issue, and Not a meeting changes nothing.
+/// Either way it is not asked about again, and Today still shows a meeting
+/// that was not taken. Closing the prompt answers nothing.
 struct MeetingQuestionView: View {
     let countdown: Countdown
+    let navigation: PanelNavigation
+    /// The sessions, whose trackers the new-month prompt's picker offers.
+    let sessions: SessionColumn
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
 
@@ -37,7 +42,15 @@ struct MeetingQuestionView: View {
                 .accessibilityAddTraits(.isHeader)
 
                 QuestionRow(title: "Meeting", effect: "becomes a meeting") {
-                    countdown.answer(meeting, isMeeting: true, workspaceID: calendars?.choices.workspaceID(of: meeting))
+                    let workspaceID = calendars?.choices.workspaceID(of: meeting)
+                    let prompt = MeetingsPicking.logging(
+                        meeting, in: workspaceID, calendars: calendars, context: countdown.context,
+                    ) { issue in
+                        countdown.answer(meeting, isMeeting: true, workspaceID: workspaceID, issue: issue)
+                    }
+                    if let prompt {
+                        navigation.openMeetingsIssuePicker(prompt, sessions: sessions)
+                    }
                 }
                 QuestionRow(title: "Not a meeting", effect: "nothing changes") {
                     countdown.answer(meeting, isMeeting: false, workspaceID: nil)
@@ -77,13 +90,14 @@ struct MeetingQuestionView: View {
 
 extension Countdown {
     /// Answers the question about `meeting`: a meeting takes it now, in the
-    /// workspace `workspaceID`, or with none in the block's, see
-    /// ``TimerEngine/take(_:in:at:)``. Either way it is not asked about
+    /// workspace `workspaceID`, or with none in the block's, with `issue`,
+    /// its calendar's for its month, or none, see
+    /// ``TimerEngine/take(_:in:issue:at:)``. Either way it is not asked about
     /// again. The question about time away keeps waiting.
-    func answer(_ meeting: CalendarEvent, isMeeting: Bool, workspaceID: UUID?) {
+    func answer(_ meeting: CalendarEvent, isMeeting: Bool, workspaceID: UUID?, issue: MeetingsIssue? = nil) {
         meetingQuestion.answer(meeting)
         guard isMeeting else { return }
-        act("take a meeting", keepsTimeAway: true) { try $0.take(meeting, in: workspaceID, at: $1) }
+        act("take a meeting", keepsTimeAway: true) { try $0.take(meeting, in: workspaceID, issue: issue, at: $1) }
     }
 
     /// Changes the entries as `answer` says about the time away that waits.
@@ -94,12 +108,14 @@ extension Countdown {
 
     /// Changes the entries as `answer` says about the time away that waits,
     /// which names `meeting`, whose calendar belongs to the workspace
-    /// `workspaceID`, or none. Meeting takes it, see
-    /// ``TimerEngine/settle(_:as:meeting:in:at:)``.
-    func answer(_ answer: AwayAnswer, naming meeting: CalendarEvent, in workspaceID: UUID?) {
+    /// `workspaceID`, or none, and names `issue` for its month, or none.
+    /// Meeting takes it, see ``TimerEngine/settle(_:as:meeting:in:issue:at:)``.
+    func answer(
+        _ answer: AwayAnswer, naming meeting: CalendarEvent, in workspaceID: UUID?, issue: MeetingsIssue? = nil,
+    ) {
         guard let timeAway = away?.timeAway else { return }
         act("answer the question about time away") {
-            try $0.settle(timeAway, as: answer, meeting: meeting, in: workspaceID, at: $1)
+            try $0.settle(timeAway, as: answer, meeting: meeting, in: workspaceID, issue: issue, at: $1)
         }
     }
 }

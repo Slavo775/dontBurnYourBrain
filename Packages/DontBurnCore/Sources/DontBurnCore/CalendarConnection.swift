@@ -153,8 +153,8 @@ public final class CalendarConnection {
     public private(set) var access: CalendarAccess
     /// The calendars, grouped by account, while the permission is allowed.
     public private(set) var groups: [CalendarGroup] = []
-    /// The user's choices, as last read. None while the permission is not allowed.
-    public private(set) var choices = CalendarChoices([])
+    /// The user's choices, as last read or changed. None while the permission is not allowed.
+    public internal(set) var choices = CalendarChoices([])
     /// The meetings of the day that held the clock's moment at the last
     /// reading, or `nil` when the connection has no clock, the permission is
     /// not allowed, or no listed calendar counts. Everything about meetings
@@ -167,7 +167,7 @@ public final class CalendarConnection {
 
     @ObservationIgnored private let permission: any CalendarPermission
     @ObservationIgnored private let reader: any CalendarReading
-    @ObservationIgnored private let context: ModelContext
+    @ObservationIgnored let context: ModelContext
     @ObservationIgnored private let clock: (calendar: Calendar, now: () -> Date)?
     @ObservationIgnored private let synced: ModelContext?
 
@@ -206,7 +206,7 @@ public final class CalendarConnection {
         // Read after the wait, so a choice saved meanwhile is in.
         let kept = try context.fetch(FetchDescriptor<CalendarChoice>())
         groups = CalendarGroup.grouping(calendars, choices: kept)
-        choices = CalendarChoices(kept)
+        choices = try CalendarChoices(kept, months: context.fetch(FetchDescriptor<MeetingsMonth>()))
         today = try await meetingsToday()
     }
 
@@ -315,15 +315,29 @@ public final class CalendarConnection {
         try change(calendarID) { $0.isCounted = isCounted }
     }
 
-    /// Keeps the workspace `workspaceID` for the calendar `calendarID`, or none.
+    /// Keeps the workspace `workspaceID` for the calendar `calendarID`, or
+    /// none. Another workspace than before sets its meetings back to Ask
+    /// each time, and drops its one issue and the issue of every month.
     public func setWorkspace(_ workspaceID: UUID?, calendarID: String) throws {
-        try change(calendarID) { $0.workspaceID = workspaceID }
+        let months = try context.fetch(FetchDescriptor<MeetingsMonth>(
+            predicate: #Predicate { $0.calendarID == calendarID },
+        ))
+        try change(calendarID) { choice in
+            guard choice.workspaceID != workspaceID else { return }
+            choice.workspaceID = workspaceID
+            choice.meetingsMode = .askEachTime
+            choice.meetingsProjectID = nil
+            choice.meetingsIssueKey = nil
+            for month in months where !month.isDeleted {
+                context.delete(month)
+            }
+        }
     }
 
     /// Changes every choice for `calendarID` by `edit`, or a new one when it
-    /// has none, so it keeps one choice, and saves. The listed row follows.
-    /// When the save fails, nothing changes.
-    private func change(_ calendarID: String, by edit: (CalendarChoice) -> Void) throws {
+    /// has none, so it keeps one choice, and saves. The listed row and
+    /// ``choices`` follow. When the save fails, nothing changes.
+    func change(_ calendarID: String, by edit: (CalendarChoice) -> Void) throws {
         var choices = try context.fetch(FetchDescriptor<CalendarChoice>(
             predicate: #Predicate { $0.calendarID == calendarID },
         ))
@@ -333,17 +347,27 @@ public final class CalendarConnection {
             choices = [choice]
         }
         choices.forEach(edit)
+        try saveOrRollBack()
+        for group in groups.indices {
+            for row in groups[group].rows.indices where groups[group].rows[row].id == calendarID {
+                groups[group].rows[row].isCounted = choices[0].isCounted
+                groups[group].rows[row].workspaceID = choices[0].workspaceID
+            }
+        }
+    }
+
+    /// Saves the local store, then reads ``choices`` again while the
+    /// permission is allowed. When the save fails, nothing changes.
+    func saveOrRollBack() throws {
         do {
             try context.save()
         } catch {
             context.rollback()
             throw error
         }
-        for group in groups.indices {
-            for row in groups[group].rows.indices where groups[group].rows[row].id == calendarID {
-                groups[group].rows[row].isCounted = choices[0].isCounted
-                groups[group].rows[row].workspaceID = choices[0].workspaceID
-            }
+        if access == .allowed {
+            let kept = try context.fetch(FetchDescriptor<CalendarChoice>())
+            choices = try CalendarChoices(kept, months: context.fetch(FetchDescriptor<MeetingsMonth>()))
         }
     }
 }

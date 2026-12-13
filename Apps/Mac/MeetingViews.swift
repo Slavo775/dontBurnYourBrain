@@ -116,6 +116,8 @@ struct MeetingNote: View {
 struct PanelTodayList: View {
     let countdown: Countdown
     let navigation: PanelNavigation
+    /// The sessions, whose trackers the new-month prompt's picker offers, or `nil` for a preview.
+    var sessions: SessionColumn?
     /// Opens the window on Today, for the "+N more" row.
     var openToday: () -> Void = {}
 
@@ -197,11 +199,18 @@ struct PanelTodayList: View {
     /// The meeting steps of the panel on the store of `context`: count, and
     /// remove after the question in place of the list. A meeting ahead is
     /// never over, so it is never added here, and its menu stands in for
-    /// the keys' question.
+    /// the keys' question. An add would ask for the month's issue on the
+    /// issue page.
     private func actions(in context: ModelContext) -> MeetingActions {
         MeetingActions(
             context: context, calendars: calendars, now: { countdown.now }, confirm: { removing = $0 },
-            ask: { _, _ in }, onChange: { countdown.reschedule() },
+            ask: { _, _ in },
+            prompt: { picking in
+                if let sessions {
+                    navigation.openMeetingsIssuePicker(picking, sessions: sessions)
+                }
+            },
+            onChange: { countdown.reschedule() },
         )
     }
 

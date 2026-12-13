@@ -6,11 +6,16 @@ import SwiftUI
 /// The Calendars tab. Before the permission: why the app asks, and "Connect
 /// calendars", the one control that asks. Refused: how to allow it in System
 /// Settings. Allowed: the calendars grouped by account, each with whether it
-/// counts and its workspace.
+/// counts and its workspace, and under a counted one with a workspace where
+/// its meetings are logged.
 struct CalendarsPane: View {
     let calendars: CalendarConnection
 
     @Query(sort: \Workspace.sortOrder) private var workspaces: [Workspace]
+    @Environment(\.modelContext) private var context
+    @Environment(TrackerConnections.self) private var trackers: TrackerConnections?
+    /// The meetings issue being chosen in the sheet, or `nil`.
+    @State private var picking: MeetingsPicking?
 
     var body: some View {
         Form {
@@ -35,7 +40,9 @@ struct CalendarsPane: View {
                 ForEach(calendars.groups) { group in
                     Section {
                         ForEach(group.rows) { row in
-                            CalendarRowView(row: row, workspaces: workspaces, calendars: calendars)
+                            CalendarRowView(
+                                row: row, workspaces: workspaces, calendars: calendars, meetings: meetings(of: row),
+                            )
                         }
                     } header: {
                         Text(verbatim: group.account.shownName)
@@ -49,6 +56,9 @@ struct CalendarsPane: View {
             }
         }
         .formStyle(.grouped)
+        .sheet(item: $picking) { picking in
+            MeetingsIssueSheet(picking: picking, trackers: trackers, context: context) { self.picking = nil }
+        }
         // The app follows the changes while it runs. Each time the tab
         // appears, it reads afresh and asks the accounts for a fresh fetch.
         .task {
@@ -69,6 +79,37 @@ struct CalendarsPane: View {
                     Self.log.error("The calendars could not be read: \(error.localizedDescription)")
                 }
             }
+        }
+    }
+
+    /// The "Log meetings to" of `row`, a counted calendar whose workspace is
+    /// in the store, or `nil`. A pick per month sets the month the clock is in.
+    private func meetings(of row: CalendarRow) -> MeetingsIssueRow? {
+        guard row.isCounted, let workspace = workspaces.first(where: { $0.id == row.workspaceID }) else { return nil }
+        let now = DontBurnApp.fixedTime ?? .now
+        let title = row.calendar.title.shownName
+        let mode = calendars.choices.meetingsMode(ofCalendar: row.id)
+        let issue = calendars.choices.meetingsIssue(ofCalendar: row.id, in: YearMonth(now, in: .current))
+        return MeetingsIssueRow(calendar: title, mode: mode, issueKey: issue?.key, month: now) { mode in
+            save { try calendars.setMeetingsMode(mode, calendarID: row.id) }
+        } pick: {
+            let projects = ProjectRoster.offered(in: workspace)
+            picking = MeetingsPicking(
+                title: title, message: mode == .perMonth ? IssuePickerIntro.newMonth(now, earlier: nil) : nil,
+                projects: projects, project: projects.first { $0.id == issue?.projectID } ?? projects.first,
+                current: issue.map { Issue(trackerKind: nil, key: $0.key, title: "") },
+            ) { issue in
+                save { try calendars.setMeetingsIssue(issue, calendarID: row.id, at: now, calendar: .current) }
+            }
+        }
+    }
+
+    /// Runs `change`, and logs when it could not be kept. The row then shows what is kept.
+    private func save(_ change: () throws -> Void) {
+        do {
+            try change()
+        } catch {
+            Self.log.error("A calendar's meetings issue could not be saved: \(error.localizedDescription)")
         }
     }
 

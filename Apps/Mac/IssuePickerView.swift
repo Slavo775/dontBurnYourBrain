@@ -75,7 +75,8 @@ struct IssuePickerView: View {
             // the app, and typed keys would go nowhere.
             Task { isFieldFocused = true }
         }
-        .task {
+        // Again for another picker, as when a meetings issue's project changes.
+        .task(id: ObjectIdentifier(picker)) {
             await picker.loadAssigned()
         }
         .task(id: picker.text) {

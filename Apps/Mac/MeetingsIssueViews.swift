@@ -8,16 +8,6 @@ import SwiftUI
 // projects. Each takes plain values and closures. Which issue a meeting gets
 // is a rule of DontBurnCore, never of these views.
 
-/// How a calendar's meetings get their issue, as its pop-up offers it.
-enum MeetingsIssueMode: Hashable {
-    /// No issue of the calendar's own: each meeting is logged as before.
-    case askEachTime
-    /// One issue for good.
-    case oneIssue
-    /// An issue for each month.
-    case perMonth
-}
-
 /// A calendar's "Log meetings to", under its name in Settings, Calendars:
 /// the mode's pop-up, made like the workspace pop-up above it, and in "One
 /// issue" and "An issue per month" a button with the issue, which opens the

@@ -44,6 +44,3 @@ public enum LocalSchemaV2: VersionedSchema {
         }
     }
 }
-
-/// The user's choice for one calendar on this Mac. See ``LocalSchemaV2/CalendarChoice``.
-public typealias CalendarChoice = LocalSchemaV2.CalendarChoice
