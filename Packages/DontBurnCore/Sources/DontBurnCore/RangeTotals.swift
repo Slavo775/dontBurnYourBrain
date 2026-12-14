@@ -35,10 +35,16 @@ public struct Tally: Equatable, Sendable {
 public struct RangeTotals {
     /// One issue's time, its entries grouped by the issue's key.
     public struct IssueTotal: Identifiable {
-        /// The issue's key, such as `ACM-412`.
+        /// The issue's key, such as `ACM-412`, or an own task's identifier,
+        /// which is never shown. Read ``words`` to show it.
         public let key: String
-        /// The title its latest entry with one names, or empty.
+        /// The title its latest entry with one names, or empty, or an own
+        /// task's current title: the title of ``words``.
         public let title: String
+        /// How the issue reads, see ``Issue/words(in:)``, as its latest
+        /// entry with a title names it: an own task with its current
+        /// reference and title, and every other issue by its key and title.
+        public let words: IssueWords
         /// Its counted time.
         public let time: Tally
 
@@ -149,7 +155,7 @@ public struct RangeTotals {
             if let link = item.entry.issueLink {
                 let projectKey = project?.persistentModelID
                 issues[key, default: [:]][projectKey, default: [:]][link.key, default: IssueTally()]
-                    .add(item, title: link.title)
+                    .add(item, words: link.issue.words(in: project))
             }
         }
         let totals = workspaces.values
@@ -174,24 +180,30 @@ public struct RangeTotals {
     }
 }
 
-/// One issue's time and title while ``RangeTotals/tally(_:)`` adds it up.
+/// One issue's time and words while ``RangeTotals/tally(_:)`` adds it up.
 private struct IssueTally {
-    var title = ""
+    var words: IssueWords?
     var time = Tally()
 
-    /// Adds `item`, whose entry names the issue with `title`. Items come
-    /// earliest first, so the latest title that is not empty stays.
-    mutating func add(_ item: DayLog.Item, title: String) {
+    /// Adds `item`, whose entry names the issue as `words` read. Items come
+    /// earliest first, so the latest words with a title stay.
+    mutating func add(_ item: DayLog.Item, words: IssueWords) {
         time.add(item)
-        if !title.isEmpty {
-            self.title = title
+        if self.words == nil || !words.title.isEmpty {
+            self.words = words
         }
     }
 
-    /// The totals of `tallies`, by key, in the order keys sort in Finder.
+    /// The totals of `tallies`, in the order their shown keys, or titles
+    /// without one, sort in Finder: by key for every issue but an own task.
     static func totals(_ tallies: [String: IssueTally]?) -> [RangeTotals.IssueTotal] {
         (tallies ?? [:])
-            .sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
-            .map { RangeTotals.IssueTotal(key: $0.key, title: $0.value.title, time: $0.value.time) }
+            .map { key, tally in
+                let words = tally.words ?? IssueWords(key: key, title: "")
+                return RangeTotals.IssueTotal(key: key, title: words.title, words: words, time: tally.time)
+            }
+            .sorted { ($0.words.key ?? $0.words.title).localizedStandardCompare($1.words.key ?? $1.words.title)
+                == .orderedAscending
+            }
     }
 }
