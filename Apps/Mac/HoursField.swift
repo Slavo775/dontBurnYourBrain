@@ -4,13 +4,10 @@ import SwiftUI
 /// What goes to the tracker, typed as `h:mm` between − and +, kept on
 /// Return, when it loses the focus and when it goes away, as
 /// ``DontBurnCore/TimeReview/change(typed:over:)`` says. Anything else goes
-/// back to the number before. The entry sheet's Length of a task's
-/// interval is one too.
+/// back to the number before.
 struct HoursField: View {
     let key: String
     let time: TimeInterval
-    /// What VoiceOver calls it, or `nil` for "Hours for KEY", as in Time review.
-    var spoken: Text?
     let keep: (TimeInterval) -> Void
 
     /// What is typed, or `nil` while it shows `time`.
@@ -33,7 +30,7 @@ struct HoursField: View {
         .multilineTextAlignment(.center)
         .font(.system(size: 14, weight: .semibold).monospacedDigit())
         .frame(width: 46, height: 32)
-        .accessibilityLabel(spoken ?? Text("Hours for \(key)"))
+        .accessibilityLabel(Text("Hours for \(key)"))
         .focused($isFocused)
         .onSubmit(commit)
         .onChange(of: isFocused) {

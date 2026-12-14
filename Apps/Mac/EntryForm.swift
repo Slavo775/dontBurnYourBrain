@@ -47,6 +47,8 @@ struct EntryForm: View {
     @State private var refusal: String?
     /// The open issue picker, shown in place of the form, or `nil`.
     @State private var picker: IssuePicker?
+    /// A task's interval's length as typed, or `nil` while it shows the draft's.
+    @State private var typedLength: String?
 
     init(
         mode: Mode, task: OwnTask? = nil, context: ModelContext, fixedTime: Date?, onChange: @escaping () -> Void,
@@ -111,15 +113,20 @@ struct EntryForm: View {
                             .multilineTextAlignment(.trailing)
                     }
                 }
-                DatePicker("Start", selection: $draft.start, displayedComponents: [.date, .hourAndMinute])
+                // A new start or end shows the length they give.
+                DatePicker("Start", selection: Binding(get: { draft.start }, set: {
+                    draft.start = $0
+                    typedLength = nil
+                }), displayedComponents: [.date, .hourAndMinute])
                 if entry?.end == nil, entry != nil {
                     LabeledContent("End", value: String(localized: "Running"))
                 } else {
-                    DatePicker("End", selection: $draft.end, displayedComponents: [.date, .hourAndMinute])
+                    DatePicker("End", selection: Binding(get: { draft.end }, set: {
+                        draft.end = $0
+                        typedLength = nil
+                    }), displayedComponents: [.date, .hourAndMinute])
                     if task != nil {
-                        LabeledContent("Length") {
-                            HoursField(key: "", time: draft.length, spoken: Text("Length")) { draft.length = $0 }
-                        }
+                        TextField("Length", text: length, prompt: Text("h:mm"))
                     }
                 }
             }
@@ -154,24 +161,6 @@ struct EntryForm: View {
         }
         .frame(width: 440)
         .navigationTitle(title)
-    }
-
-    /// "Add entry" or "Edit entry", or for a task's interval "Add interval" or "Edit interval".
-    private var title: LocalizedStringKey {
-        switch (task == nil, entry == nil) {
-        case (true, true): "Add entry"
-        case (true, false): "Edit entry"
-        case (false, true): "Add interval"
-        case (false, false): "Edit interval"
-        }
-    }
-
-    /// "Globex · Data platform · GLX-101 Retry the nightly import": where the
-    /// task's interval lies, and the task as its words read.
-    private func taskLine(_ task: OwnTask) -> String {
-        let workspace = task.project?.workspace?.name.shownName ?? ""
-        let project = task.project?.name.shownName ?? ""
-        return String(localized: "\(workspace) · \(project) · \(task.issue.words(in: task.project).line())")
     }
 
     /// The workspace, the kind and the issue, which a task's interval has fixed.
@@ -302,6 +291,42 @@ struct EntryForm: View {
             .latestFreeStretch(minutes: minutes, endingBy: end, at: now, calendar: calendar)
         let interval = free ?? DateInterval(start: end.addingTimeInterval(-TimeInterval(minutes) * 60), end: end)
         return EntryDraft(start: interval.start, end: interval.end, workspace: workspace)
+    }
+}
+
+/// What the sheet shows for an own task's interval, and its title.
+private extension EntryForm {
+    /// The length of a task's interval, typed as `h:mm`, which moves the end
+    /// as each keystroke gives a time, see ``DontBurnCore/TimeReview/change(typed:over:)``,
+    /// so a click on Save keeps it. Text that gives no time leaves the end.
+    var length: Binding<String> {
+        let shown = typedLength ?? MenuBarLabel.hoursAndMinutes(draft.length)
+        return Binding(get: { shown }, set: { text in
+            // The field writes its text back as the focus comes and goes, which changes nothing.
+            guard text != shown else { return }
+            typedLength = text
+            if let length = TimeReview.change(typed: text, over: draft.length) {
+                draft.length = length
+            }
+        })
+    }
+
+    /// "Add entry" or "Edit entry", or for a task's interval "Add interval" or "Edit interval".
+    var title: LocalizedStringKey {
+        switch (task == nil, entry == nil) {
+        case (true, true): "Add entry"
+        case (true, false): "Edit entry"
+        case (false, true): "Add interval"
+        case (false, false): "Edit interval"
+        }
+    }
+
+    /// "Globex · Data platform · GLX-101 Retry the nightly import": where the
+    /// task's interval lies, and the task as its words read.
+    func taskLine(_ task: OwnTask) -> String {
+        let workspace = task.project?.workspace?.name.shownName ?? ""
+        let project = task.project?.name.shownName ?? ""
+        return String(localized: "\(workspace) · \(project) · \(task.issue.words(in: task.project).line())")
     }
 }
 
