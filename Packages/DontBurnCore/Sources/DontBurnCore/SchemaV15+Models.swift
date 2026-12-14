@@ -195,10 +195,11 @@ extension SchemaV15: VersionedSchema {
         /// The entry the link belongs to, or `nil` when it belongs to a block.
         public internal(set) var entry: TimeEntry?
 
-        /// The tracker's kind, `nil` for an issue typed by hand, or Jira when
-        /// the stored value is unknown.
+        /// The tracker's kind, or `nil` for an issue typed by hand and for a
+        /// stored value this build does not know, such as a kind a newer one
+        /// added, so it is never taken for another tracker's issue.
         public var trackerKind: TrackerKind? {
-            trackerKindRaw.map { TrackerKind(rawValue: $0) ?? .jira }
+            trackerKindRaw.flatMap(TrackerKind.init(rawValue:))
         }
 
         /// The issue as a plain value.
