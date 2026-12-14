@@ -10,7 +10,8 @@ public enum IssueLinkError: Error, Equatable, Sendable {
     case noProjectTracker
     /// The issue's tracker kind is not its account's: a Trello issue with a
     /// Jira account, an issue typed by hand with an account, or a tracker's
-    /// issue with none.
+    /// issue with none. Or an own task with an account, or for a project
+    /// that does not use own tasks.
     case trackerKindMismatch
     /// The project's time is not tracked, so its blocks and entries name no
     /// issue, see ``Issue/isOffered(for:)``.
@@ -21,14 +22,20 @@ public extension IssueLink {
     /// Checks that a block or an entry naming `project` may name `issue` from
     /// `account`, or typed by hand when `account` is `nil`.
     ///
-    /// When the project has a tracker account, the issue must come from that
-    /// account. The project's ``SchemaV3/Project/trackerScope`` is not checked.
-    /// With no project, or a project without an account, only an issue typed
-    /// by hand fits. Either way the issue's tracker kind must be its account's,
-    /// and `nil` only with no account.
+    /// An own task fits with no account, for a project that uses own tasks,
+    /// whether or not it also has an account. Otherwise, when the project has
+    /// a tracker account, the issue must come from that account. The
+    /// project's ``SchemaV3/Project/trackerScope`` is not checked. With no
+    /// project, or a project without an account, only an issue typed by hand
+    /// fits. Either way the issue's tracker kind must be its account's, and
+    /// `nil` only with no account.
     static func checkLinkable(
         _ issue: Issue, from account: TrackerAccount?, for project: Project?,
     ) throws(IssueLinkError) {
+        if issue.trackerKind == .ownTasks {
+            guard account == nil, project?.usesOwnTasks == true else { throw .trackerKindMismatch }
+            return
+        }
         if let own = project?.trackerAccount {
             guard own.id == account?.id else { throw .notFromProjectTracker }
         } else {
@@ -83,6 +90,9 @@ public extension Issue {
     /// account it is linked from, or `nil` when it cannot be: for a project
     /// whose time is not tracked, see ``isOffered(for:)``, and as follows.
     ///
+    /// An own task stays as it is, with no account, for a project that uses
+    /// own tasks, and cannot be linked for any other. It never becomes an
+    /// issue typed by hand, whose key would be the task's identifier.
     /// With a tracker account on the project, the issue is that account's:
     /// one of its kind as it is, and a key alone, typed or reported by an
     /// agent, as an issue of the account's kind, since the picker that
@@ -92,6 +102,9 @@ public extension Issue {
     /// tracker. What comes out always passes ``IssueLink/checkLinkable(_:from:for:)``.
     func linkable(for project: Project?) -> (issue: Issue, account: TrackerAccount?)? {
         guard Self.isOffered(for: project) else { return nil }
+        if trackerKind == .ownTasks {
+            return project?.usesOwnTasks == true ? (self, nil) : nil
+        }
         let account = project?.trackerAccount
         guard trackerKind == nil || account == nil || trackerKind == account?.kind else { return nil }
         let issue = Issue(trackerKind: account?.kind, key: key, title: title, webAddress: webAddress)
@@ -133,6 +146,13 @@ extension IssueLink {
     /// A link of its own with the same snapshot, for another block or entry.
     func copied() -> IssueLink {
         IssueLink(issue, from: trackerAccount)
+    }
+
+    /// Whether the time on this issue stays in the app, as on an own task
+    /// beside a Jira account: its tracker kind keeps none. An issue typed by
+    /// hand may still go to the project's tracker.
+    var staysInApp: Bool {
+        trackerKind.map { !$0.capabilities.contains(.keepTime) } ?? false
     }
 }
 

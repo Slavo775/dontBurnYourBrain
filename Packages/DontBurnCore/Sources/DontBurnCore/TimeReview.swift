@@ -7,12 +7,14 @@ import SwiftData
 /// Only a project whose time is tracked and whose tracker account keeps time
 /// shows, see ``isOffered(in:keepsTime:)``, so time with no project never
 /// does. Each issue key its entries name on the day is a row, and its time
-/// without an issue one more. The day's items come from ``DayLog``, so
-/// midnight, `now` and the breaks count as the day view counts them. Stored
-/// entries are never rounded: rounding happens here only, and both numbers
-/// are kept. A row whose worklog is in a tracker shows even when its time is
-/// gone, so the worklog can still be removed, and so does a row with agent
-/// time he accepted from a proposal, which it sends with its tracked time.
+/// without an issue one more. An entry naming an issue of a tracker kind
+/// that keeps no time, such as an own task, is in no row. The day's items
+/// come from ``DayLog``, so midnight, `now` and the breaks count as the day
+/// view counts them. Stored entries are never rounded: rounding happens here
+/// only, and both numbers are kept. A row whose worklog is in a tracker
+/// shows even when its time is gone, so the worklog can still be removed,
+/// and so does a row with agent time he accepted from a proposal, which it
+/// sends with its tracked time.
 public struct TimeReview {
     /// The longest comment kept, in UTF-16 code units, as Jira counts them:
     /// Jira Cloud's limit for a text field, which it does not let a site change.
@@ -162,7 +164,7 @@ public struct TimeReview {
         var reviewed: [PersistentIdentifier: Bool] = [:]
         var byProject: [PersistentIdentifier: ProjectItems] = [:]
         for item in log.items {
-            guard let project = item.entry.project else { continue }
+            guard let project = item.entry.project, item.entry.issueLink?.staysInApp != true else { continue }
             let id = project.persistentModelID
             let isReviewed = reviewed[id] ?? Self.isReviewed(project, keepsTime: keepsTime)
             reviewed[id] = isReviewed
