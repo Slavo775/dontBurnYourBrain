@@ -79,7 +79,8 @@ extension MeetingsPicking {
         ) { issue, project in
             guard let issue else { return }
             do {
-                try calendars.pick(MeetingsIssue(projectID: project?.id, key: issue.key), on: prompt, then: log)
+                // As picked, so the form after it shows the title too. Only the key is kept for the month.
+                try calendars.pick(MeetingsIssue(projectID: project?.id, picked: issue), on: prompt, then: log)
             } catch {
                 Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
                     .error("Could not keep a month's meetings issue: \(error.localizedDescription)")

@@ -39,7 +39,8 @@ public struct ProposalID: Codable, Hashable, Sendable {
 }
 
 /// The stretches the agent sessions on this Mac worked on an issue, and the
-/// proposals he accepted or dismissed, kept from hook events.
+/// proposals he accepted or dismissed, kept from hook events, and the
+/// meetings he dismissed in Proposed.
 ///
 /// Pure: each event's time and each session's project are passed in. Only
 /// a session that is working, has a current issue and lies in a project's
@@ -62,6 +63,10 @@ public struct AgentTimeLog: Codable, Equatable, Sendable {
     public internal(set) var stretches: [WorkStretch] = []
     /// The proposals he accepted or dismissed, which do not come back.
     public internal(set) var closed: Set<ProposalID> = []
+    /// The meetings he dismissed in Proposed, which do not come back there,
+    /// by ``CalendarEvent/key``, each with the midnight of the day Proposed
+    /// listed it on. On this Mac only, as the rest of the log.
+    public internal(set) var dismissedMeetings: [String: Date] = [:]
 
     /// A log with nothing in it.
     public init() {}
@@ -131,18 +136,25 @@ public struct AgentTimeLog: Codable, Equatable, Sendable {
         closed.insert(id)
     }
 
+    /// Dismisses the meeting with the key `key`, which Proposed listed on
+    /// the day that starts at `day`, so Proposed does not offer it again.
+    public mutating func dismissMeeting(_ key: String, on day: Date) {
+        dismissedMeetings[key] = day
+    }
+
     /// Drops the stretches that ended ``keepingDays`` or more before `now`,
-    /// and the closed proposals of days that long ago. Returns whether any
-    /// went. ``record(_:sessions:at:project:)`` does it first too, but only a
+    /// and the closed proposals and dismissed meetings of days that long
+    /// ago. Returns whether any went. ``record(_:sessions:at:project:)`` does it first too, but only a
     /// hook event calls that, so a caller also does it when it loads the log.
     @discardableResult
     public mutating func dropExpired(at now: Date) -> Bool {
         let limit = TimeInterval(Self.keepingDays * 24 * 60 * 60)
-        let count = (stretches.count, closed.count)
+        let count = (stretches.count, closed.count, dismissedMeetings.count)
         stretches.removeAll { now.timeIntervalSince($0.end) >= limit }
         // A day's midnight lies up to a day before its stretches' ends.
         closed = closed.filter { now.timeIntervalSince($0.day) < limit + 24 * 60 * 60 }
-        return count != (stretches.count, closed.count)
+        dismissedMeetings = dismissedMeetings.filter { now.timeIntervalSince($0.value) < limit + 24 * 60 * 60 }
+        return count != (stretches.count, closed.count, dismissedMeetings.count)
     }
 
     /// The log saved in ``fileName`` inside `directory`, or an empty one when
@@ -175,5 +187,16 @@ public struct AgentTimeLog: Codable, Equatable, Sendable {
         }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try data.write(to: directory.appending(path: Self.fileName, directoryHint: .notDirectory), options: .atomic)
+    }
+}
+
+public extension AgentTimeLog {
+    /// Reads a log, also one saved before it kept dismissed meetings, which
+    /// then has none, so its stretches and closed proposals stay.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        stretches = try container.decode([WorkStretch].self, forKey: .stretches)
+        closed = try container.decode(Set<ProposalID>.self, forKey: .closed)
+        dismissedMeetings = try container.decodeIfPresent([String: Date].self, forKey: .dismissedMeetings) ?? [:]
     }
 }

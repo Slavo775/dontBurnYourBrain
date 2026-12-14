@@ -24,10 +24,11 @@ final class SessionMonitor {
     /// Whether these are the sample sessions, which no event joins.
     let isSample: Bool
 
-    /// What the agents worked on, and the proposals he closed, as last
-    /// shown: set when a stretch begins or ends, a proposal closes or old
-    /// time goes, and at most once a minute while a stretch only goes on, so
-    /// the window does not read the proposals again at every tool.
+    /// What the agents worked on, and the proposals he closed and meetings
+    /// he dismissed, as last shown: set when a stretch begins or ends, a
+    /// proposal closes, a meeting is dismissed or old time goes, and at most
+    /// once a minute while a stretch only goes on, so the window does not
+    /// read the proposals again at every tool.
     private(set) var agentTime: AgentTimeLog
     /// Whether the window proposes ``agentTime``, and his own time on top.
     let proposals: ProposalSettings
@@ -121,6 +122,14 @@ final class SessionMonitor {
     /// Closes the proposal `id`, which he accepted or dismissed, for good.
     func close(_ id: ProposalID) {
         recorded.close(id)
+        saveAgentTime(at: .now)
+    }
+
+    /// Dismisses `meeting` in Proposed for good, see
+    /// ``DontBurnCore/AgentTimeLog/dismissMeeting(_:on:)``. Saved whether
+    /// proposals are on or not, and with no hook too.
+    func dismiss(_ meeting: ProposedMeetings.Meeting) {
+        recorded.dismissMeeting(meeting.id, on: meeting.day)
         saveAgentTime(at: .now)
     }
 

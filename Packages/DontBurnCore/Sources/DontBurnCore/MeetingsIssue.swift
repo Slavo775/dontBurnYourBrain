@@ -53,11 +53,23 @@ public struct MeetingsIssue: Hashable, Sendable {
     public let projectID: UUID?
     /// The issue's key, such as `ACM-100`.
     public let key: String
+    /// The issue as he picked it, with its title and address, which a meeting
+    /// entry takes when the project's entries know no title for ``key``, or
+    /// `nil` for one read back by its key alone.
+    public let picked: Issue?
 
     /// The issue `key` of the project `projectID`.
     public init(projectID: UUID?, key: String) {
         self.projectID = projectID
         self.key = key
+        picked = nil
+    }
+
+    /// The issue `picked`, which he picked in the project `projectID`.
+    public init(projectID: UUID?, picked: Issue) {
+        self.projectID = projectID
+        key = picked.key
+        self.picked = picked
     }
 }
 
@@ -249,16 +261,18 @@ public struct MeetingsLink {
 
 extension TimerEngine {
     /// `issue` as a meeting entry in `workspace` names it, with the title and
-    /// address the project's entries know for its key, or `nil` when there
-    /// is none, or its project is gone, belongs to another workspace, is not
-    /// time tracked or cannot link it. The meeting is then logged as if the
+    /// address the project's entries know for its key, else those it was
+    /// picked with, see ``MeetingsIssue/picked``, or `nil` when there is none,
+    /// or its project is gone, belongs to another workspace, is not time
+    /// tracked or cannot link it. The meeting is then logged as if the
     /// calendar named no issue.
     func meetingsLink(_ issue: MeetingsIssue?, in workspace: Workspace?) throws -> MeetingsLink? {
         guard let issue, let projectID = issue.projectID, let workspace else { return nil }
         let project = try context.fetch(FetchDescriptor<Project>(predicate: #Predicate { $0.id == projectID })).first
         // `try?` turns the refusal into "no calendar issue", which is all a refusal means here.
         guard let project, (try? project.checkAssignable(to: workspace)) != nil else { return nil }
-        let known = project.titledIssue(key: issue.key) ?? Issue(trackerKind: nil, key: issue.key, title: "")
+        let known = project.titledIssue(key: issue.key) ?? issue.picked
+            ?? Issue(trackerKind: nil, key: issue.key, title: "")
         guard let linked = known.linkable(for: project) else { return nil }
         return MeetingsLink(project: project, issue: linked.issue, account: linked.account)
     }

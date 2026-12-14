@@ -49,7 +49,8 @@ final class MainWindowController {
     /// the menu bar item and the panel follow at once. An entry's issue picker
     /// reaches its project's tracker through `trackers`. Today shows the
     /// meetings of the countdown's calendars, and marks time off worked anyway
-    /// through it. Proposed lists what the sessions of `agents` worked on.
+    /// through it. Proposed lists what the sessions of `agents` worked on, and
+    /// the meetings that are over and not added, which `agents` keeps dismissed.
     init(
         container: ModelContainer?, fixedTime: Date?, trackers: TrackerConnections?, countdown: Countdown,
         agents: SessionMonitor?,
@@ -102,11 +103,16 @@ private struct ReviewOpening: Hashable {
 /// The sidebar with Today, History, Time review and Proposed and last
 /// week's totals, and the chosen page. Time review shows only while a
 /// project's tracker keeps time, with the count of today's rows that wait
-/// for their tracker. Proposed shows only with it, while proposals are on
-/// and the hook brought agent time that could still be proposed, with the
-/// count of open proposals. A day's review line and its entries' "Log to
-/// KEY…" open Time review on that day, whole or narrowed to one row, with
-/// "Back to" the day, see ``DayReview``.
+/// for their tracker. Proposed shows while its agent time does: with Time
+/// review, while proposals are on and the hook brought agent time that
+/// could still be proposed. It also shows, with no tracker and with
+/// proposals off, while a meeting waits in its group, see
+/// ``DontBurnCore/ProposedMeetings``, and then lists that group alone. Its
+/// count is the open proposals and the waiting meetings. Without the
+/// sessions' log, which keeps a dismissed meeting, it has no group. A day's
+/// review line and its entries' "Log to KEY…" open Time review on that
+/// day, whole or narrowed to one row, with "Back to" the day, see
+/// ``DayReview``.
 struct MainWindowView: View {
     let container: ModelContainer?
     let fixedTime: Date?
@@ -133,11 +139,25 @@ struct MainWindowView: View {
     /// removed in Settings shows or hides Time review at once, and agent time
     /// that grew old hides Proposed.
     @State private var savedAt = Date.now
+    /// The days whose meetings Proposed offers, see ``ProposedMeetingDays``.
+    @State private var meetingDays: [MeetingDay] = []
 
     var body: some View {
+        // Drawn again as each meeting ends, so it waits in Proposed without a save first. A fixed time never moves.
+        let days = fixedTime == nil ? meetingDays : []
+        TimelineView(SteppedSchedule { ProposedMeetings.nextRedraw(of: days, after: $0) }) { _ in
+            split
+        }
+        .modifier(ProposedMeetingDays(calendars: calendars, now: fixedTime ?? .now, days: $meetingDays))
+    }
+
+    /// The sidebar and the chosen page.
+    private var split: some View {
         let isReviewOffered = isReviewOffered(at: savedAt)
-        let proposed = isReviewOffered ? proposedCount(at: savedAt) : nil
-        NavigationSplitView {
+        let agentCount = isReviewOffered ? proposedCount(at: savedAt) : nil
+        let meetingCount = meetingCount(at: savedAt)
+        let proposed = agentCount == nil && meetingCount == 0 ? nil : (agentCount ?? 0) + meetingCount
+        return NavigationSplitView {
             List(selection: Binding(get: { page }, set: {
                 page = $0
                 openedDay = nil
@@ -210,7 +230,10 @@ struct MainWindowView: View {
                         .id(reviewing)
                     case .proposed where proposed != nil:
                         if let sessions {
-                            ProposedView(context: context, monitor: sessions, fixedTime: fixedTime, onChange: onChange)
+                            ProposedView(
+                                context: context, monitor: sessions, fixedTime: fixedTime,
+                                showsAgentTime: agentCount != nil, meetingDays: meetingDays, onChange: onChange,
+                            )
                         }
                     default:
                         DayView(context: context, fixedTime: fixedTime, day: openedDay, onChange: onChange) {
@@ -274,6 +297,19 @@ struct MainWindowView: View {
         ))?.proposals.count ?? 0
     }
 
+    /// How many meetings wait in Proposed, as the store stood at `savedAt`,
+    /// or none without the sessions' log, which keeps a dismissed one.
+    private func meetingCount(at _: Date) -> Int {
+        guard let context = container?.mainContext, let sessions, !meetingDays.isEmpty else { return 0 }
+        // ponytail: reads 14 days of offers, each meeting's issue too, at every draw. Count without the
+        // issues, or keep the count until a save or a reading, if the sidebar ever shows in a profile.
+        // A failed read shows no count, and Proposed logs why once it shows.
+        return (try? ProposedMeetings(
+            meetingDays, choices: calendars?.choices ?? CalendarChoices([]), log: sessions.agentTime, in: context,
+            now: fixedTime ?? .now, calendar: .current, keepsTime: { trackers?.keepsTime($0) == true },
+        ))?.meetings.count ?? 0
+    }
+
     /// Whether a project's tracker keeps time, as the store stood at `savedAt`.
     private func isReviewOffered(at _: Date) -> Bool {
         guard let context = container?.mainContext, let trackers else { return false }
@@ -301,66 +337,6 @@ private struct WaitingBadge: View {
             .frame(minWidth: 20, minHeight: 20)
             .background(isUnsentTime ? Color.warnSoft : Color.line, in: .capsule)
             .accessibilityLabel(spoken)
-    }
-}
-
-/// Last week's time per workspace, at the bottom of the window's sidebar,
-/// where it doubles as the legend for the charts.
-struct LastWeekTotals: View {
-    let context: ModelContext
-    let fixedTime: Date?
-
-    /// The latest save of the store or change of day: the moment last week
-    /// is taken from. Only these change last week, so the sidebar never ticks.
-    @State private var changedAt = Date.now
-
-    var body: some View {
-        // Read before `fixedTime`, so a save draws a fixed time again too.
-        let latest = changedAt
-        let now = fixedTime ?? latest
-        // The prototype's "Last week" group: 12 pt muted title, then 26 pt rows.
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Last week")
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(Color.muted)
-                .padding(.bottom, 4)
-                .accessibilityAddTraits(.isHeader)
-            // A failed read reads as nothing tracked; History says why.
-            let week = HistoryRange.lastWeek(now: now, calendar: .current)
-            let totals = try? RangeTotals(week, in: context, now: now, calendar: .current)
-            if let totals, !totals.totals.isEmpty {
-                ForEach(totals.totals) { total in
-                    HStack(spacing: 8) {
-                        // A long name is cut, so the time always shows.
-                        WorkspaceName(workspace: total.workspace)
-                        Spacer(minLength: 0)
-                        Text(verbatim: MenuBarLabel.hoursAndMinutes(total.time.tracked))
-                            .fontWeight(.semibold)
-                            .monospacedDigit()
-                            .fixedSize()
-                    }
-                    .frame(height: 26)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityAddTraits(.isStaticText)
-                    .accessibilityLabel(Text("\(total.workspace.name.shownName), \(spokenTime(total.time.tracked))"))
-                }
-            } else {
-                Text("Nothing tracked")
-                    .foregroundStyle(Color.muted)
-                    .frame(height: 26)
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
-            changedAt = .now
-        }
-        // The week turns only at a midnight. Foundation posts this then, and on
-        // wake when the day changed during sleep, when a timer would be late.
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
-            changedAt = .now
-        }
     }
 }
 

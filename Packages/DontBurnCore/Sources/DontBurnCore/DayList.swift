@@ -248,6 +248,15 @@ public struct DayList {
         return meeting
     }
 
+    /// What L opens on the row `id`, as the day's `review` offers it: an
+    /// entry's row, see ``TimeReview/entryLog(for:)``, else the first row of
+    /// an added meeting, see ``TimeReview/meetingLogs(for:)``, or `nil`, so L
+    /// does nothing, on any other row and with no row chosen.
+    public func log(on id: Row.ID?, in review: TimeReview) -> TimeReview.EntryLog? {
+        entryToLog(on: id).flatMap(review.entryLog(for:))
+            ?? meetingToLog(on: id).flatMap { review.meetingLogs(for: $0).first }
+    }
+
     /// What `intent` takes on a meeting that offers `offer`, as on the timeline.
     private static func action(_ intent: Intent, on offer: MeetingOffer) -> Action? {
         switch intent {
