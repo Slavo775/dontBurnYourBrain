@@ -2,7 +2,7 @@
 
 What was decided before the first line of code, and what each decision changes. Add a row when a decision is made or changed, with the date, and correct the other spec files in the same pull request.
 
-All rows below date from 15 November 2026, except those marked 8 Dec, 16 Nov, 18 Nov, 19 Nov, 23 Nov, 24 Nov, 25 Nov, 26 Nov, 27 Nov, 30 Nov, 2 Dec, 9 Dec or 10 Dec. Text marked 17 Nov was corrected from the phase 0 spikes. Text marked 19 Nov was changed by the owner on a card.
+All rows below date from 15 November 2026, except those marked 8 Dec, 16 Nov, 18 Nov, 19 Nov, 23 Nov, 24 Nov, 25 Nov, 26 Nov, 27 Nov, 30 Nov, 2 Dec, 9 Dec or 10 Dec (the own tasks rows carry their own dates). Text marked 17 Nov was corrected from the phase 0 spikes. Text marked 19 Nov was changed by the owner on a card.
 
 | Topic | Decision | What it changes |
 |---|---|---|
@@ -51,6 +51,18 @@ All rows below date from 15 November 2026, except those marked 8 Dec, 16 Nov, 18
 | **Repository** | Public from the first commit, under the maintainer's personal GitHub account. *16 Nov* | Privacy rules hold from commit one. Rulesets are available, so `main` can require the local check. GitHub's own runners are free for public repositories, but checks stay local for now |
 | **Language** | Everything written is in English. *16 Nov* | Code, comments, commits, pull requests, docs and Trello cards |
 | **Privacy in the repository** | Nothing personal enters the repository. Sample data is Acme, Globex and Personal | A privacy scan in the check command, and rules that hold from the first commit. See [../../rules/safety-and-privacy.md](../../rules/safety-and-privacy.md) |
+
+## Own tasks (phase 5.1)
+
+*13 Dec* and *14 Dec*, card #209. These are the owner's decisions.
+
+| Topic | Decision | What it changes |
+|---|---|---|
+| **A tracker kind, not a time model** | Own tasks are a tracker kind behind the tracker protocol. Time on a task is an ordinary entry linked through `IssueLink`, with the kind `ownTasks` and the task's identifier as its key | No new time model. Its capabilities are list, search, look up, link time and the new `createAndEdit`. It keeps no time, so Time review leaves it out and the time stays in the app |
+| **The choice on a project** | A project's tracker is chosen in its settings: none, Jira, Trello or Own tasks. *14 Dec* A project with an account may switch own tasks on too | The Tracker row always shows, also with no account |
+| **A task** | Project (and through it the workspace), a required title, an optional reference of free text, an optional note, and a state, open or done. It shows by its reference, else by its title. Its identifier is never shown | An https reference opens in the browser |
+| **Switching off** | *14 Dec* Switching own tasks off hides the project's tasks. It never deletes them or their links, and switching on brings them back | `Project.usesOwnTasks` is a switch, not a delete |
+| **A link of an unknown kind** | *14 Dec* A stored tracker kind this build does not know reads as typed by hand, never as Jira | A newer device may write a kind an older one lacks |
 
 ## Phase 6: sync, the iPhone app and Live Activity
 
