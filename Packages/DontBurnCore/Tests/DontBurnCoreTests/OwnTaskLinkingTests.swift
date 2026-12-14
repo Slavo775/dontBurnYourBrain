@@ -189,6 +189,28 @@ func `with own tasks off a task is refused, its tasks and links stay, and on aga
     #expect(!review.rows.contains { $0.issue?.key == footer.id.uuidString })
 }
 
+@MainActor
+@Test func `a Trello card's time on a project moved to Jira stays a row of another account, counted and never sent`(
+) async throws {
+    let desk = try ReviewDesk()
+    desk.webShop.usesOwnTasks = true
+    let footer = try OwnTaskRoster(context: desk.context).create(title: "Fix the footer", in: desk.webShop)
+    desk.webShop.trackerAccount = desk.trello
+    try desk.entry(0, 45, on: SampleData.trelloCards[0])
+    desk.webShop.trackerAccount = desk.issues.jira
+    try desk.entry(45, 105, on: issue412)
+    try desk.entry(105, 125, on: footer.issue)
+    let tracker = WorklogTracker()
+
+    let review = try desk.review()
+    try await desk.sendDay(through: tracker)
+
+    #expect(stateLines(review) == ["#12 otherAccount -", "ACM-412 toSend add"])
+    #expect(review.tracked == wholeMinutes(105))
+    #expect(tracker.calls("add") == ["add ACM-412 3600"])
+    #expect(try desk.pushLines().map { $0.components(separatedBy: " ")[0] } == ["ACM-412"])
+}
+
 // MARK: - The choice on a project
 
 @Test func `the Tracker menu shows the account with own tasks on or off, else own tasks, else none`() {
