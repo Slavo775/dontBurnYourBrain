@@ -80,9 +80,11 @@ struct ProposedMeetingDays: ViewModifier {
     }
 }
 
-/// One meeting offered: its workspace's dot, its title and time, the issue
-/// the form opens with, or "–" for none, then Accept, which takes "Add as
-/// meeting" through the window's ``MeetingActions``, and Dismiss.
+/// One meeting offered, in the proposals' columns: its workspace's dot,
+/// its title and time in the task's, the issue the form opens with, its key
+/// over its title, or "–" for none, across the numbers', then Accept, which
+/// takes "Add as meeting" through the window's ``MeetingActions``, and
+/// Dismiss. VoiceOver reads the title, time and issue as one sentence.
 struct MeetingProposalRow: View {
     let meeting: ProposedMeetings.Meeting
     let dismiss: () -> Void
@@ -93,29 +95,31 @@ struct MeetingProposalRow: View {
         let event = meeting.offer.meeting
         let title = event.title.shownName
         HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    if let workspace = meeting.offer.workspace {
+            HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        // Clear with no workspace, so every title starts at one edge.
                         Circle()
-                            .fill(workspace.color.color)
+                            .fill(meeting.offer.workspace?.color.color ?? .clear)
                             .frame(width: 8, height: 8)
-                            .accessibilityHidden(true)
+                        Text(verbatim: title)
+                            .fontWeight(.semibold)
                     }
-                    Text(verbatim: title)
-                        .fontWeight(.semibold)
+                    Text(verbatim: timeRange(event.start, event.end))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.muted)
+                        .monospacedDigit()
                 }
-                .lineLimit(1)
-                Text(verbatim: timeRange(event.start, event.end))
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.muted)
-                    .monospacedDigit()
-                    .accessibilityLabel(Text("From \(timeOfDay(event.start)) to \(timeOfDay(event.end))"))
+                .frame(minWidth: ProposalColumns.meetingTitle, maxWidth: .infinity, alignment: .leading)
+                // Laid out first, so the title keeps the task's width and the issue takes the numbers'.
+                issue
+                    .frame(minWidth: 0, maxWidth: ProposalColumns.numbers, alignment: .leading)
+                    .layoutPriority(1)
             }
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            issue
-                .lineLimit(1)
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .lineLimit(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityLabel(spoken(title, event))
             // Accept is the row's action, so Dismiss stays quiet beside it.
             HStack(spacing: 4) {
                 Button("Accept") {
@@ -139,18 +143,32 @@ struct MeetingProposalRow: View {
         .frame(minHeight: 60)
     }
 
-    /// The issue's key and title, or "–" for none.
+    /// The issue's key over its title, as the task shows a proposal's, or "–" for none.
     @ViewBuilder
     private var issue: some View {
         if let issue = meeting.issue?.issue {
-            Text(verbatim: issue.title.isEmpty ? issue.key : "\(issue.key)  \(issue.title)")
-                .accessibilityLabel("Issue")
-                .accessibilityValue(Text(verbatim: issue.key))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: issue.key)
+                if !issue.title.isEmpty {
+                    Text(verbatim: issue.title)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.muted)
+                }
+            }
         } else {
             Text(verbatim: "–")
                 .foregroundStyle(Color.muted)
-                .accessibilityLabel("No issue")
         }
+    }
+
+    /// "Acme weekly, from 9:30 to 10:00, issue ACM-412 Checkout redirect
+    /// loops on the payment page", or "…, no issue".
+    private func spoken(_ title: String, _ event: CalendarEvent) -> Text {
+        let start = timeOfDay(event.start)
+        let end = timeOfDay(event.end)
+        guard let issue = meeting.issue?.issue else { return Text("\(title), from \(start) to \(end), no issue") }
+        let named = issue.title.isEmpty ? issue.key : "\(issue.key) \(issue.title)"
+        return Text("\(title), from \(start) to \(end), issue \(named)")
     }
 }
 

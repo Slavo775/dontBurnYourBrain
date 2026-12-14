@@ -47,6 +47,10 @@ struct MeetingForm: View {
                 // A prompt, as the entry sheet's, so the field shows while empty.
                 TextField("Note", text: $note, prompt: Text("Add a note"))
                     .focused($isNoteFocused)
+                    // When the field itself appears, a turn later, as the issue picker's
+                    // field: the form's rows come after the form, and back from the
+                    // picker a focus asked for before the field exists is lost.
+                    .onAppear { Task { isNoteFocused = true } }
                 if !canAdd {
                     Text("A meeting needs a note.")
                         .font(.system(size: 12))
@@ -79,7 +83,6 @@ struct MeetingForm: View {
             .padding()
         }
         .frame(width: 440)
-        .onAppear { isNoteFocused = true }
     }
 
     /// The workspace and the meeting's time, as the split sheet's Entry row.
@@ -101,23 +104,25 @@ struct MeetingForm: View {
     }
 
     /// The issue, cut at the end, and a push button that opens the picker:
-    /// "Another issue…", or "Choose an issue…" while it has none.
+    /// "Another issue…", or "Choose an issue…" while it has none. A row of
+    /// its own, since `LabeledContent` puts "Issue" on a line above a title
+    /// too long to fit beside it.
     private var issueRow: some View {
-        LabeledContent("Issue") {
-            HStack(spacing: 8) {
-                if let issue {
-                    Text(verbatim: issue.title.isEmpty ? issue.key : "\(issue.key)  \(issue.title)")
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        // Flexible, so a long title is cut rather than "Issue" put on a line of its own.
-                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
-                        .accessibilityLabel("Issue")
-                        .accessibilityValue(Text(verbatim: issue.key))
-                }
-                // A push button, since a borderless one reads as the issue's text beside it.
-                Button(action: anotherIssue) {
-                    issue == nil ? Text("Choose an issue…") : Text("Another issue…")
-                }
+        HStack(spacing: 8) {
+            // The issue's text says "Issue" to VoiceOver, so the label does only without one.
+            Text("Issue")
+                .accessibilityHidden(issue != nil)
+            Spacer(minLength: 0)
+            if let issue {
+                Text(verbatim: issue.title.isEmpty ? issue.key : "\(issue.key)  \(issue.title)")
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .accessibilityLabel("Issue")
+                    .accessibilityValue(Text(verbatim: issue.key))
+            }
+            // A push button, since a borderless one reads as the issue's text beside it.
+            Button(action: anotherIssue) {
+                issue == nil ? Text("Choose an issue…") : Text("Another issue…")
             }
         }
     }
@@ -151,6 +156,12 @@ private let meetingsIssue = Issue(trackerKind: .jira, key: "ACM-100", title: "Me
 
 #Preview("No issue") {
     sampleForm(issue: nil)
+}
+
+#Preview("Long issue") {
+    sampleForm(issue: Issue(
+        trackerKind: .jira, key: "ACM-447", title: "Refunds show the payment date, not the refund date",
+    ))
 }
 
 #Preview("Blank note") {

@@ -325,6 +325,26 @@
         }
       }
     },
+    "%@, from %@ to %@, issue %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, from %2$@ to %3$@, issue %4$@"
+          }
+        }
+      }
+    },
+    "%@, from %@ to %@, no issue" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, from %2$@ to %3$@, no issue"
+          }
+        }
+      }
+    },
     "%@, logged" : {
 
     },

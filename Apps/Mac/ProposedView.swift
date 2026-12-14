@@ -177,11 +177,16 @@ struct ProposedView: View {
 }
 
 /// The proposals' columns: the task, the agent's time, his own, the total,
-/// a block's time on the issue, and the buttons, whose width the meetings' rows share. The numbers are narrow, so
-/// the task keeps room for its title in the window's first size.
+/// a block's time on the issue, and the buttons. The numbers are narrow, so
+/// the task keeps room for its title in the window's first size. A meeting's
+/// row shares them: its title in the task's, its issue across the numbers'.
 enum ProposalColumns {
     static let time: CGFloat = 52
     static let actions: CGFloat = 140
+    /// The four numbers' columns with the space between them.
+    static let numbers: CGFloat = 4 * time + 3 * ReviewColumns.spacing
+    /// What a meeting's title keeps in a narrow window, where its issue is cut first.
+    static let meetingTitle: CGFloat = 120
 
     static var header: some View {
         HStack(alignment: .lastTextBaseline, spacing: ReviewColumns.spacing) {
