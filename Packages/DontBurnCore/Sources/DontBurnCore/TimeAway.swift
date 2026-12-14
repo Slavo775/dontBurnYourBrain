@@ -7,7 +7,7 @@ import SwiftData
 /// The app asks what it was and keeps the question in memory only, so a quit
 /// drops it and the time counts as worked. See
 /// ``TimerEngine/timeAway(since:returnedAt:threshold:)`` and
-/// ``TimerEngine/settle(_:as:meeting:in:issue:at:)``.
+/// ``TimerEngine/settle(_:as:meeting:in:issue:note:at:)``.
 public struct TimeAway: Equatable, Sendable {
     /// How long without input before the app asks, in minutes, before the user changes it.
     public static let defaultThresholdMinutes = 10
@@ -114,14 +114,21 @@ public extension TimerEngine {
     /// When the question named `meeting`, whose calendar belongs to the
     /// workspace `workspaceID`, or none, and names `issue` for its month, or
     /// none, a Meeting answer makes its meeting entry one made from it, as
-    /// ``take(_:in:issue:at:)`` makes them: the source calendar, the title as
-    /// its note, the meeting's key, so it is taken, and the same rule for its
-    /// workspace, project and issue. With no meeting named it stays the
-    /// timer's, with the block's workspace and project and the work's issue.
+    /// ``take(_:in:issue:note:at:)`` makes them: the source calendar,
+    /// `note`, or the title with `nil`, as ``Swift/String/savedNote`` gives
+    /// it, the meeting's key, so it is taken, and the same rule for its
+    /// workspace, project and issue. Such a Meeting answer with a blank note
+    /// throws ``MeetingEntryError/blankNote`` and changes nothing. With no
+    /// meeting named it stays the timer's, with the block's workspace and
+    /// project and the work's issue.
     func settle(
         _ away: TimeAway, as answer: AwayAnswer, meeting: CalendarEvent? = nil, in workspaceID: UUID? = nil,
-        issue: MeetingsIssue? = nil, at now: Date,
+        issue: MeetingsIssue? = nil, note: String? = nil, at now: Date,
     ) throws {
+        let note = meeting.map { (note ?? $0.title).savedNote }
+        if answer == .meeting, note?.isMeetingNote == false {
+            throw MeetingEntryError.blankNote
+        }
         try settle(at: max(now, away.end))
         guard answer != .work, let entry = try workEntry(from: away.start, to: away.end),
               let block = entry.block
@@ -161,8 +168,9 @@ public extension TimerEngine {
             next.end = part.end
             made.append(next)
         }
-        if let meeting, let part = made.first(where: { $0.kind == .meeting }) {
+        if let meeting, let note, let part = made.first(where: { $0.kind == .meeting }) {
             try mark(part, from: meeting, in: workspace, link: link, block: block)
+            part.note = note
         }
         try context.save()
     }

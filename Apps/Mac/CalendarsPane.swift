@@ -99,9 +99,11 @@ struct CalendarsPane: View {
                 project?.titledIssue(key: $0.key) ?? Issue(trackerKind: nil, key: $0.key, title: "")
             }
             picking = MeetingsPicking(
-                title: title, message: mode == .perMonth ? IssuePickerIntro.newMonth(now, earlier: nil) : nil,
-                projects: projects, project: project ?? projects.first, current: current,
-            ) { issue in
+                title: title, message: mode == .perMonth ? IssuePickerIntro.newMonth(now, nearest: nil) : nil,
+                projects: projects, project: ProjectRoster.startingProject(among: projects, named: issue?.projectID),
+                current: current,
+            ) { picked, project in
+                let issue = picked.map { MeetingsIssue(projectID: project?.id, key: $0.key) }
                 save { try calendars.setMeetingsIssue(issue, calendarID: row.id, at: now, calendar: .current) }
             }
         }

@@ -745,6 +745,9 @@
         }
       }
     },
+    "A meeting needs a note." : {
+
+    },
     "A meeting starts at %@" : {
 
     },
@@ -919,6 +922,9 @@
 
     },
     "Another file stands at this path since the install, so another app may have written it." : {
+
+    },
+    "Another issue…" : {
 
     },
     "Any time it took from a block becomes work in that block again. The calendar does not change." : {
@@ -1113,6 +1119,9 @@
 
     },
     "Choose an issue" : {
+
+    },
+    "Choose an issue…" : {
 
     },
     "Choose the issue for %@" : {
@@ -1376,6 +1385,16 @@
     },
     "Free until %@" : {
 
+    },
+    "From %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From %1$@ to %2$@"
+          }
+        }
+      }
     },
     "General" : {
 

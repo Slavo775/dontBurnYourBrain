@@ -70,13 +70,13 @@ extension TimeReview {
     }
 
     /// The comment a row offers before he writes one: the notes of its
-    /// work `entries`, as ``Swift/String/savedNote`` gives them, each one
-    /// that is not empty once, in the order of the entries' starts, joined
-    /// by "; ", cut to ``commentLimit``. Meetings, whose note is the
-    /// calendar's title, entries made from the calendar, even when changed
-    /// to work later, and breaks give none. A row whose `push` holds a
-    /// worklog, or may, offers none, so nothing sent turns changed when a
-    /// note changes.
+    /// work and meeting `entries`, as ``Swift/String/savedNote`` gives them,
+    /// each one that is not empty once, in the order of the entries' starts,
+    /// joined by "; ", cut to ``commentLimit``. A meeting's note, its
+    /// calendar title or what he typed in its place, so goes to the tracker
+    /// only as the comment he sees and can change before sending. Breaks
+    /// give none. A row whose `push` holds a worklog, or may, offers none,
+    /// so nothing sent turns changed when a note changes.
     ///
     /// ponytail: what he typed and the offer share one field and one stored
     /// comment, so an unsent row whose work entries have notes cannot be
@@ -87,8 +87,8 @@ extension TimeReview {
             return ""
         }
         var notes: [String] = []
-        let work = entries.filter { $0.kind == .work && $0.calendarEventKey == nil }
-        for entry in work.sorted(by: { $0.start < $1.start }) {
+        let noted = entries.filter { $0.kind == .work || $0.kind == .meeting }
+        for entry in noted.sorted(by: { $0.start < $1.start }) {
             let note = entry.note.savedNote
             if !note.isEmpty, !notes.contains(note) {
                 notes.append(note)

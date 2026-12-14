@@ -29,6 +29,8 @@ struct TodayTimeline: View {
     var past: PastPlan?
 
     @Environment(\.meetingActions) var meetingActions
+    /// The shown day's review, which offers an added meeting's "Log to KEY…".
+    @Environment(\.dayReview) private var dayReview
 
     static let hourHeight: CGFloat = 44
     /// The hours' column, left of the first line: a 38 pt label and its gap.
@@ -131,7 +133,7 @@ struct TodayTimeline: View {
                     attendance: attendance, isSelected: isSelected(item),
                 )
                 .overlay { FocusOutline(isFocused: isChosen, height: slot.height) }
-                .meetingMenu(adding, attendance)
+                .meetingMenu(adding, attendance, MeetingLogs(item, review: dayReview))
                 .frame(width: slot.width, height: slot.height)
                 .offset(x: slot.minX, y: slot.minY)
                 // A running item whose text has no room on either side of now covers the line,

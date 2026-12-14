@@ -68,7 +68,7 @@ struct MeetingsIssueRow: View {
 
 /// What the issue picker shows between its title and its field when it
 /// picks a meetings issue: a muted sentence, such as the new-month prompt's,
-/// see ``newMonth(_:earlier:)``, and the workspace's projects, since the pick
+/// see ``newMonth(_:nearest:)``, and the workspace's projects, since the pick
 /// sets the project too, in a row like the custom block form's Project.
 struct IssuePickerIntro: View {
     /// The sentence, or `nil` for none.
@@ -104,13 +104,13 @@ struct IssuePickerIntro: View {
 
     /// The new-month prompt's sentence for `month`: "The meetings issue
     /// ACM-100 is set for November. Choose the issue for December.", with
-    /// the nearest month `earlier` that has an issue, or "Choose the meetings
-    /// issue for December." with none.
-    static func newMonth(_ month: Date, earlier: (key: String, month: Date)?) -> Text {
+    /// the `nearest` month that has an issue, earlier or later, or "Choose
+    /// the meetings issue for December." with none.
+    static func newMonth(_ month: Date, nearest: (key: String, month: Date)?) -> Text {
         let name = month.formatted(.dateTime.month(.wide))
-        guard let earlier else { return Text("Choose the meetings issue for \(name).") }
-        let earlierName = earlier.month.formatted(.dateTime.month(.wide))
-        return Text("The meetings issue \(earlier.key) is set for \(earlierName). Choose the issue for \(name).")
+        guard let nearest else { return Text("Choose the meetings issue for \(name).") }
+        let nearestName = nearest.month.formatted(.dateTime.month(.wide))
+        return Text("The meetings issue \(nearest.key) is set for \(nearestName). Choose the issue for \(name).")
     }
 }
 
@@ -154,7 +154,7 @@ private let previewNow = Date(timeIntervalSince1970: 1_768_466_490)
         ),
         close: {}, take: { _ in }, isForSession: false,
         intro: IssuePickerIntro(
-            message: IssuePickerIntro.newMonth(previewNow, earlier: ("ACM-100", december)), projects: projects,
+            message: IssuePickerIntro.newMonth(previewNow, nearest: ("ACM-100", december)), projects: projects,
             project: .constant(projects.first),
         ),
     )

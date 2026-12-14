@@ -10,6 +10,13 @@ public extension String {
     var savedNote: String {
         split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    /// Whether the text can be a meeting's note: something is left of it
+    /// once saved, see ``savedNote``. Every meeting entry needs one, since
+    /// it names the meeting and goes to the tracker as the worklog's comment.
+    var isMeetingNote: Bool {
+        !savedNote.isEmpty
+    }
 }
 
 /// The note of a break he takes: how a break keeps one, and his last few,

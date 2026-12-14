@@ -5,7 +5,7 @@ import SwiftData
 /// panel's "Today".
 public enum MeetingStep: Sendable {
     /// "Add as meeting": a meeting that is over and not tracked becomes
-    /// meeting entries, see ``TimerEngine/take(_:in:issue:at:)``.
+    /// meeting entries, see ``TimerEngine/take(_:in:issue:note:at:)``.
     case add
     /// "Count for Acme": a meeting that has not started counts toward a
     /// workspace's plan, see ``TimerEngine/count(_:for:at:)``.

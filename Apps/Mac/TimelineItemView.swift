@@ -17,7 +17,9 @@ import SwiftUI
 ///
 /// An entry whose row of the day's review has an issue offers "Log to
 /// KEY…" in its context menu and to VoiceOver, and says "logged" at its end
-/// while that row is in the tracker as it is here, see ``DayReview``.
+/// while that row is in the tracker as it is here, see ``DayReview``. An
+/// added meeting offers it to VoiceOver for each row its entries lie in, see
+/// ``MeetingLogs``, and the timeline puts them in its menu.
 struct TimelineItemView: View {
     let item: DayTimeline.Item
     let status: Text?
@@ -119,6 +121,9 @@ struct TimelineItemView: View {
         .accessibilityActions {
             if let attendance {
                 attendance.actions
+            }
+            if let meetingLogs = MeetingLogs(item, review: dayReview) {
+                meetingLogs.actions
             }
             if let adding {
                 adding.actions
