@@ -153,6 +153,9 @@ private let sync = roomMeeting("Acme sync", monday(10, 30), monday(11))
     try room.desk.plan(room.desk.acme, monday(10), 120)
     room.sample.save(sync)
     try await room.calendars.reload()
+    // The first reading finds the plan already under the meeting, as at the first start after an update.
+    #expect(try room.desk.roomLines().count == 2)
+    #expect(room.line == ["10:30–11:00"])
     let readings = room.calendars.readings
 
     try room.calendars.undoPlanAdjustment()

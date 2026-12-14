@@ -260,42 +260,73 @@ private enum ReleasedLocalPlanV3: SchemaMigrationPlan {
     }
 }
 
+/// A calendar choice as a line with its identifier.
+private func choiceLine(_ id: UUID, _ calendarID: String, _ isCounted: Bool, _ workspaceID: UUID?) -> String {
+    "choice \(id) \(calendarID) \(isCounted) \(workspaceID?.uuidString ?? "-")"
+}
+
+/// Each "Not going" mark and folder as a line with its identifier.
+private func markAndFolderLines(_ marks: [SkippedMeeting], _ folders: [ProjectFolder]) -> [String] {
+    marks.map { "mark \($0.id) \($0.key) \($0.isSeries)" }
+        + folders.map { "folder \($0.id) \($0.projectID) \($0.path)" }
+}
+
+/// What the local store `local` holds of version 3, one line per record, sorted.
+private func localLines(_ local: ModelContext) throws -> [String] {
+    let choices = try local.fetch(FetchDescriptor<CalendarChoice>()).map {
+        choiceLine($0.id, $0.calendarID, $0.isCounted, $0.workspaceID)
+    }
+    let others = try markAndFolderLines(
+        local.fetch(FetchDescriptor<SkippedMeeting>()), local.fetch(FetchDescriptor<ProjectFolder>()),
+    )
+    return (choices + others).sorted()
+}
+
+/// Writes into `directory` a local store as 0.5.1 does, version 3 by its own
+/// plan: a folder of `webShop`, calendars counted or not, each with a
+/// workspace and with none, and a mark for a series and for one occurrence.
+/// Returns what it wrote, as ``localLines(_:)``.
+private func writeV3LocalStore(in directory: URL, webShop: UUID) throws -> [String] {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let schema = Schema(versionedSchema: LocalSchemaV3.self)
+    let url = directory.appending(path: ModelStore.localFileName)
+    let configuration = ModelConfiguration("Local", schema: schema, url: url, cloudKitDatabase: .none)
+    let released = try ModelContext(
+        ModelContainer(for: schema, migrationPlan: ReleasedLocalPlanV3.self, configurations: configuration),
+    )
+    let folder = ProjectFolder(projectID: webShop, path: "~/code/acme-web")
+    let choices = [
+        LocalSchemaV2.CalendarChoice(calendarID: acmeTeam, isCounted: true, workspaceID: acmeWorkspace),
+        LocalSchemaV2.CalendarChoice(calendarID: globexProjects, isCounted: false, workspaceID: nil),
+        LocalSchemaV2.CalendarChoice(calendarID: "sample-personal", isCounted: true, workspaceID: nil),
+        LocalSchemaV2.CalendarChoice(calendarID: "sample-globex-team", isCounted: false, workspaceID: globexWorkspace),
+    ]
+    let marks = [
+        SkippedMeeting(key: "sample-acme-weekly", isSeries: true),
+        SkippedMeeting(key: "sample-globex-sync", isSeries: false),
+    ]
+    released.insert(folder)
+    choices.forEach(released.insert)
+    marks.forEach(released.insert)
+    try released.save()
+    let lines = choices.map { choiceLine($0.id, $0.calendarID, $0.isCounted, $0.workspaceID) }
+    return (lines + markAndFolderLines(marks, [folder])).sorted()
+}
+
 @Test func `a local store of version 3 opens in version 4 with its choices and marks, its meetings asked each time`(
 ) throws {
     try withTemporaryFolder { temporary in
         let directory = temporary.url.appending(path: "Store", directoryHint: .isDirectory)
         let webShop = UUID()
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let schema = Schema(versionedSchema: LocalSchemaV3.self)
-            let url = directory.appending(path: ModelStore.localFileName)
-            let configuration = ModelConfiguration("Local", schema: schema, url: url, cloudKitDatabase: .none)
-            let released = try ModelContext(
-                ModelContainer(for: schema, migrationPlan: ReleasedLocalPlanV3.self, configurations: configuration),
-            )
-            released.insert(ProjectFolder(projectID: webShop, path: "~/code/acme-web"))
-            released.insert(LocalSchemaV2.CalendarChoice(
-                calendarID: acmeTeam, isCounted: true, workspaceID: acmeWorkspace,
-            ))
-            released.insert(LocalSchemaV2.CalendarChoice(
-                calendarID: globexProjects, isCounted: false, workspaceID: nil,
-            ))
-            released.insert(SkippedMeeting(key: "sample-acme-weekly", isSeries: true))
-            try released.save()
-        }
+        let written = try writeV3LocalStore(in: directory, webShop: webShop)
 
         do {
             let local = try ModelContext(ModelStore.localOnDisk(in: directory))
-            let choices = try local.fetch(FetchDescriptor<CalendarChoice>(sortBy: [SortDescriptor(\.calendarID)]))
-            #expect(choices.map { "\($0.calendarID) \($0.isCounted) \($0.workspaceID?.uuidString ?? "-")" } == [
-                "\(acmeTeam) true \(acmeWorkspace)", "\(globexProjects) false -",
-            ])
-            #expect(choices.map(\.meetingsMode) == [.askEachTime, .askEachTime])
+            #expect(try localLines(local) == written)
+            let choices = try local.fetch(FetchDescriptor<CalendarChoice>())
+            #expect(choices.count == 4)
+            #expect(choices.allSatisfy { $0.meetingsMode == .askEachTime && $0.meetingsModeRaw == "askEachTime" })
             #expect(choices.allSatisfy { $0.meetingsProjectID == nil && $0.meetingsIssueKey == nil })
-            #expect(try local.fetch(FetchDescriptor<SkippedMeeting>()).map { "\($0.key) \($0.isSeries)" } == [
-                "sample-acme-weekly true",
-            ])
-            #expect(try local.fetchCount(FetchDescriptor<ProjectFolder>()) == 1)
             #expect(try local.fetchCount(FetchDescriptor<MeetingsMonth>()) == 0)
             #expect(CalendarChoices(choices).step(logging: novemberWeekly, in: acmeWorkspace, calendar: prague)
                 == .log(nil))
@@ -307,6 +338,6 @@ private enum ReleasedLocalPlanV3: SchemaMigrationPlan {
         #expect(try local.fetch(FetchDescriptor<MeetingsMonth>()).map { "\($0.year)-\($0.month) \($0.issueKey)" } == [
             "2026-11 ACM-100",
         ])
-        #expect(try local.fetchCount(FetchDescriptor<CalendarChoice>()) == 2)
+        #expect(try localLines(local) == written)
     }
 }
