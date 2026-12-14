@@ -8,17 +8,29 @@ import SwiftUI
 // names the error alone, never a meeting's title.
 
 extension ProposedView {
-    /// The meetings of `day`, under their heading.
+    /// The meetings of `day`, under their heading, which names the issue's
+    /// column as the page's header names the proposals'.
     @ViewBuilder
     func meetingRows(_ day: ProposedMeetings.Day) -> some View {
-        // Drawn as a project's heading.
-        Text("Meetings")
-            .font(.callout.weight(.semibold))
-            .foregroundStyle(Color.muted)
-            .lineLimit(1)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
-            .accessibilityAddTraits(.isHeader)
+        // Drawn as a project's heading, in a meeting row's columns.
+        HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
+            HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
+                Text("Meetings")
+                    .frame(minWidth: ProposalColumns.meetingTitle, maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                // Each row says its issue, or "no issue".
+                Text("Issue")
+                    .frame(minWidth: 0, maxWidth: ProposalColumns.numbers, alignment: .leading)
+                    .layoutPriority(1)
+                    .accessibilityHidden(true)
+            }
+            Color.clear.frame(width: ProposalColumns.actions, height: 1)
+        }
+        .font(.callout.weight(.semibold))
+        .foregroundStyle(Color.muted)
+        .lineLimit(1)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
         ForEach(day.meetings) { meeting in
             Color.line.frame(height: 1)
             MeetingProposalRow(meeting: meeting) { monitor.dismiss(meeting) }
