@@ -24,10 +24,11 @@ extension CalendarConnection {
     /// `half-day` adds the Out of office of that ``SampleTimeOff`` on the
     /// sample's day and the day before, Globex's of that day worked anyway,
     /// and for `every` the day off by hand in `synced`. `-DontBurnSamplePlan
-    /// soon`, `due`, `meeting`, `none`, `history`, `lunch`, `evening` or
-    /// `room` changes the sample plan in `synced` as that ``SamplePlan``
-    /// says, and serves its meeting. For `room` the meeting comes 20 seconds
-    /// after the launch and goes 2 minutes after it, see ``stage(_:on:)``.
+    /// soon`, `due`, `meeting`, `none`, `history`, `lunch`, `evening`,
+    /// `room` or `room-start` changes the sample plan in `synced` as that
+    /// ``SamplePlan`` says, and serves its meeting. For `room` the meeting
+    /// comes 20 seconds after the launch and goes 2 minutes after it, see
+    /// ``stage(_:on:)``, and for `room-start` it is there from the launch.
     static func followed(sampleData: Bool, local: ModelContainer?, synced: ModelContainer?) -> CalendarConnection? {
         guard let local else { return nil }
         let now = { DontBurnApp.fixedTime ?? .now }
@@ -59,13 +60,13 @@ extension CalendarConnection {
             let reader = SampleData.calendarReader(
                 in: .autoupdatingCurrent,
                 events: (timeOff.map { SampleData.outOfOffice($0, on: now(), in: .autoupdatingCurrent) } ?? [])
-                    + (plan?.meetings(at: now()) ?? []),
+                    + (plan?.meetings(at: now()) ?? []) + (plan == .roomStart ? meeting.map { [$0] } ?? [] : []),
             )
             calendars = CalendarConnection(
                 permission: StandInCalendarPermission(access ?? .allowed), reader: reader, context: local.mainContext,
                 today: (.autoupdatingCurrent, now), synced: synced?.mainContext,
             )
-            if let meeting {
+            if plan == .room, let meeting {
                 stage(meeting, on: reader)
             }
         } else {
