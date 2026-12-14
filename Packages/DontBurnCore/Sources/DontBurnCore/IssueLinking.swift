@@ -148,11 +148,13 @@ extension IssueLink {
         IssueLink(issue, from: trackerAccount)
     }
 
-    /// Whether the time on this issue stays in the app, as on an own task
-    /// beside a Jira account: its tracker kind keeps none. An issue typed by
-    /// hand may still go to the project's tracker.
+    /// Whether the time on this issue stays in the app, as on an own task:
+    /// its tracker kind has no accounts, so no tracker could take it, and
+    /// its key is the task's identifier, which is never shown. An issue
+    /// typed by hand, or of another account's tracker, is not: the review
+    /// shows it, and sends only what the project's account linked.
     var staysInApp: Bool {
-        trackerKind.map { !$0.capabilities.contains(.keepTime) } ?? false
+        trackerKind.map { !$0.hasAccounts } ?? false
     }
 }
 
