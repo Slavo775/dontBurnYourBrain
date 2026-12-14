@@ -263,7 +263,7 @@ private struct ProjectForm: View {
     let restore: () -> Void
 
     @FocusState private var isNameFocused: Bool
-    /// The trackers, or `nil` when they cannot be used, which leaves the Tracker row out.
+    /// The trackers, or `nil` when they cannot be used, which leaves out an account's scope.
     @Environment(TrackerConnections.self) private var connections: TrackerConnections?
     @Query(sort: \TrackerAccount.displayName) private var accounts: [TrackerAccount]
 
@@ -308,11 +308,14 @@ private struct ProjectForm: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    // No row at all until a tracker account exists.
-                    if let connections, !accounts.isEmpty {
+                    GridRow {
+                        label("Tracker")
+                        ProjectTrackerPicker(project: project, accounts: accounts, connections: connections)
+                    }
+                    if project.trackerAccount != nil {
                         GridRow {
-                            label("Tracker")
-                            ProjectTrackerPicker(project: project, accounts: accounts, connections: connections)
+                            label("Own tasks")
+                            OwnTasksSwitch(project: project)
                         }
                     }
                     GridRow {
@@ -336,6 +339,7 @@ private struct ProjectForm: View {
         .onChange(of: project.isTimeTracked) { save() }
         .onChange(of: project.trackerAccount?.id) { save() }
         .onChange(of: project.trackerScope) { save() }
+        .onChange(of: project.usesOwnTasks) { save() }
         .onChange(of: nameFocusRequest, initial: true) {
             guard nameFocusRequest == project.id else { return }
             nameFocusRequest = nil

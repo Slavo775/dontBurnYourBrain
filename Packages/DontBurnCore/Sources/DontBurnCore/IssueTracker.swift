@@ -6,12 +6,27 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     case jira
     /// Trello.
     case trello
+    /// A project's own tasks, which live in the app, see ``OwnTask``.
+    case ownTasks
 
-    /// The tracker's name, which is a brand and is not translated.
+    /// The name of the tracker an account is of, a brand that is not
+    /// translated. Read it only for a kind that ``hasAccounts``: own tasks
+    /// have no account and no brand, so theirs is empty, and the interface
+    /// names them from its string catalog instead.
     public var name: String {
         switch self {
         case .jira: "Jira"
         case .trello: "Trello"
+        case .ownTasks: ""
+        }
+    }
+
+    /// Whether a tracker of this kind is reached through an account, so
+    /// Settings offers to add one. Own tasks live in the app and have none.
+    public var hasAccounts: Bool {
+        switch self {
+        case .jira, .trello: true
+        case .ownTasks: false
         }
     }
 
@@ -29,6 +44,7 @@ public enum TrackerKind: String, CaseIterable, Sendable {
         switch self {
         case .jira: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes]
         case .trello: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
+        case .ownTasks: [.listMyIssues, .search, .lookUp, .linkTime, .createAndEdit]
         }
     }
 }
@@ -73,7 +89,8 @@ public struct Issue: Hashable, Sendable {
 /// Something an issue tracker's adapter can do. A view asks for one, never
 /// for a tracker by name.
 public enum TrackerCapability: CaseIterable, Sendable {
-    /// List the issues assigned to the user.
+    /// List the issues assigned to the user, or for own tasks, the
+    /// project's open tasks.
     case listMyIssues
     /// Search issues by text.
     case search
@@ -86,6 +103,9 @@ public enum TrackerCapability: CaseIterable, Sendable {
     /// List the places a project's issues can come from, its scopes, such as
     /// Jira projects or Trello boards.
     case listScopes
+    /// Create its issues in the app and edit them, as own tasks, through
+    /// ``OwnTaskRoster``.
+    case createAndEdit
 }
 
 /// One place in a tracker that a project's issues can come from, such as a
@@ -179,7 +199,8 @@ public protocol IssueTracking: Sendable {
     /// ``TrackerCapability/listScopes``.
     func scopes() async throws -> [TrackerScope]
 
-    /// The issues assigned to the user. Needs ``TrackerCapability/listMyIssues``.
+    /// The issues assigned to the user, or for own tasks, the project's open
+    /// tasks. Needs ``TrackerCapability/listMyIssues``.
     func myIssues() async throws -> [Issue]
 
     /// The issues that match `text`, as the tracker searches. Needs

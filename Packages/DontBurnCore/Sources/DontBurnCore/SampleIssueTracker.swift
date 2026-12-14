@@ -18,11 +18,12 @@ public struct SampleIssueTracker: IssueTracking {
     public let listedScopes: [TrackerScope]
     private let worklogs: SampleWorklogs
 
-    /// A sample tracker that can do what `capabilities` holds, everything by
-    /// default, and serves `issues`, `others` and `scopes`. It starts with
-    /// `worklogs`, by issue key.
+    /// A sample tracker that can do what `capabilities` holds, by default
+    /// everything but creating and editing, since its issues are fixed, and
+    /// serves `issues`, `others` and `scopes`. It starts with `worklogs`, by
+    /// issue key.
     public init(
-        capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases),
+        capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases).subtracting([.createAndEdit]),
         issues: [Issue] = SampleData.issues,
         others: [Issue] = [],
         scopes: [TrackerScope] = SampleData.trackerScopes,

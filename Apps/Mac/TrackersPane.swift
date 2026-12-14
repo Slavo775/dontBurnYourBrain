@@ -146,6 +146,8 @@ struct TrackersPane: View {
             switch newKind {
             case .jira: NewJiraAccountForm(connections: connections) { selection = .account($0.id) }
             case .trello: NewTrelloAccountForm(connections: connections) { selection = .account($0.id) }
+            // Never chosen: own tasks have no account, see NewAccountChoices.
+            case .ownTasks: EmptyView()
             }
         } else if let selected {
             TrackerAccountForm(account: selected, connections: connections, save: save)
@@ -196,12 +198,12 @@ private struct NoTrackersView: View {
     }
 }
 
-/// One choice per kind of tracker, in a menu that adds an account.
+/// One choice per kind of tracker that has accounts, in a menu that adds one.
 private struct NewAccountChoices: View {
     let add: (TrackerKind) -> Void
 
     var body: some View {
-        ForEach(TrackerKind.allCases, id: \.self) { kind in
+        ForEach(TrackerKind.allCases.filter(\.hasAccounts), id: \.self) { kind in
             Button("New \(kind.name) account") { add(kind) }
         }
     }

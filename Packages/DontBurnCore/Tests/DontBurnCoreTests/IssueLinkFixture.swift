@@ -7,6 +7,7 @@ import Testing
 protocol IssueOwner: AnyObject {
     var issueLink: IssueLink? { get }
     func link(_ issue: DontBurnCore.Issue?, from account: TrackerAccount?) throws(IssueLinkError)
+    func link(fitting issue: DontBurnCore.Issue?) throws(IssueLinkError)
     func assign(_ project: Project?) throws(ProjectAssignmentError)
 }
 

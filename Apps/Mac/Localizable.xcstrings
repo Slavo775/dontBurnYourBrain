@@ -1397,6 +1397,9 @@
     "For projects whose tracker keeps time. The window lists what agents worked on, plus your time." : {
 
     },
+    "For work without a ticket. Its tasks stay when this is off." : {
+
+    },
     "Found in %@" : {
 
     },
@@ -1979,6 +1982,9 @@
           }
         }
       }
+    },
+    "Own tasks" : {
+
     },
     "Own working day ends at" : {
 

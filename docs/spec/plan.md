@@ -93,6 +93,21 @@ Length: 2 weeks.
 - Timeline for today, "free until" hint, meeting entries
 - Day plan: lay out blocks around meetings, start a planned block with one click, plan against reality in history
 
+### Phase 5.1: Own tasks without a tracker
+
+Length: 1 to 2 weeks. Cards #209 to #215.
+
+Not every project has a tracker, and the owner still wants to track hours per task. Today he can only type a key by hand, with no title, no state and no report. The owner's decisions are in [decisions.md](decisions.md#own-tasks-phase-51).
+
+- Own tasks are a tracker kind that lives in the app, with its own task model and a choice on each project: none, Jira, Trello or Own tasks (card #209, built). A project with an account may switch own tasks on too. Time on a task is an ordinary entry linked through an issue link, so there is no new time model
+- A Tasks page to list, create, edit, finish and delete own tasks, and their intervals (card #210)
+- Start a block on an own task from the panel, the command bar and the task's detail, and create one from the picker (card #211)
+- Reports on own tasks: the task's detail, a Report mode on the Tasks page, History and a CSV export (card #212)
+- Agent time without an issue is kept under a summary of the work, taken from `dontburn-hook topic` or the git branch (card #213). Proposed offers it, and Accept puts it on an own task, a new task or a Jira issue (card #214)
+- Release 0.5.3: own tasks, reports and AI time without a ticket, installed before phase 6 (card #215)
+
+Exit: the owner tracks a project that has no tracker by task, and reads the hours per task.
+
 ### Phase 6: iCloud sync and iPhone
 
 Length: 2 to 3 weeks.

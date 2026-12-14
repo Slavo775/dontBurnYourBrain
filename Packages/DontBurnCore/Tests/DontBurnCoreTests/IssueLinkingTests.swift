@@ -283,7 +283,7 @@ func `a later change of project keeps the link it was given`(kind: IssueOwnerKin
     #expect(owner.issueLink?.trackerAccount === setup.acmeJira)
 }
 
-@Test func `a link reads back the issue it was given, and an unknown stored kind reads as Jira`() throws {
+@Test func `a link reads back the issue it was given, and an unknown stored kind reads as typed by hand`() throws {
     let setup = IssueLinkSetup()
     let block = try setup.owner(.block, on: setup.webShop)
     try block.link(setup.acm412, from: setup.acmeJira)
@@ -291,7 +291,10 @@ func `a later change of project keeps the link it was given`(kind: IssueOwnerKin
 
     #expect(link.issue == setup.acm412)
     link.trackerKindRaw = "asana"
-    #expect(link.trackerKind == .jira)
+    #expect(link.trackerKind == nil)
+    #expect(link.issue.trackerKind == nil)
+    #expect(link.issue.key == "ACM-412")
+    #expect(link.issue.title == setup.acm412.title)
     link.trackerKindRaw = nil
     #expect(link.trackerKind == nil)
     #expect(link.issue.trackerKind == nil)

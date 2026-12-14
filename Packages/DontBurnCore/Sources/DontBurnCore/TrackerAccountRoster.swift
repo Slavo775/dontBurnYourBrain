@@ -156,7 +156,7 @@ public struct TrackerAccountRoster {
     /// waiting on `clock`.
     ///
     /// Reads the account's sign-in. Throws when its address or its sign-in
-    /// is not usable.
+    /// is not usable, and for an account of own tasks, which has none.
     public func tracker(
         for account: TrackerAccount, scope: String?, transport: any HTTPFetching, clock: any Clock<Duration>,
     ) throws -> any IssueTracking {
@@ -178,6 +178,10 @@ public struct TrackerAccountRoster {
             return try TrelloTracker(
                 address: account.baseAddress, signIn: signIn, board: scope, transport: transport, clock: clock,
             )
+        case .ownTasks:
+            // No account is of own tasks, which live in the app: one that
+            // says so has no sign-in to reach anything with.
+            throw TrackerAccountError.signInMissing
         }
     }
 
@@ -187,6 +191,18 @@ public struct TrackerAccountRoster {
     }
 }
 
+/// What a project's Tracker menu offers: no tracker, one tracker account, or
+/// own tasks alone.
+public enum TrackerChoice: Hashable, Sendable {
+    /// No tracker, so its blocks and entries name only issues typed by hand.
+    case none
+    /// The tracker account with this identifier, with own tasks beside it
+    /// or not, as ``SchemaV16/Project/usesOwnTasks`` says.
+    case account(UUID)
+    /// Own tasks, with no tracker account.
+    case ownTasks
+}
+
 public extension Project {
     /// Takes `account` as the project's tracker, or none with `nil`. Another
     /// account clears the scope, which named a place in the one before.
@@ -194,5 +210,32 @@ public extension Project {
         guard account?.id != trackerAccount?.id else { return }
         trackerAccount = account
         trackerScope = nil
+    }
+
+    /// What the project's Tracker menu shows as chosen: its account when it
+    /// has one, whether own tasks are on beside it or not, else own tasks
+    /// when they are on, else none.
+    var trackerChoice: TrackerChoice {
+        if let trackerAccount {
+            return .account(trackerAccount.id)
+        }
+        return usesOwnTasks ? .ownTasks : .none
+    }
+
+    /// Takes `choice` from the Tracker menu, with its account among
+    /// `accounts`. None turns own tasks off, and own tasks alone drop the
+    /// account. An account leaves own tasks as they are, so choosing one
+    /// never hides the project's tasks.
+    func choose(_ choice: TrackerChoice, among accounts: [TrackerAccount]) {
+        switch choice {
+        case .none:
+            useTracker(nil)
+            usesOwnTasks = false
+        case let .account(id):
+            useTracker(accounts.first { $0.id == id })
+        case .ownTasks:
+            useTracker(nil)
+            usesOwnTasks = true
+        }
     }
 }

@@ -2,36 +2,58 @@ import DontBurnCore
 import SwiftData
 import SwiftUI
 
-/// A project's tracker account, and below it where in that tracker its
-/// issues come from, in the project's form.
+/// A project's tracker: none, a tracker account or own tasks, and below an
+/// account where in that tracker its issues come from, in the project's form.
 struct ProjectTrackerPicker: View {
     @Bindable var project: Project
     /// Every tracker account, to choose from.
     let accounts: [TrackerAccount]
-    let connections: TrackerConnections
+    /// The trackers, or `nil` when they cannot be used, which leaves out
+    /// where the chosen account's issues come from.
+    let connections: TrackerConnections?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("Tracker", selection: account) {
-                Text("None").tag(TrackerAccount.ID?.none)
+            Picker("Tracker", selection: choice) {
+                Text("None").tag(TrackerChoice.none)
                 ForEach(accounts) { account in
-                    Text(verbatim: account.displayName.shownName).tag(Optional(account.id))
+                    Text(verbatim: account.displayName.shownName).tag(TrackerChoice.account(account.id))
                 }
+                Text("Own tasks").tag(TrackerChoice.ownTasks)
             }
             .labelsHidden()
             .buttonSizing(.fitted)
-            if let chosen = project.trackerAccount {
+            if let chosen = project.trackerAccount, let connections {
                 TrackerScopePicker(project: project, account: chosen, connections: connections)
                     .id(chosen.id)
             }
         }
     }
 
-    private var account: Binding<TrackerAccount.ID?> {
+    private var choice: Binding<TrackerChoice> {
         Binding {
-            project.trackerAccount?.id
-        } set: { id in
-            project.useTracker(accounts.first { $0.id == id })
+            project.trackerChoice
+        } set: { choice in
+            project.choose(choice, among: accounts)
+        }
+    }
+}
+
+/// Whether a project with a tracker account has own tasks beside it, in the
+/// project's form, as its Track time switch shows.
+struct OwnTasksSwitch: View {
+    @Bindable var project: Project
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("Own tasks", isOn: $project.usesOwnTasks)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            Text("For work without a ticket. Its tasks stay when this is off.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

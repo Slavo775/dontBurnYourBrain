@@ -80,13 +80,16 @@ public enum SampleData {
     /// Acme's Jira, which also finds ``otherIssues`` and starts with
     /// ``sentWorklogs``, or the Trello account's boards and cards, which keeps
     /// no time. Each can do what its kind can, ``TrackerKind/capabilities``.
-    /// Each call gives a new tracker, whose worklogs are its own.
+    /// Each call gives a new tracker, whose worklogs are its own. Own tasks
+    /// have no account, so theirs has no task.
     public static func tracker(for kind: TrackerKind) -> any IssueTracking {
         switch kind {
         case .jira:
             SampleIssueTracker(capabilities: kind.capabilities, others: otherIssues, worklogs: sentWorklogs)
         case .trello:
             SampleIssueTracker(capabilities: kind.capabilities, issues: trelloCards, scopes: trelloBoards)
+        case .ownTasks:
+            OwnTaskTracker(tasks: [])
         }
     }
 
