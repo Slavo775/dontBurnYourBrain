@@ -10,8 +10,9 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     case ownTasks
 
     /// The name of the tracker an account is of, a brand that is not
-    /// translated. Own tasks have no account and no brand, and the interface
-    /// names them from its string catalog, so theirs is empty.
+    /// translated. Read it only for a kind that ``hasAccounts``: own tasks
+    /// have no account and no brand, so theirs is empty, and the interface
+    /// names them from its string catalog instead.
     public var name: String {
         switch self {
         case .jira: "Jira"
