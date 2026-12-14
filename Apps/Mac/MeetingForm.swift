@@ -31,6 +31,10 @@ struct MeetingForm: View {
     let add: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    /// Whether the note has the focus, which it takes each time the form
+    /// shows, with its text selected, also after the new-month prompt and
+    /// after the issue picker.
+    @FocusState private var isNoteFocused: Bool
 
     var body: some View {
         let canAdd = note.isMeetingNote
@@ -42,6 +46,7 @@ struct MeetingForm: View {
                 }
                 // A prompt, as the entry sheet's, so the field shows while empty.
                 TextField("Note", text: $note, prompt: Text("Add a note"))
+                    .focused($isNoteFocused)
                 if !canAdd {
                     Text("A meeting needs a note.")
                         .font(.system(size: 12))
@@ -74,6 +79,7 @@ struct MeetingForm: View {
             .padding()
         }
         .frame(width: 440)
+        .onAppear { isNoteFocused = true }
     }
 
     /// The workspace and the meeting's time, as the split sheet's Entry row.
@@ -103,6 +109,8 @@ struct MeetingForm: View {
                     Text(verbatim: issue.title.isEmpty ? issue.key : "\(issue.key)  \(issue.title)")
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        // Flexible, so a long title is cut rather than "Issue" put on a line of its own.
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
                         .accessibilityLabel("Issue")
                         .accessibilityValue(Text(verbatim: issue.key))
                 }
@@ -154,8 +162,8 @@ private let meetingsIssue = Issue(trackerKind: .jira, key: "ACM-100", title: "Me
 }
 
 /// What "Add as meeting" asks about in its form: the meeting, the workspace
-/// it is added in, and the issue the form opens with, as Accept in Proposed
-/// can ask too.
+/// it is added in, and the issue the form opens with, as the day view and
+/// Accept in Proposed ask it.
 struct MeetingAdding: Identifiable {
     let id = UUID()
     let meeting: CalendarEvent
@@ -237,7 +245,8 @@ struct MeetingFormSheet: View {
                 meeting: adding.meeting, workspace: adding.workspace, note: $note, issue: issue,
                 showsIssue: adding.showsIssue, anotherIssue: openPicker,
             ) { note in
-                add(note, issue.map { MeetingsIssue(projectID: project?.id, key: $0.key) })
+                // The issue as picked, so one the project never logged keeps its title.
+                add(note, issue.map { MeetingsIssue(projectID: project?.id, picked: $0) })
             }
         }
     }

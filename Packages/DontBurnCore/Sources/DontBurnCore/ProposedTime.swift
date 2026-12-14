@@ -171,7 +171,7 @@ public struct ProposedTime {
     }
 
     /// Midnight at the start of the oldest day proposed at `now`.
-    private static func oldestDay(now: Date, calendar: Calendar) -> Date {
+    static func oldestDay(now: Date, calendar: Calendar) -> Date {
         let today = calendar.startOfDay(for: now)
         return calendar.date(byAdding: .day, value: 1 - AgentTimeLog.keepingDays, to: today) ?? today
     }

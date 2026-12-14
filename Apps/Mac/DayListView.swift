@@ -22,13 +22,13 @@ import SwiftUI
 /// and Delete removes it or asks to remove a meeting from tracked time, or
 /// marks it "Not going", and ⇧Delete "Not going to any", as
 /// ``DayList/action(_:on:)`` says. L on an entry opens Time review on its
-/// row where the day's review offers "Log to KEY…", see
-/// ``DayList/entryToLog(on:)`` and ``DayReview``, and on an added meeting on
-/// the row of its first piece, see ``DayList/meetingToLog(on:)``. I on a
-/// planned block, its "Insert here…" and VoiceOver's "Insert…" open the form
-/// of a new item inside it, see ``DayList/insert(on:now:)``. The list takes
-/// the focus when it shows, so the keys work with Keyboard navigation off
-/// too. VoiceOver reads each row as its timeline item, with the same actions.
+/// row where the day's review offers "Log to KEY…", and on an added meeting
+/// on the row of its first piece, see ``DayList/log(on:in:)`` and
+/// ``DayReview``. I on a planned block, its "Insert here…" and VoiceOver's
+/// "Insert…" open the form of a new item inside it, see
+/// ``DayList/insert(on:now:)``. The list takes the focus when it shows, so
+/// the keys work with Keyboard navigation off too. VoiceOver reads each row
+/// as its timeline item, with the same actions.
 struct DayListView: View {
     let list: DayList
     /// The day's entries, whose totals stand above the rows.
@@ -321,14 +321,12 @@ struct DayListView: View {
         }
     }
 
-    /// Opens Time review on the chosen entry's row, or an added meeting's
-    /// first, as L asks, or leaves the key alone where the day's review
-    /// offers nothing. ⌘ keys pass on.
+    /// Opens Time review on the row ``DontBurnCore/DayList/log(on:in:)``
+    /// gives for the chosen row, as L asks, or leaves the key alone where the
+    /// day's review offers nothing. ⌘ keys pass on.
     private func logChosen(_ key: KeyPress) -> KeyPress.Result {
-        guard !key.modifiers.contains(.command), let review = dayReview?.review,
-              let log = list.entryToLog(on: chosen).flatMap(review.entryLog(for:))
-              ?? list.meetingToLog(on: chosen).flatMap({ review.meetingLogs(for: $0).first }),
-              let dayReview
+        guard !key.modifiers.contains(.command), let dayReview,
+              let log = list.log(on: chosen, in: dayReview.review)
         else { return .ignored }
         dayReview.open(log.row)
         return .handled
