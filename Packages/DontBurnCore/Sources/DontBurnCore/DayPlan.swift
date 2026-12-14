@@ -80,8 +80,10 @@ public struct WorkingHours: Hashable, Sendable {
 /// A snapshot, like ``DayLog``: read it again after a change. Change the plan
 /// through ``DayPlanner``. Due, missed and in the way are derived from the
 /// times and the stored states, never stored. An item that a meeting moved
-/// onto after it was planned stays where it is: ``obstacle(for:)`` reports it,
-/// and nothing moves, shortens or removes it. With no planned item,
+/// onto after it was planned stays where it is until
+/// ``DayPlanner/makeRoom(for:now:)`` makes room for the meeting, and for
+/// good once he undid that: ``obstacle(for:)`` reports it. A block hidden
+/// while meetings take all of its time is in no list. With no planned item,
 /// ``blocks``, ``breaks`` and ``missed`` are empty, ``due`` is `nil`, and no
 /// workspace has planned time.
 public struct DayPlan {
@@ -141,8 +143,11 @@ public struct DayPlan {
         // A break lies inside its day, at most 25 hours long, so one that
         // reaches into this day starts less than that before it.
         let earliest = dayStart.addingTimeInterval(-25 * 60 * 60)
+        let hidden = TimeBlockState.hidden.rawValue
         breaks = try context.fetch(FetchDescriptor<TimeBlock>(
-            predicate: #Predicate { $0.kindRaw == pause && $0.plannedStart < dayEnd && $0.plannedStart > earliest },
+            predicate: #Predicate {
+                $0.kindRaw == pause && $0.stateRaw != hidden && $0.plannedStart < dayEnd && $0.plannedStart > earliest
+            },
             sortBy: [SortDescriptor(\.plannedStart)],
         )).filter { $0.plannedStart >= dayStart || $0.plannedInterval.end > dayStart }
         let engine = TimerEngine(context: context)

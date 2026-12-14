@@ -37,6 +37,7 @@ public extension DayPlanner {
             draft.start, minutes: draft.minutes, on: day, now: now, ignoring: plannedBreak.persistentModelID,
             isBreak: true, keepsStart: draft.start == plannedBreak.plannedStart,
         )
+        try forgetRoom(of: plannedBreak)
         plannedBreak.plannedStart = draft.start
         plannedBreak.plannedMinutes = draft.minutes
         plannedBreak.note = draft.name.savedNote

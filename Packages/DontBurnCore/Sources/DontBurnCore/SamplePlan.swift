@@ -4,8 +4,9 @@ import SwiftData
 /// The day plan the Dev build gives the sample data with
 /// `-DontBurnSamplePlan`, so a planned block can be seen becoming due within
 /// a minute of launch, during a meeting too, a planned break due at launch,
-/// a block in the evening, outside the working hours, and the panel without
-/// a plan, or History can compare past plans with what happened.
+/// a block in the evening, outside the working hours, a block a meeting
+/// makes room in and gives back, and the panel without a plan, or History
+/// can compare past plans with what happened.
 /// `-DontBurnFixedTime` stops the clock, so nothing else ever becomes due.
 /// Without the argument the sample plan is as it was.
 ///
@@ -31,6 +32,10 @@ public enum SamplePlan: String, Sendable {
     /// Today's plan as it was, and an Acme block on Web shop from 19:00 for
     /// an hour, with a note, see ``seedEvening(into:now:calendar:)``.
     case evening
+    /// Today's plan as it was, and a two-hour Acme block clear of it and of
+    /// the sample meetings, which a meeting makes room in once it is added,
+    /// see ``seedRoom(into:now:calendar:)``.
+    case room
 
     /// The case `raw` names, or `nil` for any other value, or one longer
     /// than 16 characters, which is not read at all.
@@ -42,7 +47,7 @@ public enum SamplePlan: String, Sendable {
     /// Changes the sample set in `context`, seeded at `now`, and saves it:
     /// removes every planned block and break for ``empty``, puts the only
     /// planned break 10 minutes before `now` for ``lunch``, changes nothing
-    /// for ``history`` and ``evening``, otherwise adds the block. The item is
+    /// for ``history``, ``evening`` and ``room``, otherwise adds the block. The item is
     /// added as it is, so it may overlap the running block of a
     /// ``TimerScenario`` or a meeting, as an item planned before them does.
     public func apply(to context: ModelContext, now: Date) throws {
@@ -50,7 +55,7 @@ public enum SamplePlan: String, Sendable {
         let work = TimeEntryKind.work.rawValue
         let pause = TimeEntryKind.break.rawValue
         switch self {
-        case .history, .evening:
+        case .history, .evening, .room:
             return
         case .empty, .lunch:
             if self == .empty {
@@ -100,7 +105,7 @@ public enum SamplePlan: String, Sendable {
     /// Where the block starts, at a whole second, as a notification keeps it.
     private func start(at now: Date) -> Date {
         switch self {
-        case .empty, .soon, .history, .lunch, .evening: Self.wholeSecond(now.addingTimeInterval(60))
+        case .empty, .soon, .history, .lunch, .evening, .room: Self.wholeSecond(now.addingTimeInterval(60))
         case .due: Self.wholeSecond(now.addingTimeInterval(-10 * 60))
         case .meeting: Self.wholeSecond(now.addingTimeInterval(30))
         }
@@ -128,6 +133,51 @@ public extension SamplePlan {
         context.insert(block)
         try block.assign(acme.projects?.first { $0.name == "Web shop" })
         try context.save()
+    }
+
+    /// For ``room``, gives the sample set in `context`, seeded at `now`, an
+    /// Acme block on Web shop for two hours at the first quarter hour from
+    /// 15 minutes after `now`, so it is not due yet, that keeps clear of
+    /// every block and break of that day in `context` and of every timed
+    /// sample meeting, counted or not, in `calendar`, and saves it. It
+    /// returns the meeting "Acme sync" in the Acme team calendar from 30
+    /// minutes into the block for 30 minutes, accepted, with others invited,
+    /// so it counts, for the app to add later. Every other case changes
+    /// nothing and returns `nil`, as it does when no such time is left that day.
+    @discardableResult
+    func seedRoom(into context: ModelContext, now: Date, calendar: Calendar) throws -> CalendarEvent? {
+        guard self == .room,
+              let acme = try WorkspaceRoster(context: context).activeWorkspaces().first(where: { $0.name == "Acme" })
+        else { return nil }
+        let day = MeetingDay.bounds(ofDayContaining: now, in: calendar)
+        let (from, until) = (day.start, day.end)
+        let blocks = try context.fetch(FetchDescriptor<TimeBlock>(predicate: #Predicate {
+            $0.plannedStart >= from && $0.plannedStart < until
+        }))
+        let busy = blocks.map(\.plannedInterval) + SampleData.meetings(on: now, in: calendar)
+            .filter { !$0.isAllDay }.map { DateInterval(start: $0.start, end: max($0.start, $0.end)) }
+        // Every time zone in use lies a whole number of quarter hours off UTC.
+        func quarter(_ date: Date) -> Date {
+            Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 900).rounded(.up) * 900)
+        }
+        let length: TimeInterval = 2 * 60 * 60
+        var start = quarter(now.addingTimeInterval(15 * 60))
+        while start + length <= day.end {
+            let end = start + length
+            if let taken = busy.first(where: { $0.start < end && $0.end > start }) {
+                start = quarter(taken.end)
+                continue
+            }
+            let block = TimeBlock(workspace: acme, plannedStart: start, plannedMinutes: 120)
+            context.insert(block)
+            try block.assign(acme.projects?.first { $0.name == "Web shop" })
+            try context.save()
+            return CalendarEvent(
+                id: "sample-acme-sync-\(Int(start.timeIntervalSince1970))", calendarID: SampleData.calendars[0].id,
+                title: "Acme sync", start: start.addingTimeInterval(30 * 60), end: start.addingTimeInterval(60 * 60),
+            )
+        }
+        return nil
     }
 
     /// For ``history``, gives the sample set in `context`, seeded at `now`,

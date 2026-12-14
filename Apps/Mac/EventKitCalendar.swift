@@ -24,9 +24,10 @@ extension CalendarConnection {
     /// `half-day` adds the Out of office of that ``SampleTimeOff`` on the
     /// sample's day and the day before, Globex's of that day worked anyway,
     /// and for `every` the day off by hand in `synced`. `-DontBurnSamplePlan
-    /// soon`, `due`, `meeting`, `none`, `history`, `lunch` or `evening`
-    /// changes the sample plan in `synced` as that ``SamplePlan`` says, and
-    /// serves its meeting.
+    /// soon`, `due`, `meeting`, `none`, `history`, `lunch`, `evening` or
+    /// `room` changes the sample plan in `synced` as that ``SamplePlan``
+    /// says, and serves its meeting. For `room` the meeting comes 20 seconds
+    /// after the launch and goes 2 minutes after it, see ``stage(_:on:)``.
     static func followed(sampleData: Bool, local: ModelContainer?, synced: ModelContainer?) -> CalendarConnection? {
         guard let local else { return nil }
         let now = { DontBurnApp.fixedTime ?? .now }
@@ -43,22 +44,30 @@ extension CalendarConnection {
                 }
             }
             let plan = SamplePlan(launchArgument: DontBurnApp.launchArgument("DontBurnSamplePlan"))
+            var meeting: CalendarEvent?
             if let plan, let context = synced?.mainContext {
                 do {
                     try plan.apply(to: context, now: now())
                     try plan.seedHistory(into: context, now: now(), calendar: .autoupdatingCurrent)
                     try plan.seedEvening(into: context, now: now(), calendar: .autoupdatingCurrent)
+                    meeting = try plan.seedRoom(into: context, now: now(), calendar: .autoupdatingCurrent)
                 } catch {
                     Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
                         .error("The sample plan could not be changed: \(error.localizedDescription)")
                 }
             }
-            calendars = SampleData.calendarConnection(
-                access: access ?? .allowed, context: local.mainContext, calendar: .autoupdatingCurrent, now: now,
+            let reader = SampleData.calendarReader(
+                in: .autoupdatingCurrent,
                 events: (timeOff.map { SampleData.outOfOffice($0, on: now(), in: .autoupdatingCurrent) } ?? [])
                     + (plan?.meetings(at: now()) ?? []),
-                synced: synced?.mainContext,
             )
+            calendars = CalendarConnection(
+                permission: StandInCalendarPermission(access ?? .allowed), reader: reader, context: local.mainContext,
+                today: (.autoupdatingCurrent, now), synced: synced?.mainContext,
+            )
+            if let meeting {
+                stage(meeting, on: reader)
+            }
         } else {
             let eventKit = EventKitCalendar()
             calendars = CalendarConnection(
@@ -68,6 +77,24 @@ extension CalendarConnection {
         }
         calendars.followWhileRunning()
         return calendars
+    }
+
+    /// Adds `meeting` to the sample calendar of `reader` 20 seconds after
+    /// the launch, and takes it away again 2 minutes after it, so a meeting
+    /// that makes room and one that gives it back can be watched in one run,
+    /// on a frozen clock too, which these timers do not read.
+    private static func stage(_ meeting: CalendarEvent, on reader: SampleCalendar) {
+        for (delay, adds) in [(20.0, true), (120.0, false)] {
+            let timer = Timer(timeInterval: delay, repeats: false) { _ in
+                if adds {
+                    reader.save(meeting)
+                } else {
+                    reader.remove(meeting.id)
+                }
+            }
+            // Common modes, so it fires while a menu is open too.
+            RunLoop.main.add(timer, forMode: .common)
+        }
     }
 
     /// Follows the calendars for the app's whole run: every change of the

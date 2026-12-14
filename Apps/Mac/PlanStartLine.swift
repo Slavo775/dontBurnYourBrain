@@ -1,31 +1,36 @@
 import DontBurnCore
 import SwiftUI
 
-/// The line at the top of the panel's main page while a block the plan
-/// started by itself runs, for 5 minutes from its start: what started, and
-/// Undo. A quiet outlined row, as an answer of the question about time away
-/// is, and a line parts it from the block, as the question's does. Two short
-/// lines inside it, so both times stay whole in a 12-hour clock too. It takes
+/// A line at the top of the panel's main page about what the plan did by
+/// itself, with Undo: a block it started, for 5 minutes from its start, or
+/// the time meetings took from it, until the first of them starts. A quiet
+/// outlined row, as an answer of the question about time away is, and a
+/// line parts it from what follows, as the question's does. Two short lines
+/// inside it, so both times stay whole in a 12-hour clock too. It takes
 /// clicks only and no key, so every key of the panel keeps its meaning, and
 /// VoiceOver reads it as one button.
 struct PlanStartLine: View {
-    /// When the block started.
-    let start: Date
-    /// When it ends, with no pause.
-    let end: Date
-    /// Undoes the start.
+    /// What the plan did.
+    let title: Text
+    /// When, or `nil` for no second line.
+    let times: Text?
+    /// What VoiceOver reads, ending in Undo.
+    let label: Text
+    /// Undoes it.
     let undo: () -> Void
 
     var body: some View {
         Button(action: undo) {
             StartRow(key: nil, isGhost: true) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Started by the plan")
+                    title
                         .fontWeight(.medium)
-                    Text("\(timeOfDay(start)) to \(timeOfDay(end))")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.muted)
-                        .monospacedDigit()
+                    if let times {
+                        times
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.muted)
+                            .monospacedDigit()
+                    }
                 }
                 .lineLimit(1)
                 Spacer(minLength: 8)
@@ -35,10 +40,76 @@ struct PlanStartLine: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("Started by the plan, \(timeOfDay(start)) to \(timeOfDay(end)). Undo"))
+        .accessibilityLabel(label)
         .padding(.bottom, 16)
         .overlay(alignment: .bottom) {
             Color.line.frame(height: 1)
+        }
+    }
+}
+
+extension PlanStartLine {
+    /// The line of a block the plan started by itself, from `start` to `end`.
+    init(start: Date, end: Date, undo: @escaping () -> Void) {
+        self.init(
+            title: Text("Started by the plan"), times: Text("\(timeOfDay(start)) to \(timeOfDay(end))"),
+            label: Text("Started by the plan, \(timeOfDay(start)) to \(timeOfDay(end)). Undo"), undo: undo,
+        )
+    }
+
+    /// The line of the time meetings took from the plan in `adjustment`.
+    init(adjustment: RoomAdjustment, undo: @escaping () -> Void) {
+        let meetings = adjustment.meetings
+        if meetings.count == 1, let meeting = meetings.first {
+            self.init(
+                title: Text("Plan adjusted for a meeting"),
+                times: Text(verbatim: timeRange(meeting.start, meeting.end)),
+                label: Text("\(adjustment.sentence). Undo"), undo: undo,
+            )
+        } else {
+            self.init(
+                title: Text(verbatim: adjustment.sentence), times: nil, label: Text("\(adjustment.sentence). Undo"),
+                undo: undo,
+            )
+        }
+    }
+}
+
+/// The lines of the panel's main page about what the plan did by itself:
+/// the block it started while that can be undone, then the time meetings
+/// took from it while that line shows at the countdown's moment, see
+/// ``RoomAdjustment/isShown(at:)``. When Undo of that is refused, a
+/// notification says why.
+struct PlanUndoLines: View {
+    let countdown: Countdown
+
+    var body: some View {
+        if let started = countdown.undoableStart {
+            PlanStartLine(start: started.start, end: started.end) { countdown.undoPlanStart() }
+        }
+        if let calendars = countdown.calendars, let adjustment = calendars.planAdjustment {
+            if adjustment.isShown(at: countdown.now) {
+                PlanStartLine(adjustment: adjustment) {
+                    do {
+                        try calendars.undoPlanAdjustment()
+                    } catch {
+                        countdown.alerts?.notifyNothingUndone(planRefusal(error))
+                    }
+                }
+            }
+        }
+    }
+}
+
+extension RoomAdjustment {
+    /// The line that tells of it, with the meeting's times and never its
+    /// title: "Plan adjusted for a meeting 14:00–14:30", or "Plan adjusted
+    /// for 2 meetings".
+    var sentence: String {
+        if meetings.count == 1, let meeting = meetings.first {
+            String(localized: "Plan adjusted for a meeting \(timeRange(meeting.start, meeting.end))")
+        } else {
+            String(localized: "Plan adjusted for \(meetings.count) meetings")
         }
     }
 }

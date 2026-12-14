@@ -70,10 +70,14 @@ extension Countdown {
         followWorkingHours()
     }
 
-    /// Refreshes each time today's meetings are read again.
+    /// Refreshes each time today's meetings are read again, and after each
+    /// reading, which may have made room in the plan for meetings.
     private func followCalendars() {
         guard let calendars, context != nil else { return }
-        withObservationTracking { _ = calendars.today } onChange: { [weak self] in
+        withObservationTracking {
+            _ = calendars.today
+            _ = calendars.readings
+        } onChange: { [weak self] in
             // A bare task, since `onChange` runs once, before the new day is set and on no
             // particular actor: the refresh must read it after, on the main actor, then track again.
             Task { @MainActor in
