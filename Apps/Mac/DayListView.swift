@@ -22,12 +22,13 @@ import SwiftUI
 /// and Delete removes it or asks to remove a meeting from tracked time, or
 /// marks it "Not going", and ⇧Delete "Not going to any", as
 /// ``DayList/action(_:on:)`` says. L on an entry opens Time review on its
-/// row where the day's review offers "Log to KEY…", see
-/// ``DayList/entryToLog(on:)`` and ``DayReview``. I on a planned block, its
-/// "Insert here…" and VoiceOver's "Insert…" open the form of a new item
-/// inside it, see ``DayList/insert(on:now:)``. The list takes the focus
-/// when it shows, so the keys work with Keyboard navigation off too.
-/// VoiceOver reads each row as its timeline item, with the same actions.
+/// row where the day's review offers "Log to KEY…", and on an added meeting
+/// on the row of its first piece, see ``DayList/log(on:in:)`` and
+/// ``DayReview``. I on a planned block, its "Insert here…" and VoiceOver's
+/// "Insert…" open the form of a new item inside it, see
+/// ``DayList/insert(on:now:)``. The list takes the focus when it shows, so
+/// the keys work with Keyboard navigation off too. VoiceOver reads each row
+/// as its timeline item, with the same actions.
 struct DayListView: View {
     let list: DayList
     /// The day's entries, whose totals stand above the rows.
@@ -43,6 +44,7 @@ struct DayListView: View {
     let onPlan: () -> Void
 
     @Environment(Countdown.self) private var countdown: Countdown?
+    @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     @Environment(\.meetingActions) private var meetingActions
     /// The shown day's review, which marks an entry "logged" and offers "Log to KEY…".
     @Environment(\.dayReview) var dayReview
@@ -145,7 +147,11 @@ struct DayListView: View {
         .onAppear { isFocused = true }
         // As on the timeline: one line at the bottom, until the next change or day.
         .overlay(alignment: .bottom) {
-            if let refusal {
+            if planning != nil {
+                PlanLine(refusal: refusal, now: now) {
+                    act { _, _ in try calendars?.undoPlanAdjustment() }
+                }
+            } else if let refusal {
                 PlanRefusalLine(reason: refusal)
             }
         }
@@ -320,11 +326,12 @@ struct DayListView: View {
         }
     }
 
-    /// Opens Time review on the chosen entry's row, as L asks, or leaves
-    /// the key alone where the day's review offers nothing. ⌘ keys pass on.
+    /// Opens Time review on the row ``DontBurnCore/DayList/log(on:in:)``
+    /// gives for the chosen row, as L asks, or leaves the key alone where the
+    /// day's review offers nothing. ⌘ keys pass on.
     private func logChosen(_ key: KeyPress) -> KeyPress.Result {
-        guard !key.modifiers.contains(.command), let dayReview, let entry = list.entryToLog(on: chosen),
-              let log = dayReview.review.entryLog(for: entry)
+        guard !key.modifiers.contains(.command), let dayReview,
+              let log = list.log(on: chosen, in: dayReview.review)
         else { return .ignored }
         dayReview.open(log.row)
         return .handled
@@ -338,6 +345,7 @@ private extension DayListView {
     func meetingRow(_ row: DayList.Row, item: DayTimeline.Item) -> some View {
         let offer = adding(row)
         let attendance = MeetingAttendance(item, actions: meetingActions?.choosing { _ in chosen = row.id })
+        let logs = MeetingLogs(item, review: dayReview)
         return DayListRow(row: row, now: now, adding: offer)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenLabel(of: row))
@@ -345,11 +353,14 @@ private extension DayListView {
                 if let attendance {
                     attendance.actions
                 }
+                if let logs {
+                    logs.actions
+                }
                 if let offer {
                     offer.actions
                 }
             }
-            .meetingMenu(offer, attendance)
+            .meetingMenu(offer, attendance, logs)
             // A meeting of a workspace that is off, hatched as on the timeline. Its words say so too.
             .listRowBackground(item.isCounted ? nil : Hatching(color: item.barColor))
     }

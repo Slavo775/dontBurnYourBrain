@@ -258,6 +258,8 @@ extension EntryChangeError {
             )
         case .splitNotInside:
             return String(localized: "Choose a time that leaves at least a minute on each side.")
+        case .meetingWithoutNote:
+            return String(localized: "A meeting needs a note.")
         }
     }
 }

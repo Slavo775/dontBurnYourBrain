@@ -12,7 +12,9 @@ import SwiftUI
 /// A meeting's steps, which ``MeetingDesk`` hands to the day's timeline
 /// through the environment.
 struct MeetingActions {
-    /// Takes the meeting as meeting entries in the workspace with that identifier.
+    /// Asks how to take the meeting as meeting entries in the workspace with
+    /// that identifier: in the form "Add as meeting", after the new-month
+    /// prompt when its calendar needs the month's issue.
     let add: (CalendarEvent, UUID) -> Void
     /// Counts the meeting toward the plan of the workspace with that identifier.
     let count: (CalendarEvent, UUID) -> Void
@@ -50,13 +52,17 @@ struct MeetingActions {
 @MainActor
 extension MeetingActions {
     /// The steps on the store of `context` at the moment `now` gives: add
-    /// and count at once, remove only after `confirm` asked about what it
-    /// takes back, and the keys' question through `ask`. The marks go to
-    /// `calendars`, on this Mac only, at once. `onChange` follows each step
-    /// he took, done or not.
+    /// through the form that `form` shows for the meeting, its workspace and
+    /// its calendar's issue for its month, or none, at once, or once he
+    /// picked the month's issue in the new-month prompt that `prompt` shows,
+    /// count at once, remove only after `confirm` asked about what it takes
+    /// back, and the keys' question through `ask`. Nothing adds a meeting
+    /// without the form. The marks go to `calendars`, on this Mac only, at
+    /// once. `onChange` follows each step he took, done or not.
     init(
         context: ModelContext, calendars: CalendarConnection?, now: @escaping () -> Date,
         confirm: @escaping (TrackedMeeting) -> Void, ask: @escaping (MeetingStep, MeetingOffer) -> Void,
+        prompt: @escaping (MeetingsPicking) -> Void, form: @escaping (CalendarEvent, UUID, MeetingsIssue?) -> Void,
         onChange: @escaping () -> Void,
     ) {
         func act(_ doing: String, _ step: (TimerEngine) throws -> Void) {
@@ -69,7 +75,16 @@ extension MeetingActions {
             onChange()
         }
         self.init(
-            add: { meeting, workspaceID in act("add a meeting") { try $0.take(meeting, in: workspaceID, at: now()) } },
+            add: { meeting, workspaceID in
+                let picking = MeetingsPicking.logging(
+                    meeting, in: workspaceID, calendars: calendars, context: context,
+                ) { issue in
+                    form(meeting, workspaceID, issue)
+                }
+                if let picking {
+                    prompt(picking)
+                }
+            },
             count: { meeting, workspaceID in
                 act("count a meeting") { try $0.count(meeting, for: workspaceID, at: now()) }
             },
@@ -126,8 +141,10 @@ extension EnvironmentValues {
 }
 
 /// Gives the content the window's ``MeetingActions`` on the store of
-/// `context`, with the confirmation before "Remove from tracked time" and
-/// the choice of a workspace the keys ask for.
+/// `context`, with the confirmation before "Remove from tracked time", the
+/// choice of a workspace the keys ask for, the new-month prompt and the form
+/// "Add as meeting", see ``MeetingFormSheet``. The prompt and the form share
+/// one sheet, so a pick in the prompt goes on to the form.
 struct MeetingDesk: ViewModifier {
     let context: ModelContext
     let fixedTime: Date?
@@ -135,24 +152,52 @@ struct MeetingDesk: ViewModifier {
     let onChange: () -> Void
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+    @Environment(\.trackers) private var trackers
 
     /// The meeting the confirmation asks about, or `nil`.
     @State private var removing: TrackedMeeting?
     /// The step and the meeting whose workspace the keys ask for, or `nil`.
     @State private var asking: Asking?
+    /// The new-month prompt that waits for his pick, or the form, or `nil`.
+    @State private var sheet: Sheet?
 
     private struct Asking {
         let step: MeetingStep
         let offer: MeetingOffer
     }
 
-    func body(content: Content) -> some View {
-        let actions = MeetingActions(
+    private enum Sheet: Identifiable {
+        case prompt(MeetingsPicking)
+        case form(MeetingAdding)
+
+        var id: UUID {
+            switch self {
+            case let .prompt(picking): picking.id
+            case let .form(adding): adding.id
+            }
+        }
+    }
+
+    /// The window's steps, which ask through the dialogs and the sheet here.
+    private var actions: MeetingActions {
+        MeetingActions(
             context: context, calendars: calendars, now: { fixedTime ?? .now }, confirm: { removing = $0 },
-            ask: { asking = Asking(step: $0, offer: $1) }, onChange: onChange,
+            ask: { asking = Asking(step: $0, offer: $1) }, prompt: { sheet = .prompt($0) },
+            form: { meeting, workspaceID, issue in
+                sheet = .form(MeetingAdding(
+                    meeting, in: workspaceID, calendarIssue: issue, context: context,
+                    keepsTime: { trackers?.keepsTime($0) == true }, now: fixedTime ?? .now,
+                ))
+            },
+            onChange: onChange,
         )
+    }
+
+    func body(content: Content) -> some View {
         content
             .environment(\.meetingActions, actions)
+            // A pick in the prompt closes it and opens the form, a new item, which takes its place.
+            .sheet(item: $sheet, content: sheetContent)
             .confirmationDialog(
                 "Remove from tracked time?",
                 isPresented: Binding(get: { removing != nil }, set: {
@@ -192,6 +237,34 @@ struct MeetingDesk: ViewModifier {
                 let meeting = asking.offer.meeting
                 Text("\(meeting.title.shownName) from \(timeOfDay(meeting.start)) to \(timeOfDay(meeting.end))")
             }
+    }
+
+    /// The new-month prompt, whose pick goes on to the form, or the form.
+    @ViewBuilder
+    private func sheetContent(_ sheet: Sheet) -> some View {
+        switch sheet {
+        case let .prompt(picking):
+            MeetingsIssueSheet(picking: picking, trackers: trackers, context: context) { self.sheet = nil }
+        case let .form(adding):
+            MeetingFormSheet(adding: adding, context: context) { note, issue in
+                add(adding, note: note, issue: issue)
+            }
+        }
+    }
+
+    /// Takes `adding`'s meeting as meeting entries, once he said Add in its
+    /// form, with `note` and `issue`, see
+    /// ``DontBurnCore/TimerEngine/take(_:in:issue:note:at:)``, and calls `onChange`.
+    private func add(_ adding: MeetingAdding, note: String, issue: MeetingsIssue?) {
+        do {
+            try TimerEngine(context: context).take(
+                adding.meeting, in: adding.workspaceID, issue: issue, note: note, at: fixedTime ?? .now,
+            )
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                .error("Could not add a meeting: \(error.localizedDescription)")
+        }
+        onChange()
     }
 }
 

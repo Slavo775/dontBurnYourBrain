@@ -201,7 +201,9 @@ func `a split time a minute or more from both ends is taken at its minute`(minut
     let entry = try insert(desk.context, desk.acme, at(-90), at(-30))
     // An overlap the editor would refuse, as an older store or another device may hold.
     try insert(desk.context, desk.globex, at(-50), at(-40))
-    let meeting = try insert(desk.context, desk.globex, at(-20), at(30), kind: .meeting, source: .calendar)
+    let meeting = try insert(
+        desk.context, desk.globex, at(-20), at(30), kind: .meeting, note: "Globex planning", source: .calendar,
+    )
     let nobody = try insert(desk.context, nil, at(-300), at(-240))
     let before = try spans(desk.context)
 
@@ -211,4 +213,18 @@ func `a split time a minute or more from both ends is taken at its minute`(minut
     #expect(throws: EntryChangeError.inFuture) { try split(meeting, at: at(-10), in: desk) }
     #expect(throws: EntryChangeError.noWorkspace) { try split(nobody, at: at(-270), in: desk) }
     #expect(try spans(desk.restarted().context) == before)
+}
+
+@Test func `a meeting with no note is not split until it has one, changing nothing`() throws {
+    let desk = try Desk()
+    let meeting = try insert(
+        desk.context, desk.globex, at(-90), at(-30), kind: .meeting, note: " \n", source: .calendar,
+    )
+
+    #expect(throws: EntryChangeError.meetingWithoutNote) { try split(meeting, at: at(-60), in: desk) }
+    #expect(try spans(desk.restarted().context) == [DateInterval(start: at(-90), end: at(-30))])
+
+    meeting.note = "Globex planning"
+    try split(meeting, at: at(-60), in: desk)
+    #expect(try entries(desk.context).map(\.note) == ["Globex planning", "Globex planning"])
 }

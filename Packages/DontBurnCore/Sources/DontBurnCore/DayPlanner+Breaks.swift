@@ -37,6 +37,7 @@ public extension DayPlanner {
             draft.start, minutes: draft.minutes, on: day, now: now, ignoring: plannedBreak.persistentModelID,
             isBreak: true, keepsStart: draft.start == plannedBreak.plannedStart,
         )
+        try forgetRoom(of: plannedBreak)
         plannedBreak.plannedStart = draft.start
         plannedBreak.plannedMinutes = draft.minutes
         plannedBreak.note = draft.name.savedNote
@@ -44,20 +45,23 @@ public extension DayPlanner {
     }
 
     /// `item` as `context` holds it, read again from the store, while the
-    /// plan may change it: a break, started or not, see ``stored(_:in:)``,
+    /// plan may change it: a break, started or not, but not hidden, see ``stored(_:in:)``,
     /// otherwise a block while it is planned, see ``planned(_:in:)``.
     internal static func onPlan(_ item: TimeBlock, in context: ModelContext) throws -> TimeBlock {
         try item.kind == .break ? stored(item, in: context) : planned(item, in: context)
     }
 
     /// `plannedBreak` as `context` holds it, read again from the store, when
-    /// it is a block of kind break there. Throws ``DayPlanError/breakNotPlanned``
-    /// when it was removed meanwhile, here or in another context on this store.
+    /// it is a block of kind break there that meetings have not hidden.
+    /// Throws ``DayPlanError/breakNotPlanned`` when it was removed or hidden
+    /// meanwhile, here or in another context on this store, so a change
+    /// through a view that still shows it never reaches the hidden break.
     internal static func stored(_ plannedBreak: TimeBlock, in context: ModelContext) throws -> TimeBlock {
         let id = plannedBreak.id
         let pause = TimeEntryKind.break.rawValue
+        let hidden = TimeBlockState.hidden.rawValue
         let found = try context.fetch(FetchDescriptor<TimeBlock>(predicate: #Predicate {
-            $0.id == id && $0.kindRaw == pause
+            $0.id == id && $0.kindRaw == pause && $0.stateRaw != hidden
         }))
         guard let fresh = found.first else { throw DayPlanError.breakNotPlanned }
         return fresh

@@ -34,21 +34,34 @@ struct ProposalSection: View {
 
 /// Proposed: what the agents worked on in the last 14 days, one row per
 /// project, issue and day, with the agent's time, his own, their rounded
-/// total, and a block's time on the issue beside it. Accept puts the total
-/// into that day's Time review, which sends it. Dismiss drops it for good.
+/// total, and a block's time on the issue beside it, and under each day its
+/// meetings that are over and not added, see ``DontBurnCore/ProposedMeetings``.
+/// Accept on a proposal puts the total into that day's Time review, which
+/// sends it, and on a meeting opens the form "Add as meeting", exactly as the
+/// day view does, through ``MeetingDesk``. Dismiss drops either for good.
 ///
-/// The rules live in ``DontBurnCore/ProposedTime``. The look follows Time
-/// review's: project headings, then one row per issue with a line above it.
-/// Each opening looks up the titles the proposals lack, through
-/// ``DontBurnCore/IssueTitles``.
+/// The rules live in ``DontBurnCore/ProposedTime`` and
+/// ``DontBurnCore/ProposedMeetings``. The look follows Time review's: project
+/// headings, then one row per issue with a line above it, and the day's
+/// meetings under a heading drawn as a project's. Each opening looks up the
+/// titles the proposals lack, through ``DontBurnCore/IssueTitles``.
 struct ProposedView: View {
     let context: ModelContext
     let monitor: SessionMonitor
     let fixedTime: Date?
+    /// Whether the agents' time shows, by today's rule for Proposed: the
+    /// proposals are on, a tracker keeps time and the hook brought agent
+    /// time. Otherwise only the meetings show.
+    var showsAgentTime = true
+    /// The days whose meetings it offers, see ``ProposedMeetingDays``, or
+    /// none without a calendar.
+    var meetingDays: [MeetingDay] = []
     let onChange: () -> Void
 
-    @Environment(\.trackers) private var trackers
-    /// The latest save of the store, so an accepted proposal leaves at once.
+    @Environment(\.trackers) var trackers
+    /// Whose choices name each meeting's issue, or `nil` without a calendar.
+    @Environment(CalendarConnection.self) var calendars: CalendarConnection?
+    /// The latest save of the store, so an accepted proposal or meeting leaves at once.
     @State private var savedAt = Date.now
 
     var body: some View {
@@ -60,6 +73,8 @@ struct ProposedView: View {
                 savedAt = .now
             }
             .onAppear(perform: lookUpTitles)
+            // Accept on a meeting asks as "Add as meeting" in the day view does.
+            .modifier(MeetingDesk(context: context, fixedTime: fixedTime, onChange: onChange))
     }
 
     /// The titles the proposals' tracker accounts give, or `nil` without trackers.
@@ -69,17 +84,19 @@ struct ProposedView: View {
 
     /// Starts an opening, and looks up the titles the proposals lack.
     private func lookUpTitles() {
-        guard let titles, let proposed = proposed(at: fixedTime ?? .now) else { return }
+        guard showsAgentTime, let titles, let proposed = proposed(at: fixedTime ?? .now) else { return }
         titles.beginOpening()
         titles.lookUp(proposed.proposals)
     }
 
-    /// The proposals as the store stood at `savedAt` and the agents' time stands now.
+    /// The proposals and meetings as the store stood at `savedAt` and the
+    /// agents' time stands now, by day, newest first.
     @ViewBuilder
     private func content(now: Date, savedAt _: Date) -> some View {
         // A failed read shows a note instead of the rows; the log has the reason.
-        if let proposed = proposed(at: now) {
-            if proposed.days.isEmpty {
+        if let agentDays = showsAgentTime ? proposed(at: now)?.days : [] {
+            let offered = meetings(at: now)
+            if agentDays.isEmpty, offered.isEmpty {
                 ContentUnavailableView(
                     "Nothing proposed",
                     systemImage: "sparkles",
@@ -91,23 +108,19 @@ struct ProposedView: View {
                 // Time review's main area: 24 pt above, 28 pt at the sides and below.
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        ProposalColumns.header
-                        ForEach(proposed.days) { day in
-                            Text(day.day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                        if !agentDays.isEmpty {
+                            ProposalColumns.header
+                        }
+                        ForEach(Set(agentDays.map(\.day) + offered.map(\.day)).sorted(by: >), id: \.self) { day in
+                            Text(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                                 .font(.headline)
                                 .padding(.top, 18)
                                 .accessibilityAddTraits(.isHeader)
-                            ForEach(day.projects) { project in
-                                ProjectHeading(workspace: project.workspace, project: project.project)
-                                ForEach(project.proposals) { proposal in
-                                    Color.line.frame(height: 1)
-                                    ProposalRow(
-                                        proposal: proposal,
-                                        title: titles?.title(of: proposal) ?? proposal.issueTitle,
-                                        workspace: project.workspace,
-                                        accept: { accept(proposal) }, dismiss: { monitor.close(proposal.id) },
-                                    )
-                                }
+                            if let agents = agentDays.first(where: { $0.day == day }) {
+                                agentRows(agents)
+                            }
+                            if let meetings = offered.first(where: { $0.day == day }) {
+                                meetingRows(meetings)
                             }
                         }
                     }
@@ -118,6 +131,22 @@ struct ProposedView: View {
             }
         } else {
             ContentUnavailableView("The proposals could not be read", systemImage: "exclamationmark.triangle")
+        }
+    }
+
+    /// The agents' proposals of `day`, under their project headings.
+    private func agentRows(_ day: ProposedTime.Day) -> some View {
+        ForEach(day.projects) { project in
+            ProjectHeading(workspace: project.workspace, project: project.project)
+            ForEach(project.proposals) { proposal in
+                Color.line.frame(height: 1)
+                ProposalRow(
+                    proposal: proposal,
+                    title: titles?.title(of: proposal) ?? proposal.issueTitle,
+                    workspace: project.workspace,
+                    accept: { accept(proposal) }, dismiss: { monitor.close(proposal.id) },
+                )
+            }
         }
     }
 
@@ -151,10 +180,15 @@ struct ProposedView: View {
 
 /// The proposals' columns: the task, the agent's time, his own, the total,
 /// a block's time on the issue, and the buttons. The numbers are narrow, so
-/// the task keeps room for its title in the window's first size.
-private enum ProposalColumns {
+/// the task keeps room for its title in the window's first size. A meeting's
+/// row shares them: its title in the task's, its issue across the numbers'.
+enum ProposalColumns {
     static let time: CGFloat = 52
     static let actions: CGFloat = 140
+    /// The four numbers' columns with the space between them.
+    static let numbers: CGFloat = 4 * time + 3 * ReviewColumns.spacing
+    /// What a meeting's title keeps in a narrow window, where its issue is cut first.
+    static let meetingTitle: CGFloat = 120
 
     static var header: some View {
         HStack(alignment: .lastTextBaseline, spacing: ReviewColumns.spacing) {
@@ -344,7 +378,7 @@ private func sampleMonitor(projects: [Project], now: Date) -> SessionMonitor {
         let projects = (try? container.mainContext.fetch(FetchDescriptor<Project>())) ?? []
         ProposedView(
             context: container.mainContext, monitor: sampleMonitor(projects: projects, now: now), fixedTime: now,
-            onChange: {},
+            meetingDays: sampleMeetingDays(in: container.mainContext, now: now), onChange: {},
         )
         .environment(\.trackers, .sample)
         .frame(width: 900, height: 400)

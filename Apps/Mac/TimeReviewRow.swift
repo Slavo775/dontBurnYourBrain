@@ -16,6 +16,8 @@ struct ReviewRow: View {
     let workspace: Workspace
     /// Why its issue was not changed, or `nil`.
     let refusal: String?
+    /// The meetings' part of its tracked time, or `nil` when it holds none.
+    var meetings: TimeInterval?
     let context: ModelContext
     let chooseIssue: () -> Void
 
@@ -120,11 +122,22 @@ struct ReviewRow: View {
         }
     }
 
-    /// The tracked time, and under it the agent time he accepted, or its part in breaks.
+    /// The tracked time, its meetings' part when it has one, and under them
+    /// the agent time he accepted, or its part in breaks.
     private var tracked: some View {
         let note = row.trackedNote
+        let time = spokenTime(row.time.tracked)
         return VStack(alignment: .trailing, spacing: 2) {
             Text(verbatim: row.shownTracked)
+            if let meetings {
+                // Two lines rather than cut, as the column is narrower than the words.
+                Text("including \(MenuBarLabel.hoursAndMinutes(meetings)) meetings")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.muted)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(verbatim: note.shown)
                 .font(.system(size: 12))
                 .foregroundStyle(Color.muted)
@@ -133,7 +146,9 @@ struct ReviewRow: View {
         .lineLimit(1)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isStaticText)
-        .accessibilityLabel(Text("Tracked \(spokenTime(row.time.tracked)), \(note.spoken)"))
+        .accessibilityLabel(meetings.map {
+            Text("Tracked \(time), including \(spokenTime($0)) of meetings, \(note.spoken)")
+        } ?? Text("Tracked \(time), \(note.spoken)"))
     }
 
     /// What goes to the tracker, with − and +, its difference from the

@@ -277,7 +277,7 @@ func `a scenario's folders come on top of the sample folders, for Reading alone,
 
 @Test func `stored values keep the names the schema promises`() {
     #expect(WorkspaceColor.allCases.map(\.rawValue) == ["a", "b", "c", "d", "e", "f"])
-    #expect(TimeBlockState.allCases.map(\.rawValue) == ["planned", "running", "done", "cancelled"])
+    #expect(TimeBlockState.allCases.map(\.rawValue) == ["planned", "running", "done", "cancelled", "hidden"])
     #expect(TimeEntryKind.allCases.map(\.rawValue) == ["work", "break", "meeting"])
     #expect(TimeEntrySource.allCases.map(\.rawValue) == ["timer", "manual", "calendar"])
 }

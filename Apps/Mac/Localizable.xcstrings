@@ -325,6 +325,26 @@
         }
       }
     },
+    "%@, from %@ to %@, issue %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, from %2$@ to %3$@, issue %4$@"
+          }
+        }
+      }
+    },
+    "%@, from %@ to %@, no issue" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, from %2$@ to %3$@, no issue"
+          }
+        }
+      }
+    },
     "%@, logged" : {
 
     },
@@ -425,12 +445,26 @@
     "%@. Press Return again to start anyway." : {
 
     },
+    "%@. Undo" : {
+
+    },
     "%@. Work, %@. Breaks, %@. Total, %@." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@. Work, %2$@. Breaks, %3$@. Total, %4$@."
+          }
+        }
+      }
+    },
+    "%@: %@" : {
+      "comment" : "A month's meetings issue: December: ACM-120",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@"
           }
         }
       }
@@ -734,6 +768,9 @@
         }
       }
     },
+    "A meeting needs a note." : {
+
+    },
     "A meeting starts at %@" : {
 
     },
@@ -901,10 +938,16 @@
     "An entry can't reach into the future." : {
 
     },
+    "An issue per month" : {
+
+    },
     "Another app already uses this shortcut." : {
 
     },
     "Another file stands at this path since the install, so another app may have written it." : {
+
+    },
+    "Another issue…" : {
 
     },
     "Any time it took from a block becomes work in that block again. The calendar does not change." : {
@@ -932,6 +975,9 @@
 
     },
     "Ask" : {
+
+    },
+    "Ask each time" : {
 
     },
     "Ask what the time away was" : {
@@ -1096,6 +1142,15 @@
 
     },
     "Choose an issue" : {
+
+    },
+    "Choose an issue…" : {
+
+    },
+    "Choose the issue for %@" : {
+
+    },
+    "Choose the meetings issue for %@." : {
 
     },
     "Claude" : {
@@ -1354,6 +1409,16 @@
     "Free until %@" : {
 
     },
+    "From %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From %1$@ to %2$@"
+          }
+        }
+      }
+    },
     "General" : {
 
     },
@@ -1499,6 +1564,9 @@
     "Loading…" : {
 
     },
+    "Log meetings to" : {
+
+    },
     "Log to %@…" : {
 
     },
@@ -1574,6 +1642,12 @@
 
     },
     "Meetings" : {
+
+    },
+    "Meetings issue of %@" : {
+
+    },
+    "Meetings of %@ log to" : {
 
     },
     "Minutes without input before it asks" : {
@@ -1823,6 +1897,9 @@
     "On a break, then back to work" : {
 
     },
+    "One issue" : {
+
+    },
     "Only calendars switched on count." : {
 
     },
@@ -1940,6 +2017,34 @@
 
     },
     "Plan %@" : {
+
+    },
+    "Plan adjusted for %lld meetings" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Plan adjusted for %lld meeting"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Plan adjusted for %lld meetings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Plan adjusted for a meeting" : {
+
+    },
+    "Plan adjusted for a meeting %@" : {
 
     },
     "Plan against what happened" : {
@@ -2642,6 +2747,16 @@
     "The last %lld days" : {
 
     },
+    "The meetings issue %@ is set for %@. Choose the issue for %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The meetings issue %1$@ is set for %2$@. Choose the issue for %3$@."
+          }
+        }
+      }
+    },
     "The plan changed since, so this can't be undone." : {
 
     },
@@ -2864,6 +2979,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Tracked %1$@, going to the tracker %2$@"
+          }
+        }
+      }
+    },
+    "Tracked %@, including %@ of meetings, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tracked %1$@, including %2$@ of meetings, %3$@"
           }
         }
       }
@@ -3179,6 +3304,9 @@
 
     },
     "in the tracker" : {
+
+    },
+    "including %@ meetings" : {
 
     },
     "left of %@" : {

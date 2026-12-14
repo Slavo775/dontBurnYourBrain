@@ -17,6 +17,8 @@ public enum EntryChangeError: Error, Equatable, Sendable {
     case runningBlock
     /// The split time does not leave at least a whole minute on each side.
     case splitNotInside
+    /// A meeting entry would have no note, see ``Swift/String/isMeetingNote``.
+    case meetingWithoutNote
 }
 
 /// The fields of an entry as the edit form holds them.
@@ -53,6 +55,12 @@ public struct EntryDraft {
             start: entry.start, end: entry.end ?? now, workspace: entry.workspace, kind: entry.kind, note: entry.note,
             issue: entry.issueLink?.issue,
         )
+    }
+
+    /// Whether it is a meeting with no note, which a meeting needs, see
+    /// ``Swift/String/isMeetingNote``.
+    var lacksMeetingNote: Bool {
+        kind == .meeting && !note.isMeetingNote
     }
 
     /// Whether saving this draft over `entry` moves it to another workspace.
@@ -130,7 +138,8 @@ public struct EntryEditor {
     /// project, and the issue then stays as typed by hand. An issue left as
     /// it was is kept as it was linked. A changed note is kept as
     /// ``Swift/String/savedNote`` says, and one left as it was stays as it
-    /// is, over several lines too.
+    /// is, over several lines too. A meeting with no note is refused, in the
+    /// running block too, see ``EntryChangeError/meetingWithoutNote``.
     public func update(_ entry: TimeEntry, to draft: EntryDraft, at now: Date) throws {
         try TimerEngine(context: context).settle(at: now)
         let movesWorkspace = draft.movesWorkspace(of: entry)
@@ -138,6 +147,7 @@ public struct EntryEditor {
             let unchanged = draft.start == entry.start && draft.kind == entry.kind && !movesWorkspace
                 && (entry.end == nil || draft.end == entry.end) && draft.issue == entry.issueLink?.issue
             guard unchanged else { throw EntryChangeError.runningBlock }
+            guard !draft.lacksMeetingNote else { throw EntryChangeError.meetingWithoutNote }
             entry.keep(note: draft.note)
             try context.save()
             return
@@ -266,7 +276,8 @@ public struct EntryEditor {
     /// Throws the first rule `draft` breaks, with `entry` itself left out of the overlap check.
     ///
     /// A running entry counts as running up to `now`. An entry of no length
-    /// overlaps nothing.
+    /// overlaps nothing. A meeting needs a note, so one with none, such as
+    /// an old one, is saved only once it has one.
     public func check(_ draft: EntryDraft, replacing entry: TimeEntry?, at now: Date) throws {
         guard draft.workspace != nil else { throw EntryChangeError.noWorkspace }
         guard draft.end > draft.start else { throw EntryChangeError.endNotAfterStart }
@@ -274,6 +285,7 @@ public struct EntryEditor {
         if let other = try firstOverlap(from: draft.start, to: draft.end, excluding: entry, at: now) {
             throw EntryChangeError.overlaps(start: other.start, end: other.end)
         }
+        guard !draft.lacksMeetingNote else { throw EntryChangeError.meetingWithoutNote }
     }
 
     /// The latest stretch of `minutes` that ends on a whole minute, no later

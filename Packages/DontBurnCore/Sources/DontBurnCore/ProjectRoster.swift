@@ -31,6 +31,14 @@ public struct ProjectRoster {
         active(workspace.projects ?? [], in: workspace).filter { (try? $0.checkAssignable(to: workspace)) != nil }
     }
 
+    /// The project an issue picker with a project pop-up starts on among
+    /// `projects`: the one `projectID` names, such as the project of the
+    /// nearest month's issue, of the stored one or of the issue shown, else
+    /// the first, or `nil` with none.
+    public static func startingProject(among projects: [Project], named projectID: UUID?) -> Project? {
+        projects.first { $0.id == projectID } ?? projects.first
+    }
+
     /// The archived projects of `workspace` among `projects`, by name.
     public static func archived(_ projects: [Project], in workspace: Workspace) -> [Project] {
         projects

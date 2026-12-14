@@ -65,6 +65,34 @@ func `with no project, or a project without a tracker, an issue stays as typed b
     #expect(desk.webShop.recentIssues(limit: 2).map(\.key) == ["ACM-398", "ACM-412"])
 }
 
+@Test func `a recent key whose latest entry has no title is named as its latest entry with a title names it`() throws {
+    let desk = try IssueDesk()
+    let renamed = DontBurnCore.Issue(
+        trackerKind: .jira, key: issue412.key, title: "Checkout loops", webAddress: issue412.webAddress,
+    )
+    try desk.webShopEntry(0, 10, on: issue412)
+    try desk.webShopEntry(10, 20, on: renamed)
+    try desk.webShopEntry(20, 30, on: issue415)
+    // Linked by its key alone, as a meeting's calendar issue is.
+    try desk.webShopEntry(30, 40, on: DontBurnCore.Issue(trackerKind: nil, key: issue412.key, title: ""))
+
+    #expect(desk.webShop.recentIssues().map(\.key) == ["ACM-412", "ACM-415"])
+    #expect(desk.webShop.recentIssues().map(\.title) == ["Checkout loops", issue415.title])
+    #expect(desk.webShop.recentIssues().first?.webAddress == issue412.webAddress)
+    #expect(desk.webShop.recentIssues(limit: 1).map(\.title) == ["Checkout loops"])
+    #expect(desk.webShop.titledIssue(key: issue412.key) == renamed)
+}
+
+@Test func `a key no entry of the project names with a title stays a key alone`() throws {
+    let desk = try IssueDesk()
+    try desk.webShopEntry(0, 10, on: typed413)
+
+    #expect(desk.webShop.recentIssues().map(\.key) == [typed413.key])
+    #expect(desk.webShop.recentIssues().map(\.title) == [""])
+    #expect(desk.webShop.titledIssue(key: typed413.key) == nil)
+    #expect(desk.webShop.titledIssue(key: "ACM-999") == nil)
+}
+
 @Test func `a project whose time is no longer tracked offers no recent issues`() throws {
     let desk = try IssueDesk()
     try desk.webShopEntry(0, 10, on: issue412)

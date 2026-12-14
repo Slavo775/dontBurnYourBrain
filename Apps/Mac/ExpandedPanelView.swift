@@ -60,7 +60,9 @@ struct ExpandedPanelView: View {
                     TimerPart(countdown: countdown, navigation: navigation, sessions: sessions, section: .middle)
                     // On the main page only, so the other pages keep their height.
                     if navigation.page == .main {
-                        PanelTodayList(countdown: countdown, navigation: navigation, openToday: openToday)
+                        PanelTodayList(
+                            countdown: countdown, navigation: navigation, sessions: sessions, openToday: openToday,
+                        )
                     }
                 } bottom: {
                     TimerPart(countdown: countdown, navigation: navigation, sessions: sessions, section: .bottom)

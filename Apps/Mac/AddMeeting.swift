@@ -152,12 +152,19 @@ struct AddMeeting: View {
         }
     }
 
-    /// A meeting's menu: the steps of `adding`, then, apart from them, the
-    /// marks of `attendance`, "Not going" and "Not going to any".
+    /// A meeting's menu: the steps of `adding`, then, apart from them,
+    /// "Log to KEY…" of `logs`, then the marks of `attendance`, "Not going"
+    /// and "Not going to any".
     @ViewBuilder
-    static func menuItems(_ adding: AddMeeting?, _ attendance: MeetingAttendance?) -> some View {
+    static func menuItems(
+        _ adding: AddMeeting?, _ attendance: MeetingAttendance?, _ logs: MeetingLogs? = nil,
+    ) -> some View {
         adding?.menuItems
-        if adding != nil, attendance != nil {
+        if adding != nil, logs != nil {
+            Divider()
+        }
+        logs?.menuItems
+        if adding != nil || logs != nil, attendance != nil {
             Divider()
         }
         attendance?.menuItems
@@ -218,12 +225,15 @@ struct MeetingPress: ViewModifier {
 }
 
 extension View {
-    /// The context menu of a meeting's `adding`, then its marks, or no menu
-    /// at all, so an entry's own menu, "Log to KEY…", is the only one it has.
+    /// The context menu of a meeting's `adding`, its `logs` and its marks,
+    /// or no menu at all, so an entry's own menu, "Log to KEY…", is the only
+    /// one it has.
     @ViewBuilder
-    func meetingMenu(_ adding: AddMeeting?, _ attendance: MeetingAttendance?) -> some View {
-        if adding != nil || attendance != nil {
-            contextMenu { AddMeeting.menuItems(adding, attendance) }
+    func meetingMenu(
+        _ adding: AddMeeting?, _ attendance: MeetingAttendance?, _ logs: MeetingLogs? = nil,
+    ) -> some View {
+        if adding != nil || attendance != nil || logs != nil {
+            contextMenu { AddMeeting.menuItems(adding, attendance, logs) }
         } else {
             self
         }

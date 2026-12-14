@@ -23,14 +23,16 @@ private func neverSynced(_ configuration: ModelConfiguration) -> Bool {
     #expect(neverSynced(local))
 }
 
-@Test func `the local store in memory keeps only folders, calendar choices and Not going marks, never synced`() throws {
+@Test func `the local store in memory is never synced and keeps only its four local models`() throws {
     let container = try ModelStore.localInMemory()
     let configuration = try #require(container.configurations.first)
 
     #expect(container.configurations.count == 1)
     #expect(configuration.isStoredInMemoryOnly)
     #expect(neverSynced(configuration))
-    #expect(Set(container.schema.entities.map(\.name)) == ["ProjectFolder", "CalendarChoice", "SkippedMeeting"])
+    #expect(Set(container.schema.entities.map(\.name)) == [
+        "ProjectFolder", "CalendarChoice", "SkippedMeeting", "MeetingsMonth",
+    ])
     // A mark keeps a key and a flag only: no title, attendee or time.
     let mark = try #require(container.schema.entities.first { $0.name == "SkippedMeeting" })
     #expect(Set(mark.attributes.map(\.name)) == ["id", "key", "isSeries"])
@@ -62,16 +64,19 @@ private func neverSynced(_ configuration: ModelConfiguration) -> Bool {
     #expect(try ModelContext(ModelStore.localInMemory()).fetchCount(FetchDescriptor<ProjectFolder>()) == 0)
 }
 
-@Test func `the local schema moves lightly from version 1 to 2 to 3 and follows the sync-ready model rules`() {
+@Test func `the local schema moves lightly from version 1 to 2 to 3 to 4 and follows the sync-ready model rules`() {
     let schema = ModelStore.localSchema
     let folder = schema.entities.first { $0.name == "ProjectFolder" }
 
     #expect(LocalSchemaV1.versionIdentifier == Schema.Version(1, 0, 0))
     #expect(LocalSchemaV2.versionIdentifier == Schema.Version(2, 0, 0))
     #expect(LocalSchemaV3.versionIdentifier == Schema.Version(3, 0, 0))
-    let expected: [any VersionedSchema.Type] = [LocalSchemaV1.self, LocalSchemaV2.self, LocalSchemaV3.self]
+    #expect(LocalSchemaV4.versionIdentifier == Schema.Version(4, 0, 0))
+    let expected: [any VersionedSchema.Type] = [
+        LocalSchemaV1.self, LocalSchemaV2.self, LocalSchemaV3.self, LocalSchemaV4.self,
+    ]
     #expect(LocalMigrationPlan.schemas.map { ObjectIdentifier($0) } == expected.map { ObjectIdentifier($0) })
-    #expect(LocalMigrationPlan.stages.count == 2)
+    #expect(LocalMigrationPlan.stages.count == 3)
     for (stage, (older, newer)) in zip(LocalMigrationPlan.stages, zip(expected, expected.dropFirst())) {
         if case let .lightweight(fromVersion: source, toVersion: destination) = stage {
             #expect(ObjectIdentifier(source) == ObjectIdentifier(older))
@@ -270,22 +275,32 @@ private func meetingAttributes(in schema: Schema) -> [String] {
     // and the occurrence's original start. One links a meeting entry to the
     // event it was made from, so the meeting counts as taken. One links a
     // meeting slot to the meeting it counts for a workspace. The last links
-    // a "worked anyway" mark to its Out of office entry. None holds a title
-    // or attendee: the only title a meeting entry keeps is its note, as the
-    // owner chose, and slots and time off keep none.
+    // a "worked anyway" mark to its Out of office entry. A block's room
+    // meetings are the keys of the meetings that made room in it, one per
+    // line. None holds a title or attendee: the only title a meeting entry
+    // keeps is its note, as the owner chose, and slots, parts and time off
+    // keep none.
     #expect(meetingAttributes(in: ModelStore.schema).sorted() == [
-        "IssueLink.title", "TimeBlock.calendarEventKey", "TimeEntry.calendarEventKey", "TimeOff.calendarEventKey",
+        "IssueLink.title", "TimeBlock.calendarEventKey", "TimeBlock.roomMeetingKeys", "TimeEntry.calendarEventKey",
+        "TimeOff.calendarEventKey",
     ])
-    #expect(meetingAttributes(in: ModelStore.localSchema) == [])
+    // The local store's three meetings fields say where a calendar's meetings
+    // are logged: a mode, a project's identifier and an issue's key. None holds
+    // a title or attendee. Any other field named so fails here.
+    #expect(meetingAttributes(in: ModelStore.localSchema).sorted() == [
+        "CalendarChoice.meetingsIssueKey", "CalendarChoice.meetingsModeRaw", "CalendarChoice.meetingsProjectID",
+    ])
     #expect(!ModelStore.schema.entities.contains { entity in
         ["calendar", "meeting", "event", "attendee"].contains { entity.name.lowercased().contains($0) }
     })
 }
 
-@Test func `the local store keeps for a calendar only its identifier, whether it counts, and its workspace`() throws {
+@Test func `the local store keeps for a calendar only its identifier, count, workspace and meetings issue`() throws {
     let choice = try #require(ModelStore.localSchema.entities.first { $0.name == "CalendarChoice" })
 
-    #expect(Set(choice.attributes.map(\.name)) == ["id", "calendarID", "isCounted", "workspaceID"])
+    #expect(Set(choice.attributes.map(\.name)) == [
+        "id", "calendarID", "isCounted", "workspaceID", "meetingsModeRaw", "meetingsProjectID", "meetingsIssueKey",
+    ])
     #expect(choice.relationships.isEmpty)
 }
 

@@ -180,7 +180,8 @@ struct TimeReviewView: View {
                                     Color.line.frame(height: 1)
                                     ReviewRow(
                                         row: row, title: titles?.title(of: row) ?? row.issue?.title,
-                                        workspace: workspace.workspace, refusal: refusals[row.id], context: context,
+                                        workspace: workspace.workspace, refusal: refusals[row.id],
+                                        meetings: row.meetings, context: context,
                                     ) {
                                         openPicker(for: row)
                                     }

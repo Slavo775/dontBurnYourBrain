@@ -109,6 +109,10 @@ public extension DayPlanner {
         )
         let interval = DateInterval(start: draft.start, duration: TimeInterval(draft.minutes) * 60)
         let cuts = try DayPlan(day, in: context, now: now).cuts(by: interval)
+        // An insert into a part is a change by hand, so every part forgets first, and an undo keeps that.
+        for cut in cuts {
+            try forgetRoom(of: cut.block)
+        }
         let before = cuts.map { PlanRecord($0.block) }
         let parts = cuts.flatMap(cut)
         let item: PlannedItem = if !draft.isBreak, let workspace = draft.workspace {
@@ -172,7 +176,7 @@ public extension DayPlanner {
             }
         }
         for comeback in comebacks {
-            comeback()
+            _ = comeback()
         }
         try context.save()
     }
@@ -203,11 +207,13 @@ public extension DayPlanner {
         }
     }
 
-    /// What brings back the block `record` was taken of before an insert
-    /// removed it, found first, so nothing changes when it throws
-    /// ``DayPlanError/insertChanged`` for a workspace gone since.
-    private func comeback(_ record: PlanRecord) throws -> () -> Void {
-        guard let workspace = try fetched(Workspace.self, record.workspace, \.id) else {
+    /// What brings back the block or break `record` was taken of before an
+    /// insert or an adjustment for meetings removed it, and returns it,
+    /// found first, so nothing changes when it throws
+    /// ``DayPlanError/insertChanged`` for a block's workspace gone since.
+    internal func comeback(_ record: PlanRecord) throws -> () -> TimeBlock {
+        let workspace = try fetched(Workspace.self, record.workspace, \.id)
+        guard workspace != nil || record.kind == TimeEntryKind.break.rawValue else {
             throw DayPlanError.insertChanged
         }
         let project = try fetched(Project.self, record.project, \.id)
@@ -216,7 +222,6 @@ public extension DayPlanner {
         return {
             let block = TimeBlock(workspace: workspace, plannedStart: record.start, plannedMinutes: record.minutes)
             block.id = record.id
-            block.stateRaw = record.state
             block.kindRaw = record.kind
             block.note = record.note
             block.focusMinutes = record.rhythm.focus
@@ -224,11 +229,13 @@ public extension DayPlanner {
             block.longBreakMinutes = record.rhythm.longPause
             block.roundsBeforeLongBreak = record.rhythm.rounds
             block.resumesAfterBreak = record.rhythm.resumes
+            record.restore(on: block)
             context.insert(block)
             block.project = project
             block.focusPreset = preset
             // Not through `link(_:from:)`: it comes back with the issue as it was linked.
             block.issueLink = record.issue.map { IssueLink($0, from: account) }
+            return block
         }
     }
 
@@ -273,6 +280,12 @@ struct PlanRecord: Equatable {
     let preset: UUID?
     let issue: Issue?
     let account: UUID?
+    /// What it remembers of meetings, see ``SchemaV15/TimeBlock/roomOriginalID``.
+    let roomOriginalID: UUID?
+    let roomOriginalStart: Date?
+    let roomOriginalMinutes: Int?
+    let roomMeetingKeys: String?
+    let roomUndoneKeys: String?
 
     init(_ block: TimeBlock) {
         id = block.id
@@ -290,6 +303,24 @@ struct PlanRecord: Equatable {
         preset = block.focusPreset?.id
         issue = block.issueLink?.issue
         account = block.issueLink?.trackerAccount?.id
+        roomOriginalID = block.roomOriginalID
+        roomOriginalStart = block.roomOriginalStart
+        roomOriginalMinutes = block.roomOriginalMinutes
+        roomMeetingKeys = block.roomMeetingKeys
+        roomUndoneKeys = block.roomUndoneKeys
+    }
+
+    /// Puts its planned time, its state and what it remembers of meetings
+    /// back on `block`: every field an adjustment for meetings changes.
+    func restore(on block: TimeBlock) {
+        block.plannedStart = start
+        block.plannedMinutes = minutes
+        block.stateRaw = state
+        block.roomOriginalID = roomOriginalID
+        block.roomOriginalStart = roomOriginalStart
+        block.roomOriginalMinutes = roomOriginalMinutes
+        block.roomMeetingKeys = roomMeetingKeys
+        block.roomUndoneKeys = roomUndoneKeys
     }
 
     /// From its planned start for its planned minutes, none when they are zero or less.

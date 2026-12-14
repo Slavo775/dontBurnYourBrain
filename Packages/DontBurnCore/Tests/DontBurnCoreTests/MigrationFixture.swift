@@ -237,39 +237,7 @@ private struct Version6Copy {
     }
 
     func copyUnchangedModels() throws {
-        for old in try source.fetch(FetchDescriptor<ReviewChange>()) {
-            let copy = ReviewChange(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
-            copy.id = old.id
-            copy.minutes = old.minutes
-            copy.comment = old.comment
-            copy.isLeftOut = old.isLeftOut
-            context.insert(copy)
-        }
-        for old in try source.fetch(FetchDescriptor<WorklogPush>()) {
-            let copy = WorklogPush(
-                day: old.day, projectID: old.projectID, issueKey: old.issueKey, trackerAccountID: old.trackerAccountID,
-            )
-            copy.id = old.id
-            copy.worklogID = old.worklogID
-            copy.trackedSeconds = old.trackedSeconds
-            copy.sentSeconds = old.sentSeconds
-            copy.sentComment = old.sentComment
-            copy.sentStart = old.sentStart
-            copy.isOutcomeUnknown = old.isOutcomeUnknown
-            copy.failureRaw = old.failureRaw
-            copy.sentAt = old.sentAt
-            context.insert(copy)
-        }
-        for old in try source.fetch(FetchDescriptor<TimeOff>()) {
-            let copy = TimeOff(
-                workspaceID: old.workspaceID, start: old.start, end: old.end, source: old.source,
-                calendarEventKey: old.calendarEventKey,
-            )
-            copy.id = old.id
-            copy.sourceRaw = old.sourceRaw
-            copy.isWorkedAnyway = old.isWorkedAnyway
-            context.insert(copy)
-        }
+        try insertUnchangedCopies(of: source, into: context)
     }
 
     /// A copy of `old` in `context`, or `nil` for none.
@@ -281,5 +249,43 @@ private struct Version6Copy {
         copy.webAddress = old.webAddress
         context.insert(copy)
         return copy
+    }
+}
+
+/// Copies every review change, worklog push and day off of `source` into
+/// `context`, a context of version 6 or later, where they are the same models as now.
+func insertUnchangedCopies(of source: ModelContext, into context: ModelContext) throws {
+    for old in try source.fetch(FetchDescriptor<ReviewChange>()) {
+        let copy = ReviewChange(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
+        copy.id = old.id
+        copy.minutes = old.minutes
+        copy.comment = old.comment
+        copy.isLeftOut = old.isLeftOut
+        context.insert(copy)
+    }
+    for old in try source.fetch(FetchDescriptor<WorklogPush>()) {
+        let copy = WorklogPush(
+            day: old.day, projectID: old.projectID, issueKey: old.issueKey, trackerAccountID: old.trackerAccountID,
+        )
+        copy.id = old.id
+        copy.worklogID = old.worklogID
+        copy.trackedSeconds = old.trackedSeconds
+        copy.sentSeconds = old.sentSeconds
+        copy.sentComment = old.sentComment
+        copy.sentStart = old.sentStart
+        copy.isOutcomeUnknown = old.isOutcomeUnknown
+        copy.failureRaw = old.failureRaw
+        copy.sentAt = old.sentAt
+        context.insert(copy)
+    }
+    for old in try source.fetch(FetchDescriptor<TimeOff>()) {
+        let copy = TimeOff(
+            workspaceID: old.workspaceID, start: old.start, end: old.end, source: old.source,
+            calendarEventKey: old.calendarEventKey,
+        )
+        copy.id = old.id
+        copy.sourceRaw = old.sourceRaw
+        copy.isWorkedAnyway = old.isWorkedAnyway
+        context.insert(copy)
     }
 }

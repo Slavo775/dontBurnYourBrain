@@ -13,12 +13,17 @@ import SwiftUI
 /// on the block. A line parts it from the block, as the footer's line does.
 ///
 /// When the time away overlaps a meeting that counts and is not taken, the
-/// question names it and lists Meeting first, and Meeting takes it. With no
-/// calendar it asks as before. The answers sit two by two when the panel
-/// would pass its cap, see ``PanelFit``.
+/// question names it and lists Meeting first, and Meeting takes it, after the
+/// new-month prompt on the issue page when its calendar needs the month's
+/// issue. Closing the prompt answers nothing. With no calendar it asks as
+/// before. The answers sit two by two when the panel would pass its cap, see
+/// ``PanelFit``.
 struct AwayQuestionView: View {
     let away: TimeAway
     let countdown: Countdown
+    let navigation: PanelNavigation
+    /// The sessions, whose trackers the new-month prompt's picker offers.
+    let sessions: SessionColumn
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     @Environment(\.panelFit) private var fit
@@ -95,10 +100,16 @@ struct AwayQuestionView: View {
         _ title: LocalizedStringKey, effect: LocalizedStringKey, answer: AwayAnswer, meeting: CalendarEvent?,
     ) -> some View {
         QuestionRow(title: title, effect: effect, isTile: fit.pairsAnswers) {
-            if let meeting {
-                countdown.answer(answer, naming: meeting, in: calendars?.choices.workspaceID(of: meeting))
-            } else {
-                countdown.answer(answer)
+            guard let meeting else { return countdown.answer(answer) }
+            let workspaceID = calendars?.choices.workspaceID(of: meeting)
+            guard answer.logsMeeting else { return countdown.answer(answer, naming: meeting, in: workspaceID) }
+            let prompt = MeetingsPicking.logging(
+                meeting, in: workspaceID, calendars: calendars, context: countdown.context,
+            ) { issue in
+                countdown.answer(answer, naming: meeting, in: workspaceID, issue: issue)
+            }
+            if let prompt {
+                navigation.openMeetingsIssuePicker(prompt, sessions: sessions)
             }
         }
     }

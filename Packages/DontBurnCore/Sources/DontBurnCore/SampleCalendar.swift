@@ -68,9 +68,23 @@ public final class SampleCalendar: CalendarReading {
     /// Keeps `event`, in place of any event with its ``CalendarEvent/id``,
     /// and tells every stream from ``changes()``.
     public func save(_ event: CalendarEvent) {
+        change { events in
+            events.removeAll { $0.id == event.id }
+            events.append(event)
+        }
+    }
+
+    /// Takes away the kept event whose ``CalendarEvent/id`` is `id`, as if
+    /// it were deleted from its calendar, and tells every stream from
+    /// ``changes()``. A generated event stays.
+    public func remove(_ id: String) {
+        change { $0.removeAll { $0.id == id } }
+    }
+
+    /// Changes the kept events with `edit`, then tells every stream from ``changes()``.
+    private func change(_ edit: (inout [CalendarEvent]) -> Void) {
         let watchers = state.withLock { state in
-            state.events.removeAll { $0.id == event.id }
-            state.events.append(event)
+            edit(&state.events)
             return Array(state.watchers.values)
         }
         for watcher in watchers {
