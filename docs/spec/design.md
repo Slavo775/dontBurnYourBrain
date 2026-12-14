@@ -709,12 +709,15 @@ Built on card #133, in `Apps/Mac/TodayPlan.swift`, `PlanItems.swift`, `PlannedBl
   - **When a part is missing.** With no calendar access, no counted calendar or no plan on a day, nothing changes there.
   - **Known limits.**
     - The line lives in memory only, so a relaunch drops it. The adjustment stays.
+    - The line shows on any planned day Today shows, not only the day of its meetings.
+    - After a change by hand the line stays until the next calendar reading, and Undo then refuses.
     - Hidden blocks on past days stay hidden, because the window starts today.
     - When a meeting goes after its time has passed, past parts join back too.
     - A running block is not counted as taken time, so parts can sit under a running block that was extended into the plan.
     - #178's insert Undo is refused once a settle changed its records.
     - With calendar access revoked, or no counted calendar, nothing settles any more. The adjusted parts and hidden blocks stay as they are, and the line stays until the meeting starts.
     - An item that another Mac planned over all of a hidden original's time leaves two items over the same time when the original comes back. A short original that such an item covers only in part comes back around that item, not whole, and forgets its original.
+    - On a single Mac the same holds: an item the user plans into time a meeting freed makes a short original come back around it, not whole, and forget its original.
 - **Planned breaks.** A planned break is a `TimeBlock` of kind break (start, minutes, its name as the note, no workspace), the same model as a block since card #173. A started one is done, never running. It covers its time on the plan and refuses an overlap with a meeting, a block or another break, as a block does.
   - It is drawn muted, with the cup, and its name, or "Break", with its length.
   - It counts in "Planned" and in its own "Breaks" row in the summary. It is never work: it is not in History, the time review, worklogs or the workspace columns.
