@@ -2,10 +2,10 @@ import DontBurnCore
 import SwiftUI
 
 // Logging hours from the day view: the line under the day's heading, each
-// entry's "Log to KEY…" and its "logged" mark. Each only opens Time review
-// on the day, whole or narrowed to the entry's row, where a worklog is
-// sent as always. With no tracker that keeps time there is no review row,
-// so none of it shows.
+// entry's "Log to KEY…" and its "logged" mark, and an added meeting's "Log
+// to KEY…" for each row its entries lie in. Each only opens Time review on
+// the day, whole or narrowed to one row, where a worklog is sent as always.
+// With no tracker that keeps time there is no review row, so none of it shows.
 
 /// The shown day's time review, as the day view asks it, and how to open
 /// Time review on that day.
@@ -25,6 +25,37 @@ struct DayReview {
     /// "Log to ACM-412…", which opens Time review narrowed to the row of `log`.
     func logButton(_ log: TimeReview.EntryLog) -> some View {
         Button("Log to \(log.issueKey)…") { open(log.row) }
+    }
+}
+
+/// An added meeting's "Log to KEY…", one for each row of the day's review
+/// that its entries lie in, in the order of their first piece, see
+/// ``DontBurnCore/TimeReview/meetingLogs(for:)``: in its context menu beside
+/// "Remove from tracked time", and as VoiceOver's actions.
+@MainActor
+struct MeetingLogs {
+    let review: DayReview
+    let logs: [TimeReview.EntryLog]
+
+    /// What `review` offers the meeting `item`, or `nil` for none, as for
+    /// any other item and with no review.
+    init?(_ item: DayTimeline.Item, review: DayReview?) {
+        guard let review, case let .meeting(meeting) = item.kind else { return nil }
+        let logs = review.review.meetingLogs(for: meeting)
+        guard !logs.isEmpty else { return nil }
+        self.review = review
+        self.logs = logs
+    }
+
+    /// The menu items, in their order.
+    var menuItems: some View {
+        ForEach(logs, id: \.row) { review.logButton($0) }
+    }
+
+    /// The same, as VoiceOver's actions.
+    var actions: some View {
+        // SwiftUI hands these actions to the accessibility API last first, so they are written in reverse.
+        ForEach(logs.reversed(), id: \.row) { review.logButton($0) }
     }
 }
 

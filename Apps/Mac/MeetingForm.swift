@@ -1,4 +1,5 @@
 import DontBurnCore
+import os
 import SwiftData
 import SwiftUI
 
@@ -11,42 +12,28 @@ import SwiftUI
 /// Escape cancels. While the note cannot be added, Add is disabled and a
 /// muted line says why. With no tracker that keeps time there is no Issue row.
 ///
-/// Plain values and closures, so the rules stay in DontBurnCore.
+/// Plain values and closures, so the rules stay in DontBurnCore. The note
+/// is bound, so it outlasts the picker shown in the form's place, see
+/// ``MeetingFormSheet``.
 struct MeetingForm: View {
     let meeting: CalendarEvent
     /// The workspace it is added in, or `nil` for none.
     let workspace: Workspace?
+    /// The note, which a meeting needs, see ``DontBurnCore/Swift/String/isMeetingNote``.
+    @Binding var note: String
     /// The issue it opens with, or `nil` for none.
     let issue: Issue?
     /// Whether the Issue row shows: the meeting is logged to a tracker that keeps time.
-    let showsIssue: Bool
-    /// Whether a note may be added.
-    let isAddable: (String) -> Bool
+    var showsIssue = true
     /// Opens the block's issue picker.
-    let anotherIssue: () -> Void
+    var anotherIssue: () -> Void = {}
     /// Adds the meeting with the note.
     let add: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var note: String
-
-    init(
-        meeting: CalendarEvent, workspace: Workspace?, note: String, issue: Issue?, showsIssue: Bool = true,
-        isAddable: @escaping (String) -> Bool = { _ in true }, anotherIssue: @escaping () -> Void = {},
-        add: @escaping (String) -> Void,
-    ) {
-        self.meeting = meeting
-        self.workspace = workspace
-        self.issue = issue
-        self.showsIssue = showsIssue
-        self.isAddable = isAddable
-        self.anotherIssue = anotherIssue
-        self.add = add
-        _note = State(initialValue: note)
-    }
 
     var body: some View {
-        let canAdd = isAddable(note)
+        let canAdd = note.isMeetingNote
         Form {
             Section {
                 meetingRow
@@ -143,9 +130,8 @@ private func sampleForm(note: String = "Acme weekly", issue: Issue?, showsIssue:
           let meeting = SampleData.meetings(on: previewNow, in: .current).first
     else { return nil }
     return MeetingForm(
-        meeting: meeting, workspace: acme, note: note, issue: issue, showsIssue: showsIssue,
-        isAddable: { !$0.isBlank }, add: { _ in },
-    )
+        meeting: meeting, workspace: acme, note: .constant(note), issue: issue, showsIssue: showsIssue,
+    ) { _ in }
 }
 
 /// The issue a calendar of Acme logs its meetings to, for the previews.
@@ -167,85 +153,104 @@ private let meetingsIssue = Issue(trackerKind: .jira, key: "ACM-100", title: "Me
     sampleForm(issue: nil, showsIssue: false)
 }
 
-/// The Dev build's way to see ``MeetingForm`` before it is wired. With the
-/// sample data, `-DontBurnMeetingForm <variant>` makes "Add as meeting"
-/// open the form on the meeting, in the workspace chosen, and its Add and
-/// "Another issue…" do nothing: `issue` opens with ACM-100, `no-issue` with
-/// none, `blank` with ACM-100 and a blank note, and `no-tracker` with no
-/// Issue row. `refusal` also opens the entry sheet over today's first
-/// meeting entry when the day shows, with the sentence that refuses a
-/// meeting's blank note. Without the argument, or in a Release build, it
-/// changes nothing.
-struct MeetingFormStandIn: ViewModifier {
-    enum Variant: String {
-        case issue
-        case noIssue = "no-issue"
-        case blank
-        case noTracker = "no-tracker"
-        case refusal
-    }
+/// What "Add as meeting" asks about in its form: the meeting, the workspace
+/// it is added in, and the issue the form opens with, as Accept in Proposed
+/// can ask too.
+struct MeetingAdding: Identifiable {
+    let id = UUID()
+    let meeting: CalendarEvent
+    /// The workspace its entries go to.
+    let workspaceID: UUID
+    /// The same workspace, or `nil` when it is gone.
+    let workspace: Workspace?
+    /// The issue the form opens with, or `nil` for none.
+    let issue: MeetingsLink?
+    /// Whether the form shows its Issue row: a project of the workspace has
+    /// a tracker that keeps time, as Time review decides.
+    let showsIssue: Bool
+}
 
+@MainActor
+extension MeetingAdding {
+    /// `meeting`, added in the workspace `workspaceID` of the store of
+    /// `context` at `now`, with the issue its calendar names for its month,
+    /// `calendarIssue`, or none, and whether an account keeps time as
+    /// `keepsTime` says. The issue it opens with is
+    /// ``DontBurnCore/TimerEngine/preselectedIssue(for:in:calendarIssue:isShown:at:)``'s.
+    init(
+        _ meeting: CalendarEvent, in workspaceID: UUID, calendarIssue: MeetingsIssue?, context: ModelContext,
+        keepsTime: (TrackerAccount) -> Bool, now: Date,
+    ) {
+        var workspace: Workspace?
+        var showsIssue = false
+        var issue: MeetingsLink?
+        do {
+            workspace = try context.fetch(FetchDescriptor<Workspace>(predicate: #Predicate { $0.id == workspaceID }))
+                .first
+            showsIssue = workspace.map { TimeReview.isOffered(for: $0, keepsTime: keepsTime) } ?? false
+            issue = try TimerEngine(context: context).preselectedIssue(
+                for: meeting, in: workspaceID, calendarIssue: calendarIssue, isShown: showsIssue, at: now,
+            )
+        } catch {
+            // The form then opens with no issue, and Add still takes the meeting.
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                .error("Could not read a meeting's issue: \(error.localizedDescription)")
+        }
+        self.init(
+            meeting: meeting, workspaceID: workspaceID, workspace: workspace, issue: issue, showsIssue: showsIssue,
+        )
+    }
+}
+
+/// "Add as meeting" in a sheet: ``MeetingForm`` over `adding`, or in its
+/// place the issue picker that "Another issue…" and "Choose an issue…" open,
+/// with a pop-up of the projects of the meeting's workspace, as the entry
+/// sheet shows its picker. A pick sets the issue and its project for this
+/// meeting alone, never the calendar's. Escape there goes back to the form.
+struct MeetingFormSheet: View {
+    let adding: MeetingAdding
     let context: ModelContext
-    let fixedTime: Date?
+    /// Adds the meeting with the note and the issue the form holds, or none.
+    let add: (String, MeetingsIssue?) -> Void
 
-    @Environment(\.meetingActions) private var actions
-    @State private var adding: Adding?
-    @State private var refused: TimeEntry?
+    @Environment(\.trackers) private var trackers
+    @State private var note: String
+    @State private var issue: Issue?
+    @State private var project: Project?
+    /// The picker shown in place of the form, or `nil`.
+    @State private var picking: MeetingsPicking?
 
-    private struct Adding: Identifiable {
-        let id = UUID()
-        let meeting: CalendarEvent
-        let workspace: Workspace?
+    init(adding: MeetingAdding, context: ModelContext, add: @escaping (String, MeetingsIssue?) -> Void) {
+        self.adding = adding
+        self.context = context
+        self.add = add
+        _note = State(initialValue: adding.meeting.title)
+        _issue = State(initialValue: adding.issue?.issue)
+        _project = State(initialValue: adding.issue?.project)
     }
 
-    /// The variant asked for, only with the sample data.
-    private static let variant = SampleData.isRequested(by: DontBurnApp.launchArgument("DontBurnSampleData"))
-        ? DontBurnApp.launchArgument("DontBurnMeetingForm").flatMap(Variant.init(rawValue:)) : nil
-
-    func body(content: Content) -> some View {
-        if let variant = Self.variant, let actions {
-            content
-                .environment(\.meetingActions, MeetingActions(
-                    add: { meeting, workspaceID in
-                        adding = Adding(meeting: meeting, workspace: workspace(workspaceID))
-                    },
-                    count: actions.count, remove: actions.remove, ask: actions.ask, mark: actions.mark,
-                ))
-                .sheet(item: $adding) { adding in
-                    MeetingForm(
-                        meeting: adding.meeting, workspace: adding.workspace,
-                        note: variant == .blank ? "" : adding.meeting.title,
-                        issue: [.noIssue, .noTracker].contains(variant) ? nil : meetingsIssue,
-                        showsIssue: variant != .noTracker, isAddable: { !$0.isBlank }, add: { _ in },
-                    )
-                }
-                .sheet(item: $refused) { entry in
-                    EntryForm(
-                        mode: .edit(entry), context: context, fixedTime: fixedTime,
-                        refusal: String(localized: "A meeting needs a note."),
-                    ) {}
-                }
-                .onAppear {
-                    if variant == .refusal {
-                        refused = todaysMeetingEntry
-                    }
-                }
+    var body: some View {
+        if let picking {
+            MeetingsIssueSheet(picking: picking, trackers: trackers, context: context) { self.picking = nil }
         } else {
-            content
+            MeetingForm(
+                meeting: adding.meeting, workspace: adding.workspace, note: $note, issue: issue,
+                showsIssue: adding.showsIssue, anotherIssue: openPicker,
+            ) { note in
+                add(note, issue.map { MeetingsIssue(projectID: project?.id, key: $0.key) })
+            }
         }
     }
 
-    /// The workspace with the identifier `id`, or `nil`.
-    private func workspace(_ id: UUID) -> Workspace? {
-        // A stand-in that cannot read the workspace shows the form without one, so failing is fine here.
-        try? context.fetch(FetchDescriptor<Workspace>(predicate: #Predicate { $0.id == id })).first
-    }
-
-    /// Today's first meeting entry, or `nil` for none.
-    private var todaysMeetingEntry: TimeEntry? {
-        let now = fixedTime ?? .now
-        // A stand-in that cannot read the entries opens no sheet, so failing is fine here.
-        let entries = (try? context.fetch(FetchDescriptor<TimeEntry>(sortBy: [SortDescriptor(\.start)]))) ?? []
-        return entries.first { $0.kind == .meeting && Calendar.current.isDate($0.start, inSameDayAs: now) }
+    /// Opens the picker on the project of the issue shown, else the first.
+    private func openPicker() {
+        let projects = adding.workspace.map(ProjectRoster.offered(in:)) ?? []
+        picking = MeetingsPicking(
+            title: adding.meeting.title.shownName, message: nil, projects: projects,
+            project: ProjectRoster.startingProject(among: projects, named: project?.id), current: issue,
+        ) { picked, project in
+            issue = picked
+            self.project = picked == nil ? nil : project
+        }
     }
 }

@@ -237,6 +237,17 @@ public struct DayList {
         return entry.entry
     }
 
+    /// The meeting that L asks to log on the row `id`: a meeting's, or `nil`
+    /// on any other row and with no row chosen. L opens the first of the
+    /// rows the day's review offers it, see ``TimeReview/meetingLogs(for:)``,
+    /// so L on a meeting not added does nothing.
+    public func meetingToLog(on id: Row.ID?) -> CalendarEvent? {
+        guard let row = rows.first(where: { $0.id == id }), case let .item(item) = row.kind,
+              case let .meeting(meeting) = item.kind
+        else { return nil }
+        return meeting
+    }
+
     /// What `intent` takes on a meeting that offers `offer`, as on the timeline.
     private static func action(_ intent: Intent, on offer: MeetingOffer) -> Action? {
         switch intent {

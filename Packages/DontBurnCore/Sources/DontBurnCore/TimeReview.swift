@@ -48,7 +48,7 @@ public struct TimeReview {
         /// His own number, or `nil` while he has not changed the rounded one.
         public let ownTime: TimeInterval?
         /// His comment for the tracker, or, while the row was never sent and
-        /// he wrote none, the notes of its work entries, see
+        /// he wrote none, the notes of its work and meeting entries, see
         /// ``TimeReview/prefill(from:push:)``.
         public let comment: String
         /// Whether he left the row out.

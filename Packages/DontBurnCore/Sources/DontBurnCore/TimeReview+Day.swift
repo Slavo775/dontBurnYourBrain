@@ -1,7 +1,8 @@
 import Foundation
 
 // What the day view asks of the shown day's review: the line under its
-// heading, and for each entry "Log to KEY…" and the "logged" mark. Sending
+// heading, for each entry "Log to KEY…" and the "logged" mark, and for each
+// added meeting "Log to KEY…" for each row its entries lie in. Sending
 // still goes only through Time review, narrowed to one row for one entry.
 
 public extension TimeReview {
@@ -53,6 +54,22 @@ public extension TimeReview {
               let key = row.issue?.key
         else { return nil }
         return EntryLog(row: row.id, issueKey: key, isLogged: row.worklogState == .sent)
+    }
+
+    /// What the review offers `meeting` once it was added: for each row with
+    /// an issue that holds entries carrying its key, its ``EntryLog``, in
+    /// the order of their first piece's start. None for a meeting not
+    /// added, or whose entries lie in no row with an issue.
+    func meetingLogs(for meeting: CalendarEvent) -> [EntryLog] {
+        guard !meeting.key.isEmpty else { return [] }
+        return rows.compactMap { row -> (start: Date, log: EntryLog)? in
+            guard let key = row.issue?.key,
+                  let start = row.entries.filter({ $0.calendarEventKey == meeting.key }).map(\.start).min()
+            else { return nil }
+            return (start, EntryLog(row: row.id, issueKey: key, isLogged: row.worklogState == .sent))
+        }
+        .sorted { $0.start < $1.start }
+        .map(\.log)
     }
 
     /// The review with only the row `id`, under its workspace and project,

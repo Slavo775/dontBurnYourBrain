@@ -310,7 +310,7 @@ extension PanelNavigation {
     func openMeetingsIssuePicker(_ picking: MeetingsPicking, sessions: SessionColumn) {
         let make = { (project: Project?) in sessions.meetingsIssuePicker(picking, project: project) }
         openIssuePicker(make(picking.project), open: sessions.open) { [weak self] issue in
-            picking.take(issue.map { MeetingsIssue(projectID: self?.meetingsProject?.id, key: $0.key) })
+            picking.take(issue, self?.meetingsProject)
         }
         meetingsPicking = picking
         meetingsProject = picking.project

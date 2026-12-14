@@ -11,7 +11,8 @@ import SwiftUI
 // meeting's title or an issue.
 
 /// A meetings issue being chosen in the issue picker: a calendar's in
-/// Settings, or a month's in the new-month prompt.
+/// Settings, a month's in the new-month prompt, or one meeting's in the
+/// form "Add as meeting".
 struct MeetingsPicking: Identifiable {
     let id = UUID()
     /// The calendar's name, which the picker's title says.
@@ -24,8 +25,10 @@ struct MeetingsPicking: Identifiable {
     let project: Project?
     /// The issue it has, or `nil`.
     let current: Issue?
-    /// Takes the issue picked with the project chosen, or `nil` to take it off.
-    let take: (MeetingsIssue?) -> Void
+    /// Takes the issue picked, or `nil` to take it off, with the project
+    /// chosen. An issue is picked only with a project chosen, so a key that
+    /// a meeting would never be logged to is never kept.
+    let take: (Issue?, Project?) -> Void
 }
 
 @MainActor
@@ -33,7 +36,8 @@ extension MeetingsPicking {
     /// Logs `meeting` in the workspace `workspaceID` through `log` at once
     /// and returns `nil`, or logs nothing and returns the new-month prompt
     /// to show first, see ``DontBurnCore/CalendarConnection/log(_:in:calendar:by:)``.
-    /// Without calendars it logs at once with no issue.
+    /// Without calendars it logs at once with no issue. To log is to open
+    /// the form "Add as meeting", or the panel's one click.
     static func logging(
         _ meeting: CalendarEvent, in workspaceID: UUID?, calendars: CalendarConnection?, context: ModelContext?,
         by log: @escaping (MeetingsIssue?) -> Void,
@@ -67,15 +71,15 @@ extension MeetingsPicking {
                 .shownName ?? "",
             message: IssuePickerIntro.newMonth(
                 prompt.month.start(in: calendar),
-                earlier: prompt.nearest.map { (key: $0.issue.key, month: $0.month.start(in: calendar)) },
+                nearest: prompt.nearest.map { (key: $0.issue.key, month: $0.month.start(in: calendar)) },
             ),
             projects: projects,
-            project: projects.first { $0.id == prompt.nearest?.issue.projectID } ?? projects.first,
+            project: ProjectRoster.startingProject(among: projects, named: prompt.nearest?.issue.projectID),
             current: nil,
-        ) { issue in
+        ) { issue, project in
             guard let issue else { return }
             do {
-                try calendars.pick(issue, on: prompt, then: log)
+                try calendars.pick(MeetingsIssue(projectID: project?.id, key: issue.key), on: prompt, then: log)
             } catch {
                 Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
                     .error("Could not keep a month's meetings issue: \(error.localizedDescription)")
@@ -138,17 +142,18 @@ struct MeetingsIssueSheet: View {
             NSWorkspace.shared.open(address)
         case .takeOff:
             close()
-            picking.take(nil)
+            picking.take(nil, project)
         case let .use(issue), let .issue(issue):
             close()
-            picking.take(MeetingsIssue(projectID: project?.id, key: issue.key))
+            picking.take(issue, project)
         case .heading, .loading, .failed, .noMatch, .noIssues:
             break
         }
     }
 
     /// The picker of `picking` for `project`: its tracker, through
-    /// `trackers` and the store of `context`, and its recent issues.
+    /// `trackers` and the store of `context`, and its recent issues. With no
+    /// project it offers no issue, only to take the current one off.
     private static func picker(
         _ picking: MeetingsPicking, project: Project?, trackers: TrackerConnections?, in context: ModelContext,
     ) -> IssuePicker {
@@ -157,7 +162,7 @@ struct MeetingsIssueSheet: View {
         }
         return IssuePicker(
             title: picking.title, current: picking.current, earlier: project?.recentIssues() ?? [], tracker: tracker,
-            clock: ContinuousClock(),
+            clock: ContinuousClock(), offersIssues: project != nil,
         )
     }
 }
@@ -165,13 +170,14 @@ struct MeetingsIssueSheet: View {
 extension SessionColumn {
     /// An issue picker for the meetings issue of `picking` in `project`,
     /// for the panels: with the project's tracker and its recent issues.
+    /// With no project it offers no issue, as the sheet's.
     func meetingsIssuePicker(_ picking: MeetingsPicking, project: Project?) -> IssuePicker {
         let tracker = project?.trackerAccount.flatMap { account in
             trackers?.pickerTracker(for: account, scope: project?.trackerScope)
         }
         return IssuePicker(
             title: picking.title, current: picking.current, earlier: project?.recentIssues() ?? [], tracker: tracker,
-            clock: ContinuousClock(),
+            clock: ContinuousClock(), offersIssues: project != nil,
         )
     }
 }
@@ -184,9 +190,9 @@ extension SessionColumn {
         let now = Date(timeIntervalSince1970: 1_768_466_490)
         MeetingsIssueSheet(
             picking: MeetingsPicking(
-                title: "Acme team", message: IssuePickerIntro.newMonth(now, earlier: nil), projects: projects,
+                title: "Acme team", message: IssuePickerIntro.newMonth(now, nearest: nil), projects: projects,
                 project: projects.first, current: nil,
-            ) { _ in },
+            ) { _, _ in },
             trackers: .sample, context: container.mainContext,
         ) {}
     }

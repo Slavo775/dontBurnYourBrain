@@ -37,15 +37,11 @@ struct EntryForm: View {
     /// The open issue picker, shown in place of the form, or `nil`.
     @State private var picker: IssuePicker?
 
-    /// The sheet for `mode`, showing `refusal` from the start, or nothing until a change is refused.
-    init(
-        mode: Mode, context: ModelContext, fixedTime: Date?, refusal: String? = nil, onChange: @escaping () -> Void,
-    ) {
+    init(mode: Mode, context: ModelContext, fixedTime: Date?, onChange: @escaping () -> Void) {
         self.mode = mode
         self.context = context
         self.fixedTime = fixedTime
         self.onChange = onChange
-        _refusal = State(initialValue: refusal)
         let now = fixedTime ?? .now
         switch mode {
         case let .edit(entry):
@@ -262,6 +258,8 @@ extension EntryChangeError {
             )
         case .splitNotInside:
             return String(localized: "Choose a time that leaves at least a minute on each side.")
+        case .meetingWithoutNote:
+            return String(localized: "A meeting needs a note.")
         }
     }
 }

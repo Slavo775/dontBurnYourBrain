@@ -92,12 +92,15 @@ extension Countdown {
     /// Answers the question about `meeting`: a meeting takes it now, in the
     /// workspace `workspaceID`, or with none in the block's, with `issue`,
     /// its calendar's for its month, or none, see
-    /// ``TimerEngine/take(_:in:issue:at:)``. Either way it is not asked about
-    /// again. The question about time away keeps waiting.
+    /// ``TimerEngine/take(_:in:issue:note:at:)``, in one click, with its
+    /// title as shown as the note, so a blank one is "Unnamed". Either way it
+    /// is not asked about again. The question about time away keeps waiting.
     func answer(_ meeting: CalendarEvent, isMeeting: Bool, workspaceID: UUID?, issue: MeetingsIssue? = nil) {
         meetingQuestion.answer(meeting)
         guard isMeeting else { return }
-        act("take a meeting", keepsTimeAway: true) { try $0.take(meeting, in: workspaceID, issue: issue, at: $1) }
+        act("take a meeting", keepsTimeAway: true) {
+            try $0.take(meeting, in: workspaceID, issue: issue, note: meeting.title.shownName, at: $1)
+        }
     }
 
     /// Changes the entries as `answer` says about the time away that waits.
@@ -109,13 +112,17 @@ extension Countdown {
     /// Changes the entries as `answer` says about the time away that waits,
     /// which names `meeting`, whose calendar belongs to the workspace
     /// `workspaceID`, or none, and names `issue` for its month, or none.
-    /// Meeting takes it, see ``TimerEngine/settle(_:as:meeting:in:issue:at:)``.
+    /// Meeting takes it, see ``TimerEngine/settle(_:as:meeting:in:issue:note:at:)``,
+    /// in one click, with its title as shown as the note.
     func answer(
         _ answer: AwayAnswer, naming meeting: CalendarEvent, in workspaceID: UUID?, issue: MeetingsIssue? = nil,
     ) {
         guard let timeAway = away?.timeAway else { return }
         act("answer the question about time away") {
-            try $0.settle(timeAway, as: answer, meeting: meeting, in: workspaceID, issue: issue, at: $1)
+            try $0.settle(
+                timeAway, as: answer, meeting: meeting, in: workspaceID, issue: issue,
+                note: meeting.title.shownName, at: $1,
+            )
         }
     }
 }

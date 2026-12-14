@@ -80,7 +80,7 @@ struct CalendarMeetings: Hashable, Sendable {
 /// What a click that logs a meeting does first.
 public enum MeetingLogStep: Hashable, Sendable {
     /// Logs the meeting at once with this issue, or by the rules without a
-    /// calendar issue with `nil`. See ``TimerEngine/take(_:in:issue:at:)``.
+    /// calendar issue with `nil`. See ``TimerEngine/take(_:in:issue:note:at:)``.
     case log(MeetingsIssue?)
     /// Asks for the issue of the meeting's month first.
     case ask(MeetingsMonthPrompt)
@@ -237,11 +237,13 @@ public extension CalendarConnection {
     }
 }
 
-/// A calendar's issue as an entry in its workspace names it: the project,
+/// A meeting's issue as an entry in its workspace names it: the project,
 /// and the issue with the account it is linked from.
-struct MeetingsLink {
-    let project: Project
-    let issue: Issue
+public struct MeetingsLink {
+    /// The issue's project, in the meeting's workspace.
+    public let project: Project
+    /// The issue, with the title and address the project's entries know.
+    public let issue: Issue
     let account: TrackerAccount?
 }
 

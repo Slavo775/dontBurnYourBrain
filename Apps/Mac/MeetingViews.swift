@@ -199,8 +199,9 @@ struct PanelTodayList: View {
     /// The meeting steps of the panel on the store of `context`: count, and
     /// remove after the question in place of the list. A meeting ahead is
     /// never over, so it is never added here, and its menu stands in for
-    /// the keys' question. An add would ask for the month's issue on the
-    /// issue page.
+    /// the keys' question. So the panel has no form "Add as meeting", and
+    /// since nothing logs a meeting without it, an add would end after the
+    /// new-month prompt on the issue page.
     private func actions(in context: ModelContext) -> MeetingActions {
         MeetingActions(
             context: context, calendars: calendars, now: { countdown.now }, confirm: { removing = $0 },
@@ -210,6 +211,7 @@ struct PanelTodayList: View {
                     navigation.openMeetingsIssuePicker(picking, sessions: sessions)
                 }
             },
+            form: { _, _, _ in },
             onChange: { countdown.reschedule() },
         )
     }

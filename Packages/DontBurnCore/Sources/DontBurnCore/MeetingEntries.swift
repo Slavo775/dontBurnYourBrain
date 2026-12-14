@@ -3,7 +3,9 @@ import SwiftData
 
 // Meetings that become meeting entries, only when he says so: in the panel's
 // question, with "Add as meeting" in Today, or in the question about time
-// away. A meeting's title becomes the entry's note: shown, never logged.
+// away. Every meeting entry has a note, the meeting's title or what he typed
+// in its place: shown, sent as the worklog's comment once he confirmed it,
+// never logged.
 
 /// Why a meeting did not become meeting entries, or a meeting slot. Nothing
 /// changed but settling.
@@ -17,6 +19,9 @@ public enum MeetingEntryError: Error, Equatable, Sendable {
     /// The meeting has started, so it can no longer be counted toward a
     /// workspace's plan, see ``TimerEngine/count(_:for:at:)``.
     case started
+    /// The meeting's note is blank once saved, see ``Swift/String/isMeetingNote``,
+    /// and a meeting entry needs one.
+    case blankNote
 }
 
 public extension TimerEngine {
@@ -25,7 +30,7 @@ public extension TimerEngine {
     /// shorter piece of work outside the meeting joins the meeting entry,
     /// shorter work inside it stays work, and a shorter stretch with no
     /// entry stays empty. A piece after the meeting is measured once its cut
-    /// lies on a whole minute after the work's start. See ``take(_:in:issue:at:)``.
+    /// lies on a whole minute after the work's start. See ``take(_:in:issue:note:at:)``.
     internal static let shortestPieceSeconds: TimeInterval = 60
 
     /// Whether `meeting` can become meeting entries at `now`: it is over, no
@@ -69,7 +74,9 @@ public extension TimerEngine {
     /// Settles at `now`, then makes the whole of `meeting` meeting entries,
     /// in the workspace `workspaceID` names, or none, with `issue`, the issue
     /// its calendar names for its month, see
-    /// ``CalendarChoices/step(logging:in:calendar:)``, or none.
+    /// ``CalendarChoices/step(logging:in:calendar:)``, or the one he chose
+    /// in the form "Add as meeting", or none, and with `note`, or the
+    /// meeting's title with `nil`.
     ///
     /// A block's work inside its hours becomes a meeting entry inside that
     /// block, and the work before and after it stays, so the block's end does
@@ -94,13 +101,21 @@ public extension TimerEngine {
     /// ``meetingsLink(_:in:)`` finds them, and the work before and after it
     /// keeps the block's issue.
     /// Breaks, entries typed by hand and other meeting entries stay as they
-    /// are. Each entry made has the source calendar, the title as its note,
-    /// and the meeting's key, so it is never offered again.
+    /// are. Each entry made has the source calendar, the note as
+    /// ``Swift/String/savedNote`` gives it, and the meeting's key, so it is
+    /// never offered again.
     ///
-    /// Throws ``MeetingEntryError`` and changes nothing but settling when the
+    /// Throws ``MeetingEntryError/blankNote`` and changes nothing when the
+    /// note is blank, see ``Swift/String/isMeetingNote``. Throws
+    /// ``MeetingEntryError`` and changes nothing but settling when the
     /// meeting is not over at `now`, was taken, or has time with no entry and
     /// no workspace for it.
-    func take(_ meeting: CalendarEvent, in workspaceID: UUID?, issue: MeetingsIssue? = nil, at now: Date) throws {
+    func take(
+        _ meeting: CalendarEvent, in workspaceID: UUID?, issue: MeetingsIssue? = nil, note: String? = nil,
+        at now: Date,
+    ) throws {
+        let note = (note ?? meeting.title).savedNote
+        guard note.isMeetingNote else { throw MeetingEntryError.blankNote }
         try settle(at: now)
         guard meeting.end <= now else { throw MeetingEntryError.notOver }
         guard try !isTaken(meeting) else { throw MeetingEntryError.taken }
@@ -110,12 +125,13 @@ public extension TimerEngine {
         let emptyWorkspace = workspace ?? time.work.first?.block?.workspace
         guard time.empty.isEmpty || emptyWorkspace != nil else { throw MeetingEntryError.noWorkspace }
         for entry in time.work {
-            try split(entry, for: meeting, in: workspace, link: link, at: now)
+            let part = try split(entry, for: meeting, in: workspace, link: link, at: now)
+            part?.note = note
         }
         for stretch in time.empty {
             let entry = TimeEntry(
                 workspace: emptyWorkspace, start: stretch.start, end: stretch.end, kind: .meeting, source: .calendar,
-                note: meeting.title,
+                note: note,
             )
             entry.calendarEventKey = meeting.key
             context.insert(entry)
@@ -132,6 +148,36 @@ public extension TimerEngine {
     internal func isWorked(_ meeting: CalendarEvent, at now: Date) throws -> Bool {
         guard meeting.end <= now, try !isTaken(meeting) else { return false }
         return try !time(of: meeting, at: now).work.isEmpty
+    }
+
+    /// The issue the form "Add as meeting" opens with for `meeting`, added
+    /// in the workspace `workspaceID` at `now`, as an entry there names it,
+    /// or `nil` for none, so the form offers "Choose an issue…".
+    ///
+    /// It is `calendarIssue`, the one its calendar names for its month, see
+    /// ``CalendarChoices/step(logging:in:calendar:)``. Without one, or when
+    /// ``meetingsLink(_:in:)`` cannot name it, it is the issue and project
+    /// that every piece of a block's work during the meeting shares, when
+    /// each lies in a block of that workspace, and none otherwise, such as
+    /// with no work during it, with two issues or in another workspace. With
+    /// no Issue row in the form, `isShown` false, as with no tracker that
+    /// keeps time, it is the calendar's alone, which Add then passes unseen.
+    func preselectedIssue(
+        for meeting: CalendarEvent, in workspaceID: UUID?, calendarIssue: MeetingsIssue?, isShown: Bool, at now: Date,
+    ) throws -> MeetingsLink? {
+        let workspace = try workspace(withID: workspaceID)
+        if let link = try meetingsLink(calendarIssue, in: workspace) {
+            return link
+        }
+        guard isShown, let workspace else { return nil }
+        let work = try time(of: meeting, at: now).work
+        guard let project = work.first?.project, let key = work.first?.issueLink?.key,
+              work.allSatisfy({ piece in
+                  piece.block?.workspace?.id == workspace.id && piece.project?.id == project.id
+                      && piece.issueLink?.key == key
+              })
+        else { return nil }
+        return try meetingsLink(MeetingsIssue(projectID: project.id, key: key), in: workspace)
     }
 
     /// The timer's work entries in blocks that ran during `meeting` for at
@@ -171,7 +217,7 @@ public extension TimerEngine {
     }
 
     /// Makes the part of the block's work `entry` inside `meeting`'s hours a
-    /// meeting entry in its block, as ``take(_:in:issue:at:)`` says. Each cut lies
+    /// meeting entry in its block, as ``take(_:in:issue:note:at:)`` says. Each cut lies
     /// the whole number of minutes after `entry`'s start nearest the
     /// meeting's edge, a half minute rounding later, so the rows Today rounds
     /// down still add up to the entry's. A piece left before the meeting, or
@@ -179,11 +225,13 @@ public extension TimerEngine {
     /// ``shortestPieceSeconds`` becomes part of the meeting entry. The cut
     /// before running work rounds earlier when it would lie after `now`, and
     /// the cut before the meeting entry rounds earlier when the entry would
-    /// be shorter than ``shortestPieceSeconds``.
+    /// be shorter than ``shortestPieceSeconds``. Returns the meeting entry,
+    /// or `nil` when it made none.
+    @discardableResult
     private func split(
         _ entry: TimeEntry, for meeting: CalendarEvent, in workspace: Workspace?, link: MeetingsLink?, at now: Date,
-    ) throws {
-        guard let block = entry.block else { return }
+    ) throws -> TimeEntry? {
+        guard let block = entry.block else { return nil }
         let rest = entry.end
         let cut = { (time: Date, rule: FloatingPointRoundingRule) in
             entry.start.addingTimeInterval((time.timeIntervalSince(entry.start) / 60).rounded(rule) * 60)
@@ -205,7 +253,7 @@ public extension TimerEngine {
         if end.timeIntervalSince(start) < Self.shortestPieceSeconds {
             start = cut(meetingStart, .down)
         }
-        guard end > start else { return }
+        guard end > start else { return nil }
         // The work after the meeting first, so it keeps the issue the entry has now.
         if rest.map({ $0 > end }) ?? true {
             begin(.work, in: block, at: end, like: entry).end = rest
@@ -216,23 +264,23 @@ public extension TimerEngine {
         }
         part.end = end
         try mark(part, from: meeting, in: workspace, link: link, block: block)
+        return part
     }
 
     /// Makes `entry`, a part of `block`, a meeting entry made from `meeting`:
-    /// the kind meeting, the source calendar, the title as its note, and the
-    /// meeting's key. With `link`, the calendar's issue, it takes that issue,
+    /// the kind meeting, the source calendar and the meeting's key. Its note
+    /// is the caller's to set. With `link`, the calendar's issue, it takes that issue,
     /// its project and its workspace, in any block. Otherwise in `workspace`,
     /// when it is another than the block's, it has neither project nor
     /// issue, and with none or the block's, it keeps the block's workspace
     /// and project and its own issue. The one rule for
-    /// ``take(_:in:issue:at:)`` and for the answer Meeting about time away.
+    /// ``take(_:in:issue:note:at:)`` and for the answer Meeting about time away.
     internal func mark(
         _ entry: TimeEntry, from meeting: CalendarEvent, in workspace: Workspace?, link: MeetingsLink?,
         block: TimeBlock,
     ) throws {
         entry.kind = .meeting
         entry.source = .calendar
-        entry.note = meeting.title
         entry.calendarEventKey = meeting.key
         if let link {
             try give(entry, link)
