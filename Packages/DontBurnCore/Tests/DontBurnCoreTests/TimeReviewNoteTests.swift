@@ -6,7 +6,8 @@ import Testing
 // Card #177: a row that holds no worklog and no comment of his offers its
 // work entries' notes as the comment, each once, in the order of their
 // starts. What sending sends is kept as his own comment, so a later note
-// never turns a sent row changed.
+// never turns a sent row changed. Card #205: meetings give their notes too,
+// those made from the calendar included. Breaks give none.
 
 extension ReviewDesk {
     /// A finished Web shop entry from `start` to `end` minutes after nine, of
@@ -35,14 +36,14 @@ extension ReviewDesk {
     #expect(try desk.row("ACM-415").comment == "Currency fix")
 }
 
-@Test func `breaks and meetings give no notes to the offered comment`() throws {
+@Test func `meetings give their notes to the offered comment, and breaks give none`() throws {
     let desk = try ReviewDesk()
     try desk.entry(0, 30, on: issue412, note: "Review the checkout PR")
     try desk.entry(30, 45, on: issue412, kind: .break, note: "Coffee")
     try desk.entry(45, 75, on: issue412, kind: .meeting, note: "Acme design review")
 
     let row = try desk.row("ACM-412")
-    #expect(row.comment == "Review the checkout PR")
+    #expect(row.comment == "Review the checkout PR; Acme design review")
     #expect(row.time.breaks == wholeMinutes(15))
 }
 
@@ -65,19 +66,18 @@ extension ReviewDesk {
     #expect(comment.utf16.count <= TimeReview.commentLimit)
 }
 
-@Test func `an entry made from the calendar gives no note, even once changed to work`() throws {
+@Test func `an entry made from the calendar gives its note, as a meeting and once changed to work`() throws {
     let desk = try ReviewDesk()
-    let meeting = try desk.entry(0, 30, on: issue412, kind: .meeting, note: "Acme design review")
-    meeting.calendarEventKey = "acme-design-review"
-    meeting.kind = .work
+    let changed = try desk.entry(0, 30, on: issue412, kind: .meeting, note: "Acme design review")
+    changed.calendarEventKey = "acme-design-review"
+    changed.kind = .work
     try desk.entry(30, 60, on: issue412, note: "Review the checkout PR")
-    let alone = try desk.entry(60, 90, on: issue415, kind: .meeting, note: "Globex planning")
-    alone.calendarEventKey = "globex-planning"
-    alone.kind = .work
+    let meeting = try desk.entry(60, 90, on: issue415, kind: .meeting, note: "Globex planning")
+    meeting.calendarEventKey = "globex-planning"
     try desk.context.save()
 
-    #expect(try desk.row("ACM-412").comment == "Review the checkout PR")
-    #expect(try desk.row("ACM-415").comment == "")
+    #expect(try desk.row("ACM-412").comment == "Acme design review; Review the checkout PR")
+    #expect(try desk.row("ACM-415").comment == "Globex planning")
 }
 
 @Test func `his own comment wins over the notes`() throws {
