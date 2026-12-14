@@ -305,8 +305,8 @@ struct MainWindowView: View {
         // issues, or keep the count until a save or a reading, if the sidebar ever shows in a profile.
         // A failed read shows no count, and Proposed logs why once it shows.
         return (try? ProposedMeetings(
-            meetingDays, log: sessions.agentTime, in: context, now: fixedTime ?? .now, calendar: .current,
-            keepsTime: { trackers?.keepsTime($0) == true },
+            meetingDays, choices: calendars?.choices ?? CalendarChoices([]), log: sessions.agentTime, in: context,
+            now: fixedTime ?? .now, calendar: .current, keepsTime: { trackers?.keepsTime($0) == true },
         ))?.meetings.count ?? 0
     }
 

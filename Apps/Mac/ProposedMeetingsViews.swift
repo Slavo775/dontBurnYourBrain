@@ -37,13 +37,15 @@ extension ProposedView {
         }
     }
 
-    /// The days with meetings offered at `now`, or none once the reason they
-    /// could not be read is logged.
+    /// The days with meetings offered at `now`, each with the issue its
+    /// calendar names as the choices stand, so a change in Settings or the
+    /// new-month prompt shows at once, or none once the reason they could
+    /// not be read is logged.
     func meetings(at now: Date) -> [ProposedMeetings.Day] {
         do {
             return try ProposedMeetings(
-                meetingDays, log: monitor.agentTime, in: context, now: now, calendar: .current,
-                keepsTime: { trackers?.keepsTime($0) == true },
+                meetingDays, choices: calendars?.choices ?? CalendarChoices([]), log: monitor.agentTime,
+                in: context, now: now, calendar: .current, keepsTime: { trackers?.keepsTime($0) == true },
             ).days
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")

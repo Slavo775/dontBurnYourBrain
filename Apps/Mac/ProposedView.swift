@@ -59,6 +59,8 @@ struct ProposedView: View {
     let onChange: () -> Void
 
     @Environment(\.trackers) var trackers
+    /// Whose choices name each meeting's issue, or `nil` without a calendar.
+    @Environment(CalendarConnection.self) var calendars: CalendarConnection?
     /// The latest save of the store, so an accepted proposal or meeting leaves at once.
     @State private var savedAt = Date.now
 

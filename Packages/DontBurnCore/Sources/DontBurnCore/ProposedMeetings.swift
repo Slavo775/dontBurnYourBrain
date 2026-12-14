@@ -59,12 +59,13 @@ public struct ProposedMeetings {
     /// The meetings of `days` offered at `now`, read from `context`, without
     /// those `log` holds as dismissed, see ``AgentTimeLog/dismissedMeetings``.
     /// A day outside the window at `now` in `calendar` is left out.
-    /// `keepsTime` tells whether an account's tracker keeps time, as its
-    /// adapter's ``TrackerCapability/keepTime`` says, so the issue is the one
-    /// the form opens with.
+    /// Each issue is the one the form opens with: the calendar's, as
+    /// `choices` name it now, such as ``CalendarConnection/choices``, rather
+    /// than as the days were read, and `keepsTime` tells whether an account's
+    /// tracker keeps time, as its adapter's ``TrackerCapability/keepTime`` says.
     public init(
-        _ days: [MeetingDay], log: AgentTimeLog, in context: ModelContext, now: Date, calendar: Calendar,
-        keepsTime: (TrackerAccount) -> Bool,
+        _ days: [MeetingDay], choices: CalendarChoices, log: AgentTimeLog, in context: ModelContext, now: Date,
+        calendar: Calendar, keepsTime: (TrackerAccount) -> Bool,
     ) throws {
         let window = Self.window(at: now, calendar: calendar)
         let engine = TimerEngine(context: context)
@@ -82,7 +83,7 @@ public struct ProposedMeetings {
                 try meetings.append(Meeting(
                     offer: offer, day: day.bounds.start,
                     issue: engine.preselectedIssue(
-                        for: offer, choices: day.choices, calendar: calendar, keepsTime: keepsTime, at: now,
+                        for: offer, choices: choices, calendar: calendar, keepsTime: keepsTime, at: now,
                     ),
                 ))
             }
