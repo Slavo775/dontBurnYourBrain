@@ -43,7 +43,7 @@ public extension DayPlanner {
     /// cut out, as ``insert(_:on:now:)`` cuts: the original's record keeps the
     /// first part, a copy takes each later one, and a part shorter than
     /// ``step`` is dropped. When no part is left, the original's record is
-    /// hidden, see ``TimeBlockState/hidden``. Each part remembers the
+    /// hidden, see ``TimeBlockState/hidden``, and never deleted. Each part remembers the
     /// original's identifier, start and length, and the meetings. Only a
     /// block or break that has not started and ends after `now` starts
     /// making room, and never the running block, a meeting slot, a block
@@ -51,7 +51,8 @@ public extension DayPlanner {
     /// item.
     ///
     /// The parts are always made again from the original, so a meeting that
-    /// went gives its time back, the dropped parts too, a moved one gives
+    /// went gives its time back, the dropped parts too, and all of an
+    /// original shorter than ``step``, with no drop, a moved one gives
     /// back first and takes room at its new time, and running it twice
     /// changes nothing the second time. Parts that started stay as they are:
     /// those after the last of them make room from its planned end, and those
@@ -224,9 +225,15 @@ private extension DayPlanner {
         let others = (plan.blocks + plan.breaks).filter { !own.contains($0.id) }.map(\.plannedInterval)
         let least = TimeInterval(Self.step * 60)
         let keys = Set(cutting.map(\.key))
+        let stretches = DayPlan.stretches(of: region, outside: cutting.map(\.span) + others)
+        // A part under a step is dropped only while a meeting takes time. Once none does, all
+        // of it comes back, its whole time even when another item now lies over all of it.
+        let parts = cutting.isEmpty
+            ? (stretches.isEmpty && region.duration > 0 ? [region] : stretches)
+            : stretches.filter { $0.duration >= least }
         return RoomLayout(
             cutting: cutting,
-            parts: DayPlan.stretches(of: region, outside: cutting.map(\.span) + others).filter { $0.duration >= least },
+            parts: parts,
             managed: group.parts.filter { $0.isHidden || ($0.isPlanned && $0.plannedStart >= floor) }
                 .sorted(by: group.comesFirst),
             forgetting: group.parts.filter { $0.isPlanned && $0.plannedStart < floor },
@@ -254,9 +261,11 @@ private extension DayPlanner {
             after.append(record)
         }
         for record in layout.managed.dropFirst(layout.parts.count) {
-            // The original's record waits hidden to come back, while it remembers what took its time.
-            if record.id == group.id, layout.memory != nil {
-                changed = record.take(group.interval, state: .hidden, memory: layout.memory) || changed
+            // The original's record is never deleted: it waits hidden while it remembers what took
+            // its time, and is planned at its own time once nothing does.
+            if record.id == group.id {
+                let state: TimeBlockState = layout.memory == nil ? .planned : .hidden
+                changed = record.take(group.interval, state: state, memory: layout.memory) || changed
                 after.append(record)
             } else {
                 context.delete(record)
