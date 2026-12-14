@@ -86,7 +86,7 @@ Must = needed for the app to be worth opening daily. Should = planned, later pha
 - The List view's meeting rows offer the same steps, on any day, by button, context menu, VoiceOver action, Return and Delete. A counted meeting shows its workspace and "counted" there. See [design.md](design.md#meetings-on-any-day).
 - A moved meeting keeps its slot by key. A removed meeting or a calendar that stops counting leaves a slot that counts nothing and stays stored. Duplicate slots from two Macs merge into one count.
 - When a time away overlaps a counted meeting that is not taken, the question names it and lists Meeting first. Answering Meeting takes that meeting.
-- The entry's note is the meeting's title. It is stored and synced, and never logged or sent to a tracker.
+- The entry's note is the meeting's title. It is stored and synced, and never logged. It goes to a tracker only as the note the user confirmed in Time review's comment. Since card #205 a meeting note is required, see [design.md](design.md#meetings-on-any-day).
 - The entry's workspace is the workspace of the meeting's calendar, with no project or issue. In a block of that workspace, or for a calendar with no workspace, it keeps the block's workspace, project and issue. In Today, a calendar with no workspace asks which workspace.
 - Known limits: the panel's Meeting answer also takes the meeting's empty time before the block. Answering Meeting to time away takes the whole meeting, so the rest of it is no longer offered.
 - Free time and "free until" are worked out inside a working day whose start and end are given. The app keeps the day's working hours since card #133, and each workspace may have its own since card #146, see [design.md](design.md#today-plan-the-whole-day)
