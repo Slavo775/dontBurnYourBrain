@@ -267,9 +267,9 @@ func `a Trello account at an address that would send the token in the clear has 
 
 // MARK: - The kinds
 
-@Test func `each kind names itself, and only Jira's scopes are known by their ids`() {
-    #expect(TrackerKind.allCases.map(\.name) == ["Jira", "Trello"])
-    #expect(TrackerKind.allCases.map(\.hasReadableScopeIDs) == [true, false])
+@Test func `a kind with accounts is named by its brand, own tasks by none, and only Jira's scope ids are known`() {
+    #expect(TrackerKind.allCases.map(\.name) == ["Jira", "Trello", ""])
+    #expect(TrackerKind.allCases.map(\.hasReadableScopeIDs) == [true, false, false])
 }
 
 // MARK: - The sample trackers
@@ -292,7 +292,7 @@ func `a Trello account at an address that would send the token in the clear has 
     let tracker = SampleData.tracker(for: .jira)
 
     try await tracker.checkSignIn()
-    #expect(tracker.capabilities == Set(TrackerCapability.allCases))
+    #expect(tracker.capabilities == [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes])
     #expect(try await tracker.scopes() == SampleData.trackerScopes)
     #expect(try await tracker.myIssues() == SampleData.issues)
 }

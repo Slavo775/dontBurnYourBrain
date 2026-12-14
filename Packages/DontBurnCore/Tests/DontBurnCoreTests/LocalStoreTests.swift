@@ -166,11 +166,11 @@ private func pathAttributes(in schema: Schema) -> [String] {
     #expect(!ModelStore.schema.entities.contains { $0.name == "ProjectFolder" })
 }
 
-@Test func `the synced project keeps only its name, order, two switches and tracker scope`() throws {
+@Test func `the synced project keeps only its name, order, three switches and tracker scope`() throws {
     let project = try #require(ModelStore.schema.entities.first { $0.name == "Project" })
 
     #expect(Set(project.attributes.map(\.name)) == [
-        "id", "name", "sortOrder", "isArchived", "isTimeTracked", "trackerScope",
+        "id", "name", "sortOrder", "isArchived", "isTimeTracked", "trackerScope", "usesOwnTasks",
     ])
 }
 
@@ -270,7 +270,8 @@ private func meetingAttributes(in schema: Schema) -> [String] {
 }
 
 @Test func `no attribute of either store could hold a meeting's title or attendees`() {
-    // The one title the synced store keeps is a linked issue's, from its tracker.
+    // The two titles the synced store keeps are a linked issue's, from its
+    // tracker, and an own task's, which the user typed for it.
     // The three event attributes hold only an event's key: EventKit's identifier
     // and the occurrence's original start. One links a meeting entry to the
     // event it was made from, so the meeting counts as taken. One links a
@@ -281,8 +282,8 @@ private func meetingAttributes(in schema: Schema) -> [String] {
     // keeps is its note, as the owner chose, and slots, parts and time off
     // keep none.
     #expect(meetingAttributes(in: ModelStore.schema).sorted() == [
-        "IssueLink.title", "TimeBlock.calendarEventKey", "TimeBlock.roomMeetingKeys", "TimeEntry.calendarEventKey",
-        "TimeOff.calendarEventKey",
+        "IssueLink.title", "OwnTask.title", "TimeBlock.calendarEventKey", "TimeBlock.roomMeetingKeys",
+        "TimeEntry.calendarEventKey", "TimeOff.calendarEventKey",
     ])
     // The local store's three meetings fields say where a calendar's meetings
     // are logged: a mode, a project's identifier and an issue's key. None holds

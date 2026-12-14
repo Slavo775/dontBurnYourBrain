@@ -36,7 +36,7 @@ func `an issue keeps an https or http address in any case`(address: String) thro
 }
 
 @Test func `the stored tracker kinds keep their names`() {
-    #expect(TrackerKind.allCases.map(\.rawValue) == ["jira", "trello"])
+    #expect(TrackerKind.allCases.map(\.rawValue) == ["jira", "trello", "ownTasks"])
 }
 
 // MARK: - The sample tracker
