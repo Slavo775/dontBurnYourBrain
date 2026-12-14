@@ -205,6 +205,43 @@ func `a change by hand to a part makes every part forget, and the meeting going 
     #expect(changed.first == "Acme 10:00+30")
 }
 
+@MainActor
+@Test func `a change in a break part's form makes every part forget, so nothing joins back later`() throws {
+    let desk = try Desk()
+    let lunch = try desk.planBreak(monday(12), 60)
+    let meeting = roomMeeting("K", monday(12, 15), monday(12, 30))
+    try desk.makeRoom([meeting])
+    let part = try #require(try desk.dayPlan(desk.day(), at: morning).breaks.last)
+    var draft = PlanDraft(part)
+    draft.name = "Walk"
+
+    try desk.planner.change(part, to: draft, on: desk.roomDay([meeting]), now: morning)
+    try desk.makeRoom([])
+
+    #expect(lunch.roomOriginalID == nil)
+    #expect(part.note == "Walk")
+    #expect(try desk.roomLines() == ["Break 12:00+15", "Break 12:30+30"])
+}
+
+@MainActor
+@Test func `an insert into a part forgets every part, and so does its undo`() throws {
+    let desk = try Desk()
+    try desk.plan(desk.acme, monday(10), 120)
+    let meeting = roomMeeting("K", monday(10, 30), monday(11))
+    try desk.makeRoom([meeting])
+    let copy = try #require(try desk.dayPlan(desk.day(), at: morning).blocks.last)
+    var draft = PlanDraft(copy)
+    draft.workspace = desk.personal
+    draft.start = monday(11, 15)
+    draft.minutes = 15
+    let insertion = try desk.planner.insert(draft, on: desk.roomDay([meeting]), now: morning)
+
+    try desk.planner.undo(insertion, now: morning)
+    try desk.makeRoom([])
+
+    #expect(try desk.roomLines() == ["Acme 10:00+30", "Acme 11:00+60"])
+}
+
 // MARK: - Two Macs
 
 @MainActor
