@@ -445,6 +445,9 @@
     "%@. Press Return again to start anyway." : {
 
     },
+    "%@. Undo" : {
+
+    },
     "%@. Work, %@. Breaks, %@. Total, %@." : {
       "localizations" : {
         "en" : {
@@ -2014,6 +2017,34 @@
 
     },
     "Plan %@" : {
+
+    },
+    "Plan adjusted for %lld meetings" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Plan adjusted for %lld meeting"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Plan adjusted for %lld meetings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Plan adjusted for a meeting" : {
+
+    },
+    "Plan adjusted for a meeting %@" : {
 
     },
     "Plan against what happened" : {

@@ -31,8 +31,8 @@ public enum DayPlanError: Error, Equatable, Sendable {
     case breakNotPlanned
     /// A block was asked for with no workspace to plan it in.
     case noWorkspace
-    /// An insert cannot be undone: what it left changed since, see
-    /// ``DayPlanner/undo(_:now:)``.
+    /// An insert, or an adjustment for meetings, cannot be undone: what it
+    /// left changed since, see ``DayPlanner/undo(_:now:)`` and ``DayPlanner/undo(_:)``.
     case insertChanged
 }
 
@@ -48,7 +48,9 @@ public enum DayPlanError: Error, Equatable, Sendable {
 /// lies inside the day it is planned on, which the ``MeetingDay`` given names.
 /// Working hours limit none of it: an item may lie outside them. Touching
 /// is not overlapping. Every change reads the store again at the moment it is
-/// given, refuses before changing anything, and saves the context. Nothing
+/// given, refuses before changing anything, and saves the context. A change
+/// by hand to a part that meetings made of a block or break makes every part
+/// of it forget, see ``makeRoom(for:now:)``, so nothing joins back later. Nothing
 /// here starts a block: ``TimerEngine/start(planned:at:)`` does, when the user
 /// asks, or as ``AutoStart`` says.
 public struct DayPlanner {
@@ -147,6 +149,7 @@ public struct DayPlanner {
             start, minutes: block.plannedMinutes, on: day, now: now, ignoring: block.persistentModelID,
             isBreak: block.kind == .break,
         )
+        try forgetRoom(of: block)
         block.plannedStart = start
         try context.save()
     }
@@ -164,6 +167,7 @@ public struct DayPlanner {
             block.plannedStart, minutes: minutes, on: day, now: now, ignoring: block.persistentModelID,
             isBreak: block.kind == .break, keepsStart: true,
         )
+        try forgetRoom(of: block)
         block.plannedMinutes = minutes
         try context.save()
     }
@@ -192,6 +196,7 @@ public struct DayPlanner {
             draft.start, minutes: draft.minutes, on: day, now: now, ignoring: block.persistentModelID,
             keepsStart: keepsStart,
         )
+        try forgetRoom(of: block)
         block.workspace = draft.workspace
         try block.assign(project)
         if relinks {
@@ -212,7 +217,9 @@ public struct DayPlanner {
     /// longer, and ``DayPlanError/breakNotPlanned`` for a break already
     /// removed. A break with nothing running that the removed break started goes on.
     public func remove(_ block: TimeBlock) throws {
-        try context.delete(Self.onPlan(block, in: context))
+        let block = try Self.onPlan(block, in: context)
+        try forgetRoom(of: block)
+        context.delete(block)
         try context.save()
     }
 

@@ -7,7 +7,7 @@ import SwiftData
 // ``TimeBlock``. Version 1's sync rules hold, and every name is permanent
 // once sync is live.
 
-/// The fourteenth version of the data model, the current one.
+/// The fourteenth version of the data model, a step on the way to version 15.
 public enum SchemaV14 {
     /// The version number of this schema.
     public static let versionIdentifier = Schema.Version(14, 0, 0)
@@ -237,21 +237,3 @@ public enum SchemaV14 {
         }
     }
 }
-
-// The names the rest of the package and the app use for the models of
-// version 14, the current one.
-
-/// A separate area of work. See ``SchemaV14/Workspace``.
-public typealias Workspace = SchemaV14.Workspace
-/// A piece of work inside a workspace. See ``SchemaV14/Project``.
-public typealias Project = SchemaV14.Project
-/// One item on the day plan, a workspace's block, a break or a meeting slot. See ``SchemaV14/TimeBlock``.
-public typealias TimeBlock = SchemaV14.TimeBlock
-/// One real interval of tracked time. See ``SchemaV14/TimeEntry``.
-public typealias TimeEntry = SchemaV14.TimeEntry
-/// A rhythm of focus intervals and breaks. See ``SchemaV14/FocusPreset``.
-public typealias FocusPreset = SchemaV14.FocusPreset
-/// One account in an issue tracker. See ``SchemaV14/TrackerAccount``.
-public typealias TrackerAccount = SchemaV14.TrackerAccount
-/// A block's or an entry's link to one issue. See ``SchemaV14/IssueLink``.
-public typealias IssueLink = SchemaV14.IssueLink

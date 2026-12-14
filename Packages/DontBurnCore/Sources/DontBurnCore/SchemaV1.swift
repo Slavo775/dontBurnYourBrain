@@ -224,6 +224,12 @@ public enum TimeBlockState: String, CaseIterable, Sendable {
     case done
     /// Dropped without being finished.
     case cancelled
+    /// Not started, but meetings took all of its time, so no reader of the
+    /// plan shows it. It comes back with the time it remembers once they go,
+    /// see ``DayPlanner/makeRoom(for:now:)``. Since version 15. A build that
+    /// does not know it reads it as planned through `state`, but its stored
+    /// value never matches a planned block.
+    case hidden
 }
 
 /// What a time entry was spent on.

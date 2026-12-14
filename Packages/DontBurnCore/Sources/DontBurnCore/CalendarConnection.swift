@@ -160,16 +160,27 @@ public final class CalendarConnection {
     /// not allowed, or no listed calendar counts. Everything about meetings
     /// is left out of the interface while it is `nil`.
     public private(set) var today: MeetingDay?
-    /// How many times the calendars were read, or the meetings he is not
-    /// going to changed, so a view that reads another day with
-    /// ``days(in:calendar:)`` can read it again after each change.
-    public private(set) var readings = 0
+    /// How many times the calendars were read, the meetings he is not
+    /// going to changed, or an adjustment of the plan was undone, so a view
+    /// that reads another day with ``days(in:calendar:)``, or the plan, can
+    /// read it again after each change.
+    public internal(set) var readings = 0
+    /// The latest time meetings took from the plan, see
+    /// ``DayPlanner/makeRoom(for:now:)``, which its line tells of and Undo
+    /// puts back, or `nil`. Kept in memory only, so a quit drops it and the
+    /// plan stays as it is. A newer one replaces it, and an undo drops it,
+    /// as a reading does once the plan changed so it can no longer be undone.
+    public internal(set) var planAdjustment: RoomAdjustment?
 
     @ObservationIgnored private let permission: any CalendarPermission
-    @ObservationIgnored private let reader: any CalendarReading
+    @ObservationIgnored let reader: any CalendarReading
     @ObservationIgnored let context: ModelContext
-    @ObservationIgnored private let clock: (calendar: Calendar, now: () -> Date)?
-    @ObservationIgnored private let synced: ModelContext?
+    @ObservationIgnored let clock: (calendar: Calendar, now: () -> Date)?
+    @ObservationIgnored let synced: ModelContext?
+    /// The days from today to the last planned one and their events, as
+    /// the last reading gave them, so a "Not going" mark makes room again
+    /// without reading, or `nil` until a reading for the plan.
+    @ObservationIgnored var planEvents: (interval: DateInterval, events: [CalendarEvent])?
 
     /// The calendars of `reader`, read while `permission` allows, with the
     /// choices and the "Not going" marks kept in `context`, a context of the
@@ -192,7 +203,9 @@ public final class CalendarConnection {
     }
 
     /// Reads the permission and, while it is allowed, the calendars, the
-    /// choices and today's meetings again. Asks nothing.
+    /// choices and today's meetings again, then the meetings of the days
+    /// from today to the last planned one, and makes room in the plan for
+    /// them, see ``DayPlanner/makeRoom(for:now:)``. Asks nothing.
     public func reload() async throws {
         defer { readings += 1 }
         access = permission.access()
@@ -208,6 +221,7 @@ public final class CalendarConnection {
         groups = CalendarGroup.grouping(calendars, choices: kept)
         choices = try CalendarChoices(kept, months: context.fetch(FetchDescriptor<MeetingsMonth>()))
         today = try await meetingsToday()
+        try await readPlanDays()
     }
 
     /// Reads as ``reload()`` does, asks the accounts once to fetch afresh
@@ -261,7 +275,7 @@ public final class CalendarConnection {
 
     /// The "Not going" marks that name any of `events`, each tracked one
     /// read from the synced store, see ``MeetingSkips``.
-    private func skips(of events: [CalendarEvent]) throws -> MeetingSkips {
+    func skips(of events: [CalendarEvent]) throws -> MeetingSkips {
         try MeetingSkips(marksIn: context, for: events, trackedIn: synced)
     }
 
@@ -276,9 +290,10 @@ public final class CalendarConnection {
 
     /// Sets the meetings he is not going to apart again in ``today``, from
     /// the marks and the tracked meetings as they stand, without reading the
-    /// calendars, and counts it as a reading, so the other days shown are
-    /// read again. Call it after a mark changed, or after a meeting stopped
-    /// being tracked, which a series mark then skips.
+    /// calendars, makes room in the plan again, see ``DayPlanner/makeRoom(for:now:)``, and
+    /// counts it as a reading, so the other days shown are read again. Call
+    /// it after a mark changed, or after a meeting stopped being tracked,
+    /// which a series mark then skips.
     public func reskip() throws {
         defer { readings += 1 }
         guard let today else { return }
@@ -286,6 +301,7 @@ public final class CalendarConnection {
         self.today = try MeetingDay(
             today.bounds.start, in: today.calendar, events: events, choices: today.choices, skips: skips(of: events),
         )
+        try makeRoom()
     }
 
     /// The days of `interval` in `calendar`, from midnight to midnight, each

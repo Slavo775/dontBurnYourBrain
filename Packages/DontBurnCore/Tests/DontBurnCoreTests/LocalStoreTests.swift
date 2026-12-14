@@ -275,11 +275,14 @@ private func meetingAttributes(in schema: Schema) -> [String] {
     // and the occurrence's original start. One links a meeting entry to the
     // event it was made from, so the meeting counts as taken. One links a
     // meeting slot to the meeting it counts for a workspace. The last links
-    // a "worked anyway" mark to its Out of office entry. None holds a title
-    // or attendee: the only title a meeting entry keeps is its note, as the
-    // owner chose, and slots and time off keep none.
+    // a "worked anyway" mark to its Out of office entry. A block's room
+    // meetings are the keys of the meetings that made room in it, one per
+    // line. None holds a title or attendee: the only title a meeting entry
+    // keeps is its note, as the owner chose, and slots, parts and time off
+    // keep none.
     #expect(meetingAttributes(in: ModelStore.schema).sorted() == [
-        "IssueLink.title", "TimeBlock.calendarEventKey", "TimeEntry.calendarEventKey", "TimeOff.calendarEventKey",
+        "IssueLink.title", "TimeBlock.calendarEventKey", "TimeBlock.roomMeetingKeys", "TimeEntry.calendarEventKey",
+        "TimeOff.calendarEventKey",
     ])
     // The local store's three meetings fields say where a calendar's meetings
     // are logged: a mode, a project's identifier and an issue's key. None holds

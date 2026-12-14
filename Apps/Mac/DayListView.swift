@@ -44,6 +44,7 @@ struct DayListView: View {
     let onPlan: () -> Void
 
     @Environment(Countdown.self) private var countdown: Countdown?
+    @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     @Environment(\.meetingActions) private var meetingActions
     /// The shown day's review, which marks an entry "logged" and offers "Log to KEY…".
     @Environment(\.dayReview) var dayReview
@@ -146,7 +147,11 @@ struct DayListView: View {
         .onAppear { isFocused = true }
         // As on the timeline: one line at the bottom, until the next change or day.
         .overlay(alignment: .bottom) {
-            if let refusal {
+            if planning != nil {
+                PlanLine(refusal: refusal, now: now) {
+                    act { _, _ in try calendars?.undoPlanAdjustment() }
+                }
+            } else if let refusal {
                 PlanRefusalLine(reason: refusal)
             }
         }

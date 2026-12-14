@@ -52,9 +52,7 @@ struct TimerPart: View {
 
     var body: some View {
         if section == .top, navigation.page == .main {
-            if let started = countdown.undoableStart {
-                PlanStartLine(start: started.start, end: started.end) { countdown.undoPlanStart() }
-            }
+            PlanUndoLines(countdown: countdown)
             if let away = countdown.away?.timeAway {
                 // At the top, where he looks first when he opens the panel.
                 AwayQuestionView(away: away, countdown: countdown, navigation: navigation, sessions: sessions)

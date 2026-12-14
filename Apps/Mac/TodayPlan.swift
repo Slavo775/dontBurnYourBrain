@@ -90,7 +90,8 @@ struct TimelinePlan {
 
 /// Today's timeline with the plan of the shown day, and the summary beside
 /// it, or below it while the window is narrow. A refused change shows its
-/// reason in one line under the timeline, and VoiceOver reads it out.
+/// reason in one line under the timeline, and VoiceOver reads it out, and
+/// the time meetings took from the plan shows there otherwise, with Undo.
 struct TodayPlan: View {
     let timeline: DayTimeline
     let planning: PlanningDay
@@ -101,6 +102,7 @@ struct TodayPlan: View {
     let onPlan: () -> Void
 
     @Environment(Countdown.self) private var countdown: Countdown?
+    @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     @Environment(\.meetingActions) private var meetingActions
     /// The window's, where ⌘Z, Edit ▸ Undo, finds an insert to undo.
     @Environment(\.undoManager) private var undoManager
@@ -136,8 +138,8 @@ struct TodayPlan: View {
                     isFocused = true
                 }
                 .overlay(alignment: .bottom) {
-                    if let refusal {
-                        PlanRefusalLine(reason: refusal)
+                    PlanLine(refusal: refusal, now: now) {
+                        act { _, _ in try calendars?.undoPlanAdjustment() }
                     }
                 }
             if let summary {
