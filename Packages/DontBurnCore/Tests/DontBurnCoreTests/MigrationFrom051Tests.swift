@@ -171,7 +171,7 @@ private struct Version14Copy {
 
 /// Every record in `context`, one line each with every field version 14
 /// keeps, its relationships by identifier, sorted.
-private func recordLines(_ context: ModelContext) throws -> [String] {
+func storeRecordLines(_ context: ModelContext) throws -> [String] {
     let accounts = try context.fetch(FetchDescriptor<TrackerAccount>()).map {
         "account \($0.id) \($0.kindRaw) \($0.baseAddress) \($0.displayName) \($0.keychainItemID)"
     }
@@ -205,7 +205,7 @@ private func recordLines(_ context: ModelContext) throws -> [String] {
     return try (accounts + presets + workspaces + projects + blocks + entries + otherRecordLines(context)).sorted()
 }
 
-/// The records of ``recordLines(_:)`` but the accounts, presets, workspaces,
+/// The records of ``storeRecordLines(_:)`` but the accounts, presets, workspaces,
 /// projects, blocks and entries.
 private func otherRecordLines(_ context: ModelContext) throws -> [String] {
     let links = try context.fetch(FetchDescriptor<IssueLink>()).map {
@@ -238,7 +238,7 @@ private let countedWeekly = calendarEvent("Acme weekly", tuesday(17), tuesday(17
 /// What the readers show at `now`: yesterday's totals, today's plan with
 /// its breaks, the running block and the slot of ``countedWeekly``, and
 /// Time review's rows of the sample's review day, two days before.
-private func shownLines(_ context: ModelContext, now: Date) throws -> [String] {
+func shownLines(_ context: ModelContext, now: Date) throws -> [String] {
     let yesterday = try DayLog(
         day: DayLog.day(before: now, calendar: prague), in: context, now: now, calendar: prague,
     )
@@ -295,7 +295,7 @@ private func sample051(now: Date) throws -> ModelContext {
 
 /// Writes ``sample051(now:)`` into `folder` as 0.5.1 does, a store of
 /// version 14 by its own plan, and returns what the sample holds and shows.
-private func write051Store(in folder: URL, now: Date) throws -> (records: [String], shown: [String]) {
+func write051Store(in folder: URL, now: Date) throws -> (records: [String], shown: [String]) {
     let sample = try sample051(now: now)
     let schema = Schema(versionedSchema: SchemaV14.self)
     let configuration = ModelConfiguration(
@@ -310,7 +310,7 @@ private func write051Store(in folder: URL, now: Date) throws -> (records: [Strin
     try copy.copyBlocks()
     try copy.copyEntriesAndProposals()
     try released.save()
-    return try (recordLines(sample), shownLines(sample, now: now))
+    return try (storeRecordLines(sample), shownLines(sample, now: now))
 }
 
 @Test func `a 0.5.1 store with every model and its data opens in the current version twice with each record intact`(
@@ -337,7 +337,7 @@ private func write051Store(in folder: URL, now: Date) throws -> (records: [Strin
 
         for _ in 1 ... 2 {
             let context = try ModelContext(ModelStore.onDisk(in: folder.url))
-            #expect(try recordLines(context) == written.records)
+            #expect(try storeRecordLines(context) == written.records)
             #expect(try shownLines(context, now: now) == written.shown)
             let all = try context.fetch(FetchDescriptor<TimeBlock>())
             #expect(all.count == written.records.count { $0.hasPrefix("block ") })
