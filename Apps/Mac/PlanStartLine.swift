@@ -4,11 +4,10 @@ import SwiftUI
 /// A line at the top of the panel's main page about what the plan did by
 /// itself, with Undo: a block it started, for 5 minutes from its start, or
 /// the time meetings took from it, until the first of them starts. A quiet
-/// outlined row, as an answer of the question about time away is, and a
-/// line parts it from what follows, as the question's does. Two short lines
-/// inside it, so both times stay whole in a 12-hour clock too. It takes
+/// outlined row, as an answer of the question about time away is. Two short
+/// lines inside it, so both times stay whole in a 12-hour clock too. It takes
 /// clicks only and no key, so every key of the panel keeps its meaning, and
-/// VoiceOver reads it as one button.
+/// VoiceOver reads it as one button. ``PlanUndoLines`` draws the line under it.
 struct PlanStartLine: View {
     /// What the plan did.
     let title: Text
@@ -41,10 +40,6 @@ struct PlanStartLine: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
-        .padding(.bottom, 16)
-        .overlay(alignment: .bottom) {
-            Color.line.frame(height: 1)
-        }
     }
 }
 
@@ -79,23 +74,35 @@ extension PlanStartLine {
 /// the block it started while that can be undone, then the time meetings
 /// took from it while that line shows at the countdown's moment, see
 /// ``RoomAdjustment/isShown(at:)``. When Undo of that is refused, a
-/// notification says why.
+/// notification says why. Both together sit 8 pt apart, as the panel's rows
+/// do, over one line that parts them from what follows, as the question's
+/// line does, so the pinned top stays short under the panel's cap.
 struct PlanUndoLines: View {
     let countdown: Countdown
 
     var body: some View {
-        if let started = countdown.undoableStart {
-            PlanStartLine(start: started.start, end: started.end) { countdown.undoPlanStart() }
-        }
-        if let calendars = countdown.calendars, let adjustment = calendars.planAdjustment {
-            if adjustment.isShown(at: countdown.now) {
-                PlanStartLine(adjustment: adjustment) {
-                    do {
-                        try calendars.undoPlanAdjustment()
-                    } catch {
-                        countdown.alerts?.notifyNothingUndone(planRefusal(error))
+        let started = countdown.undoableStart
+        let calendars = countdown.calendars
+        let adjustment = calendars?.planAdjustment.flatMap { $0.isShown(at: countdown.now) ? $0 : nil }
+        // One part of the pinned top, or none, so no empty part takes the top's spacing.
+        if started != nil || adjustment != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                if let started {
+                    PlanStartLine(start: started.start, end: started.end) { countdown.undoPlanStart() }
+                }
+                if let calendars, let adjustment {
+                    PlanStartLine(adjustment: adjustment) {
+                        do {
+                            try calendars.undoPlanAdjustment()
+                        } catch {
+                            countdown.alerts?.notifyNothingUndone(planRefusal(error))
+                        }
                     }
                 }
+            }
+            .padding(.bottom, 16)
+            .overlay(alignment: .bottom) {
+                Color.line.frame(height: 1)
             }
         }
     }

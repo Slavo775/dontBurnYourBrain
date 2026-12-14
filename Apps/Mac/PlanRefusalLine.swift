@@ -3,13 +3,28 @@ import SwiftUI
 
 /// Why the plan refused a change, or what it changed by itself with Undo, in
 /// one line on a capsule at the bottom of Today's timeline or list, or what
-/// of the day could not be read, at the top of its list of entries alone.
+/// of the day could not be read, at the top of its list of entries alone. A
+/// change is no error, so it has a muted calendar where a refusal has the red
+/// warning, and its Undo is drawn as the panel's row draws it, in semibold
+/// ink, and VoiceOver reads the line and Undo as one button, as there.
 struct PlanRefusalLine: View {
     let reason: String
     /// Undoes what the line tells of, or `nil` for a refusal, which has none.
     var undo: (() -> Void)?
 
     var body: some View {
+        if let undo {
+            capsule
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("\(reason). Undo"))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(.default, undo)
+        } else {
+            capsule
+        }
+    }
+
+    private var capsule: some View {
         HStack(spacing: 10) {
             Label {
                 Text(verbatim: reason)
@@ -23,9 +38,14 @@ struct PlanRefusalLine: View {
                 }
             }
             .lineLimit(1)
+            // Over the narrowest timeline, a little smaller rather than cut, so a 12-hour clock's times stay whole.
+            .minimumScaleFactor(undo == nil ? 1 : 0.9)
             if let undo {
-                Button("Undo", action: undo)
-                    .buttonStyle(.link)
+                Button(action: undo) {
+                    Text("Undo")
+                        .fontWeight(.semibold)
+                }
+                .buttonStyle(.plain)
             }
         }
         .font(.system(size: 12.5))
@@ -71,6 +91,11 @@ struct PlanLine: View {
 
 #Preview("Plan line") {
     PlanLine(refusal: DayPlanError.insertChanged.sentence, now: Date(timeIntervalSince1970: 1_768_466_490)) {}
+        .padding(20)
+}
+
+#Preview("Plan adjusted") {
+    PlanRefusalLine(reason: "Plan adjusted for a meeting 14:00–14:30") {}
         .padding(20)
 }
 
