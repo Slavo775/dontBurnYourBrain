@@ -38,20 +38,28 @@ struct TaskDetailView: View {
         let now = fixedTime ?? max(.now, saved)
         let intervals = intervals(at: now)
         VStack(alignment: .leading, spacing: 0) {
-            header(intervals)
-            if let intervals {
-                if intervals.items.isEmpty {
-                    Text("No time on this task yet.")
-                        .foregroundStyle(Color.muted)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+            TaskHeader(task: task, actions: actions, takesIntervals: intervals?.takesIntervals)
+            Group {
+                if let intervals {
+                    if intervals.items.isEmpty {
+                        ContentUnavailableView(
+                            "No time on this task yet", systemImage: "clock",
+                            description: intervals.takesIntervals ? Text("Press ⌘N to add an interval.") : nil,
+                        )
+                    } else {
+                        rows(intervals)
+                    }
                 } else {
-                    rows(intervals)
+                    ContentUnavailableView(
+                        "The task's time could not be read", systemImage: "exclamationmark.triangle",
+                    )
                 }
-            } else {
-                ContentUnavailableView("The task's time could not be read", systemImage: "exclamationmark.triangle")
             }
+            // The rest of the page, so the header stays at the top over a line in place of the intervals.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        // Above the detail, since the toolbar has no room left at the window's narrowest.
+        // Above the detail, as Time review's "Back to", since the toolbar has no room left at the window's
+        // narrowest.
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack {
                 Button(action: back) {
@@ -63,7 +71,7 @@ struct TaskDetailView: View {
             .buttonStyle(.plain)
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.tint)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 28)
             .padding(.top, 14)
         }
         // ⌘[ from a field, as Time review opened from a day takes it.
@@ -73,14 +81,14 @@ struct TaskDetailView: View {
             return .handled
         }
         .toolbar {
-            ToolbarItem {
-                Button("Add interval", systemImage: "plus") {
-                    if let intervals {
+            // Not offered at all, rather than dimmed, for a project whose time is not tracked: the header says why.
+            if let intervals, intervals.takesIntervals {
+                ToolbarItem {
+                    Button("Add interval", systemImage: "plus") {
                         press(.add, on: chosen, in: intervals)
                     }
+                    .keyboardShortcut("n")
                 }
-                .keyboardShortcut("n")
-                .disabled(intervals?.takesIntervals != true)
             }
         }
         .sheet(item: $form) { mode in
@@ -92,7 +100,7 @@ struct TaskDetailView: View {
             SplitForm(entry: entry, context: context, fixedTime: fixedTime, onChange: onChange)
         }
         .confirmationDialog(
-            "Delete this entry?",
+            "Delete this interval?",
             isPresented: Binding(get: { deleting != nil }, set: {
                 if !$0 {
                     deleting = nil
@@ -104,8 +112,9 @@ struct TaskDetailView: View {
                 delete(entry, in: intervals)
             }
         } message: { entry in
-            let name = entry.workspace?.name.shownName ?? ""
-            Text("\(name) \(timeRange(entry.start, entry.end ?? now)) is removed for good.")
+            // By its day, since a task's intervals lie on many days, all in one workspace.
+            let day = entry.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
+            Text("\(day), \(timeRange(entry.start, entry.end ?? now)), is removed for good.")
         }
         .alert(
             "The entry was not deleted",
@@ -125,50 +134,13 @@ struct TaskDetailView: View {
         }
     }
 
-    /// The task's reference, title, note and actions, and why it takes no
-    /// time when its project's is not tracked.
-    private func header(_ intervals: OwnTaskIntervals?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let reference = task.reference {
-                if let address = task.issue.browserAddress {
-                    // Only an `https` address, and only because the owner asked.
-                    Button(reference) { NSWorkspace.shared.open(address) }
-                        .buttonStyle(.link)
-                        .help(Text("Open in the browser"))
-                } else {
-                    Text(verbatim: reference)
-                        .foregroundStyle(Color.muted)
-                        .textSelection(.enabled)
-                }
-            }
-            Text(verbatim: task.title)
-                .font(.title2.weight(.semibold))
-            if task.state == .done {
-                Text("Done")
-                    .foregroundStyle(Color.muted)
-            }
-            if !task.note.isEmpty {
-                Text(verbatim: task.note)
-                    .foregroundStyle(Color.muted)
-                    .textSelection(.enabled)
-            }
-            HStack(spacing: 8) {
-                actions.buttons(for: task)
-            }
-            .controlSize(.small)
-            if intervals?.takesIntervals == false {
-                Text("This project's time is not tracked, so its tasks take no time.")
-                    .foregroundStyle(Color.muted)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-    }
-
-    /// The entries, newest first.
+    /// The entries, newest first, under their column header, drawn as the
+    /// Tasks list's rows.
     private func rows(_ intervals: OwnTaskIntervals) -> some View {
         List(selection: $chosen) {
+            IntervalColumns.header
+                .taskListRow()
+                .selectionDisabled()
             ForEach(intervals.items) { item in
                 Button {
                     press(.open, on: item.id, in: intervals)
@@ -180,7 +152,10 @@ struct TaskDetailView: View {
                 .accessibilityLabel(IntervalRow.spokenLabel(item))
                 .accessibilityActions { entryButtons(item.entry) }
                 .contextMenu { entryButtons(item.entry) }
-                .listRowSeparatorTint(Color.line)
+                .overlay(alignment: .top) {
+                    Color.line.frame(height: 1)
+                }
+                .taskListRow()
                 .tag(item.id)
             }
         }
@@ -252,36 +227,109 @@ struct TaskDetailView: View {
     }
 }
 
-/// One entry of a task: its day, its times, its length and its note.
-struct IntervalRow: View {
-    let item: DayLog.Item
+/// A task's detail's head: its project as Time review heads it, its title,
+/// "Done" for a done task, its reference, its note and its actions, and
+/// why it takes no time when its project's is not tracked.
+struct TaskHeader: View {
+    let task: OwnTask
+    let actions: TaskActions
+    /// Whether it takes intervals, or `nil` while that could not be read.
+    let takesIntervals: Bool?
 
     var body: some View {
-        HStack(spacing: EntryColumns.spacing) {
-            Text(item.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                .frame(width: 96, alignment: .leading)
-            (item.isRunning ? Text("\(timeOfDay(item.start))–now") : Text(verbatim: timeRange(item.start, item.end)))
-                .frame(width: 110, alignment: .leading)
-            Text(MenuBarLabel.hoursAndMinutes(item.length))
-                .fontWeight(.semibold)
-                .frame(width: EntryColumns.length, alignment: .trailing)
-            Text(item.entry.note)
-                .foregroundStyle(Color.muted)
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 0) {
+            if let project = task.project {
+                Text("\(project.workspace?.name.shownName ?? "") · \(project.name.shownName)")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Color.muted)
+                    .lineLimit(1)
+                    .padding(.bottom, 4)
+            }
+            Text(verbatim: task.title)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(task.state == .done ? Color.muted : Color.ink)
+                .accessibilityAddTraits(.isHeader)
+            if task.state == .done {
+                Label("Done", systemImage: "checkmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.muted)
+                    .padding(.top, 4)
+            }
+            if let reference = task.reference {
+                referenceLine(reference)
+                    .padding(.top, 6)
+            }
+            if !task.note.isEmpty {
+                Text(verbatim: task.note)
+                    .textSelection(.enabled)
+                    .padding(.top, 10)
+            }
+            buttons
+                .padding(.top, 14)
+            if takesIntervals == false {
+                Text("This project's time is not tracked, so its tasks take no time.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.muted)
+                    .padding(.top, 12)
+            }
         }
-        .lineLimit(1)
-        .monospacedDigit()
-        .frame(minHeight: 30)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 28)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
     }
 
-    /// "Monday 12 January, from 13:30 to 15:30, 2 hours, the note".
-    static func spokenLabel(_ item: DayLog.Item) -> Text {
-        let day = item.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
-        let until = item.isRunning ? String(localized: "now") : timeOfDay(item.end)
-        let length = spokenTime(item.length)
-        return item.entry.note.isEmpty
-            ? Text("\(day), from \(timeOfDay(item.start)) to \(until), \(length)")
-            : Text("\(day), from \(timeOfDay(item.start)) to \(until), \(length), \(item.entry.note)")
+    /// Proposed's pair: Edit… and Done or Reopen as small buttons, and
+    /// Delete…, which removes, as muted words.
+    private var buttons: some View {
+        HStack(spacing: 4) {
+            Button("Edit…") { actions.edit(task) }
+                .buttonStyle(PanelButtonStyle())
+            actions.markButton(for: task)
+                .buttonStyle(PanelButtonStyle())
+            Button {
+                actions.delete(task)
+            } label: {
+                Text("Delete…")
+                    .padding(8)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.muted)
+        }
+    }
+
+    /// The reference, in the tint with an arrow when it is an `https`
+    /// address that opens in the browser, muted otherwise.
+    @ViewBuilder
+    private func referenceLine(_ reference: String) -> some View {
+        if let address = task.issue.browserAddress {
+            // Only an `https` address, and only because the owner asked.
+            Button {
+                NSWorkspace.shared.open(address)
+            } label: {
+                HStack(spacing: 4) {
+                    Text(verbatim: reference)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .accessibilityHidden(true)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.tint)
+            .help(Text("Open in the browser"))
+            .accessibilityLabel(Text(verbatim: reference))
+            .accessibilityHint(Text("Open in the browser"))
+        } else {
+            Text(verbatim: reference)
+                .foregroundStyle(Color.muted)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+        }
     }
 }
 

@@ -63,6 +63,9 @@ struct TaskForm: View {
                         Text(verbatim: projectName(project)).tag(Optional(project))
                     }
                 }
+            } else if let project {
+                // Fixed, as the interval sheet's Task line, so he sees whose task he changes.
+                LabeledContent("Project", value: projectName(project))
             }
             // Prompts, so an empty field reads as one in the grouped form.
             TextField("Title", text: $title, prompt: Text("What is to be done"))

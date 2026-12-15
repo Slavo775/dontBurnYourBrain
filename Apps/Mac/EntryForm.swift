@@ -107,10 +107,17 @@ struct EntryForm: View {
             }
             Group {
                 if let task {
+                    // The task as it reads, with where it lies under it, as Proposed puts a title under its key.
                     LabeledContent("Task") {
-                        Text(taskLine(task))
-                            .lineLimit(2)
-                            .multilineTextAlignment(.trailing)
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(verbatim: task.issue.words(in: task.project).line())
+                                .lineLimit(2)
+                            Text(verbatim: place(of: task))
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.muted)
+                                .lineLimit(1)
+                        }
+                        .multilineTextAlignment(.trailing)
                     }
                 }
                 // A new start or end shows the length they give.
@@ -321,12 +328,11 @@ private extension EntryForm {
         }
     }
 
-    /// "Globex · Data platform · GLX-101 Retry the nightly import": where the
-    /// task's interval lies, and the task as its words read.
-    func taskLine(_ task: OwnTask) -> String {
+    /// "Globex · Data platform": where the task's interval lies.
+    func place(of task: OwnTask) -> String {
         let workspace = task.project?.workspace?.name.shownName ?? ""
         let project = task.project?.name.shownName ?? ""
-        return String(localized: "\(workspace) · \(project) · \(task.issue.words(in: task.project).line())")
+        return String(localized: "\(workspace) · \(project)")
     }
 }
 

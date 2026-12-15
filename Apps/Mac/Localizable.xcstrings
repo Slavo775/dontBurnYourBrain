@@ -219,16 +219,6 @@
         }
       }
     },
-    "%@ · %@ · %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ · %2$@ · %3$@"
-          }
-        }
-      }
-    },
     "%@'s %@ before and %@ after are dropped, each shorter than %lld min" : {
       "localizations" : {
         "en" : {
@@ -275,6 +265,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@, %2$@ tracked"
+          }
+        }
+      }
+    },
+    "%@, %@, is removed for good." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@, is removed for good."
           }
         }
       }
@@ -1342,7 +1342,10 @@
     "Delete this entry?" : {
 
     },
-    "Delete this task?" : {
+    "Delete this interval?" : {
+
+    },
+    "Delete “%@”?" : {
 
     },
     "Delete…" : {
@@ -1593,12 +1596,12 @@
     "It would overlap another entry, %@." : {
 
     },
-    "Its %@ stay on %@ · %@ without a task." : {
+    "Its %@ stay on %@ · %@, as time without a task." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Its %1$@ stay on %2$@ · %3$@ without a task."
+            "value" : "Its %1$@ stay on %2$@ · %3$@, as time without a task."
           }
         }
       }
@@ -1869,16 +1872,16 @@
     "No sessions on this Mac." : {
 
     },
-    "No task matches." : {
+    "No task matches" : {
 
     },
-    "No tasks yet. Press ⌘N to add one." : {
+    "No tasks yet" : {
 
     },
     "No time on this day went to a project whose tracker keeps time." : {
 
     },
-    "No time on this task yet." : {
+    "No time on this task yet" : {
 
     },
     "No tracked project of %@ uses %@." : {
@@ -2200,6 +2203,12 @@
 
     },
     "Press Resume to go back to work." : {
+
+    },
+    "Press ⌘N to add an interval." : {
+
+    },
+    "Press ⌘N to add one." : {
 
     },
     "Previous day" : {

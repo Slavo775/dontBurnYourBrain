@@ -55,7 +55,8 @@ struct TasksView: View {
             }
         }
         .confirmationDialog(
-            "Delete this task?",
+            // Named as the task reads everywhere, its reference before its title.
+            "Delete “\(deleting.map { $0.task.issue.words(in: $0.task.project).line() } ?? "")”?",
             isPresented: Binding(get: { deleting != nil }, set: {
                 if !$0 {
                     deleting = nil
@@ -69,10 +70,9 @@ struct TasksView: View {
         } message: { deleting in
             // No time, no line about it.
             if deleting.time.total > 0, let project = deleting.task.project {
-                let hours = Duration.seconds(deleting.time.total)
-                    .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+                let hours = blockLength(Int(deleting.time.total / 60))
                 let workspace = project.workspace?.name.shownName ?? ""
-                Text("Its \(hours) stay on \(workspace) · \(project.name.shownName) without a task.")
+                Text("Its \(hours) stay on \(workspace) · \(project.name.shownName), as time without a task.")
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
@@ -83,37 +83,31 @@ struct TasksView: View {
     /// The filter, the search and the list, or a line where it has no row.
     private func page(_ list: OwnTaskList?) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Picker("Show", selection: $filter) {
-                    Text("Open").tag(OwnTaskList.Filter.open)
-                    Text("Done").tag(OwnTaskList.Filter.done)
-                    Text("All").tag(OwnTaskList.Filter.all)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                TextField("Search", text: $search, prompt: Text("Search tasks"))
-                    .textFieldStyle(.roundedBorder)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            if let list {
-                if let empty = list.empty {
-                    Text(emptyLine(empty))
-                        .foregroundStyle(Color.muted)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 20)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+            filterBar
+            Group {
+                if let list {
+                    switch list.empty {
+                    case .noTasks:
+                        ContentUnavailableView(
+                            "No tasks yet", systemImage: "checklist", description: Text("Press ⌘N to add one."),
+                        )
+                    case .noMatch:
+                        ContentUnavailableView("No task matches", systemImage: "magnifyingglass")
+                    case nil:
+                        rows(list)
+                    }
                 } else {
-                    rows(list)
+                    ContentUnavailableView("The tasks could not be read", systemImage: "exclamationmark.triangle")
                 }
-            } else {
-                ContentUnavailableView("The tasks could not be read", systemImage: "exclamationmark.triangle")
             }
+            // The rest of the page, so the filter stays at the top over a line in place of the rows.
+            .frame(maxHeight: .infinity)
             if let refusal {
                 Text(refusal)
                     .foregroundStyle(Color.bad)
-                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 12)
             }
         }
         .toolbar {
@@ -129,24 +123,48 @@ struct TasksView: View {
         }
     }
 
-    /// The rows under their workspace's and project's names.
+    /// Open, Done or All, and the search, at the rows' 28 pt sides, as on Time review and Proposed.
+    private var filterBar: some View {
+        HStack(spacing: 12) {
+            Picker("Show", selection: $filter) {
+                Text("Open").tag(OwnTaskList.Filter.open)
+                Text("Done").tag(OwnTaskList.Filter.done)
+                Text("All").tag(OwnTaskList.Filter.all)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            TextField("Search", text: $search, prompt: Text("Search tasks"))
+                .textFieldStyle(.roundedBorder)
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 16)
+        .padding(.bottom, 4)
+    }
+
+    /// The rows under their workspace's and project's names, drawn as Time
+    /// review's and Proposed's: the column header scrolls with them, and a
+    /// hairline stands above each row, 28 pt in from each side.
     private func rows(_ list: OwnTaskList) -> some View {
         List(selection: $chosen) {
-            Section {
-                ForEach(list.workspaces) { workspace in
-                    ForEach(workspace.projects) { project in
-                        ProjectHeading(workspace: workspace.workspace, project: project.project)
-                            .listRowSeparator(.hidden)
-                            .selectionDisabled()
-                        ForEach(project.rows) { row in
-                            rowView(row, in: list)
-                                .listRowSeparatorTint(Color.line)
-                                .tag(row.id)
-                        }
+            TaskColumns.header
+                .taskListRow()
+                .selectionDisabled()
+            ForEach(list.workspaces) { workspace in
+                ForEach(workspace.projects) { project in
+                    ProjectHeading(workspace: workspace.workspace, project: project.project)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .taskListRow()
+                        .selectionDisabled()
+                    ForEach(project.rows) { row in
+                        rowView(row, in: list)
+                            .overlay(alignment: .top) {
+                                Color.line.frame(height: 1)
+                            }
+                            .taskListRow()
+                            .tag(row.id)
                     }
                 }
-            } header: {
-                TaskColumns.header
             }
         }
         .listStyle(.plain)
@@ -258,13 +276,6 @@ struct TasksView: View {
             return nil
         }
     }
-
-    private func emptyLine(_ empty: OwnTaskList.Empty) -> String {
-        switch empty {
-        case .noTasks: String(localized: "No tasks yet. Press ⌘N to add one.")
-        case .noMatch: String(localized: "No task matches.")
-        }
-    }
 }
 
 /// What a task's actions do, through the sheets and the confirmation
@@ -279,76 +290,18 @@ struct TaskActions {
     @ViewBuilder
     func buttons(for task: OwnTask) -> some View {
         Button("Edit…") { edit(task) }
+        markButton(for: task)
+        Button("Delete…", role: .destructive) { delete(task) }
+    }
+
+    /// Done for an open task, Reopen for a done one.
+    @ViewBuilder
+    func markButton(for task: OwnTask) -> some View {
         if task.state == .open {
             Button("Done") { mark(task, .done) }
         } else {
             Button("Reopen") { mark(task, .open) }
         }
-        Button("Delete…", role: .destructive) { delete(task) }
-    }
-}
-
-/// One task's row: its reference, title, time this week and in total, and
-/// when it was last worked on. A done task is muted.
-struct TaskRow: View {
-    let row: OwnTaskList.Row
-
-    var body: some View {
-        let isDone = row.task.state == .done
-        HStack(spacing: TaskColumns.spacing) {
-            Text(verbatim: row.task.reference ?? "")
-                .foregroundStyle(Color.muted)
-                .frame(width: TaskColumns.reference, alignment: .leading)
-            Text(verbatim: row.task.title)
-                .foregroundStyle(isDone ? Color.muted : Color.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(MenuBarLabel.hoursAndMinutes(row.time.thisWeek))
-                .frame(width: TaskColumns.time, alignment: .trailing)
-            Text(MenuBarLabel.hoursAndMinutes(row.time.total))
-                .fontWeight(.semibold)
-                .frame(width: TaskColumns.time, alignment: .trailing)
-            Text(verbatim: row.time.lastWorked?.formatted(.dateTime.day().month(.abbreviated)) ?? "–")
-                .foregroundStyle(Color.muted)
-                .frame(width: TaskColumns.lastWorked, alignment: .trailing)
-        }
-        .lineLimit(1)
-        .monospacedDigit()
-        .frame(minHeight: 30)
-    }
-
-    /// "GLX-101, Retry the nightly import, this week 1 hour, total 3 hours,
-    /// last worked 12 January", with "done" after the title for a done task.
-    static func spokenLabel(_ row: OwnTaskList.Row) -> Text {
-        let name = [row.task.reference, row.task.title].compactMap(\.self).joined(separator: ", ")
-        let week = spokenTime(row.time.thisWeek), total = spokenTime(row.time.total)
-        let last = row.time.lastWorked?.formatted(.dateTime.day().month(.wide)) ?? String(localized: "never")
-        return row.task.state == .done
-            ? Text("\(name), done, this week \(week), total \(total), last worked \(last)")
-            : Text("\(name), this week \(week), total \(total), last worked \(last)")
-    }
-}
-
-/// The list's columns and their header.
-enum TaskColumns {
-    static let spacing: CGFloat = 12
-    static let reference: CGFloat = 76
-    static let time: CGFloat = 44
-    static let lastWorked: CGFloat = 56
-
-    static var header: some View {
-        HStack(alignment: .lastTextBaseline, spacing: spacing) {
-            Text("Reference").frame(width: reference, alignment: .leading)
-            Text("Title").frame(maxWidth: .infinity, alignment: .leading)
-            Text("This week").frame(width: time, alignment: .trailing)
-            Text("Total").frame(width: time, alignment: .trailing)
-            Text("Last worked").frame(width: lastWorked, alignment: .trailing)
-        }
-        .lineLimit(2)
-        .fixedSize(horizontal: false, vertical: true)
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(Color.muted)
-        // Each row names its columns for VoiceOver.
-        .accessibilityHidden(true)
     }
 }
 
