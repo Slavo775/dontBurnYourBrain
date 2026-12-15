@@ -76,7 +76,7 @@ struct AgentReplay {
             let start = Int(stretch.start.timeIntervalSince(HookLine.start))
             let end = Int(stretch.end.timeIntervalSince(HookLine.start))
             let marks = (stretch.isCut ? " cut" : "") + (stretch.isOpen ? " open" : "")
-            return "\(replayName(stretch.sessionID)) \(stretch.issueKey) \(start)–\(end)\(marks)"
+            return "\(replayName(stretch.sessionID)) \(stretch.issueKey ?? "-") \(start)–\(end)\(marks)"
         }
     }
 }

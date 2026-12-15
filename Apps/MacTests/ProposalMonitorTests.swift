@@ -140,7 +140,7 @@ private struct AgentDesk {
         log.stretches.map {
             let start = Int($0.start.timeIntervalSince(Sample.start))
             let end = Int($0.end.timeIntervalSince(Sample.start))
-            return "\($0.issueKey) \(start)–\(end)\($0.isCut ? " cut" : "")"
+            return "\($0.issueKey ?? "-") \(start)–\(end)\($0.isCut ? " cut" : "")"
         }
     }
 }

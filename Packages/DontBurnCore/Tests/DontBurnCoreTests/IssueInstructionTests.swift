@@ -48,7 +48,8 @@ private func shellWords(_ command: String) throws -> String? {
     Don't Burn Your Brain Dev shows which issue this session works on. Tell it with these commands:
     '\(toolPath)' issue --target dev --key "<KEY>" [--title "<title>"] [--url <https address>]
     '\(toolPath)' issue --target dev --clear
-    \(rules)
+    \(rules) When you work without a ticket, report instead in one sentence what you are solving with \
+    '\(toolPath)' topic --target dev "<sentence>", which prints nothing on success too.
     """)
     #expect(instruction.allowEntry == #""Bash('\#(toolPath)' issue *)""#)
 }
@@ -62,7 +63,8 @@ private func shellWords(_ command: String) throws -> String? {
     Don't Burn Your Brain shows which issue this session works on. Tell it with these commands:
     '\(toolPath)' issue --key "<KEY>" [--title "<title>"] [--url <https address>]
     '\(toolPath)' issue --clear
-    \(rules)
+    \(rules) When you work without a ticket, report instead in one sentence what you are solving with \
+    '\(toolPath)' topic "<sentence>", which prints nothing on success too.
     """)
     #expect(!instruction.text.contains("--target"))
     #expect(instruction.allowEntry == #""Bash('\#(toolPath)' issue *)""#)
