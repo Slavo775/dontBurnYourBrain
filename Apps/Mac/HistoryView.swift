@@ -136,12 +136,7 @@ struct HistoryView: View {
     /// for checks that keep their files in a temporary folder, or `nil` for
     /// the panel's own choice. Only an absolute path to an existing folder.
     private static var exportFolder: URL? {
-        guard let raw = DontBurnApp.launchArgument("DontBurnExportFolder"),
-              raw.utf8.count <= 1024, raw.hasPrefix("/")
-        else { return nil }
-        var isFolder: ObjCBool = false
-        let exists = FileManager.default.fileExists(atPath: raw, isDirectory: &isFolder)
-        return exists && isFolder.boolValue ? URL(filePath: raw, directoryHint: .isDirectory) : nil
+        DontBurnApp.launchFolder("DontBurnExportFolder")
     }
 }
 

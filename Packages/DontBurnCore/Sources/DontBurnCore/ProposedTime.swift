@@ -96,8 +96,8 @@ public struct ProposedTime {
     ///
     /// Each stretch's time counts on the days it lies in, in `calendar`. A
     /// stretch with no event for ``AgentTimeLog/silenceLimit`` counts up to
-    /// its last event and reads as cut. A proposal whose total rounds to
-    /// 0:00 is left out, as are those he closed.
+    /// its last event and reads as cut. A stretch without an issue is left
+    /// out, and so is a proposal whose total rounds to 0:00, or he closed.
     public init(
         log: AgentTimeLog, ownMinutes: Int, in context: ModelContext, now: Date, calendar: Calendar,
         keepsTime: (TrackerAccount) -> Bool,
@@ -110,7 +110,7 @@ public struct ProposedTime {
         var reviewed: [UUID: Bool] = [:]
         var parts: [ProposalID: Part] = [:]
         for stretch in log.stretches {
-            guard let project = projects[stretch.projectID] else { continue }
+            guard let issueKey = stretch.issueKey, let project = projects[stretch.projectID] else { continue }
             let isReviewed = reviewed[project.id] ?? TimeReview.isReviewed(project, keepsTime: keepsTime)
             reviewed[project.id] = isReviewed
             guard isReviewed else { continue }
@@ -123,7 +123,7 @@ public struct ProposedTime {
                 let next = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
                 let start = max(stretch.start, day)
                 if day >= oldest {
-                    let id = ProposalID(day: day, projectID: project.id, issueKey: stretch.issueKey)
+                    let id = ProposalID(day: day, projectID: project.id, issueKey: issueKey)
                     let length = max(0, min(stretch.end, next).timeIntervalSince(start))
                     parts[id, default: Part(start: start)].add(length, at: start, stretch: stretch, isCut: isCut)
                 }
@@ -153,7 +153,7 @@ public struct ProposedTime {
 
     /// Whether the window offers the proposals at `now`, while he wants
     /// them: `log` holds a stretch, which only the hook brings, that could be
-    /// proposed. It lies in the last ``AgentTimeLog/keepingDays`` days, in
+    /// proposed. It has an issue, and lies in the last ``AgentTimeLog/keepingDays`` days, in
     /// `calendar`, in a project whose time is tracked and whose tracker keeps
     /// time, so the time review is offered too. Agent time that only grew
     /// old, or lies in projects that are not reviewed, offers nothing.
@@ -167,7 +167,9 @@ public struct ProposedTime {
             TimeReview.isReviewed($0, keepsTime: keepsTime)
         }.map(\.id))
         // As the proposals count days: the one a stretch began on, and each it has time in.
-        return log.stretches.contains { ($0.start >= oldest || $0.end > oldest) && reviewed.contains($0.projectID) }
+        return log.stretches.contains {
+            $0.issueKey != nil && ($0.start >= oldest || $0.end > oldest) && reviewed.contains($0.projectID)
+        }
     }
 
     /// Midnight at the start of the oldest day proposed at `now`.

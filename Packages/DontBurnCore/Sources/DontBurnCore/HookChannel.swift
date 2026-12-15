@@ -116,7 +116,65 @@ public struct IssueCommand: Sendable {
     }
 }
 
-/// Where the hook tool sends events, issue reports and the requests of its
+/// Why the hook tool's `topic` command was refused.
+public enum TopicCommandError: Error, Equatable, Sendable {
+    /// The arguments are not the command's form.
+    case usage
+    /// `--target`, or `DONTBURN_TARGET` without it, names neither `dev` nor `release`.
+    case target
+    /// The command does not run inside a Claude Code session, as for ``IssueCommandError/noSession``.
+    case noSession
+    /// The sentence is empty once trimmed, longer than
+    /// ``IssueReport/maximumTitleLength``, or holds a control or invisible
+    /// character, as a title the `issue` command refuses.
+    case topic
+}
+
+/// The hook tool's `topic` command, with which a session's agent says in one
+/// sentence what it works on while the session has no issue.
+///
+/// Its form is `topic <sentence> [--target dev|release]`, the target at most
+/// once and anywhere. The sentence's words, which do not start with `-`, are
+/// joined with spaces, and checked as the `issue` command checks a title.
+/// The target and the session are found as for ``IssueCommand``. There is no
+/// form to clear it: a new sentence takes its place, an issue goes before it,
+/// and a `/clear` starts the session without one.
+public struct TopicCommand: Sendable {
+    /// The build the report goes to.
+    public let target: HookTarget
+    /// The message for the app.
+    public let report: HookEvent
+
+    /// The command `arguments`, which follow `topic`, run with `environment`.
+    ///
+    /// Throws the first ``TopicCommandError`` it finds, in the order usage,
+    /// target, session, topic.
+    public init(arguments: [String], environment: [String: String]) throws(TopicCommandError) {
+        var words: [String] = []
+        var targetName: String?
+        var rest = arguments[...]
+        while let argument = rest.popFirst() {
+            guard argument == "--target" else {
+                guard !argument.hasPrefix("-") else { throw .usage }
+                words.append(argument)
+                continue
+            }
+            guard targetName == nil, let name = rest.popFirst() else { throw .usage }
+            targetName = name
+        }
+        guard !words.isEmpty else { throw .usage }
+        guard let target = HookTarget(arguments: targetName.map { ["--target", $0] } ?? [], environment: environment)
+        else { throw .target }
+        guard let processID = environment["CLAUDE_PID"].flatMap(Int32.init), processID > 0,
+              let sessionID = environment["CLAUDE_CODE_SESSION_ID"], !sessionID.isEmpty
+        else { throw .noSession }
+        guard let topic = IssueReport.shownTitle(words.joined(separator: " ")) else { throw .topic }
+        self.target = target
+        report = HookEvent(topic: topic, sessionID: sessionID, processID: processID)
+    }
+}
+
+/// Where the hook tool sends events, issue and topic reports and the requests of its
 /// `run` and `status` commands to the app: a Unix datagram socket in the
 /// folder named after the app's bundle identifier, so each build has its own.
 public enum HookChannel {

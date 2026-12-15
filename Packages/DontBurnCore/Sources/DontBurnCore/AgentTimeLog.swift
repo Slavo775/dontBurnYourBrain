@@ -4,17 +4,32 @@ import Foundation
 // from do, so it lives in a JSON file next to the local store and never
 // syncs. A file that cannot be read gives no stretch and no proposal.
 
-/// A stretch of time one agent session was working on one issue, in one project.
+/// A stretch of time one agent session was working on one issue, or on one
+/// summary of the work without an issue, in one project.
+///
+/// A stretch with an issue has no ``summary`` and no ``branch``, so it is
+/// saved as before. A file saved before stretches without an issue has only
+/// stretches with one.
 public struct WorkStretch: Codable, Equatable, Sendable {
     /// The session's id.
     public let sessionID: String
     /// The ``SchemaV3/Project/id`` of the project whose folder held the
     /// session's folder when the stretch began.
     public let projectID: UUID
-    /// The issue's key, such as `ACM-412`.
-    public let issueKey: String
+    /// The issue's key, such as `ACM-412`, or `nil` when the session had no
+    /// issue, which Proposed leaves out.
+    public let issueKey: String?
     /// The issue's title when the stretch began, or `nil` for none. Never logged.
     public let issueTitle: String?
+    /// What a session without an issue worked on: the sentence its agent
+    /// reported with the hook tool's `topic` command, or else what its
+    /// ``branch`` says, as ``GitBranch/summary(of:)`` reads it, or `nil` for
+    /// no summary. Never logged.
+    public internal(set) var summary: String?
+    /// The branch a session without an issue and without a reported topic
+    /// had checked out, so the key in its name can be found later, or `nil`
+    /// for none or a main line such as `main`. Never logged.
+    public internal(set) var branch: String?
     /// When the session began working on the issue.
     public let start: Date
     /// The session's last event while it worked on the issue.
@@ -26,6 +41,24 @@ public struct WorkStretch: Codable, Equatable, Sendable {
     public internal(set) var isCut = false
     /// Whether the session may still be working on it, so its next event goes on with it.
     var isOpen = true
+
+    /// Whether `other` is a stretch of the same work: the same project and
+    /// the same issue, and, without an issue, the same summary and branch.
+    /// A new title does not make another stretch.
+    func isSameWork(as other: WorkStretch) -> Bool {
+        projectID == other.projectID && issueKey == other.issueKey
+            && (issueKey != nil || (summary == other.summary && branch == other.branch))
+    }
+}
+
+public extension Project {
+    /// Whether agent time without an issue is kept for the project: its
+    /// time is tracked, and its tracker account keeps time, as `keepsTime`
+    /// says, or it uses own tasks. A project whose time is not tracked keeps
+    /// none, as it is never proposed.
+    func keepsAgentTimeWithoutIssue(keepsTime: (TrackerAccount) -> Bool) -> Bool {
+        isTimeTracked && (usesOwnTasks || trackerAccount.map(keepsTime) == true)
+    }
 }
 
 /// One proposal: a project's agent time on one issue on one day.
@@ -38,16 +71,18 @@ public struct ProposalID: Codable, Hashable, Sendable {
     public let issueKey: String
 }
 
-/// The stretches the agent sessions on this Mac worked on an issue, and the
-/// proposals he accepted or dismissed, kept from hook events, and the
-/// meetings he dismissed in Proposed.
+/// The stretches the agent sessions on this Mac worked, on an issue or
+/// without one, and the proposals he accepted or dismissed, kept from hook
+/// events, and the meetings he dismissed in Proposed.
 ///
 /// Pure: each event's time and each session's project are passed in. Only
-/// a session that is working, has a current issue and lies in a project's
-/// folder makes a stretch. Waiting for him and idle time do not count. A
-/// stretch ends at the event that stops the work, or changes its issue or
-/// project, and a `/clear` gives the session another id, which ends it too.
-/// Two sessions on one issue at once make two stretches, each counted.
+/// a session that is working and lies in a project's folder makes a
+/// stretch: on its current issue, or, without one, under its summary in a
+/// project that keeps such time. Waiting for him and idle time do not
+/// count. A stretch ends at the event that stops the work, or changes its
+/// issue, summary or project, and a `/clear` gives the session another id,
+/// which ends it too. Two sessions on one issue or summary at once make two
+/// stretches, each counted.
 public struct AgentTimeLog: Codable, Equatable, Sendable {
     /// The file's name, next to ``ModelStore/localFileName`` in the same folder.
     public static let fileName = "AgentTime.json"
@@ -74,22 +109,28 @@ public struct AgentTimeLog: Codable, Equatable, Sendable {
     /// Records what `event`, which the app received at `now`, did to the
     /// stretches, with `sessions` as the event left them. `project` gives
     /// the identifier of the project whose folder holds a session's folder,
-    /// or `nil` for none.
+    /// or `nil` for none, and `keepsTimeWithoutIssue` whether the project
+    /// with an identifier keeps time without an issue, as
+    /// ``SchemaV16/Project/keepsAgentTimeWithoutIssue(keepsTime:)`` says.
     ///
     /// Drops what is older than ``keepingDays``, and first cuts each
     /// stretch that went ``silenceLimit`` without an event, or whose session
-    /// is no longer among `sessions`. An event of a session that works on
-    /// the stretch's issue in the stretch's project carries it on to `now`.
-    /// Any other event of that session ends it at `now`, except an
-    /// `idle_prompt`, which cuts it. A working session with an issue and a
-    /// project then starts a stretch at `now`. An event from another process
-    /// than the session's changes nothing of that session's.
+    /// is no longer among `sessions`. A working session in a project works
+    /// on its current issue, or, without one, on its topic, else on what its
+    /// branch says, else on no summary, when its project keeps that time.
+    /// An event of a session that works on the stretch's issue, or summary
+    /// and branch, in the stretch's project carries it on to `now`. Any
+    /// other event of that session ends it at `now`, except an
+    /// `idle_prompt`, which cuts it. A session that works on something then
+    /// starts a stretch on it at `now`. An event from another process than
+    /// the session's changes nothing of that session's.
     ///
     /// Returns whether a stretch began, ended or was dropped, so a caller
     /// can save such a change at once and a stretch that only went on later.
     @discardableResult
     public mutating func record(
         _ event: HookEvent, sessions: [AgentSession], at now: Date, project: (AgentSession) -> UUID?,
+        keepsTimeWithoutIssue: (UUID) -> Bool = { _ in false },
     ) -> Bool {
         var changed = dropExpired(at: now)
         for index in stretches.indices where stretches[index].isOpen {
@@ -103,11 +144,9 @@ public struct AgentTimeLog: Codable, Equatable, Sendable {
         }
         guard let session = sessions.first(where: { $0.id == event.sessionID && $0.processID == event.processID })
         else { return changed }
-        // The state the events set, so a Stop ends the work at once, not after its finish delay.
-        let issue = session.state == .working ? session.issues?.current : nil
-        let projectID = issue == nil ? nil : project(session)
+        let work = work(of: session, at: now, project: project, keepsTimeWithoutIssue: keepsTimeWithoutIssue)
         if let open = stretches.lastIndex(where: { $0.isOpen && $0.sessionID == session.id }) {
-            if let issue, let projectID, stretches[open].issueKey == issue.key, stretches[open].projectID == projectID {
+            if let work, work.isSameWork(as: stretches[open]) {
                 stretches[open].end = now
                 return changed
             }
@@ -120,14 +159,35 @@ public struct AgentTimeLog: Codable, Equatable, Sendable {
             }
             changed = true
         }
-        if let issue, let projectID {
-            stretches.append(WorkStretch(
-                sessionID: session.id, projectID: projectID, issueKey: issue.key, issueTitle: issue.title,
-                start: now, end: now,
-            ))
+        if let work {
+            stretches.append(work)
             changed = true
         }
         return changed
+    }
+
+    /// What `session` works on at `now`, as a stretch that starts then, or
+    /// `nil` when it does not work, lies in no project, or has no issue in a
+    /// project that keeps no time without one.
+    private func work(
+        of session: AgentSession, at now: Date, project: (AgentSession) -> UUID?,
+        keepsTimeWithoutIssue: (UUID) -> Bool,
+    ) -> WorkStretch? {
+        // The state the events set, so a Stop ends the work at once, not after its finish delay.
+        guard session.state == .working, let projectID = project(session) else { return nil }
+        if let issue = session.issues?.current {
+            return WorkStretch(
+                sessionID: session.id, projectID: projectID, issueKey: issue.key, issueTitle: issue.title,
+                start: now, end: now,
+            )
+        }
+        guard keepsTimeWithoutIssue(projectID) else { return nil }
+        // The topic goes first, so the branch is kept only without one. A main line says nothing about the work.
+        let branch = session.branch.flatMap { session.topic == nil && !GitBranch.mainLines.contains($0) ? $0 : nil }
+        return WorkStretch(
+            sessionID: session.id, projectID: projectID, issueKey: nil, issueTitle: nil,
+            summary: session.topic ?? branch.flatMap(GitBranch.summary(of:)), branch: branch, start: now, end: now,
+        )
     }
 
     /// Closes the proposal `id`, which he accepted or dismissed, so it does
