@@ -223,7 +223,8 @@ private struct IssueInstructionSection: View {
             so agents report their issue. It holds this Mac's path, so keep it out of shared files.
             """)
             .fixedSize(horizontal: false, vertical: true)
-            CopyableLines(text: instruction.text, copyLabel: "Copy the instruction")
+            // Uncapped, so no sentence the owner pastes is hidden below an overlay scroller.
+            CopyableLines(text: instruction.text, copyLabel: "Copy the instruction", maxHeight: nil)
             Text("""
             These entries let the agent run the commands without asking each time. \
             Add them under permissions.allow in the profile's settings.json.
@@ -244,10 +245,12 @@ struct CopyableLines: View {
     let text: String
     /// What the Copy button is called for VoiceOver, as two of them share a section.
     let copyLabel: LocalizedStringKey
+    /// The height past which the lines scroll, or `nil` to show them all.
+    var maxHeight: CGFloat? = 180
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            LinesView(text: text)
+            LinesView(text: text, maxHeight: maxHeight)
             Button("Copy") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
@@ -285,15 +288,24 @@ struct StatusChip: View {
 /// JSON lines in a monospaced, selectable block.
 struct LinesView: View {
     let text: String
+    /// The height past which the lines scroll, or `nil` to show them all.
+    var maxHeight: CGFloat? = 180
 
     var body: some View {
-        ScrollView {
-            Text(verbatim: text)
-                .font(.system(.callout, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        if let maxHeight {
+            ScrollView { lines }
+                .frame(maxHeight: maxHeight)
+        } else {
+            lines
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxHeight: 180)
+    }
+
+    private var lines: some View {
+        Text(verbatim: text)
+            .font(.system(.callout, design: .monospaced))
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
