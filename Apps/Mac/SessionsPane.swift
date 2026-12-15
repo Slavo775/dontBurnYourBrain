@@ -211,8 +211,8 @@ private struct ProfileRow: View {
     }
 }
 
-/// The text that tells a session's agent to report its issue, and the entry
-/// that lets it run the command, each to copy. The app writes neither anywhere.
+/// The text that tells a session's agent to report its issue, and the entries
+/// that let it run the commands, each to copy. The app writes neither anywhere.
 private struct IssueInstructionSection: View {
     let instruction: IssueInstruction
 
@@ -225,11 +225,11 @@ private struct IssueInstructionSection: View {
             .fixedSize(horizontal: false, vertical: true)
             CopyableLines(text: instruction.text, copyLabel: "Copy the instruction")
             Text("""
-            This entry lets the agent run the command without asking each time. \
-            Add it under permissions.allow in the profile's settings.json.
+            These entries let the agent run the commands without asking each time. \
+            Add them under permissions.allow in the profile's settings.json.
             """)
             .fixedSize(horizontal: false, vertical: true)
-            CopyableLines(text: instruction.allowEntry, copyLabel: "Copy the permission entry")
+            CopyableLines(text: instruction.allowEntries, copyLabel: "Copy the permission entries")
         } header: {
             Text("Issue reports")
         } footer: {

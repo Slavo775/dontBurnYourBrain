@@ -53,9 +53,11 @@ public struct WorkStretch: Codable, Equatable, Sendable {
 
 public extension Project {
     /// Whether agent time without an issue is kept for the project: its
-    /// tracker account keeps time, as `keepsTime` says, or it uses own tasks.
+    /// time is tracked, and its tracker account keeps time, as `keepsTime`
+    /// says, or it uses own tasks. A project whose time is not tracked keeps
+    /// none, as it is never proposed.
     func keepsAgentTimeWithoutIssue(keepsTime: (TrackerAccount) -> Bool) -> Bool {
-        usesOwnTasks || trackerAccount.map(keepsTime) == true
+        isTimeTracked && (usesOwnTasks || trackerAccount.map(keepsTime) == true)
     }
 }
 

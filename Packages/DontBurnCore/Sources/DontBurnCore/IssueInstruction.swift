@@ -3,8 +3,8 @@ import Foundation
 /// What tells a session's agent to report the issue it works on with the hook
 /// tool's `issue` command, and what it works on without one with its `topic`
 /// command: the text the user pastes into the agent's instructions, and the
-/// permission entry that lets the agent run the `issue` command without
-/// asking each time. The app writes neither anywhere.
+/// permission entries that let the agent run both commands without asking
+/// each time. The app writes neither anywhere.
 ///
 /// The text stays English and outside the string catalog, because agents read
 /// it, and the trials of cards #107 and #141 measured this wording. The key is
@@ -16,6 +16,15 @@ public struct IssueInstruction: Equatable, Sendable {
     /// The entry for `permissions.allow` in a Claude Code settings file, as a
     /// JSON string, such as `"Bash('/path/to/dontburn-hook' issue *)"`.
     public let allowEntry: String
+    /// The entry for the `topic` command, built as ``allowEntry``, such as
+    /// `"Bash('/path/to/dontburn-hook' topic *)"`.
+    public let topicAllowEntry: String
+
+    /// Both entries, one per line, with the comma a JSON list needs between
+    /// them, as the user pastes them under `permissions.allow`.
+    public var allowEntries: String {
+        allowEntry + ",\n" + topicAllowEntry
+    }
 
     /// The instruction for the hook tool at `toolPath`, which reports to
     /// `target`, in the app named `appName`, or `nil` when ``HookCommand``
@@ -44,5 +53,6 @@ public struct IssueInstruction: Equatable, Sendable {
         \(topic) "<sentence>", which prints nothing on success too.
         """
         allowEntry = JSONValue.string("Bash(\(command.quotedPath) issue *)").formatted
+        topicAllowEntry = JSONValue.string("Bash(\(command.quotedPath) topic *)").formatted
     }
 }
