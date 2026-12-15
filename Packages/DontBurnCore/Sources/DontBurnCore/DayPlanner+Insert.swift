@@ -43,11 +43,13 @@ public extension DayPlan {
     /// overlaps, by planned start: the part of a block before `interval`
     /// stays, keeping its start, and so does the part after it, each when it
     /// is at least ``DayPlanner/step`` long. Empty when no planned block lies
-    /// in the way. A meeting, a planned break or the running block in the
-    /// way is not looked at here: ``DayPlanner/insert(_:on:now:)`` refuses it.
+    /// in the way. It overlaps as ``obstacle(for:)`` reads it, in whole
+    /// minutes, so a block it only touches is left alone. A meeting, a
+    /// planned break or the running block in the way is not looked at here:
+    /// ``DayPlanner/insert(_:on:now:)`` refuses it.
     func cuts(by interval: DateInterval) -> [PlanCut] {
         let least = TimeInterval(DayPlanner.step * 60)
-        return blocks.filter { overlap($0.plannedStart, $0.plannedInterval.end, interval) }.map { block in
+        return blocks.filter { overlapInMinutes($0.plannedStart, $0.plannedInterval.end, interval) }.map { block in
             let time = block.plannedInterval
             let before = DateInterval(start: time.start, end: max(time.start, interval.start))
             let after = DateInterval(start: min(interval.end, time.end), end: time.end)
