@@ -1,9 +1,10 @@
 import Foundation
 
 /// What tells a session's agent to report the issue it works on with the hook
-/// tool's `issue` command: the text the user pastes into the agent's
-/// instructions, and the permission entry that lets the agent run the command
-/// without asking each time. The app writes neither anywhere.
+/// tool's `issue` command, and what it works on without one with its `topic`
+/// command: the text the user pastes into the agent's instructions, and the
+/// permission entry that lets the agent run the `issue` command without
+/// asking each time. The app writes neither anywhere.
 ///
 /// The text stays English and outside the string catalog, because agents read
 /// it, and the trials of cards #107 and #141 measured this wording. The key is
@@ -20,12 +21,14 @@ public struct IssueInstruction: Equatable, Sendable {
     /// `target`, in the app named `appName`, or `nil` when ``HookCommand``
     /// refuses `toolPath`.
     ///
-    /// The path is quoted as in ``HookCommand``, and `issue` comes right after
-    /// it, because the tool takes the command only as its first argument.
+    /// The path is quoted as in ``HookCommand``, and `issue` or `topic` comes
+    /// right after it, because the tool takes the command only as its first
+    /// argument. The `topic` sentence ends the text, after the measured wording.
     public init?(toolPath: String, target: HookTarget, appName: String) {
         // A refused path gives no instruction. Settings, Sessions names the reason already.
         guard let command = try? HookCommand(toolPath: toolPath, target: target) else { return nil }
         let issue = command.quotedPath + (target == .dev ? " issue --target dev" : " issue")
+        let topic = command.quotedPath + (target == .dev ? " topic --target dev" : " topic")
         text = """
         \(appName) shows which issue this session works on. Tell it with these commands:
         \(issue) --key "<KEY>" [--title "<title>"] [--url <https address>]
@@ -36,7 +39,9 @@ public struct IssueInstruction: Equatable, Sendable {
         Report again when the work moves to another issue. \
         Clear only when the user says the issue is done or dropped, never just because you finished a task. \
         Never guess a key and never ask for one: with no key, run nothing. \
-        Both commands print nothing on success.
+        Both commands print nothing on success. \
+        When you work without a ticket, report instead in one sentence what you are solving with \
+        \(topic) "<sentence>", which prints nothing on success too.
         """
         allowEntry = JSONValue.string("Bash(\(command.quotedPath) issue *)").formatted
     }
