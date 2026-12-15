@@ -13,7 +13,7 @@ import Testing
 // sample set in memory, and the files live in a temporary folder.
 
 /// A hook channel that opens nothing: the test hands the monitor each message with the time it came.
-private final class ClockedChannel: HookMessageReceiving {
+final class ClockedChannel: HookMessageReceiving {
     private var receive: (@MainActor (Data, Date) -> Void)?
 
     func start(receiving receive: @escaping @MainActor (Data, Date) -> Void) throws {
@@ -29,7 +29,7 @@ private final class ClockedChannel: HookMessageReceiving {
 }
 
 /// Defaults that live only in memory, so a test neither reads the host's choices nor writes any.
-private final class MemoryDefaults: UserDefaults {
+final class MemoryDefaults: UserDefaults {
     private var values: [String: Any] = [:]
 
     override func object(forKey key: String) -> Any? {
@@ -57,7 +57,7 @@ private let utc: Calendar = {
 }()
 
 /// The instant `seconds` after ``Sample/start``.
-private func second(_ seconds: TimeInterval) -> Date {
+func second(_ seconds: TimeInterval) -> Date {
     Sample.start.addingTimeInterval(seconds)
 }
 
@@ -68,7 +68,7 @@ private func second(_ seconds: TimeInterval) -> Date {
 /// takes it. Each session's `claude` is this test's own process. Proposals
 /// are on, with defaults kept in memory.
 @MainActor
-private struct AgentDesk {
+struct AgentDesk {
     let monitor: SessionMonitor
     let channel = ClockedChannel()
     let folder: URL

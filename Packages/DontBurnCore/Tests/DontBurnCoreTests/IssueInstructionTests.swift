@@ -52,6 +52,8 @@ private func shellWords(_ command: String) throws -> String? {
     '\(toolPath)' topic --target dev "<sentence>", which prints nothing on success too.
     """)
     #expect(instruction.allowEntry == #""Bash('\#(toolPath)' issue *)""#)
+    #expect(instruction.topicAllowEntry == #""Bash('\#(toolPath)' topic *)""#)
+    #expect(instruction.allowEntries == instruction.allowEntry + ",\n" + instruction.topicAllowEntry)
 }
 
 @Test func `the release text names no target, so its commands reach the daily copy`() throws {
@@ -68,6 +70,10 @@ private func shellWords(_ command: String) throws -> String? {
     """)
     #expect(!instruction.text.contains("--target"))
     #expect(instruction.allowEntry == #""Bash('\#(toolPath)' issue *)""#)
+    #expect(instruction.allowEntries == """
+    "Bash('\(toolPath)' issue *)",
+    "Bash('\(toolPath)' topic *)"
+    """)
 }
 
 @Test func `the entry quotes the path as the command does, and escapes it as JSON`() throws {
@@ -77,6 +83,7 @@ private func shellWords(_ command: String) throws -> String? {
 
     // The shell's `'\''` keeps its backslash, which JSON doubles.
     #expect(instruction.allowEntry == #""Bash('/opt/it'\\''s \"acme\"/dontburn-hook' issue *)""#)
+    #expect(instruction.topicAllowEntry == #""Bash('/opt/it'\\''s \"acme\"/dontburn-hook' topic *)""#)
 }
 
 // MARK: - What the agent runs
@@ -124,6 +131,40 @@ func `the permission entry matches both commands the text gives`(path: String, t
     #expect(prefix == "\(quotedPath) issue")
     #expect(lines[1].hasPrefix(prefix + " "))
     #expect(lines[2].hasPrefix(prefix + " "))
+}
+
+/// The topic command the instruction gives, from the path to the quoted sentence.
+private func topicCommand(in instruction: IssueInstruction) throws -> String {
+    let lines = instruction.text.split(separator: "\n").map(String.init)
+    try #require(lines.count == 4)
+    let start = try #require(lines[3].range(of: "what you are solving with "))
+    let end = try #require(lines[3].range(of: ", which prints nothing on success too.", options: .backwards))
+    return String(lines[3][start.upperBound ..< end.lowerBound])
+}
+
+@Test(arguments: awkwardPaths, [HookTarget.dev, .release])
+func `the shell reads the tool's path, then topic and the sentence whole, whatever the path holds`(
+    path: String, target: HookTarget,
+) throws {
+    let instruction = try #require(IssueInstruction(toolPath: path, target: target, appName: "Don't Burn Your Brain"))
+    let command = try topicCommand(in: instruction).replacingOccurrences(of: "<sentence>", with: "Fix the #44 loop")
+    let targetWords = target == .dev ? "--target\ndev\n" : ""
+
+    #expect(try shellWords(command) == "\(path)\ntopic\n\(targetWords)Fix the #44 loop\n")
+}
+
+@Test(arguments: awkwardPaths, [HookTarget.dev, .release])
+func `the topic's permission entry matches the topic command the text gives`(path: String, target: HookTarget) throws {
+    let instruction = try #require(IssueInstruction(toolPath: path, target: target, appName: "Don't Burn Your Brain"))
+    guard case let .string(rule) = try JSONValue(parsing: Data(instruction.topicAllowEntry.utf8)) else {
+        Issue.record("The entry is not one JSON string: \(instruction.topicAllowEntry)")
+        return
+    }
+    try #require(rule.hasPrefix("Bash(") && rule.hasSuffix(" *)"))
+    let prefix = String(rule.dropFirst("Bash(".count).dropLast(" *)".count))
+
+    #expect(try prefix == "\(HookCommand(toolPath: path, target: target).quotedPath) topic")
+    #expect(try topicCommand(in: instruction).hasPrefix(prefix + " "))
 }
 
 // MARK: - A path the hook refuses
