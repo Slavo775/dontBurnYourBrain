@@ -2,29 +2,38 @@ import Foundation
 import SwiftData
 
 /// What the agents worked on in the last ``AgentTimeLog/keepingDays`` days,
-/// offered for logging: one proposal per project, issue and day.
+/// offered for logging: one proposal per project, issue and day, and, for
+/// the time without an issue, per project, summary and day.
 ///
 /// A proposal holds the agent time, summed over every session's stretches
 /// that day, so two sessions on one issue at once count twice, and his own
 /// time on top, one value for every workspace. Its total is rounded by the
 /// workspace's step, as the time review rounds. A block's tracked time on
-/// the issue that day shows beside it and is never subtracted. Only a
-/// project whose time is tracked and whose tracker account keeps time is
-/// proposed, as in the time review. A proposal he accepted or dismissed does
-/// not come back, and nothing is logged until he sends it from the time review.
+/// the issue that day shows beside it and is never subtracted. Time on an
+/// issue is proposed only for a project whose time is tracked and whose
+/// tracker account keeps time, as in the time review. Time without an issue
+/// is proposed for a project that keeps it, see
+/// ``SchemaV16/Project/keepsAgentTimeWithoutIssue(keepsTime:)``: on the
+/// issue or the own task a ticket number in it names, or else under its
+/// summary, see ``place(of:in:keepsTime:)``. A proposal he accepted or
+/// dismissed does not come back, and nothing is logged until he sends it
+/// from the time review.
 public struct ProposedTime {
     /// His own time per issue and day, in minutes, before he changes it.
     public static let defaultOwnMinutes = 15
     /// The own times the app accepts, in minutes.
     public static let ownMinutesRange = 0 ... 120
 
-    /// One project's agent time on one issue on one day.
+    /// One project's agent time on one issue, own task or summary on one day.
     public struct Proposal: Identifiable {
-        /// The day, project and issue.
+        /// The day, project and issue, own task or summary.
         public let id: ProposalID
         /// The project.
         public let project: Project
-        /// The issue's title as the agent's session last had it, or `nil` for none.
+        /// What the time is on.
+        public let subject: Subject
+        /// The issue's title as the agent's session last had it, or `nil` for
+        /// none, as for an own task or a summary.
         public let issueTitle: String?
         /// The agent time, in whole minutes.
         public let agentTime: TimeInterval
@@ -40,13 +49,18 @@ public struct ProposedTime {
         public let isCut: Bool
         /// When the agent began working on the issue that day.
         public let start: Date
+        /// Where Accept may put time under a summary, in order, see
+        /// ``choices(summary:number:in:keepsTime:)``. Empty for an issue or
+        /// an own task, which Accept puts the time on at once.
+        public let choices: [AcceptChoice]
 
         /// Midnight at the start of the day.
         public var day: Date {
             id.day
         }
 
-        /// The issue's key.
+        /// The issue's key, the own task's identifier, or, under a summary,
+        /// ``ProposalID/summaryPrefix`` and the compared summary.
         public var issueKey: String {
             id.issueKey
         }
@@ -96,40 +110,16 @@ public struct ProposedTime {
     ///
     /// Each stretch's time counts on the days it lies in, in `calendar`. A
     /// stretch with no event for ``AgentTimeLog/silenceLimit`` counts up to
-    /// its last event and reads as cut. A stretch without an issue is left
-    /// out, and so is a proposal whose total rounds to 0:00, or he closed.
+    /// its last event and reads as cut. A proposal whose total rounds to
+    /// 0:00, or he closed, is left out.
     public init(
         log: AgentTimeLog, ownMinutes: Int, in context: ModelContext, now: Date, calendar: Calendar,
         keepsTime: (TrackerAccount) -> Bool,
     ) throws {
-        let today = calendar.startOfDay(for: now)
-        let oldest = Self.oldestDay(now: now, calendar: calendar)
         let projects = try Dictionary(
             context.fetch(FetchDescriptor<Project>()).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first },
         )
-        var reviewed: [UUID: Bool] = [:]
-        var parts: [ProposalID: Part] = [:]
-        for stretch in log.stretches {
-            guard let issueKey = stretch.issueKey, let project = projects[stretch.projectID] else { continue }
-            let isReviewed = reviewed[project.id] ?? TimeReview.isReviewed(project, keepsTime: keepsTime)
-            reviewed[project.id] = isReviewed
-            guard isReviewed else { continue }
-            let isCut = stretch.isCut
-                || (stretch.isOpen && now.timeIntervalSince(stretch.end) >= AgentTimeLog.silenceLimit)
-            // Every day the stretch lies in, and the day it began even with no
-            // time, as a cut one may have.
-            var day = calendar.startOfDay(for: stretch.start)
-            while day <= today, day <= stretch.start || day < stretch.end {
-                let next = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
-                let start = max(stretch.start, day)
-                if day >= oldest {
-                    let id = ProposalID(day: day, projectID: project.id, issueKey: issueKey)
-                    let length = max(0, min(stretch.end, next).timeIntervalSince(start))
-                    parts[id, default: Part(start: start)].add(length, at: start, stretch: stretch, isCut: isCut)
-                }
-                day = next
-            }
-        }
+        let parts = Self.parts(of: log, in: projects, now: now, calendar: calendar, keepsTime: keepsTime)
         let own = TimeInterval(ownMinutes * 60)
         var blockTimes: [Date: [TimeReview.RowID: TimeInterval]] = [:]
         var found: [Proposal] = []
@@ -142,10 +132,16 @@ public struct ProposedTime {
             if blockTimes[id.day] == nil {
                 blockTimes[id.day] = try Self.blockTimes(on: id.day, in: context, now: now, calendar: calendar)
             }
+            let choices = if case let .summary(summary, number) = part.subject {
+                Self.choices(summary: summary, number: number, in: project, keepsTime: keepsTime)
+            } else {
+                [AcceptChoice]()
+            }
             found.append(Proposal(
-                id: id, project: project, issueTitle: part.title, agentTime: agent, ownTime: own, total: total,
+                id: id, project: project, subject: part.subject, issueTitle: part.title, agentTime: agent,
+                ownTime: own, total: total,
                 blockTime: blockTimes[id.day]?[TimeReview.RowID(projectID: project.id, issueKey: id.issueKey)] ?? 0,
-                isCut: part.isCut, start: part.start,
+                isCut: part.isCut, start: part.start, choices: choices,
             ))
         }
         days = Self.grouped(found)
@@ -153,23 +149,63 @@ public struct ProposedTime {
 
     /// Whether the window offers the proposals at `now`, while he wants
     /// them: `log` holds a stretch, which only the hook brings, that could be
-    /// proposed. It has an issue, and lies in the last ``AgentTimeLog/keepingDays`` days, in
-    /// `calendar`, in a project whose time is tracked and whose tracker keeps
-    /// time, so the time review is offered too. Agent time that only grew
-    /// old, or lies in projects that are not reviewed, offers nothing.
+    /// proposed. It lies in the last ``AgentTimeLog/keepingDays`` days, in
+    /// `calendar`, and has an issue in a project whose time is tracked and
+    /// whose tracker keeps time, or none in a project that keeps such time,
+    /// see ``SchemaV16/Project/keepsAgentTimeWithoutIssue(keepsTime:)``.
+    /// Agent time that only grew old, or lies in other projects, offers nothing.
     public static func isOffered(
         log: AgentTimeLog, in context: ModelContext, now: Date, calendar: Calendar,
         keepsTime: (TrackerAccount) -> Bool,
     ) throws -> Bool {
         guard !log.stretches.isEmpty else { return false }
         let oldest = oldestDay(now: now, calendar: calendar)
-        let reviewed = try Set(context.fetch(FetchDescriptor<Project>()).filter {
-            TimeReview.isReviewed($0, keepsTime: keepsTime)
-        }.map(\.id))
+        let projects = try context.fetch(FetchDescriptor<Project>())
+        let reviewed = Set(projects.filter { TimeReview.isReviewed($0, keepsTime: keepsTime) }.map(\.id))
+        let keeping = Set(projects.filter { $0.keepsAgentTimeWithoutIssue(keepsTime: keepsTime) }.map(\.id))
         // As the proposals count days: the one a stretch began on, and each it has time in.
         return log.stretches.contains {
-            $0.issueKey != nil && ($0.start >= oldest || $0.end > oldest) && reviewed.contains($0.projectID)
+            ($0.start >= oldest || $0.end > oldest) && ($0.issueKey == nil ? keeping : reviewed).contains($0.projectID)
         }
+    }
+
+    /// What the stretches of `log` add up to at `now`, per proposal, in the
+    /// `projects` that propose them, by their identifiers.
+    private static func parts(
+        of log: AgentTimeLog, in projects: [UUID: Project], now: Date, calendar: Calendar,
+        keepsTime: (TrackerAccount) -> Bool,
+    ) -> [ProposalID: Part] {
+        let today = calendar.startOfDay(for: now)
+        let oldest = oldestDay(now: now, calendar: calendar)
+        var proposes: [UUID: (issues: Bool, summaries: Bool)] = [:]
+        var parts: [ProposalID: Part] = [:]
+        for stretch in log.stretches {
+            guard let project = projects[stretch.projectID] else { continue }
+            let proposed = proposes[project.id] ?? (
+                TimeReview.isReviewed(project, keepsTime: keepsTime),
+                project.keepsAgentTimeWithoutIssue(keepsTime: keepsTime),
+            )
+            proposes[project.id] = proposed
+            guard stretch.issueKey == nil ? proposed.summaries : proposed.issues else { continue }
+            let place = place(of: stretch, in: project, keepsTime: keepsTime)
+            let isCut = stretch.isCut
+                || (stretch.isOpen && now.timeIntervalSince(stretch.end) >= AgentTimeLog.silenceLimit)
+            // Every day the stretch lies in, and the day it began even with no
+            // time, as a cut one may have.
+            var day = calendar.startOfDay(for: stretch.start)
+            while day <= today, day <= stretch.start || day < stretch.end {
+                let next = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
+                let start = max(stretch.start, day)
+                if day >= oldest {
+                    let id = ProposalID(day: day, projectID: project.id, issueKey: place.key)
+                    let length = max(0, min(stretch.end, next).timeIntervalSince(start))
+                    parts[id, default: Part(start: start, subject: place.subject)]
+                        .add(length, at: start, stretch: stretch, subject: place.subject, isCut: isCut)
+                }
+                day = next
+            }
+        }
+        return parts
     }
 
     /// Midnight at the start of the oldest day proposed at `now`.
@@ -198,7 +234,7 @@ public struct ProposedTime {
     }
 
     /// `proposals` by day, newest first, then by workspace and project in
-    /// their order, then by issue key as keys sort in Finder.
+    /// their order, then as ``Proposal/isListed(before:)`` says.
     private static func grouped(_ proposals: [Proposal]) -> [Day] {
         Dictionary(grouping: proposals, by: \.day)
             .map { day, proposals in
@@ -207,9 +243,7 @@ public struct ProposedTime {
                         guard let project = proposals.first?.project, let workspace = project.workspace else {
                             return nil
                         }
-                        let sorted = proposals.sorted {
-                            $0.issueKey.localizedStandardCompare($1.issueKey) == .orderedAscending
-                        }
+                        let sorted = proposals.sorted { $0.isListed(before: $1) }
                         return ProjectProposals(workspace: workspace, project: project, proposals: sorted)
                     }
                     .sorted {
@@ -229,14 +263,20 @@ public struct ProposedTime {
         var isCut = false
         /// The earliest start of its stretches that day.
         var start: Date
+        /// What the time is on. Under a summary, as the latest stretch
+        /// writes it, with the latest number found.
+        var subject: Subject
         /// When the title was taken, so the latest stretch's wins.
         private var titleAt = Date.distantPast
+        /// When the summary was taken, so the latest stretch's wins.
+        private var subjectAt = Date.distantPast
 
-        init(start: Date) {
+        init(start: Date, subject: Subject) {
             self.start = start
+            self.subject = subject
         }
 
-        mutating func add(_ length: TimeInterval, at start: Date, stretch: WorkStretch, isCut: Bool) {
+        mutating func add(_ length: TimeInterval, at start: Date, stretch: WorkStretch, subject: Subject, isCut: Bool) {
             seconds += length
             self.start = min(self.start, start)
             self.isCut = self.isCut || isCut
@@ -244,22 +284,40 @@ public struct ProposedTime {
                 self.title = title
                 titleAt = stretch.start
             }
+            guard case let .summary(summary, number) = subject, stretch.start >= subjectAt,
+                  case let .summary(_, earlier) = self.subject
+            else { return }
+            self.subject = .summary(summary, number: number ?? earlier)
+            subjectAt = stretch.start
         }
     }
 }
 
 public extension ProposedTime.Proposal {
-    /// Puts the proposal's ``total`` into its day's time review, as proposed
-    /// time on the project's row of the issue, and saves it. Nothing is sent.
-    ///
-    /// The row starts fresh, as a merged one does: his own number and his
-    /// left-out choice go, so the row sends what it tracked and what he
-    /// accepted. His comment stays. Time accepted for the issue that day
-    /// already, such as another issue's that a relink moved there, stays:
-    /// the total is added to it, from the earlier start, at most a day, as a
-    /// merged row keeps the sum of its tracked time.
+    /// Puts the proposal's ``total`` onto its issue or own task, see
+    /// ``accept(onto:in:)``. Throws ``ProposalError/noPlaceChosen`` under a
+    /// summary, and stores nothing then.
     func accept(in context: ModelContext) throws {
-        let (day, projectID, key) = (id.day, id.projectID, id.issueKey)
+        try accept(onto: id.issueKey, in: context)
+    }
+
+    /// Puts the proposal's ``total`` onto `key`, an issue of the project's
+    /// tracker or an own task's identifier, and saves it. Nothing is sent.
+    /// Throws ``ProposalError/noPlaceChosen`` for a summary's key, and stores
+    /// nothing then.
+    ///
+    /// On an issue it goes into its day's time review, as proposed time on
+    /// the project's row of the issue. The row starts fresh, as a merged one
+    /// does: his own number and his left-out choice go, so the row sends
+    /// what it tracked and what he accepted. His comment stays. On an own
+    /// task it stays in the app, and the time review never shows it. Time
+    /// accepted for the issue or task that day already, such as another
+    /// issue's that a relink moved there, stays: the total is added to it,
+    /// from the earlier start, at most a day, as a merged row keeps the sum
+    /// of its tracked time.
+    func accept(onto key: String, in context: ModelContext) throws {
+        guard !key.hasPrefix(ProposalID.summaryPrefix) else { throw ProposalError.noPlaceChosen }
+        let (day, projectID) = (id.day, id.projectID)
         // ponytail: the first of several. Only sync can make a second one; merge them when it arrives.
         if let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(predicate: #Predicate {
             $0.day == day && $0.projectID == projectID && $0.issueKey == key

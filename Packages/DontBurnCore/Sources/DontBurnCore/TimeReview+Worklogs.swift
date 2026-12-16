@@ -44,7 +44,10 @@ extension TimeReview {
     /// Gives each of `pushes` that may hold a worklog, and each time he
     /// `accepted` from a proposal, a row with no items when it has none, so a
     /// worklog whose time is gone can still be removed, and accepted time
-    /// shows. Only for a project whose rows show.
+    /// shows. Only for a project whose rows show. Time accepted onto an own
+    /// task, whose key is an identifier, stays in the app and gets no row,
+    /// even once the task is gone or its project stops using own tasks: no
+    /// tracker's key is one.
     ///
     /// ponytail: a project whose rows no longer show, as after its time
     /// stopped being tracked, hides its worklogs too. Show them when someone
@@ -55,7 +58,7 @@ extension TimeReview {
         keepsTime: (TrackerAccount) -> Bool,
     ) throws {
         let keys = pushes.filter { $0.worklogID != nil || $0.isOutcomeUnknown }.map { ($0.projectID, $0.issueKey) }
-            + accepted.map { ($0.projectID, $0.issueKey) }
+            + accepted.filter { UUID(uuidString: $0.issueKey) == nil }.map { ($0.projectID, $0.issueKey) }
         guard !keys.isEmpty else { return }
         let projects = try context.fetch(FetchDescriptor<Project>())
         for (projectID, issueKey) in keys {

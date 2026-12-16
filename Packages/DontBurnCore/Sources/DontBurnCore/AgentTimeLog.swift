@@ -61,13 +61,15 @@ public extension Project {
     }
 }
 
-/// One proposal: a project's agent time on one issue on one day.
+/// One proposal: a project's agent time on one issue, own task or summary on one day.
 public struct ProposalID: Codable, Hashable, Sendable {
     /// Midnight at the start of the day.
     public let day: Date
     /// The ``SchemaV3/Project/id`` of the project.
     public let projectID: UUID
-    /// The issue's key.
+    /// The issue's key, the own task's identifier, or, for time without an
+    /// issue under a summary, ``summaryPrefix`` and the compared summary.
+    /// Saved as text, so an older app reads every one.
     public let issueKey: String
 }
 

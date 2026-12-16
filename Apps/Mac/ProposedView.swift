@@ -33,12 +33,15 @@ struct ProposalSection: View {
 }
 
 /// Proposed: what the agents worked on in the last 14 days, one row per
-/// project, issue and day, with the agent's time, his own, their rounded
-/// total, and a block's time on the issue beside it, and under each day its
-/// meetings that are over and not added, see ``DontBurnCore/ProposedMeetings``.
-/// Accept on a proposal puts the total into that day's Time review, which
-/// sends it, and on a meeting opens the form "Add as meeting", exactly as the
-/// day view does, through ``MeetingDesk``. Dismiss drops either for good.
+/// project, issue and day, and per own task or summary of the time without
+/// an issue, with the agent's time, his own, their rounded total, and a
+/// block's time on the issue beside it, and under each day its meetings that
+/// are over and not added, see ``DontBurnCore/ProposedMeetings``. Accept on
+/// a proposal puts the total into that day's Time review, which sends it, or
+/// onto its own task, and under a summary asks where first, see
+/// ``ProposalChoiceSheet``. On a meeting it opens the form "Add as meeting",
+/// exactly as the day view does, through ``MeetingDesk``. Dismiss drops
+/// either for good.
 ///
 /// The rules live in ``DontBurnCore/ProposedTime`` and
 /// ``DontBurnCore/ProposedMeetings``. The look follows Time review's: project
@@ -50,8 +53,9 @@ struct ProposedView: View {
     let monitor: SessionMonitor
     let fixedTime: Date?
     /// Whether the agents' time shows, by today's rule for Proposed: the
-    /// proposals are on, a tracker keeps time and the hook brought agent
-    /// time. Otherwise only the meetings show.
+    /// proposals are on, and the hook brought agent time that could be
+    /// proposed, see ``DontBurnCore/ProposedTime/isOffered(log:in:now:calendar:keepsTime:)``.
+    /// Otherwise only the meetings show.
     var showsAgentTime = true
     /// The days whose meetings it offers, see ``ProposedMeetingDays``, or
     /// none without a calendar.
@@ -63,6 +67,8 @@ struct ProposedView: View {
     @Environment(CalendarConnection.self) var calendars: CalendarConnection?
     /// The latest save of the store, so an accepted proposal or meeting leaves at once.
     @State private var savedAt = Date.now
+    /// The proposal under a summary whose Accept asks where the time goes, or `nil`.
+    @State private var choosing: ProposedTime.Proposal?
 
     var body: some View {
         let saved = savedAt
@@ -75,6 +81,16 @@ struct ProposedView: View {
             .onAppear(perform: lookUpTitles)
             // Accept on a meeting asks as "Add as meeting" in the day view does.
             .modifier(MeetingDesk(context: context, fixedTime: fixedTime, onChange: onChange))
+            .sheet(item: $choosing) { proposal in
+                ProposalChoiceSheet(
+                    proposal: proposal, context: context,
+                    accepted: {
+                        choosing = nil
+                        close(proposal)
+                    },
+                    cancel: { choosing = nil },
+                )
+            }
     }
 
     /// The titles the proposals' tracker accounts give, or `nil` without trackers.
@@ -144,7 +160,14 @@ struct ProposedView: View {
                     proposal: proposal,
                     title: titles?.title(of: proposal) ?? proposal.issueTitle,
                     workspace: project.workspace,
-                    accept: { accept(proposal) }, dismiss: { monitor.close(proposal.id) },
+                    accept: {
+                        if proposal.choices.isEmpty {
+                            accept(proposal)
+                        } else {
+                            choosing = proposal
+                        }
+                    },
+                    dismiss: { monitor.close(proposal.id) },
                 )
             }
         }
@@ -165,16 +188,21 @@ struct ProposedView: View {
         }
     }
 
-    /// Puts `proposal` into its day's Time review, then closes it.
+    /// Puts `proposal` into its day's Time review, or onto its own task, then closes it.
     private func accept(_ proposal: ProposedTime.Proposal) {
         do {
             try proposal.accept(in: context)
-            monitor.close(proposal.id)
-            onChange()
+            close(proposal)
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
                 .error("Could not accept a proposal: \(error.localizedDescription)")
         }
+    }
+
+    /// Closes `proposal`, whose time he accepted, for good.
+    private func close(_ proposal: ProposedTime.Proposal) {
+        monitor.close(proposal.id)
+        onChange()
     }
 }
 
@@ -207,106 +235,6 @@ enum ProposalColumns {
         .frame(minHeight: 30, alignment: .bottom)
         // Each row names what its numbers are.
         .accessibilityHidden(true)
-    }
-}
-
-/// One proposal: the issue with its workspace's dot and title, the agent's
-/// time, marked when a stretch was cut, his own time, the total, a block's
-/// time on the issue, then Accept and Dismiss.
-private struct ProposalRow: View {
-    let proposal: ProposedTime.Proposal
-    /// The issue's title, its own or looked up, or `nil` for none.
-    let title: String?
-    let workspace: Workspace
-    let accept: () -> Void
-    let dismiss: () -> Void
-
-    var body: some View {
-        // On the key's line, so the numbers sit level in every row, with or without "cut" under them.
-        HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
-            task
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            // One element, not a Group, whose modifiers would give each
-            // column the whole sentence.
-            HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(verbatim: MenuBarLabel.hoursAndMinutes(proposal.agentTime))
-                    if proposal.isCut {
-                        Text("cut")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.muted)
-                            .help("No event came for a while, so the agent may have stopped earlier.")
-                    }
-                }
-                .frame(width: ProposalColumns.time, alignment: .trailing)
-                Text(verbatim: MenuBarLabel.hoursAndMinutes(proposal.ownTime))
-                    .frame(width: ProposalColumns.time, alignment: .trailing)
-                Text(verbatim: MenuBarLabel.hoursAndMinutes(proposal.total))
-                    .fontWeight(.semibold)
-                    .frame(width: ProposalColumns.time, alignment: .trailing)
-                Text(verbatim: proposal.blockTime > 0 ? MenuBarLabel.hoursAndMinutes(proposal.blockTime) : "–")
-                    .foregroundStyle(Color.muted)
-                    .frame(width: ProposalColumns.time, alignment: .trailing)
-            }
-            .monospacedDigit()
-            .lineLimit(1)
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isStaticText)
-            .accessibilityLabel(spoken)
-            // Accept is the row's action, so Dismiss stays quiet beside it.
-            HStack(spacing: 4) {
-                Button("Accept", action: accept)
-                    .buttonStyle(PanelButtonStyle())
-                    .accessibilityLabel(Text("Accept \(proposal.issueKey)"))
-                Button(action: dismiss) {
-                    Text("Dismiss")
-                        .padding(8)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.muted)
-                .accessibilityLabel(Text("Dismiss \(proposal.issueKey)"))
-            }
-            .fixedSize()
-            .frame(width: ProposalColumns.actions, alignment: .trailing)
-        }
-        .padding(.vertical, 10)
-        .frame(minHeight: 60)
-    }
-
-    /// The workspace's dot and the issue's key, then its title.
-    private var task: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(workspace.color.color)
-                    .frame(width: 8, height: 8)
-                    .accessibilityHidden(true)
-                Text(verbatim: proposal.issueKey)
-                    .fontWeight(.semibold)
-            }
-            .lineLimit(1)
-            if let title, !title.isEmpty {
-                Text(verbatim: title)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.muted)
-                    .lineLimit(1)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// What VoiceOver reads for the row's numbers, after the task names the issue.
-    private var spoken: Text {
-        let agent = proposal.isCut
-            ? String(localized: "agent \(spokenTime(proposal.agentTime)), cut")
-            : String(localized: "agent \(spokenTime(proposal.agentTime))")
-        let own = spokenTime(proposal.ownTime)
-        let total = spokenTime(proposal.total)
-        let block = proposal.blockTime > 0
-            ? String(localized: "a block tracked \(spokenTime(proposal.blockTime))")
-            : String(localized: "no block")
-        return Text("\(agent), you \(own), to log \(total), \(block)")
     }
 }
 

@@ -774,6 +774,9 @@
     "A meeting starts at %@" : {
 
     },
+    "A number or an https address" : {
+
+    },
     "A planned block from %@ to %@ is in the way." : {
       "localizations" : {
         "en" : {
@@ -795,6 +798,9 @@
       }
     },
     "A preset splits a block into focus intervals and breaks." : {
+
+    },
+    "A task needs a title." : {
 
     },
     "A workspace is one area of work, such as one client." : {
@@ -866,6 +872,9 @@
     "Add and split %@" : {
 
     },
+    "Add as a new task" : {
+
+    },
     "Add as meeting" : {
 
     },
@@ -891,6 +900,9 @@
 
     },
     "Add these entries to the file by hand:" : {
+
+    },
+    "Add to %@" : {
 
     },
     "Added 15 minutes" : {
@@ -1573,6 +1585,9 @@
     "Log to %@…" : {
 
     },
+    "Log to issue…" : {
+
+    },
     "Logged" : {
 
     },
@@ -1693,6 +1708,9 @@
     "New project" : {
 
     },
+    "New task" : {
+
+    },
     "New workspace" : {
 
     },
@@ -1777,6 +1795,9 @@
 
     },
     "No sessions on this Mac." : {
+
+    },
+    "No summary" : {
 
     },
     "No time on this day went to a project whose tracker keeps time." : {
@@ -1946,6 +1967,9 @@
 
     },
     "Other agents" : {
+
+    },
+    "Other task…" : {
 
     },
     "Out of office all day" : {
@@ -2146,6 +2170,9 @@
 
     },
     "Recent notes" : {
+
+    },
+    "Reference" : {
 
     },
     "Release" : {
@@ -2579,6 +2606,9 @@
     "Stays out until you choose an issue." : {
 
     },
+    "Summary: %@" : {
+
+    },
     "Switch" : {
 
     },
@@ -2814,6 +2844,9 @@
     "The stand-in refuses every registration." : {
 
     },
+    "The time could not be accepted." : {
+
+    },
     "The time off stays in History, marked as worked anyway." : {
 
     },
@@ -2937,6 +2970,9 @@
 
     },
     "Timeline or list" : {
+
+    },
+    "Title" : {
 
     },
     "To %@" : {
@@ -3120,6 +3156,9 @@
 
     },
     "Week" : {
+
+    },
+    "What is to be done" : {
 
     },
     "When a block ends" : {
