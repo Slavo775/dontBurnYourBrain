@@ -139,9 +139,10 @@ public extension DayPlanner {
     /// edited or removed, or a block it cut started or changed, and when the
     /// workspace of a block it removed is gone. Refused with
     /// ``DayPlanError/inTheWay(_:)`` when another planned item took part of
-    /// the time a block gets back. A project, a preset or a tracker account
-    /// deleted since is left out of a block that comes back, as deleting it
-    /// leaves it out of every block. Nothing changes when it throws.
+    /// the time a block gets back, in whole minutes, as
+    /// ``DayPlan/obstacle(for:)`` reads it. A project, a preset or a tracker
+    /// account deleted since is left out of a block that comes back, as
+    /// deleting it leaves it out of every block. Nothing changes when it throws.
     func undo(_ insertion: PlanInsertion, now: Date) throws {
         let ids = (insertion.before + insertion.after).map(\.id)
         let stored = try context.fetch(FetchDescriptor<TimeBlock>(predicate: #Predicate { ids.contains($0.id) }))
@@ -156,7 +157,8 @@ public extension DayPlanner {
         for record in insertion.before {
             let time = record.interval
             let isInTheWay = { (other: TimeBlock) in
-                !own.contains(other.persistentModelID) && overlap(other.plannedStart, other.plannedInterval.end, time)
+                !own.contains(other.persistentModelID)
+                    && overlapInMinutes(other.plannedStart, other.plannedInterval.end, time)
             }
             if let other = plan.blocks.first(where: isInTheWay) {
                 throw DayPlanError.inTheWay(.plannedBlock(other.plannedInterval))

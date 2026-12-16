@@ -312,8 +312,8 @@ extension TodayTimeline {
     /// counts as the minute it lies in, as the lanes read it, so a span that
     /// only touches what lies behind leaves no strip.
     static func strips(_ spans: [(start: Date, end: Date)], behind: [(start: Date, end: Date)]) -> [Int] {
-        let spans = spans.map { (start: minute(of: $0.start), end: minute(of: $0.end)) }
-        let behind = behind.map { (start: minute(of: $0.start), end: minute(of: $0.end)) }
+        let spans = spans.map { (start: $0.start.startOfMinute, end: $0.end.startOfMinute) }
+        let behind = behind.map { (start: $0.start.startOfMinute, end: $0.end.startOfMinute) }
         let lanes = places(ofUnsorted: behind).map(\.lanes)
         var result = Array(repeating: 0, count: spans.count)
         var run: [Int] = []

@@ -37,7 +37,10 @@ public extension DayPlanner {
     /// Out of office entry and not "Not going", and not during time off of
     /// its workspace, see ``TimeOffDay/counts(_:)``, unless he worked anyway.
     /// One with no key takes none. A meeting under way or over takes its
-    /// whole time too, and a part that ends before `now` is then missed.
+    /// whole time too, and a part that ends before `now` is then missed. It
+    /// takes time only when it overlaps in whole minutes, as
+    /// ``DayPlan/obstacle(for:)`` reads it, so one that only touches a block
+    /// or break a few seconds into a minute takes none and changes nothing.
     ///
     /// The time a meeting takes from a planned block, or a planned break, is
     /// cut out, as ``insert(_:on:now:)`` cuts: the original's record keeps the
@@ -196,7 +199,9 @@ private extension DayPlanner {
         adjustment.changed = true
         // A meeting took time when time the parts showed is no longer among them.
         let lost = shown.flatMap { DayPlan.stretches(of: $0, outside: layout.parts) }
-        let taking = layout.cutting.filter { meeting in lost.contains { overlap(meeting.start, meeting.end, $0) } }
+        let taking = layout.cutting.filter { meeting in
+            lost.contains { overlapInMinutes(meeting.start, meeting.end, $0) }
+        }
         guard !taking.isEmpty else { return }
         for meeting in taking {
             adjustment.meetings[meeting.key] = meeting.span
@@ -217,15 +222,22 @@ private extension DayPlanner {
         let floor = min(max(started.map(\.plannedEndBeforeStart).max() ?? original.start, original.start), original.end)
         let region = DateInterval(start: floor, end: original.end)
         let undone = group.parts.reduce(into: Set<String>()) { $0.formUnion(roomKeys($1.roomUndoneKeys)) }
-        let cutting = meetings.filter { !undone.contains($0.key) && overlap($0.start, $0.end, region) }
+        let kept = meetings.filter { !undone.contains($0.key) }
+        let cutting = kept.filter { overlapInMinutes($0.start, $0.end, region) }
         if group.isNew, cutting.isEmpty {
             return nil
         }
         let own = Set(group.parts.map(\.id))
-        let others = (plan.blocks + plan.breaks).filter { !own.contains($0.id) }.map(\.plannedInterval)
+        let items = (plan.blocks + plan.breaks).filter { !own.contains($0.id) }.map(\.plannedInterval)
+        // While a meeting takes time, every meeting and item bounds the parts to the second, so a part
+        // ends where one it only touches in whole minutes starts. Once none does, only what overlaps the
+        // original in whole minutes does, so a touch never shortens what comes back.
+        let others = cutting.isEmpty
+            ? items.filter { overlapInMinutes($0.start, $0.end, region) }
+            : items + kept.map(\.span)
         let least = TimeInterval(Self.step * 60)
         let keys = Set(cutting.map(\.key))
-        let stretches = DayPlan.stretches(of: region, outside: cutting.map(\.span) + others)
+        let stretches = DayPlan.stretches(of: region, outside: others)
         // A part under a step is dropped only while a meeting takes time. Once none does, all
         // of it comes back, its whole time even when another item now lies over all of it.
         let parts = cutting.isEmpty

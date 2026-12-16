@@ -281,19 +281,23 @@ func overlap(_ start: Date, _ end: Date, _ interval: DateInterval) -> Bool {
 
 /// Whether the time from `start` to `end` overlaps `interval` in the whole
 /// minutes the plan shows and is set in: each time counts as the minute it
-/// lies in. A running block's end, a calendar's time or a start a few
-/// seconds past the minute shown would otherwise turn a touch on screen
-/// into an overlap. Touching is not overlapping, and a minute more overlaps.
+/// lies in, see ``Foundation/Date/startOfMinute``. A running block's end, a
+/// calendar's time or a start a few seconds past the minute shown would
+/// otherwise turn a touch on screen into an overlap. Touching is not
+/// overlapping, and a minute more overlaps.
 func overlapInMinutes(_ start: Date, _ end: Date, _ interval: DateInterval) -> Bool {
-    minute(of: start) < minute(of: interval.end) && minute(of: interval.start) < minute(of: end)
+    let minutes = DateInterval(start: interval.start.startOfMinute, end: interval.end.startOfMinute)
+    return overlap(start.startOfMinute, end.startOfMinute, minutes)
 }
 
-/// The start of the minute `date` lies in, which the plan and Today's
-/// timeline read every time as, so that seconds past the minute shown never
-/// turn a touch into an overlap. Every time zone in use lies a whole number
-/// of minutes off UTC, so it is a minute on the clock too.
-public func minute(of date: Date) -> Date {
-    Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+public extension Date {
+    /// The start of the minute it lies in, which the plan and Today's
+    /// timeline read every time as, so that seconds past the minute shown
+    /// never turn a touch into an overlap. Every time zone in use lies a
+    /// whole number of minutes off UTC, so it is a minute on the clock too.
+    var startOfMinute: Date {
+        Date(timeIntervalSinceReferenceDate: (timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+    }
 }
 
 public extension TimeBlock {

@@ -270,10 +270,11 @@ public extension DayTimeline {
     /// the order of their starts, and how many lanes its group has. A group
     /// is a run of spans that overlap one another, directly or through
     /// others. Each span takes the first lane free at its start. Each time
-    /// counts as the minute it lies in, see ``minute(of:)``, as the plan
-    /// reads it: a span that ends a few seconds into the minute where the
-    /// next starts, as the running block does, only touches it and shares
-    /// its lane. A minute more overlaps.
+    /// counts as the minute it lies in, see
+    /// ``Foundation/Date/startOfMinute``, as the plan reads it: a span that
+    /// ends a few seconds into the minute where the next starts, as the
+    /// running block does, only touches it and shares its lane. A minute
+    /// more overlaps.
     static func lanes(of spans: [(start: Date, end: Date)]) -> [(lane: Int, lanes: Int)] {
         var places: [(lane: Int, lanes: Int)] = []
         var ends: [Date] = []
@@ -287,7 +288,7 @@ public extension DayTimeline {
             groupStart = index
         }
         for (index, span) in spans.enumerated() {
-            let start = minute(of: span.start), end = minute(of: span.end)
+            let start = span.start.startOfMinute, end = span.end.startOfMinute
             if start >= groupEnd {
                 closeGroup(before: index)
             }
