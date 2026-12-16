@@ -156,9 +156,10 @@ public struct ProposedTime {
     /// proposed. It lies in the last ``AgentTimeLog/keepingDays`` days, in
     /// `calendar`, and has an issue in a project whose time is tracked and
     /// whose tracker keeps time, or none in a project that keeps such time,
-    /// see ``SchemaV16/Project/keepsAgentTimeWithoutIssue(keepsTime:)``,
-    /// on a day he has not handled it in a proposal yet. Agent time that only
-    /// grew old, was handled, or lies in other projects, offers nothing.
+    /// see ``SchemaV16/Project/keepsAgentTimeWithoutIssue(keepsTime:)``.
+    /// Agent time that only grew old, or lies in other projects, offers
+    /// nothing. Closed proposals and handled stretches still count, so the
+    /// page stays, with "Nothing proposed", after the last one is closed.
     public static func isOffered(
         log: AgentTimeLog, in context: ModelContext, now: Date, calendar: Calendar,
         keepsTime: (TrackerAccount) -> Bool,
@@ -169,7 +170,7 @@ public struct ProposedTime {
         let keeping = Set(projects.filter { $0.keepsAgentTimeWithoutIssue(keepsTime: keepsTime) }.map(\.id))
         return log.stretches.contains { stretch in
             (stretch.issueKey == nil ? keeping : reviewed).contains(stretch.projectID)
-                && !days(of: stretch, at: now, calendar: calendar, leaving: log.handled).isEmpty
+                && !days(of: stretch, at: now, calendar: calendar, leaving: []).isEmpty
         }
     }
 
