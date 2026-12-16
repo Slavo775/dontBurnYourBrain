@@ -45,7 +45,10 @@ public extension DayPlanner {
     /// The time a meeting takes from a planned block, or a planned break, is
     /// cut out, as ``insert(_:on:now:)`` cuts: the original's record keeps the
     /// first part, a copy takes each later one, and a part shorter than
-    /// ``step`` is dropped. When no part is left, the original's record is
+    /// ``step`` is dropped. Each part's length is counted as
+    /// ``partMinutes(of:)`` counts it, so a part, the time given back too,
+    /// ends in the minute its time does, never a minute into what starts
+    /// there. When no part is left, the original's record is
     /// hidden, see ``TimeBlockState/hidden``, and never deleted. Each part remembers the
     /// original's identifier, start and length, and the meetings. Only a
     /// block or break that has not started and ends after `now` starts
@@ -239,9 +242,11 @@ private extension DayPlanner {
         let keys = Set(cutting.map(\.key))
         let stretches = DayPlan.stretches(of: region, outside: others)
         // A part under a step is dropped only while a meeting takes time. Once none does, all
-        // of it comes back, its whole time even when another item now lies over all of it.
+        // of it comes back, its whole time even when another item now lies over all of it. Only
+        // a stretch of seconds within one minute, which would be a part of no minute, stays out.
+        let back = stretches.filter { Self.partMinutes(of: $0) > 0 }
         let parts = cutting.isEmpty
-            ? (stretches.isEmpty && region.duration > 0 ? [region] : stretches)
+            ? (back.isEmpty && region.duration > 0 ? [region] : back)
             : stretches.filter { $0.duration >= least }
         return RoomLayout(
             cutting: cutting,
@@ -324,10 +329,11 @@ private struct RoomMemory {
 }
 
 private extension TimeBlock {
-    /// Takes `time`, `state` and `memory`, or forgets with `nil`, and
-    /// returns whether anything changed.
+    /// Takes `time`, its length counted as ``DayPlanner/partMinutes(of:)``
+    /// counts it, `state` and `memory`, or forgets with `nil`, and returns
+    /// whether anything changed.
     func take(_ time: DateInterval, state: TimeBlockState, memory: RoomMemory?) -> Bool {
-        let minutes = DayPlanner.minutes(of: time)
+        let minutes = DayPlanner.partMinutes(of: time)
         let isSame = plannedStart == time.start && plannedMinutes == minutes && stateRaw == state.rawValue
             && roomOriginalID == memory?.id && roomOriginalStart == memory?.start
             && roomOriginalMinutes == memory?.minutes && roomMeetingKeys == memory?.keys

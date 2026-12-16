@@ -93,7 +93,9 @@ public extension DayPlanner {
     /// takes the part after: the same workspace, project, issue, rhythm,
     /// preset and note, the issue as it was linked, in a link of its own. A
     /// block with one part left keeps its record for that part, and one with
-    /// none left is removed. A due block whose part before stays keeps its
+    /// none left is removed. Each part keeps its start, and its length is
+    /// counted as ``partMinutes(of:)`` counts it, so it ends in the minute
+    /// its time does. A due block whose part before stays keeps its
     /// start, so it stays due. A meeting, a planned break, taken or not, or
     /// the running block in the way is refused with
     /// ``DayPlanError/inTheWay(_:)``, as any add is, so the running block is
@@ -191,19 +193,19 @@ public extension DayPlanner {
         let block = cut.block
         switch (cut.before, cut.after) {
         case let (before?, after?):
-            block.plannedMinutes = Self.minutes(of: before)
+            block.plannedMinutes = Self.partMinutes(of: before)
             let copy = TimeBlock(
-                workspace: block.workspace, plannedStart: after.start, plannedMinutes: Self.minutes(of: after),
+                workspace: block.workspace, plannedStart: after.start, plannedMinutes: Self.partMinutes(of: after),
             )
             context.insert(copy)
             copy.take(from: block)
             return [block, copy]
         case let (before?, nil):
-            block.plannedMinutes = Self.minutes(of: before)
+            block.plannedMinutes = Self.partMinutes(of: before)
             return [block]
         case let (nil, after?):
             block.plannedStart = after.start
-            block.plannedMinutes = Self.minutes(of: after)
+            block.plannedMinutes = Self.partMinutes(of: after)
             return [block]
         case (nil, nil):
             context.delete(block)
@@ -257,6 +259,16 @@ public extension DayPlanner {
     /// The whole minutes `interval` lasts, rounded.
     internal static func minutes(of interval: DateInterval) -> Int {
         Int((interval.duration / 60).rounded())
+    }
+
+    /// The length a part of a planned block that starts where `interval`
+    /// starts is stored with: the whole minutes from the minute its start
+    /// lies in to the minute its end lies in. So the part ends in the minute
+    /// `interval` ends in, read as ``Foundation/Date/startOfMinute`` reads
+    /// it, and never a minute into what starts there, as a length rounded to
+    /// the nearest minute could when the two lie at different seconds.
+    internal static func partMinutes(of interval: DateInterval) -> Int {
+        Int((interval.end.startOfMinute.timeIntervalSince(interval.start.startOfMinute) / 60).rounded())
     }
 }
 
