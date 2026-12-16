@@ -4,9 +4,10 @@ import SwiftData
 import Testing
 
 // Card #213: the monitor keeps agent time without an issue only for a
-// project it is told keeps it, records none while proposals are off, and
-// proposes none. With a folder for their agent time, the sample sessions take
-// their own messages and no one else's, for the Dev check.
+// project it is told keeps it, and records none while proposals are off.
+// Card #214: it is proposed under its summary. With a folder for their agent
+// time, the sample sessions take their own messages and no one else's, for
+// the Dev check.
 
 extension AgentDesk {
     /// The agent of the session `id` reports `sentence` at `seconds`, as
@@ -24,7 +25,8 @@ extension AgentDesk {
 
 @MainActor
 struct AgentTimeWithoutIssueTests {
-    @Test func `time without an issue is kept once its project keeps it, never proposed, and not while off`() throws {
+    @Test func `time without an issue is kept once its project keeps it, proposed under its summary, and not while off`(
+    ) throws {
         let desk = try AgentDesk()
         defer { desk.remove() }
         try desk.send(10, "UserPromptSubmit")
@@ -38,7 +40,7 @@ struct AgentTimeWithoutIssueTests {
         try desk.send(300, "PostToolUse")
         #expect(AgentDesk.lines(desk.monitor.agentTime) == ["- 200–300"])
         #expect(desk.monitor.agentTime.stretches.first?.summary == "Fix the checkout redirect loop")
-        #expect(try desk.proposed().proposals.isEmpty)
+        #expect(try desk.proposed().proposals.map(\.issueKey) == ["summary:fix the checkout redirect loop"])
         #expect(desk.saved() == desk.monitor.agentTime)
 
         desk.monitor.proposals.isOn = false

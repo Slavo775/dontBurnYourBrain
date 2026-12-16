@@ -259,7 +259,9 @@ func `time without an issue is not kept for an untracked project, or one with ne
 
 // MARK: - Proposed and the file
 
-@Test func `stretches without an issue are never proposed, and alone offer nothing`() throws {
+@Test
+func `stretches without an issue are proposed, on the Jira key their branch names or under their summary, and offered`(
+) throws {
     let desk = try ReviewDesk()
     let summary = WorkStretch(
         sessionID: "session-a", projectID: desk.webShop.id, issueKey: nil, issueTitle: nil,
@@ -270,9 +272,13 @@ func `time without an issue is not kept for an untracked project, or one with ne
     )
     let issue = workStretch(desk.webShop.id, "ACM-412", at(50), at(80))
 
-    #expect(try proposalLines(desk.proposed(agentLog([summary, none, issue]))) == ["15 Web shop ACM-412 30+15=45"])
-    #expect(try desk.proposed(agentLog([summary, none])).proposals.isEmpty)
-    #expect(try !desk.isOffered(agentLog([summary, none])))
+    let all = try proposalLines(desk.proposed(agentLog([summary, none, issue])))
+    let alone = try proposalLines(desk.proposed(agentLog([summary, none])))
+
+    // The two without an issue are still open, long silent at ten hours, so they read as cut.
+    #expect(all == ["15 Web shop ACM-412 75+15=90 cut", "15 Web shop summary: 45+15=60 cut"])
+    #expect(alone == ["15 Web shop ACM-412 45+15=60 cut", "15 Web shop summary: 45+15=60 cut"])
+    #expect(try desk.isOffered(agentLog([summary, none])))
     #expect(try desk.isOffered(agentLog([summary, issue])))
 }
 
