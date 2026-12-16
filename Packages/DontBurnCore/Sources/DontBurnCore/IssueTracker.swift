@@ -30,6 +30,17 @@ public enum TrackerKind: String, CaseIterable, Sendable {
         }
     }
 
+    /// Whether people name this tracker's issues by keys they type, such as
+    /// `ACM-412` or `#31`, so the issue picker offers to use a typed key and
+    /// looks it up. An own task's key is its identifier, which nobody types,
+    /// so text typed for own tasks is searched, a reference included.
+    public var hasTypedKeys: Bool {
+        switch self {
+        case .jira, .trello: true
+        case .ownTasks: false
+        }
+    }
+
     /// Whether people know this tracker's scopes by their ids, as Jira
     /// projects by their keys, so a scope is shown with its id. Trello's
     /// board ids mean nothing to them.

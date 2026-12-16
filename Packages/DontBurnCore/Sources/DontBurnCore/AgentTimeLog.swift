@@ -73,6 +73,17 @@ public struct ProposalID: Codable, Hashable, Sendable {
     public let issueKey: String
 }
 
+/// One day's part of one stretch: the stretch, by its session and its
+/// start, and the midnight of the day.
+public struct StretchDay: Codable, Hashable, Sendable {
+    /// The stretch's ``WorkStretch/sessionID``.
+    public let sessionID: String
+    /// The stretch's ``WorkStretch/start``.
+    public let start: Date
+    /// Midnight at the start of the day.
+    public let day: Date
+}
+
 /// The stretches the agent sessions on this Mac worked, on an issue or
 /// without one, and the proposals he accepted or dismissed, kept from hook
 /// events, and the meetings he dismissed in Proposed.
@@ -100,6 +111,9 @@ public struct AgentTimeLog: Codable, Equatable, Sendable {
     public internal(set) var stretches: [WorkStretch] = []
     /// The proposals he accepted or dismissed, which do not come back.
     public internal(set) var closed: Set<ProposalID> = []
+    /// The day's parts of the stretches those proposals held, which are
+    /// not proposed again under any key.
+    public internal(set) var handled: Set<StretchDay> = []
     /// The meetings he dismissed in Proposed, which do not come back there,
     /// by ``CalendarEvent/key``, each with the midnight of the day Proposed
     /// listed it on. On this Mac only, as the rest of the log.
@@ -198,6 +212,16 @@ public struct AgentTimeLog: Codable, Equatable, Sendable {
         closed.insert(id)
     }
 
+    /// Closes `proposal`, which he accepted or dismissed: its id, so later
+    /// work on its issue, own task or summary that day is not proposed, and
+    /// the day's part of each stretch it held, so that time is not proposed
+    /// again that day wherever it would go now, as after a task is made with
+    /// its number, a reference changes or own tasks are switched on or off.
+    public mutating func close(_ proposal: ProposedTime.Proposal) {
+        closed.insert(proposal.id)
+        handled.formUnion(proposal.stretchDays)
+    }
+
     /// Dismisses the meeting with the key `key`, which Proposed listed on
     /// the day that starts at `day`, so Proposed does not offer it again.
     public mutating func dismissMeeting(_ key: String, on day: Date) {
@@ -205,18 +229,19 @@ public struct AgentTimeLog: Codable, Equatable, Sendable {
     }
 
     /// Drops the stretches that ended ``keepingDays`` or more before `now`,
-    /// and the closed proposals and dismissed meetings of days that long
-    /// ago. Returns whether any went. ``record(_:sessions:at:project:)`` does it first too, but only a
+    /// and the closed proposals, handled stretches and dismissed meetings of
+    /// days that long ago. Returns whether any went. ``record(_:sessions:at:project:)`` does it first too, but only a
     /// hook event calls that, so a caller also does it when it loads the log.
     @discardableResult
     public mutating func dropExpired(at now: Date) -> Bool {
         let limit = TimeInterval(Self.keepingDays * 24 * 60 * 60)
-        let count = (stretches.count, closed.count, dismissedMeetings.count)
+        let count = (stretches.count, closed.count, handled.count, dismissedMeetings.count)
         stretches.removeAll { now.timeIntervalSince($0.end) >= limit }
         // A day's midnight lies up to a day before its stretches' ends.
         closed = closed.filter { now.timeIntervalSince($0.day) < limit + 24 * 60 * 60 }
+        handled = handled.filter { now.timeIntervalSince($0.day) < limit + 24 * 60 * 60 }
         dismissedMeetings = dismissedMeetings.filter { now.timeIntervalSince($0.value) < limit + 24 * 60 * 60 }
-        return count != (stretches.count, closed.count, dismissedMeetings.count)
+        return count != (stretches.count, closed.count, handled.count, dismissedMeetings.count)
     }
 
     /// The log saved in ``fileName`` inside `directory`, or an empty one when
@@ -253,12 +278,15 @@ public struct AgentTimeLog: Codable, Equatable, Sendable {
 }
 
 public extension AgentTimeLog {
-    /// Reads a log, also one saved before it kept dismissed meetings, which
-    /// then has none, so its stretches and closed proposals stay.
+    /// Reads a log, also one saved before it kept dismissed meetings or
+    /// handled stretches, which then has none, so its stretches and closed
+    /// proposals stay. An app older than either reads only the keys it
+    /// knows, so it loads a file with them too.
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         stretches = try container.decode([WorkStretch].self, forKey: .stretches)
         closed = try container.decode(Set<ProposalID>.self, forKey: .closed)
+        handled = try container.decodeIfPresent(Set<StretchDay>.self, forKey: .handled) ?? []
         dismissedMeetings = try container.decodeIfPresent([String: Date].self, forKey: .dismissedMeetings) ?? [:]
     }
 }

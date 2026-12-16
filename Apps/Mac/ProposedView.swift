@@ -164,13 +164,12 @@ struct ProposedView: View {
                     title: titles?.title(of: proposal) ?? proposal.issueTitle,
                     workspace: project.workspace,
                     accept: {
-                        if proposal.choices.isEmpty {
-                            accept(proposal)
-                        } else {
-                            choosing = proposal
+                        switch proposal.acceptStep {
+                        case .store: accept(proposal)
+                        case .ask, .pickIssue: choosing = proposal
                         }
                     },
-                    dismiss: { monitor.close(proposal.id) },
+                    dismiss: { monitor.close(proposal) },
                 )
             }
         }
@@ -204,7 +203,7 @@ struct ProposedView: View {
 
     /// Closes `proposal`, whose time he accepted, for good.
     private func close(_ proposal: ProposedTime.Proposal) {
-        monitor.close(proposal.id)
+        monitor.close(proposal)
         onChange()
     }
 }

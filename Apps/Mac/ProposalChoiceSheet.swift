@@ -7,7 +7,9 @@ import SwiftUI
 /// ``DontBurnCore/ProposedTime/Proposal/choices`` gives: the suggested own
 /// task, a new task with its title and reference to change, another task and
 /// an issue, each of those two from the issue picker, shown in place of the
-/// choices. Cancel, or Escape, stores nothing, and the row stays.
+/// choices. When an issue is the only choice, the picker shows at once, see
+/// ``DontBurnCore/ProposedTime/AcceptStep/pickIssue``, and going back from
+/// it cancels. Cancel, or Escape, stores nothing, and the row stays.
 ///
 /// Drawn as the panel's questions, such as "Away for": a title with the
 /// time, the row's name under it, then one outlined row per choice, each
@@ -25,8 +27,8 @@ struct ProposalChoiceSheet: View {
     @State private var title: String
     @State private var reference: String
     @State private var refusal: String?
-    /// The open picker, and whether it lists the project's own tasks, or `nil`.
-    @State private var picking: (picker: IssuePicker, isTasks: Bool)?
+    /// The open picker, of the project's own tasks or of its issues, or `nil`.
+    @State private var picking: IssuePicker?
 
     init(
         proposal: ProposedTime.Proposal, context: ModelContext, accepted: @escaping () -> Void,
@@ -49,12 +51,16 @@ struct ProposalChoiceSheet: View {
 
     var body: some View {
         if let picking {
-            IssuePickerView(
-                picker: picking.picker, close: { self.picking = nil }, take: take, isForSession: false,
-            )
-            .issuePickerKeys(picking.picker, close: { self.picking = nil }, take: take)
-            .padding(22)
-            .frame(width: 440, height: 420)
+            IssuePickerView(picker: picking, close: closePicker, take: take, isForSession: false)
+                .issuePickerKeys(picking, close: closePicker, take: take)
+                .padding(22)
+                .frame(width: 440, height: 420)
+        } else if proposal.acceptStep == .pickIssue, refusal == nil {
+            // The picker's place until it opens, as the trackers come from the
+            // environment. After a failed store the choice shows, with why.
+            Color.clear
+                .frame(width: 440, height: 420)
+                .onAppear(perform: openIssuePicker)
         } else {
             choices
         }
@@ -165,10 +171,10 @@ struct ProposalChoiceSheet: View {
         let tracker = IssuePicker.Tracker(
             name: String(localized: "Own tasks"), kind: .ownTasks, adapter: .success(tasks),
         )
-        picking = (IssuePicker(
+        picking = IssuePicker(
             title: proposal.project.name.shownName, current: nil, earlier: [], tracker: tracker,
             clock: ContinuousClock(),
-        ), true)
+        )
     }
 
     /// Opens the picker over the project's tracker, with the issues its entries named lately.
@@ -177,22 +183,30 @@ struct ProposalChoiceSheet: View {
         let tracker = project.trackerAccount.flatMap { account in
             trackers?.pickerTracker(for: account, scope: project.trackerScope, in: context)
         }
-        picking = (IssuePicker(
+        picking = IssuePicker(
             title: project.name.shownName, current: nil, earlier: project.recentIssues(), tracker: tracker,
             clock: ContinuousClock(),
-        ), false)
+        )
     }
 
-    /// Accepts onto the issue or task `row` names. A key typed into the
-    /// tasks' picker that no task's reference holds takes nothing.
+    /// Goes back from the picker: to the choices, or, when the picker was
+    /// the only choice, out of Accept.
+    private func closePicker() {
+        if proposal.acceptStep == .pickIssue {
+            cancel()
+        } else {
+            picking = nil
+        }
+    }
+
+    /// Accepts onto the issue or task `row` names. The picker of own tasks
+    /// lists only tasks, and offers no typed key, see
+    /// ``DontBurnCore/TrackerKind/hasTypedKeys``.
     private func take(_ row: IssuePicker.Row) {
         switch row {
         case let .use(issue), let .issue(issue):
-            guard let isTasks = picking?.isTasks,
-                  let key = isTasks ? proposal.project.ownTask(picked: issue)?.issue.key : issue.key
-            else { return }
             picking = nil
-            accept { try proposal.accept(onto: key, in: context) }
+            accept { try proposal.accept(onto: issue.key, in: context) }
         case .open, .takeOff, .heading, .loading, .failed, .noMatch, .noIssues:
             break
         }

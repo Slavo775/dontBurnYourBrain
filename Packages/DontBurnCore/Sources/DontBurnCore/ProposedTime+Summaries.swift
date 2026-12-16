@@ -110,6 +110,18 @@ public extension ProposedTime {
         case summary(String?, number: TicketNumber?)
     }
 
+    /// What follows Accept on a proposal.
+    enum AcceptStep: Equatable, Sendable {
+        /// The time is stored at once, on its issue or own task.
+        case store
+        /// He is asked where the time goes, among the proposal's choices.
+        case ask
+        /// The picker of the project's issues opens at once, as the only
+        /// choice. Going back from it, with Back or Escape, ends Accept and
+        /// stores nothing.
+        case pickIssue
+    }
+
     /// Where Accept may put the time of a proposal under a summary.
     enum AcceptChoice: Hashable {
         /// The project's open task whose title is most like the summary.
@@ -169,6 +181,30 @@ public extension ProposedTime {
     }
 }
 
+extension ProposedTime {
+    /// The days `stretch` counts on at `now`, in `calendar`, each with the
+    /// next one's midnight: each it has time in, and the one it began on even
+    /// with none, as a cut one may have, in the last ``AgentTimeLog/keepingDays``
+    /// days, but none of the `handled` ones.
+    static func days(
+        of stretch: WorkStretch, at now: Date, calendar: Calendar, leaving handled: Set<StretchDay>,
+    ) -> [(day: Date, next: Date)] {
+        let today = calendar.startOfDay(for: now)
+        let oldest = oldestDay(now: now, calendar: calendar)
+        var days: [(day: Date, next: Date)] = []
+        var day = calendar.startOfDay(for: stretch.start)
+        while day <= today, day <= stretch.start || day < stretch.end {
+            let next = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
+            let part = StretchDay(sessionID: stretch.sessionID, start: stretch.start, day: day)
+            if day >= oldest, !handled.contains(part) {
+                days.append((day, next))
+            }
+            day = next
+        }
+        return days
+    }
+}
+
 /// Why a proposal was not accepted.
 public enum ProposalError: Error, Equatable, Sendable {
     /// Time under a summary goes onto a task or an issue chosen for it, never onto the summary.
@@ -185,6 +221,17 @@ public extension ProposedTime.Proposal {
         let task = try OwnTaskRoster(context: context).create(title: title, reference: reference, in: project)
         try accept(onto: task.issue.key, in: context)
         return task
+    }
+
+    /// What follows Accept: storing at once when there is nothing to choose,
+    /// the issue picker when an issue is the only choice, as in a project
+    /// with Jira and no own tasks, and otherwise the question.
+    var acceptStep: ProposedTime.AcceptStep {
+        switch choices {
+        case []: .store
+        case [.issue]: .pickIssue
+        default: .ask
+        }
     }
 
     /// Whether the proposal lists before `other` in their project: issues
@@ -206,23 +253,11 @@ public extension ProposedTime.Proposal {
     }
 }
 
-public extension Project {
-    /// The project's own task that `issue`, taken in the picker of its own
-    /// tasks, names: the task whose identifier is its key, or, for a key or
-    /// a number typed there, the task whose reference holds it, see
-    /// ``ownTask(referencedBy:)``. `nil` for none.
-    func ownTask(picked issue: Issue) -> OwnTask? {
-        if let task = ownTasks?.first(where: { $0.id.uuidString == issue.key }) {
-            return task
-        }
-        let number = issue.key.hasPrefix("#") ? TicketNumber.number(String(issue.key.dropFirst())) : .key(issue.key)
-        return IssuePicker.key(in: issue.key) == nil ? nil : ownTask(referencedBy: number)
-    }
-
+extension Project {
     /// The project's own task whose reference holds `number`, see
     /// ``TicketNumber/isHeld(by:)``: the open ones first, then by title.
     /// `nil` for none.
-    internal func ownTask(referencedBy number: TicketNumber) -> OwnTask? {
+    func ownTask(referencedBy number: TicketNumber) -> OwnTask? {
         (ownTasks ?? []).filter { $0.reference.map(number.isHeld(by:)) == true }.min { task, other in
             task.state == other.state
                 ? task.title.localizedStandardCompare(other.title) == .orderedAscending
@@ -238,7 +273,7 @@ public extension Project {
     ///
     /// ponytail: a word heuristic, so "import" and "imports" share nothing.
     /// Compare stems, or ask a language model, if suggestions miss.
-    internal func ownTask(like summary: String) -> OwnTask? {
+    func ownTask(like summary: String) -> OwnTask? {
         func words(_ text: String) -> Set<String> {
             Set(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
                 .split { !$0.isLetter && !$0.isNumber }.filter { $0.count >= 4 }.map(String.init))

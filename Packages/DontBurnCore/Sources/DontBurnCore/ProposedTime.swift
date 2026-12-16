@@ -53,6 +53,9 @@ public struct ProposedTime {
         /// ``choices(summary:number:in:keepsTime:)``. Empty for an issue or
         /// an own task, which Accept puts the time on at once.
         public let choices: [AcceptChoice]
+        /// The day's part of each stretch it holds, which closing it marks
+        /// as handled, see ``AgentTimeLog/close(_:)``.
+        public let stretchDays: Set<StretchDay>
 
         /// Midnight at the start of the day.
         public var day: Date {
@@ -110,8 +113,9 @@ public struct ProposedTime {
     ///
     /// Each stretch's time counts on the days it lies in, in `calendar`. A
     /// stretch with no event for ``AgentTimeLog/silenceLimit`` counts up to
-    /// its last event and reads as cut. A proposal whose total rounds to
-    /// 0:00, or he closed, is left out.
+    /// its last event and reads as cut. A stretch's part of a day he handled
+    /// in a proposal he closed is left out, wherever it would go now, and so
+    /// is a proposal whose total rounds to 0:00, or he closed.
     public init(
         log: AgentTimeLog, ownMinutes: Int, in context: ModelContext, now: Date, calendar: Calendar,
         keepsTime: (TrackerAccount) -> Bool,
@@ -141,7 +145,7 @@ public struct ProposedTime {
                 id: id, project: project, subject: part.subject, issueTitle: part.title, agentTime: agent,
                 ownTime: own, total: total,
                 blockTime: blockTimes[id.day]?[TimeReview.RowID(projectID: project.id, issueKey: id.issueKey)] ?? 0,
-                isCut: part.isCut, start: part.start, choices: choices,
+                isCut: part.isCut, start: part.start, choices: choices, stretchDays: part.stretchDays,
             ))
         }
         days = Self.grouped(found)
@@ -152,20 +156,20 @@ public struct ProposedTime {
     /// proposed. It lies in the last ``AgentTimeLog/keepingDays`` days, in
     /// `calendar`, and has an issue in a project whose time is tracked and
     /// whose tracker keeps time, or none in a project that keeps such time,
-    /// see ``SchemaV16/Project/keepsAgentTimeWithoutIssue(keepsTime:)``.
-    /// Agent time that only grew old, or lies in other projects, offers nothing.
+    /// see ``SchemaV16/Project/keepsAgentTimeWithoutIssue(keepsTime:)``,
+    /// on a day he has not handled it in a proposal yet. Agent time that only
+    /// grew old, was handled, or lies in other projects, offers nothing.
     public static func isOffered(
         log: AgentTimeLog, in context: ModelContext, now: Date, calendar: Calendar,
         keepsTime: (TrackerAccount) -> Bool,
     ) throws -> Bool {
         guard !log.stretches.isEmpty else { return false }
-        let oldest = oldestDay(now: now, calendar: calendar)
         let projects = try context.fetch(FetchDescriptor<Project>())
         let reviewed = Set(projects.filter { TimeReview.isReviewed($0, keepsTime: keepsTime) }.map(\.id))
         let keeping = Set(projects.filter { $0.keepsAgentTimeWithoutIssue(keepsTime: keepsTime) }.map(\.id))
-        // As the proposals count days: the one a stretch began on, and each it has time in.
-        return log.stretches.contains {
-            ($0.start >= oldest || $0.end > oldest) && ($0.issueKey == nil ? keeping : reviewed).contains($0.projectID)
+        return log.stretches.contains { stretch in
+            (stretch.issueKey == nil ? keeping : reviewed).contains(stretch.projectID)
+                && !days(of: stretch, at: now, calendar: calendar, leaving: log.handled).isEmpty
         }
     }
 
@@ -175,8 +179,6 @@ public struct ProposedTime {
         of log: AgentTimeLog, in projects: [UUID: Project], now: Date, calendar: Calendar,
         keepsTime: (TrackerAccount) -> Bool,
     ) -> [ProposalID: Part] {
-        let today = calendar.startOfDay(for: now)
-        let oldest = oldestDay(now: now, calendar: calendar)
         var proposes: [UUID: (issues: Bool, summaries: Bool)] = [:]
         var parts: [ProposalID: Part] = [:]
         for stretch in log.stretches {
@@ -190,19 +192,13 @@ public struct ProposedTime {
             let place = place(of: stretch, in: project, keepsTime: keepsTime)
             let isCut = stretch.isCut
                 || (stretch.isOpen && now.timeIntervalSince(stretch.end) >= AgentTimeLog.silenceLimit)
-            // Every day the stretch lies in, and the day it began even with no
-            // time, as a cut one may have.
-            var day = calendar.startOfDay(for: stretch.start)
-            while day <= today, day <= stretch.start || day < stretch.end {
-                let next = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400)
+            for (day, next) in days(of: stretch, at: now, calendar: calendar, leaving: log.handled) {
                 let start = max(stretch.start, day)
-                if day >= oldest {
-                    let id = ProposalID(day: day, projectID: project.id, issueKey: place.key)
-                    let length = max(0, min(stretch.end, next).timeIntervalSince(start))
-                    parts[id, default: Part(start: start, subject: place.subject)]
-                        .add(length, at: start, stretch: stretch, subject: place.subject, isCut: isCut)
-                }
-                day = next
+                let id = ProposalID(day: day, projectID: project.id, issueKey: place.key)
+                let length = max(0, min(stretch.end, next).timeIntervalSince(start))
+                parts[id, default: Part(start: start, subject: place.subject)]
+                    .add(length, at: start, stretch: stretch, subject: place.subject, isCut: isCut)
+                parts[id]?.stretchDays.insert(StretchDay(sessionID: stretch.sessionID, start: stretch.start, day: day))
             }
         }
         return parts
@@ -266,6 +262,8 @@ public struct ProposedTime {
         /// What the time is on. Under a summary, as the latest stretch
         /// writes it, with the latest number found.
         var subject: Subject
+        /// The day's part of each stretch it holds.
+        var stretchDays: Set<StretchDay> = []
         /// When the title was taken, so the latest stretch's wins.
         private var titleAt = Date.distantPast
         /// When the summary was taken, so the latest stretch's wins.
