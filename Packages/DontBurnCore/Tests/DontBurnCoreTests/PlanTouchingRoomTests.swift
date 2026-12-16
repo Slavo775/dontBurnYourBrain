@@ -5,7 +5,8 @@ import Testing
 
 // Card #218: an item the plan accepts beside another, because the two only
 // touch in whole minutes, stays as planned when a calendar reading makes
-// room for meetings and when an insert is undone. A minute more still makes
+// room for meetings and when an insert is undone, and every part they cut
+// or give back ends in the minute its time does. A minute more still makes
 // room or refuses. Monday 7 December 2026 in Prague, planned at 8:00, with
 // the helpers of ``PlanTouchingTests`` and ``PlanRoomFixture``.
 
@@ -129,4 +130,163 @@ func `undoing an insert is refused by a block one minute into the time it gives 
         try desk.planner.undo(insertion, now: morning)
     }
     #expect(try desk.roomLines() == before)
+}
+
+// MARK: - Every part ends in the minute its time does
+
+// A part of a block cut for a meeting or an insert, or given back once the
+// meeting goes, keeps its start to the second and counts its length in the
+// whole minutes from its start's minute to its end's. So it never ends a
+// minute into a neighbour that starts a few seconds into the minute it ends.
+
+/// Each planned block and break of Monday with `events` that something lies
+/// in the way of, as ``roomLine(_:)`` reads it.
+private func blocked(_ desk: Desk, _ events: [CalendarEvent] = []) throws -> [String] {
+    let plan = try DayPlan(desk.roomDay(events), in: desk.context, now: morning)
+    return (plan.blocks + plan.breaks).filter { plan.obstacle(for: $0) != nil }.map(roomLine)
+}
+
+@MainActor
+@Test func `a block given back beside an item in its old gap ends where its neighbour starts`() throws {
+    let desk = try Desk()
+    let globex = try desk.plan(desk.globex, monday(11, 0, second: 40), 120)
+    try desk.plan(desk.personal, monday(13), 30)
+    let meeting = roomMeeting("K", monday(11, 15), monday(11, 30))
+
+    try desk.makeRoom([meeting])
+    #expect(try desk.roomLines() == ["Globex 11:30+90 of 11:00+120 for K", "Personal 13:00+30"])
+    try desk.planner.add(desk.acme, at: monday(11), minutes: 15, on: desk.roomDay([meeting]), now: morning)
+
+    #expect(try desk.makeRoom([]) == nil)
+
+    #expect(try desk.roomLines() == ["Acme 11:00+15", "Globex 11:15+105", "Personal 13:00+30"])
+    #expect(globex.plannedStart == monday(11, 15))
+    #expect(try blocked(desk).isEmpty)
+}
+
+@MainActor
+@Test(arguments: [(block: 0, neighbour: 0), (block: 40, neighbour: 31)])
+func `a block cut for a meeting ends where a neighbour a few seconds into its minute starts`(
+    block: Int, neighbour: Int,
+) throws {
+    let meeting = roomMeeting("K", monday(12, 30), monday(12, 45))
+    let besideBlock = try Desk()
+    try besideBlock.plan(besideBlock.globex, monday(11, 0, second: block), 120)
+    try besideBlock.plan(besideBlock.personal, monday(13, 0, second: neighbour), 30)
+    let besideMeeting = try Desk()
+    try besideMeeting.plan(besideMeeting.globex, monday(11, 0, second: block), 120)
+    let next = roomMeeting("N", monday(13, 0, second: neighbour), monday(13, 30))
+
+    let adjustment = try besideBlock.makeRoom([meeting])
+    let nextAdjustment = try besideMeeting.makeRoom([meeting, next])
+
+    let parts = ["Globex 11:00+90 of 11:00+120 for K", "Globex 12:45+15 of 11:00+120 for K"]
+    #expect(try besideBlock.roomLines() == parts + ["Personal 13:00+30"])
+    #expect(try besideMeeting.roomLines() == parts)
+    #expect(adjustment?.meetings == [stretch(monday(12, 30), monday(12, 45))])
+    #expect(nextAdjustment?.meetings == [stretch(monday(12, 30), monday(12, 45))])
+    #expect(try blocked(besideBlock, [meeting]).isEmpty)
+    #expect(try blocked(besideMeeting, [meeting, next]).isEmpty)
+}
+
+@MainActor
+@Test func `an insert's part after the new item ends where a neighbour starts, and its undo puts it back`() throws {
+    let desk = try Desk()
+    let globex = try desk.add(desk.globex, monday(10, 0, second: 40), 60, on: noCalendar)
+    try desk.add(desk.personal, monday(11), 30, on: noCalendar)
+
+    let insertion = try formAdd(desk, desk.acme, monday(10, 15), 15, on: noCalendar)
+
+    #expect(try desk.roomLines() == ["Acme 10:15+15", "Globex 10:30+30", "Personal 11:00+30"])
+    #expect(try blocked(desk).isEmpty)
+
+    try desk.planner.undo(insertion, now: morning)
+
+    #expect(try desk.roomLines() == ["Globex 10:00+60", "Personal 11:00+30"])
+    #expect(globex.plannedStart == monday(10, 0, second: 40))
+    #expect(globex.plannedMinutes == 60)
+}
+
+@MainActor
+@Test(arguments: [0, 1])
+func `a stretch of seconds within one minute is never given back as a part of no minutes`(second: Int) throws {
+    let desk = try Desk()
+    try desk.plan(desk.globex, monday(11, 0, second: second), 120)
+    let meeting = roomMeeting("K", monday(12, 30), monday(12, 45, second: 29))
+
+    try desk.makeRoom([meeting])
+    #expect(try desk.roomLines() == ["Globex 11:00+90 of 11:00+120 for K"])
+    try desk.planner.add(desk.acme, at: monday(12, 45), minutes: 15, on: desk.roomDay([meeting]), now: morning)
+
+    #expect(try desk.makeRoom([]) == nil)
+
+    #expect(try desk.roomLines() == ["Globex 11:00+105", "Acme 12:45+15"])
+    #expect(try blocked(desk).isEmpty)
+}
+
+/// Every stored block and break to the second, in a fixed order, to see whether a run changed any.
+private func records(_ desk: Desk) throws -> [String] {
+    try desk.context.fetch(FetchDescriptor<TimeBlock>()).map {
+        let start = $0.plannedStart.timeIntervalSinceReferenceDate
+        return "\($0.id) \(start)+\($0.plannedMinutes) \($0.stateRaw) \($0.roomMeetingKeys ?? "-")"
+    }.sorted()
+}
+
+/// Makes room for `events` and checks what every run must leave: no record
+/// of no minutes, nothing in the way of a planned item, and nothing a second
+/// run changes. Returns what took time.
+@discardableResult
+private func settled(_ desk: Desk, _ events: [CalendarEvent], _ note: String) throws -> RoomAdjustment? {
+    let adjustment = try desk.makeRoom(events)
+    let after = try records(desk)
+    #expect(try desk.context.fetch(FetchDescriptor<TimeBlock>()).allSatisfy { $0.plannedMinutes > 0 }, "\(note)")
+    #expect(try blocked(desk, events).isEmpty, "\(note)")
+    #expect(try desk.makeRoom(events) == nil, "\(note)")
+    #expect(try records(desk) == after, "\(note)")
+    return adjustment
+}
+
+// The sweep: a block of two hours from 11:00 a few seconds in, a neighbour
+// that touches its end, a planned block or a meeting, and a meeting from
+// 11:10 to 11:30 that cuts it, which drops the part from 11:00 to 11:10.
+// Then that meeting goes, with an item planned from 11:00 to 11:10 or with
+// nothing there. Every time has 0, 29, 30 or 59 seconds past its minute.
+@Test(arguments: [0, 29, 30, 59])
+func `every part made or given back ends in the minute its time does, whatever seconds its neighbours have`(
+    block: Int,
+) throws {
+    let seconds = [0, 29, 30, 59]
+    let desk = try Desk()
+    for neighbour in seconds {
+        for cut in seconds {
+            for meetingAfter in [false, true] {
+                for itemInGap in [false, true] {
+                    let note = "block :\(block), neighbour :\(neighbour), meeting :\(cut), "
+                        + "\(meetingAfter ? "meeting" : "block") after, \(itemInGap ? "item" : "nothing") in the gap"
+                    try desk.context.fetch(FetchDescriptor<TimeBlock>()).forEach(desk.context.delete)
+                    try desk.context.save()
+                    let globex = try desk.plan(desk.globex, monday(11, 0, second: block), 120)
+                    let next = meetingAfter ? [roomMeeting("N", monday(13, 0, second: neighbour), monday(13, 30))] : []
+                    if !meetingAfter {
+                        try desk.plan(desk.personal, monday(13, 0, second: neighbour), 30)
+                    }
+                    let meeting = roomMeeting("K", monday(11, 10, second: cut), monday(11, 30, second: cut))
+
+                    let adjustment = try settled(desk, [meeting] + next, note)
+                    #expect(adjustment?.meetings == [stretch(meeting.start, meeting.end)], "\(note)")
+                    if itemInGap {
+                        try desk.planner.add(
+                            desk.acme, at: monday(11), minutes: 10, on: desk.roomDay([meeting] + next), now: morning,
+                        )
+                    }
+                    #expect(try settled(desk, next, note) == nil, "\(note)")
+
+                    let back = itemInGap ? monday(11, 10) : monday(11, 0, second: block)
+                    #expect(globex.plannedStart == back, "\(note)")
+                    #expect(globex.plannedMinutes == (itemInGap ? 110 : 120), "\(note)")
+                    #expect(globex.roomOriginalID == nil, "\(note)")
+                }
+            }
+        }
+    }
 }
