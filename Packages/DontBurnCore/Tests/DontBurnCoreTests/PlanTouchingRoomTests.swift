@@ -139,10 +139,10 @@ func `undoing an insert is refused by a block one minute into the time it gives 
 // whole minutes from its start's minute to its end's. So it never ends a
 // minute into a neighbour that starts a few seconds into the minute it ends.
 
-/// Each planned block and break of Monday with `events` that something lies
-/// in the way of, as ``roomLine(_:)`` reads it.
-private func blocked(_ desk: Desk, _ events: [CalendarEvent] = []) throws -> [String] {
-    let plan = try DayPlan(desk.roomDay(events), in: desk.context, now: morning)
+/// Each planned block and break of Monday with `events` at `now` that
+/// something lies in the way of, as ``roomLine(_:)`` reads it.
+private func blocked(_ desk: Desk, _ events: [CalendarEvent] = [], at now: Date = morning) throws -> [String] {
+    let plan = try DayPlan(desk.roomDay(events), in: desk.context, now: now)
     return (plan.blocks + plan.breaks).filter { plan.obstacle(for: $0) != nil }.map(roomLine)
 }
 
@@ -232,16 +232,18 @@ private func records(_ desk: Desk) throws -> [String] {
     }.sorted()
 }
 
-/// Makes room for `events` and checks what every run must leave: no record
-/// of no minutes, nothing in the way of a planned item, and nothing a second
-/// run changes. Returns what took time.
+/// Makes room for `events` at `now` and checks what every run must leave: no
+/// record of no minutes, nothing in the way of a planned item, and nothing a
+/// second run changes. Returns what took time.
 @discardableResult
-private func settled(_ desk: Desk, _ events: [CalendarEvent], _ note: String) throws -> RoomAdjustment? {
-    let adjustment = try desk.makeRoom(events)
+private func settled(
+    _ desk: Desk, _ events: [CalendarEvent], _ note: String, at now: Date = morning,
+) throws -> RoomAdjustment? {
+    let adjustment = try desk.makeRoom(events, at: now)
     let after = try records(desk)
     #expect(try desk.context.fetch(FetchDescriptor<TimeBlock>()).allSatisfy { $0.plannedMinutes > 0 }, "\(note)")
-    #expect(try blocked(desk, events).isEmpty, "\(note)")
-    #expect(try desk.makeRoom(events) == nil, "\(note)")
+    #expect(try blocked(desk, events, at: now).isEmpty, "\(note)")
+    #expect(try desk.makeRoom(events, at: now) == nil, "\(note)")
     #expect(try records(desk) == after, "\(note)")
     return adjustment
 }
@@ -286,6 +288,78 @@ func `every part made or given back ends in the minute its time does, whatever s
                     #expect(globex.plannedMinutes == (itemInGap ? 110 : 120), "\(note)")
                     #expect(globex.roomOriginalID == nil, "\(note)")
                 }
+            }
+        }
+    }
+}
+
+// MARK: - Time left after a started part
+
+// Once a part of a cut block starts, the time given back runs from that
+// part's planned end to the original's end. As the part ends in the minute
+// the original does, what is left may lie within that minute, and then
+// nothing comes back.
+
+/// The planned blocks of `desk` on Monday, by start.
+private func plannedParts(_ desk: Desk) throws -> [TimeBlock] {
+    try desk.dayPlan(desk.day(), at: morning).blocks.sorted { $0.plannedStart < $1.plannedStart }
+}
+
+@Test(arguments: [false, true])
+func `the seconds left after a started part are never given back as a part of no minutes`(meetingStays: Bool) throws {
+    let desk = try Desk()
+    try desk.plan(desk.globex, monday(11, 0, second: 40), 120)
+    let meeting = roomMeeting("K", monday(12), monday(12, 30))
+    try desk.makeRoom([meeting])
+    #expect(try desk.roomLines() == ["Globex 11:00+60 of 11:00+120 for K", "Globex 12:30+30 of 11:00+120 for K"])
+    let later = try #require(try plannedParts(desk).last)
+    try desk.engine.start(planned: later, at: monday(12, 30))
+
+    let adjustment = try settled(desk, meetingStays ? [meeting] : [], "", at: monday(12, 35))
+
+    #expect(adjustment == nil)
+    #expect(try desk.roomLines() == ["Globex 11:00+60", "Globex 12:30+30 running"])
+}
+
+@Test func `a whole minute left after a started part is still given back`() throws {
+    let desk = try Desk()
+    try desk.plan(desk.globex, monday(11, 0, second: 40), 120)
+    let meeting = roomMeeting("K", monday(12), monday(12, 30))
+    try desk.makeRoom([meeting, roomMeeting("K2", monday(12, 50), monday(13, 10))])
+    #expect(try desk.roomLines() == ["Globex 11:00+60 of 11:00+120 for K,K2", "Globex 12:30+20 of 11:00+120 for K,K2"])
+    let later = try #require(try plannedParts(desk).last)
+    try desk.engine.start(planned: later, at: monday(12, 30))
+
+    let adjustment = try settled(desk, [meeting], "", at: monday(12, 35))
+
+    #expect(adjustment == nil)
+    #expect(try desk.roomLines() == ["Globex 11:00+60", "Globex 12:30+20 running", "Globex 12:50+10"])
+}
+
+/// The sweep: a block of two hours from 11:00 a few seconds in, cut by a
+/// meeting from 12:00 to 12:30 on the minute or 30 seconds in. Its first or
+/// its later part starts, and the next reading comes with the meeting there
+/// or gone.
+@Test(arguments: [0, 20, 40, 59])
+func `nothing of no minutes is left after a started part, whatever seconds the block and its meeting have`(
+    block: Int,
+) throws {
+    for cut in [0, 30] {
+        for startsLater in [false, true] {
+            for meetingStays in [false, true] {
+                let note = "block :\(block), meeting :\(cut), \(startsLater ? "later" : "first") part started, "
+                    + "meeting \(meetingStays ? "stays" : "goes")"
+                let desk = try Desk()
+                try desk.plan(desk.globex, monday(11, 0, second: block), 120)
+                let meeting = roomMeeting("K", monday(12, 0, second: cut), monday(12, 30, second: cut))
+                try settled(desk, [meeting], note)
+                let parts = try plannedParts(desk)
+                #expect(parts.count == 2, "\(note)")
+                let part = try #require(startsLater ? parts.last : parts.first)
+                let start = part.plannedStart
+                try desk.engine.start(planned: part, at: start)
+
+                #expect(try settled(desk, meetingStays ? [meeting] : [], note, at: start + 300) == nil, "\(note)")
             }
         }
     }
