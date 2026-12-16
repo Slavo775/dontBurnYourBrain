@@ -1,10 +1,14 @@
 import DontBurnCore
 import SwiftUI
 
-/// One proposal: the issue with its workspace's dot and title, or the own
-/// task by its reference and title, or the summary, the agent's time, marked
+/// One proposal: the issue with its workspace's dot and title, the own task
+/// by its title with its reference, or the summary, the agent's time, marked
 /// when a stretch was cut, his own time, the total, a block's time on the
 /// issue, then Accept and Dismiss.
+///
+/// A summary sits among the issues as "Summary:" in muted ink before its
+/// words, on up to two lines. Its Accept asks where the time goes before
+/// anything is stored, which VoiceOver hears as its hint.
 struct ProposalRow: View {
     let proposal: ProposedTime.Proposal
     /// The issue's title, its own or looked up, or `nil` for none.
@@ -47,9 +51,11 @@ struct ProposalRow: View {
             .accessibilityLabel(spoken)
             // Accept is the row's action, so Dismiss stays quiet beside it.
             HStack(spacing: 4) {
+                // "Accept" with no ellipsis, as a meeting's, which opens its form, so every Accept lines up.
                 Button("Accept", action: accept)
                     .buttonStyle(PanelButtonStyle())
-                    .accessibilityLabel(Text("Accept \(name)"))
+                    .accessibilityLabel(Text("Accept \(proposal.shownName)"))
+                    .accessibilityHint(proposal.choices.isEmpty ? Text(verbatim: "") : Text("Asks where the time goes"))
                 Button(action: dismiss) {
                     Text("Dismiss")
                         .padding(8)
@@ -57,7 +63,7 @@ struct ProposalRow: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.muted)
-                .accessibilityLabel(Text("Dismiss \(name)"))
+                .accessibilityLabel(Text("Dismiss \(proposal.shownName)"))
             }
             .fixedSize()
             .frame(width: ProposalColumns.actions, alignment: .trailing)
@@ -66,47 +72,66 @@ struct ProposalRow: View {
         .frame(minHeight: 60)
     }
 
-    /// What the row is on: the issue's key, the own task's reference, or
-    /// else its title, or the summary.
-    private var name: String {
+    /// What shows under the name: the issue's title, or that the time goes
+    /// onto an own task, with its reference, or nothing.
+    private var subtitle: Text? {
         switch proposal.subject {
-        case .issue: proposal.issueKey
-        case let .task(task): task.reference ?? task.title
-        case let .summary(summary?, _): String(localized: "Summary: \(summary)")
-        case .summary(nil, _): String(localized: "No summary")
+        case .issue:
+            title.flatMap { $0.isEmpty ? nil : Text(verbatim: $0) }
+        case let .task(task):
+            task.reference.map { Text("Own task · \($0)") } ?? Text("Own task")
+        case .summary:
+            nil
         }
     }
 
-    /// What shows under ``name``: the issue's title, or the own task's when
-    /// its reference names it, or nothing.
-    private var subtitle: String? {
-        switch proposal.subject {
-        case .issue: title
-        case let .task(task): task.reference == nil ? nil : task.title
-        case .summary: nil
-        }
-    }
-
-    /// The workspace's dot and ``name``, then ``subtitle``.
+    /// The workspace's dot and the name, then ``subtitle``. VoiceOver reads
+    /// them as one: "ACM-412, Checkout redirect", "Import retries, Own task
+    /// GLX-101", "Summary: Fix the checkout redirect loop" or "No summary".
     private var task: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Circle()
                     .fill(workspace.color.color)
                     .frame(width: 8, height: 8)
+                    // On the baseline, so it stays beside the first line of a summary on two.
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
                     .accessibilityHidden(true)
-                Text(verbatim: name)
-                    .fontWeight(.semibold)
+                name
             }
-            .lineLimit(1)
-            if let subtitle, !subtitle.isEmpty {
-                Text(verbatim: subtitle)
+            if let subtitle {
+                subtitle
                     .font(.system(size: 12))
                     .foregroundStyle(Color.muted)
                     .lineLimit(1)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// The issue's key, the own task's title, or the summary after a muted
+    /// "Summary:", whole in its tooltip, or "No summary".
+    @ViewBuilder
+    private var name: some View {
+        switch proposal.subject {
+        case .issue:
+            Text(verbatim: proposal.issueKey)
+                .fontWeight(.semibold)
+                .lineLimit(1)
+        case let .task(task):
+            Text(verbatim: task.title)
+                .fontWeight(.semibold)
+                .lineLimit(1)
+        case let .summary(summary?, _):
+            Text("Summary: \(Text(verbatim: summary).fontWeight(.semibold).foregroundStyle(Color.ink))")
+                .foregroundStyle(Color.muted)
+                .lineLimit(2)
+                .help(Text(verbatim: summary))
+        case .summary(nil, _):
+            Text("No summary")
+                .fontWeight(.semibold)
+                .lineLimit(1)
+        }
     }
 
     /// What VoiceOver reads for the row's numbers, after the task names the issue.
@@ -120,5 +145,18 @@ struct ProposalRow: View {
             ? String(localized: "a block tracked \(spokenTime(proposal.blockTime))")
             : String(localized: "no block")
         return Text("\(agent), you \(own), to log \(total), \(block)")
+    }
+}
+
+extension ProposedTime.Proposal {
+    /// What the proposal is on, in a sentence's words: the issue's key, the
+    /// own task's title, "Summary: …" or "No summary".
+    var shownName: String {
+        switch subject {
+        case .issue: issueKey
+        case let .task(task): task.title
+        case let .summary(summary?, _): String(localized: "Summary: \(summary)")
+        case .summary(nil, _): String(localized: "No summary")
+        }
     }
 }

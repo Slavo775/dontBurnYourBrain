@@ -24,8 +24,9 @@ struct ProposalSection: View {
             Text("Proposed time")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                Text("For projects whose tracker keeps time. The window lists what agents worked on, plus your time.")
-                Text("Nothing is logged until you accept it and send it from Time review.")
+                Text("For projects whose tracker keeps time, or that use own tasks.")
+                Text("The window lists what agents worked on, plus your time.")
+                Text("Nothing goes to a tracker until you accept it and send it from Time review.")
             }
             .foregroundStyle(.secondary)
         }
@@ -90,6 +91,8 @@ struct ProposedView: View {
                     },
                     cancel: { choosing = nil },
                 )
+                // Fresh fields for each proposal, never the last one's.
+                .id(proposal.id)
             }
     }
 
@@ -117,7 +120,7 @@ struct ProposedView: View {
                     "Nothing proposed",
                     systemImage: "sparkles",
                     description: Text(
-                        "Time an agent works on an issue of a project whose tracker keeps time shows here.",
+                        "Time agents work in a project whose tracker keeps time, or that uses own tasks, shows here.",
                     ),
                 )
             } else {

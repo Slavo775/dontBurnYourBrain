@@ -8,6 +8,12 @@ import SwiftUI
 /// task, a new task with its title and reference to change, another task and
 /// an issue, each of those two from the issue picker, shown in place of the
 /// choices. Cancel, or Escape, stores nothing, and the row stays.
+///
+/// Drawn as the panel's questions, such as "Away for": a title with the
+/// time, the row's name under it, then one outlined row per choice, each
+/// saying what it does at its end. The new task is an outlined card of its
+/// own, with its two fields and Add. As wide as the issue picker, which takes
+/// its place.
 struct ProposalChoiceSheet: View {
     let proposal: ProposedTime.Proposal
     let context: ModelContext
@@ -55,42 +61,88 @@ struct ProposalChoiceSheet: View {
     }
 
     private var choices: some View {
-        Form {
+        VStack(alignment: .leading, spacing: 8) {
+            PanelTitle("Accept \(MenuBarLabel.hoursAndMinutes(proposal.total))") {
+                Text("\(proposal.project.name.shownName) · \(proposal.shownName)")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.muted)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            } trailing: {
+                EmptyView()
+            }
+            .padding(.bottom, 6)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(
+                "Accept \(spokenTime(proposal.total)) of \(proposal.project.name.shownName), \(proposal.shownName)",
+            ))
+            .accessibilityAddTraits(.isHeader)
             ForEach(proposal.choices, id: \.self) { choice in
                 switch choice {
                 case let .suggested(task):
-                    Button("Add to \(task.title)") {
+                    QuestionRow(title: "Add to \(task.title)", effect: "suggested task") {
                         accept { try proposal.accept(onto: task.issue.key, in: context) }
                     }
+                    .accessibilityLabel(Text("Add the time to \(task.title), the suggested task"))
                 case .newTask:
-                    Section("New task") {
-                        TextField("Title", text: $title, prompt: Text("What is to be done"))
-                        TextField("Reference", text: $reference, prompt: Text("A number or an https address"))
-                        Button("Add as a new task") {
-                            accept { try proposal.acceptIntoNewTask(title: title, reference: reference, in: context) }
-                        }
-                    }
+                    newTask
                 case .otherTask:
-                    Button("Other task…", action: openTaskPicker)
+                    QuestionRow(title: "Other task…", effect: "one of the project's tasks", action: openTaskPicker)
+                        .accessibilityLabel(Text("Add the time to another of the project's tasks"))
                 case .issue:
-                    Button("Log to issue…", action: openIssuePicker)
+                    QuestionRow(title: "Log to issue…", effect: "goes to Time review", action: openIssuePicker)
+                        .accessibilityLabel(Text("Log the time to an issue, through Time review"))
                 }
             }
             if let refusal {
                 Text(refusal)
+                    .font(.system(size: 12))
                     .foregroundStyle(Color.bad)
             }
-        }
-        .formStyle(.grouped)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel, action: cancel)
+                    .buttonStyle(PanelButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
-            .padding()
+            .padding(.top, 8)
         }
+        .padding(22)
         .frame(width: 440)
+    }
+
+    /// The new task: its title and reference, each in a sunken field as the
+    /// picker's, and Add, in an outlined card as tall as its content.
+    private var newTask: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("New task")
+                .fontWeight(.semibold)
+                .accessibilityAddTraits(.isHeader)
+            field("Title", text: $title, prompt: "What is to be done")
+            HStack(spacing: 8) {
+                field("Reference", text: $reference, prompt: "A number or an https address")
+                Button("Add", action: addNewTask)
+                    .buttonStyle(PanelButtonStyle(isOnSurface: true))
+                    .accessibilityLabel(Text("Add the time to a new task"))
+            }
+        }
+        .padding(14)
+        .startRowSurface(isGhost: true)
+    }
+
+    /// A field drawn as the issue picker's: plain, on the sunken colour.
+    private func field(_ label: LocalizedStringKey, text: Binding<String>, prompt: LocalizedStringKey) -> some View {
+        TextField(label, text: text, prompt: Text(prompt))
+            .textFieldStyle(.plain)
+            // A plain field with a prompt reads only the prompt, so VoiceOver gets a name by hand.
+            .accessibilityLabel(Text(label))
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .background(Color.sunken, in: .rect(cornerRadius: 8))
+    }
+
+    private func addNewTask() {
+        accept { try proposal.acceptIntoNewTask(title: title, reference: reference, in: context) }
     }
 
     /// Stores the time as `store` does, then closes the row, or says why not.
