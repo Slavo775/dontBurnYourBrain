@@ -243,10 +243,11 @@ private extension DayPlanner {
         let stretches = DayPlan.stretches(of: region, outside: others)
         // A part under a step is dropped only while a meeting takes time. Once none does, all
         // of it comes back, its whole time even when another item now lies over all of it. Only
-        // a stretch of seconds within one minute, which would be a part of no minute, stays out.
+        // a stretch of seconds within one minute, which would be a part of no minute, stays out,
+        // the time left after a started part too.
         let back = stretches.filter { Self.partMinutes(of: $0) > 0 }
         let parts = cutting.isEmpty
-            ? (back.isEmpty && region.duration > 0 ? [region] : back)
+            ? (back.isEmpty && Self.partMinutes(of: region) > 0 ? [region] : back)
             : stretches.filter { $0.duration >= least }
         return RoomLayout(
             cutting: cutting,
