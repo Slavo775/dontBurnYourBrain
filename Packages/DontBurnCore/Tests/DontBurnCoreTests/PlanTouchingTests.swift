@@ -291,3 +291,30 @@ func `a block one minute into the running block, a planned block or a planned br
     #expect(insertion.changesBlocks)
     #expect(blockLine(globex) == "Globex 12:01+59")
 }
+
+// MARK: - Lanes on Today's timeline
+
+/// The place of each of `spans`, in the order of their starts, as `lane/lanes`.
+private func lanes(_ spans: [(start: Date, end: Date)]) -> [String] {
+    DayTimeline.lanes(of: spans).map { "\($0.lane)/\($0.lanes)" }
+}
+
+@Test func `a block at the minute the running block ends a few seconds into is drawn in its lane`() {
+    #expect(lanes([(monday(8, 0, second: 7), monday(9, 0, second: 7)), (monday(9), monday(10))]) == ["0/1", "0/1"])
+}
+
+@Test func `items that touch on whole minutes share a lane`() {
+    #expect(lanes([(monday(8), monday(9)), (monday(9), monday(10))]) == ["0/1", "0/1"])
+}
+
+@Test func `items that overlap by a minute are drawn side by side, whatever seconds they have`() {
+    #expect(lanes([(monday(8), monday(9, 1)), (monday(9), monday(10))]) == ["0/2", "1/2"])
+    #expect(lanes([(monday(8, 0, second: 7), monday(9, 1, second: 7)), (monday(9), monday(10))]) == ["0/2", "1/2"])
+}
+
+@Test func `a lane is free again at the minute its item ends a few seconds into, so a group takes no extra lane`() {
+    let spans = [(monday(8), monday(9, 0, second: 7)), (monday(8, 30), monday(9, 30)), (monday(9), monday(10))]
+
+    #expect(lanes(spans) == ["0/2", "1/2", "0/2"])
+    #expect(lanes([]).isEmpty)
+}
