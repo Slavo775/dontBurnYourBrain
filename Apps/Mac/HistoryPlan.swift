@@ -308,8 +308,12 @@ extension TodayTimeline {
     /// that overlap one another, as ``places(ofUnsorted:)`` groups them into
     /// lanes, that meets one of `behind`. Such a run leaves one ``pastStrip``
     /// for each lane of the most lanes that what it meets behind takes, so
-    /// their words stay whole, and the others take the whole width.
+    /// their words stay whole, and the others take the whole width. Each time
+    /// counts as the minute it lies in, as the lanes read it, so a span that
+    /// only touches what lies behind leaves no strip.
     static func strips(_ spans: [(start: Date, end: Date)], behind: [(start: Date, end: Date)]) -> [Int] {
+        let spans = spans.map { (start: minute(of: $0.start), end: minute(of: $0.end)) }
+        let behind = behind.map { (start: minute(of: $0.start), end: minute(of: $0.end)) }
         let lanes = places(ofUnsorted: behind).map(\.lanes)
         var result = Array(repeating: 0, count: spans.count)
         var run: [Int] = []

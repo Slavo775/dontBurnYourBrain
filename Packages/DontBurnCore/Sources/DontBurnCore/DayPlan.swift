@@ -288,9 +288,11 @@ func overlapInMinutes(_ start: Date, _ end: Date, _ interval: DateInterval) -> B
     minute(of: start) < minute(of: interval.end) && minute(of: interval.start) < minute(of: end)
 }
 
-/// The start of the minute `date` lies in. Every time zone in use lies a
-/// whole number of minutes off UTC, so it is a minute on the clock too.
-private func minute(of date: Date) -> Date {
+/// The start of the minute `date` lies in, which the plan and Today's
+/// timeline read every time as, so that seconds past the minute shown never
+/// turn a touch into an overlap. Every time zone in use lies a whole number
+/// of minutes off UTC, so it is a minute on the clock too.
+public func minute(of date: Date) -> Date {
     Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
 }
 

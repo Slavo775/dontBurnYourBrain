@@ -265,4 +265,42 @@ public extension DayTimeline {
         let pauses = breaks.filter { !$0.isStarted && $0.plannedInterval.end > moment }.map(Row.plannedBreak)
         return (ahead(of: moment).map(Row.item) + blocks + pauses).sorted { ($0.start, $0.end) < ($1.start, $1.end) }
     }
+
+    /// The lane each of `spans` is drawn in on Today's timeline, the spans in
+    /// the order of their starts, and how many lanes its group has. A group
+    /// is a run of spans that overlap one another, directly or through
+    /// others. Each span takes the first lane free at its start. Each time
+    /// counts as the minute it lies in, see ``minute(of:)``, as the plan
+    /// reads it: a span that ends a few seconds into the minute where the
+    /// next starts, as the running block does, only touches it and shares
+    /// its lane. A minute more overlaps.
+    static func lanes(of spans: [(start: Date, end: Date)]) -> [(lane: Int, lanes: Int)] {
+        var places: [(lane: Int, lanes: Int)] = []
+        var ends: [Date] = []
+        var groupStart = 0
+        var groupEnd = Date.distantPast
+        func closeGroup(before index: Int) {
+            for member in groupStart ..< index {
+                places[member].lanes = ends.count
+            }
+            ends = []
+            groupStart = index
+        }
+        for (index, span) in spans.enumerated() {
+            let start = minute(of: span.start), end = minute(of: span.end)
+            if start >= groupEnd {
+                closeGroup(before: index)
+            }
+            if let free = ends.firstIndex(where: { $0 <= start }) {
+                places.append((free, 1))
+                ends[free] = end
+            } else {
+                places.append((ends.count, 1))
+                ends.append(end)
+            }
+            groupEnd = max(groupEnd, end)
+        }
+        closeGroup(before: spans.count)
+        return places
+    }
 }

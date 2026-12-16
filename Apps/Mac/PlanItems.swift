@@ -349,47 +349,15 @@ extension TodayTimeline {
         let priority: Double
     }
 
-    /// The ``Place`` of each of `spans`, in any order, after ``places(of:)``.
+    /// The ``Place`` of each of `spans`, in any order, after
+    /// ``DayTimeline/lanes(of:)``, which reads them in whole minutes.
     /// Spans that start together keep their order.
     static func places(ofUnsorted spans: [(start: Date, end: Date)]) -> [Place] {
         let order = spans.indices.sorted { (spans[$0].start, $0) < (spans[$1].start, $1) }
         var result = Array(repeating: Place(lane: 0, lanes: 1, priority: 0), count: spans.count)
-        for (rank, (index, place)) in zip(order, places(of: order.map { spans[$0] })).enumerated() {
+        for (rank, (index, place)) in zip(order, DayTimeline.lanes(of: order.map { spans[$0] })).enumerated() {
             result[index] = Place(lane: place.lane, lanes: place.lanes, priority: Double(spans.count - rank))
         }
         return result
-    }
-
-    /// The lane of each of `items`, the spans as drawn in the order of their
-    /// starts, and how many lanes its group has. A group is a run of items
-    /// that overlap one another, directly or through others. Each item takes
-    /// the first lane free at its start.
-    private static func places(of items: [(start: Date, end: Date)]) -> [(lane: Int, lanes: Int)] {
-        var places: [(lane: Int, lanes: Int)] = []
-        var ends: [Date] = []
-        var groupStart = 0
-        var groupEnd = Date.distantPast
-        func closeGroup(before index: Int) {
-            for member in groupStart ..< index {
-                places[member].lanes = ends.count
-            }
-            ends = []
-            groupStart = index
-        }
-        for (index, item) in items.enumerated() {
-            if item.start >= groupEnd {
-                closeGroup(before: index)
-            }
-            if let free = ends.firstIndex(where: { $0 <= item.start }) {
-                places.append((free, 1))
-                ends[free] = item.end
-            } else {
-                places.append((ends.count, 1))
-                ends.append(item.end)
-            }
-            groupEnd = max(groupEnd, item.end)
-        }
-        closeGroup(before: items.count)
-        return places
     }
 }
