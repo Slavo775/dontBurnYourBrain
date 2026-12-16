@@ -12,15 +12,15 @@ import Testing
 // runs once with no calendar and once with a meeting out of the way.
 
 /// Monday at `hour`:`minute` and `second` seconds on Prague's clock.
-private func monday(_ hour: Int, _ minute: Int, second: Int) -> Date {
+func monday(_ hour: Int, _ minute: Int, second: Int) -> Date {
     local(12, 7, hour, minute, second: second)
 }
 
 /// Monday with no calendar: no meeting and no calendar chosen.
-private let noCalendar = meetingDay([], choices: CalendarChoices([]))
+let noCalendar = meetingDay([], choices: CalendarChoices([]))
 
 /// Monday with Globex sync from 16:00 to 16:30, out of every test's way.
-private let farMeeting = meetingDay([calendarEvent("Globex sync", monday(16), monday(16, 30), in: globexProjects)])
+let farMeeting = meetingDay([calendarEvent("Globex sync", monday(16), monday(16, 30), in: globexProjects)])
 
 /// Monday with Acme review from `start` to `end`.
 private func meeting(_ start: Date, _ end: Date) -> MeetingDay {
@@ -44,7 +44,7 @@ private func draft(_ workspace: Workspace, _ start: Date, _ minutes: Int) -> Pla
 /// as the form's Add does: an insert, which cuts the planned blocks in its way.
 @MainActor
 @discardableResult
-private func formAdd(
+func formAdd(
     _ desk: Desk, _ workspace: Workspace, _ start: Date, _ minutes: Int, on day: MeetingDay, now: Date = morning,
 ) throws -> PlanInsertion {
     try PlanChoice().add(
