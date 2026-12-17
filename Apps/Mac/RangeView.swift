@@ -193,20 +193,24 @@ struct RangeTable: View {
     }
 }
 
-/// One row per issue, indented by `indent`: its key and its title, muted.
+/// One row per issue, indented by `indent`: its key and its title, muted,
+/// as ``DontBurnCore/Issue/words(in:)`` reads them.
 private struct IssueLines: View {
     let issues: [RangeTotals.IssueTotal]
     let indent: CGFloat
 
     var body: some View {
         ForEach(issues) { issue in
-            TallyLine(time: issue.time, name: name(of: issue)) {
+            TallyLine(time: issue.time, name: name(of: issue.words)) {
                 HStack(spacing: 6) {
-                    Text(verbatim: issue.key)
-                        .monospacedDigit()
-                        .fixedSize()
-                    Text(verbatim: issue.title)
-                        .foregroundStyle(Color.muted)
+                    if let key = issue.words.key {
+                        Text(verbatim: key)
+                            .monospacedDigit()
+                            .fixedSize()
+                    }
+                    Text(verbatim: issue.words.title)
+                        // An own task with no reference reads by its title alone, in ink.
+                        .foregroundStyle(issue.words.key == nil ? Color.ink : Color.muted)
                         .truncationMode(.tail)
                 }
                 .lineLimit(1)
@@ -216,11 +220,13 @@ private struct IssueLines: View {
         }
     }
 
-    /// `Issue ACM-412, Checkout redirect loops`, for VoiceOver.
-    private func name(of issue: RangeTotals.IssueTotal) -> String {
-        issue.title.isEmpty
-            ? String(localized: "Issue \(issue.key)")
-            : String(localized: "Issue \(issue.key), \(issue.title)")
+    /// `Issue ACM-412, Checkout redirect loops`, or `Issue Fix the footer`
+    /// for an own task with no reference, for VoiceOver.
+    private func name(of words: IssueWords) -> String {
+        guard let key = words.key else { return String(localized: "Issue \(words.title)") }
+        return words.title.isEmpty
+            ? String(localized: "Issue \(key)")
+            : String(localized: "Issue \(key), \(words.title)")
     }
 }
 

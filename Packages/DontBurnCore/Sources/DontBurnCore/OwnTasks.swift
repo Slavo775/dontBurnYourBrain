@@ -15,8 +15,8 @@ public enum OwnTaskError: Error, Equatable, Sendable {
     case emptyTitle
 }
 
-/// Creates, edits, finishes and reopens the own tasks of a project. Every
-/// operation saves the context.
+/// Creates, edits, finishes, reopens and deletes the own tasks of a
+/// project. Every operation saves the context.
 ///
 /// A title and a reference are kept on one line, as ``Swift/String/savedNote``
 /// keeps a note, and a reference that is empty then is none. A note keeps its
@@ -62,6 +62,31 @@ public struct OwnTaskRoster {
         try context.save()
     }
 
+    /// Deletes `task`, and the link of every entry and block that names it,
+    /// by the kind of own tasks and the task's identifier, see
+    /// ``SchemaV16/OwnTask/links(in:)``.
+    ///
+    /// Each entry keeps its times, workspace, project, kind, note, source
+    /// and block, so its time stays its project's, with no issue. A running
+    /// block and its running entry run on with no task, and the block's
+    /// later entries name none. A link that belongs to neither is deleted
+    /// too, so none is left behind. A device that has not synced the
+    /// deletion keeps its own links, which then read by their saved title,
+    /// see ``Issue/words(in:)``.
+    public func delete(_ task: OwnTask) throws {
+        for link in try task.links(in: context) {
+            if let entry = link.entry {
+                try entry.link(nil)
+            } else if let block = link.block {
+                try block.link(nil)
+            } else {
+                context.delete(link)
+            }
+        }
+        context.delete(task)
+        try context.save()
+    }
+
     private static func checkedTitle(_ title: String) throws(OwnTaskError) -> String {
         let title = title.savedNote
         guard !title.isEmpty else { throw .emptyTitle }
@@ -88,6 +113,18 @@ public extension OwnTask {
             trackerKind: .ownTasks, key: id.uuidString, title: title,
             webAddress: reference.flatMap(IssueReport.address(from:)),
         )
+    }
+}
+
+extension OwnTask {
+    /// Every link to the task, of entries, of blocks and of neither: those
+    /// of the kind of own tasks whose key is the task's identifier.
+    func links(in context: ModelContext) throws -> [IssueLink] {
+        let kind: String? = TrackerKind.ownTasks.rawValue
+        let key = id.uuidString
+        return try context.fetch(FetchDescriptor<IssueLink>(
+            predicate: #Predicate { $0.trackerKindRaw == kind && $0.key == key },
+        ))
     }
 }
 

@@ -106,6 +106,10 @@ struct DayView: View {
             Button("Delete", role: .destructive) {
                 delete(entry)
             }
+            // Return confirms, with Keyboard navigation off too, and Escape cancels. A destructive button
+            // takes the default only beside a Cancel of our own: with macOS's, the dialog has none.
+            .keyboardShortcut(.defaultAction)
+            Button("Cancel", role: .cancel) {}
         } message: { entry in
             let name = entry.workspace?.name.shownName ?? ""
             Text("\(name) \(timeRange(entry.start, entry.end ?? now)) is removed for good.")
