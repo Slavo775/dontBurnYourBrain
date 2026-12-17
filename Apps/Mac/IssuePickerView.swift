@@ -26,8 +26,9 @@ struct IssuePickerView: View {
 
     var body: some View {
         // The New task page, in the list's place until it adds a task or goes back.
-        if let task = Binding($picker.newTask) {
-            NewTaskPage(task: task, title: picker.title, back: picker.closeNewTask) { picker.addNewTask(take: take) }
+        // The page reads the picker, never an unwrapped binding, which would trap once `newTask` is gone.
+        if picker.newTask != nil {
+            NewTaskPage(picker: picker) { picker.addNewTask(take: take) }
         } else {
             list
         }

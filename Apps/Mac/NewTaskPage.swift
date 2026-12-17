@@ -11,12 +11,11 @@ import SwiftUI
 /// the picker's project and takes it, see
 /// ``DontBurnCore/IssuePicker/addNewTask()``. Back, or Escape, goes back to the
 /// list. A refusal shows under the fields.
+///
+/// It reads the task through the picker, because the page updates once more
+/// after Back, Escape or Add cleared it, and then reads an empty task.
 struct NewTaskPage: View {
-    @Binding var task: IssuePicker.NewTask
-    /// The picker's title, the project the task goes to.
-    let title: String
-    /// Goes back to the list, as Escape does.
-    let back: () -> Void
+    let picker: IssuePicker
     /// Adds the task, as Return does.
     let add: () -> Void
 
@@ -24,8 +23,8 @@ struct NewTaskPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PanelTitle("Issue for \(title)") {
-                PanelBackButton(action: back)
+            PanelTitle("Issue for \(picker.title)") {
+                PanelBackButton(action: picker.closeNewTask)
             }
             // One line, so a long name is cut and never pushes Back, as on the list.
             .lineLimit(1)
@@ -33,14 +32,14 @@ struct NewTaskPage: View {
                 Text("New task")
                     .fontWeight(.semibold)
                     .accessibilityAddTraits(.isHeader)
-                field("Title", text: $task.title, prompt: "What is to be done")
+                field("Title", text: text(\.title), prompt: "What is to be done")
                     .focused($isTitleFocused)
                 HStack(spacing: 8) {
-                    field("Reference", text: $task.reference, prompt: "A number or an https address")
+                    field("Reference", text: text(\.reference), prompt: "A number or an https address")
                     Button("Add", action: add)
                         .buttonStyle(PanelButtonStyle(isOnSurface: true))
                 }
-                if let refusal = task.refusal {
+                if let refusal = picker.newTask?.refusal {
                     Text(refusal == .emptyTitle ? "A task needs a title." : "The task could not be added.")
                         .font(.system(size: 12))
                         .foregroundStyle(Color.bad)
@@ -55,6 +54,11 @@ struct NewTaskPage: View {
             // A turn later, once the field is in the window, as the picker's own field.
             Task { isTitleFocused = true }
         }
+    }
+
+    /// One of the task's texts, empty once the task is gone, where typing changes nothing.
+    private func text(_ path: WritableKeyPath<IssuePicker.NewTask, String>) -> Binding<String> {
+        Binding(get: { picker.newTask?[keyPath: path] ?? "" }, set: { picker.newTask?[keyPath: path] = $0 })
     }
 
     /// A field drawn as the picker's: plain, on the sunken colour.
