@@ -1,4 +1,5 @@
 import DontBurnCore
+import SwiftData
 import SwiftUI
 
 /// One proposal: the issue with its workspace's dot and title, the own task
@@ -157,6 +158,34 @@ extension ProposedTime.Proposal {
         case let .task(task): task.title
         case let .summary(summary?, _): String(localized: "Summary: \(summary)")
         case .summary(nil, _): String(localized: "No summary")
+        }
+    }
+
+    /// Web shop's sample time under the summary "Fix the checkout redirect
+    /// loop", read from the sample data in `context`, for previews, or `nil`
+    /// when it could not be read.
+    @MainActor
+    static func sample(in context: ModelContext) -> Self? {
+        let now = Date(timeIntervalSince1970: 1_768_466_490)
+        let projects = (try? context.fetch(FetchDescriptor<Project>())) ?? []
+        // A preview without the proposal shows nothing, so failing is fine here.
+        let proposed = try? ProposedTime(
+            log: SessionScenario.list.agentTime(projects: projects, now: now), ownMinutes: 10, in: context,
+            now: now, calendar: .current, keepsTime: { _ in true },
+        )
+        return proposed?.proposals.first { proposal in
+            guard case .summary(_?, _) = proposal.subject else { return false }
+            return proposal.project.name == "Web shop"
+        }
+    }
+}
+
+#Preview {
+    if let container = ModelContainer.sample, let proposal = ProposedTime.Proposal.sample(in: container.mainContext) {
+        if let workspace = proposal.project.workspace {
+            ProposalRow(proposal: proposal, title: nil, workspace: workspace, accept: {}, dismiss: {})
+                .padding(.horizontal, 28)
+                .frame(width: 900)
         }
     }
 }

@@ -24,8 +24,9 @@ public enum IssueLoad: Sendable {
 /// is the tracker's and is loading or failed. For a tracker whose issues
 /// nobody names by a typed key, as own tasks, see
 /// ``TrackerKind/hasTypedKeys``, typed text is never offered as a key: it is
-/// searched for, a key or an address too, and what the tracker finds shows
-/// whole, as it matches more than the picker sees, such as a task's reference.
+/// searched for, a key or an address too, the earlier and the assigned
+/// issues match it by title alone, and what the tracker finds shows whole,
+/// as it matches more than the picker sees, such as a task's reference.
 ///
 /// A slow or failing tracker never holds the list back: each tracker part
 /// keeps its own state, and the rest shows at once. Nothing reads the clock
@@ -167,7 +168,10 @@ public final class IssuePicker {
         var shown: Set<String> = current.map { [$0.key] } ?? []
         func add(_ section: Section, _ issues: [Issue]) {
             let isMatched = section == .found && !hasTypedKeys
-            let left = issues.filter { (isMatched || Self.issue($0, matches: typed)) && shown.insert($0.key).inserted }
+            let byKey = hasTypedKeys
+            let left = issues.filter { issue in
+                (isMatched || Self.issue(issue, matches: typed, byKey: byKey)) && shown.insert(issue.key).inserted
+            }
             if !left.isEmpty {
                 rows += [.heading(section)] + left.map(Row.issue)
             }
@@ -353,9 +357,11 @@ public final class IssuePicker {
         return text.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*-[0-9]+/) == nil ? nil : text.uppercased()
     }
 
-    /// Whether `issue`'s key or title holds `text`, in any case. Every issue
-    /// matches empty text.
-    private static func issue(_ issue: Issue, matches text: String) -> Bool {
-        text.isEmpty || issue.key.localizedStandardContains(text) || issue.title.localizedStandardContains(text)
+    /// Whether `issue`'s title, or its key when people name it `byKey`,
+    /// holds `text`, in any case. Every issue matches empty text. An own
+    /// task's key is its identifier, which nobody types.
+    private static func issue(_ issue: Issue, matches text: String, byKey: Bool) -> Bool {
+        text.isEmpty || issue.title.localizedStandardContains(text)
+            || byKey && issue.key.localizedStandardContains(text)
     }
 }

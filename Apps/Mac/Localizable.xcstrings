@@ -1891,6 +1891,9 @@
     "No number key" : {
 
     },
+    "No open tasks." : {
+
+    },
     "No plan yet for %@ of the day." : {
 
     },
@@ -2055,6 +2058,9 @@
 
     },
     "Open in the browser" : {
+
+    },
+    "Open tasks" : {
 
     },
     "Open the command bar" : {
@@ -2406,6 +2412,9 @@
 
     },
     "Search" : {
+
+    },
+    "Search by title or reference" : {
 
     },
     "Search tasks" : {

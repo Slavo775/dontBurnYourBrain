@@ -25,7 +25,8 @@ struct IssuePickerView: View {
     /// ``DontBurnCore/Issue/words(in:)``, or `nil`, so an own task reads by
     /// its saved title. Its identifier is never shown.
     var project: Project?
-    /// Whether it lists a project's own tasks, so its title says "Task for".
+    /// Whether it lists a project's own tasks, so it speaks of tasks: "Task
+    /// for" in its title, its field, and "Open tasks" over what it lists.
     var isForTasks = false
 
     @FocusState private var isFieldFocused: Bool
@@ -47,11 +48,11 @@ struct IssuePickerView: View {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(Color.muted)
                         .accessibilityHidden(true)
-                    TextField("Issue", text: $picker.text, prompt: Text(placeholder))
+                    TextField(fieldName, text: $picker.text, prompt: Text(placeholder))
                         .textFieldStyle(.plain)
                         .focused($isFieldFocused)
                         // A plain field with a prompt reads only the prompt, so VoiceOver gets a name by hand.
-                        .accessibilityLabel("Issue")
+                        .accessibilityLabel(fieldName)
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 32)
@@ -90,9 +91,19 @@ struct IssuePickerView: View {
         }
     }
 
-    /// What the field says while it is empty: that it searches only when the tracker can.
+    /// The field's name, which VoiceOver reads.
+    private var fieldName: LocalizedStringKey {
+        isForTasks ? "Task" : "Issue"
+    }
+
+    /// What the field says while it is empty: that it searches only when the
+    /// tracker can. Own tasks are searched, never named by a typed key.
     private var placeholder: LocalizedStringKey {
-        picker.canSearch ? "Search, or type a key or an address" : "Type a key or paste an address"
+        if isForTasks {
+            "Search by title or reference"
+        } else {
+            picker.canSearch ? "Search, or type a key or an address" : "Type a key or paste an address"
+        }
     }
 
     @ViewBuilder
@@ -130,7 +141,7 @@ struct IssuePickerView: View {
             Text("No match")
                 .modifier(StatusLine())
         case .noIssues:
-            Text(isForSession ? "No issues in this session yet." : "No issues yet.")
+            Text(isForTasks ? "No open tasks." : isForSession ? "No issues in this session yet." : "No issues yet.")
                 .modifier(StatusLine())
         case .open, .takeOff, .use, .issue:
             Button {
@@ -148,7 +159,7 @@ struct IssuePickerView: View {
         switch section {
         case .current: "Current issue"
         case .earlier: isForSession ? "Earlier in this session" : "Recent"
-        case .assigned: "Assigned to me"
+        case .assigned: isForTasks ? "Open tasks" : "Assigned to me"
         case .found: "Found in \(picker.tracker?.name ?? "")"
         }
     }

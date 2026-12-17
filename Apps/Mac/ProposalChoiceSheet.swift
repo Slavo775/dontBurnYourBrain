@@ -183,15 +183,17 @@ struct ProposalChoiceSheet: View {
         isPickingTasks = true
     }
 
-    /// Opens the picker over the project's tracker, with the issues its entries named lately.
+    /// Opens the picker over the project's tracker, with the tracker's issues
+    /// its entries named lately. Never an own task, whose time would stay in
+    /// the app, though this choice says it goes to Time review.
     private func openIssuePicker() {
         let project = proposal.project
         let tracker = project.trackerAccount.flatMap { account in
             trackers?.pickerTracker(for: account, scope: project.trackerScope, in: context)
         }
         picking = IssuePicker(
-            title: project.name.shownName, current: nil, earlier: project.recentIssues(), tracker: tracker,
-            clock: ContinuousClock(),
+            title: project.name.shownName, current: nil, earlier: project.recentIssues(includingOwnTasks: false),
+            tracker: tracker, clock: ContinuousClock(),
         )
         isPickingTasks = false
     }
@@ -217,5 +219,12 @@ struct ProposalChoiceSheet: View {
         case .open, .takeOff, .heading, .loading, .failed, .noMatch, .noIssues:
             break
         }
+    }
+}
+
+#Preview {
+    if let container = ModelContainer.sample, let proposal = ProposedTime.Proposal.sample(in: container.mainContext) {
+        ProposalChoiceSheet(proposal: proposal, context: container.mainContext, accepted: {}, cancel: {})
+            .environment(\.trackers, .sample)
     }
 }
