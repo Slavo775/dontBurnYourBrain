@@ -5,47 +5,6 @@ import Foundation
 // that cannot be read gives back no session until its next hook event, and
 // no issue at all, so a save never writes more than a load reads.
 
-/// The agent tool a session runs in.
-public enum AgentTool: String, Codable, Sendable {
-    /// Claude Code.
-    case claude
-}
-
-/// What an agent session is doing.
-public enum AgentSessionState: String, Codable, Sendable {
-    /// Started, and no turn has run yet.
-    case registered
-    /// A turn runs, or the main thread stopped while background work it waits for runs.
-    case working
-    /// A permission prompt waits for the user.
-    case waitingForYou
-    /// The last turn ended.
-    case finished
-    /// The session ended. ``SessionStore/prune(keepingAlive:)`` drops it.
-    case gone
-
-    /// The group of the session list that shows this state, or `nil` for
-    /// ``gone``, which no group shows.
-    public var group: SessionGroup? {
-        switch self {
-        case .waitingForYou: .needsYou
-        case .working: .working
-        case .registered, .finished: .idle
-        case .gone: nil
-        }
-    }
-}
-
-/// A group of the session list, in the order the list shows them.
-public enum SessionGroup: CaseIterable, Sendable {
-    /// Sessions waiting for the user.
-    case needsYou
-    /// Sessions at work.
-    case working
-    /// Sessions with nothing to do.
-    case idle
-}
-
 /// One agent session on this Mac, as its hook events describe it.
 ///
 /// Its folder, profile, terminal and tab come from the first event of its
@@ -102,6 +61,14 @@ public struct AgentSession: Codable, Equatable, Identifiable, Sendable {
     /// The issue the session works on and those it worked on before, or
     /// `nil` when its agent never reported one and the owner chose none.
     public internal(set) var issues: SessionIssues?
+    /// What the session works on without an issue, as its agent last
+    /// reported it with the hook tool's `topic` command, or `nil` when it
+    /// reported none since the session began. Kept while an issue is
+    /// current too. Never logged.
+    public internal(set) var topic: String?
+    /// The branch checked out in the folder of the session's last event that
+    /// named one, or `nil` when that event named none. Never logged.
+    public internal(set) var branch: String?
 
     /// How long a stopped turn still reads as working, so two subagents that
     /// finish close together do not make the state flicker.
@@ -275,7 +242,8 @@ private enum Effect: Equatable {
 ///
 /// One `claude` process keeps one row: a `SessionStart` after a `/clear` or a
 /// `/resume` gives its row the new session id, in its place. The issue
-/// command's reports set the sessions' issues, and the issues of a row that
+/// command's reports set the sessions' issues, the topic command's their
+/// topics, and each event their branch. The issues of a row that
 /// is dropped or given another id are kept by its old id for seven days,
 /// so a session resumed later gets them back.
 public struct SessionStore: Codable, Equatable, Sendable {
@@ -302,7 +270,7 @@ public struct SessionStore: Codable, Equatable, Sendable {
     public mutating func apply(_ event: HookEvent, at now: Date) {
         guard let processID = event.processID else { return }
         endedIssues.dropExpired(at: now)
-        guard event.name != HookEvent.issueReportName else {
+        guard event.name != HookEvent.issueReportName, event.name != HookEvent.topicReportName else {
             takeReport(event, from: processID)
             return
         }
@@ -315,6 +283,7 @@ public struct SessionStore: Codable, Equatable, Sendable {
             var session = AgentSession(id: event.sessionID, event: event, processID: processID, at: now)
             session.apply(effect, at: now)
             session.issues = endedIssues.take(event.sessionID)
+            session.branch = event.branch
             sessions.append(session)
             return
         }
@@ -325,6 +294,8 @@ public struct SessionStore: Codable, Equatable, Sendable {
             sessions[index].takeDetails(of: event, processID: processID)
         }
         sessions[index].apply(effect, at: now)
+        // Every event, a tool's end too, so a `git checkout` counts at the event after it.
+        sessions[index].branch = event.branch
     }
 
     /// Applies the hook tool's `message`, which the app received at `now`,

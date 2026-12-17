@@ -321,11 +321,16 @@ extension SessionStore {
         set { storedEndedIssues = newValue.isEmpty ? nil : newValue }
     }
 
-    /// Sets or clears the issue of the session the report `event` names,
-    /// when that session runs in `processID`, the `claude` process that sent
-    /// it. A report for a session the store does not know changes nothing.
+    /// Sets or clears the issue of the session the report `event` names, or
+    /// sets its topic, when that session runs in `processID`, the `claude`
+    /// process that sent it. A report for a session the store does not know
+    /// changes nothing.
     mutating func takeReport(_ event: HookEvent, from processID: Int32) {
         guard let index = sessions.firstIndex(where: { $0.id == event.sessionID && $0.processID == processID }) else {
+            return
+        }
+        guard event.name != HookEvent.topicReportName else {
+            sessions[index].topic = event.topic
             return
         }
         var issues = sessions[index].issues ?? SessionIssues()
@@ -343,7 +348,8 @@ extension SessionStore {
     ///
     /// The row's issues are kept by its old id. After a `/clear` it keeps its
     /// earlier issues and has no current one. After a `/resume` it takes the
-    /// issues kept for the resumed session, or none. When the resumed
+    /// issues kept for the resumed session, or none. Either way it has no
+    /// topic until its agent reports one. When the resumed
     /// session has a row already, as when it is open in another tab too,
     /// that row takes this process, and this one goes.
     mutating func keepRow(of processID: Int32, goingOnWith event: HookEvent, at now: Date) {
@@ -356,6 +362,7 @@ extension SessionStore {
             return
         }
         sessions[old].id = event.sessionID
+        sessions[old].topic = nil
         if event.source == "clear" {
             sessions[old].issues?.clear()
         } else {

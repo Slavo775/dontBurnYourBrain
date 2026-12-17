@@ -1282,7 +1282,7 @@
     "Copy the instruction" : {
 
     },
-    "Copy the permission entry" : {
+    "Copy the permission entries" : {
 
     },
     "Copy the text for your assistant" : {
@@ -3002,6 +3002,9 @@
     "The tracker's answer could not be read. Try again later." : {
 
     },
+    "These entries let the agent run the commands without asking each time. Add them under permissions.allow in the profile's settings.json." : {
+
+    },
     "These lines change. Nothing else in the file does." : {
 
     },
@@ -3024,9 +3027,6 @@
 
     },
     "This can't be done right now." : {
-
-    },
-    "This entry lets the agent run the command without asking each time. Add it under permissions.allow in the profile's settings.json." : {
 
     },
     "This entry's block is still running. Only its note can change until the block ends." : {

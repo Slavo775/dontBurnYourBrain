@@ -24,6 +24,8 @@ struct AgentReplay {
     var log = AgentTimeLog()
     /// The project whose folder holds each session folder, by folder.
     var projects: [String: UUID]
+    /// The projects that keep agent time without an issue. None unless said.
+    var keepingTimeWithoutIssue: Set<UUID> = []
     /// What each ``AgentTimeLog/record(_:sessions:at:project:)`` returned, in order.
     private(set) var changes: [Bool] = []
 
@@ -53,6 +55,28 @@ struct AgentReplay {
         record(event, at: seconds)
     }
 
+    /// The agent of `session`, in `claude` process `processID`, clears its
+    /// issue at `seconds`, as `dontburn-hook issue --clear` sends it.
+    mutating func clearIssue(
+        _ seconds: TimeInterval, session: String = HookLine.acme, processID: Int32 = 30002,
+    ) throws {
+        let environment = ["CLAUDE_PID": "\(processID)", "CLAUDE_CODE_SESSION_ID": session]
+        let command = try IssueCommand(arguments: ["--clear"], environment: environment)
+        let event = try store.receive(JSONEncoder().encode(command.report), at: HookLine.time(seconds))
+        record(event, at: seconds)
+    }
+
+    /// The agent of `session`, in `claude` process `processID`, reports
+    /// `sentence` at `seconds`, as `dontburn-hook topic` sends it.
+    mutating func topic(
+        _ seconds: TimeInterval, _ sentence: String, session: String = HookLine.acme, processID: Int32 = 30002,
+    ) throws {
+        let environment = ["CLAUDE_PID": "\(processID)", "CLAUDE_CODE_SESSION_ID": session]
+        let command = try TopicCommand(arguments: [sentence], environment: environment)
+        let event = try store.receive(JSONEncoder().encode(command.report), at: HookLine.time(seconds))
+        record(event, at: seconds)
+    }
+
     /// A `/clear` typed in the running `claude` of `old` at `seconds`.
     mutating func clear(_ seconds: TimeInterval, from old: String, to new: String) throws {
         try send(seconds, "SessionEnd", ["reason": "clear"], session: old)
@@ -61,22 +85,26 @@ struct AgentReplay {
 
     private mutating func record(_ event: HookEvent, at seconds: TimeInterval) {
         let projects = projects
-        changes.append(log.record(event, sessions: store.sessions, at: HookLine.time(seconds)) {
-            projects[$0.folder]
-        })
+        let keeping = keepingTimeWithoutIssue
+        changes.append(log.record(
+            event, sessions: store.sessions, at: HookLine.time(seconds), project: { projects[$0.folder] },
+            keepsTimeWithoutIssue: { keeping.contains($0) },
+        ))
         // As the app prunes after each event. Every process counts as running here.
         store.prune { _ in true }
     }
 
     /// Each stretch, oldest first, as `session key start–end` in seconds from
     /// ``HookLine/start``, with ` cut` when it was cut and ` open` while the
-    /// session may still go on with it.
+    /// session may still go on with it. A stretch without an issue shows its
+    /// summary in quotes in the key's place, or `-` with no summary.
     var lines: [String] {
         log.stretches.map { stretch in
             let start = Int(stretch.start.timeIntervalSince(HookLine.start))
             let end = Int(stretch.end.timeIntervalSince(HookLine.start))
             let marks = (stretch.isCut ? " cut" : "") + (stretch.isOpen ? " open" : "")
-            return "\(replayName(stretch.sessionID)) \(stretch.issueKey) \(start)–\(end)\(marks)"
+            let work = stretch.issueKey ?? stretch.summary.map { "\"\($0)\"" } ?? "-"
+            return "\(replayName(stretch.sessionID)) \(work) \(start)–\(end)\(marks)"
         }
     }
 }

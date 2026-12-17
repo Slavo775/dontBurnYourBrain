@@ -6,8 +6,9 @@ public enum HookEventError: Error, Equatable, Sendable {
     case tooLarge
     /// The event is not a JSON object of the expected shape, or lacks its
     /// name or session id, or names a process ID below 1, or holds an issue
-    /// that is refused or does not belong there, or, in the hook tool, comes
-    /// without a valid `CLAUDE_PID` or under the issue report's name.
+    /// or a topic that is refused or does not belong there, or, in the hook
+    /// tool, comes without a valid `CLAUDE_PID` or under the name of the
+    /// tool's own reports.
     case malformed
 }
 
@@ -20,9 +21,9 @@ public enum HookEventError: Error, Equatable, Sendable {
 /// the app, which reads it with ``decode(_:)``. See "The event format and the
 /// fields the app uses" in `docs/spikes/claude-hook.md`.
 ///
-/// The tool's `issue` command sends this type too, named
-/// ``issueReportName``, so a report takes the same channel, the same size
-/// limit and the same checks as an event.
+/// The tool's `issue` and `topic` commands send this type too, named
+/// ``issueReportName`` and ``topicReportName``, so a report takes the same
+/// channel, the same size limit and the same checks as an event.
 public struct HookEvent: Codable, Equatable, Sendable {
     /// The largest event ``decode(_:)`` accepts, in bytes. A trimmed event
     /// takes a few hundred.
@@ -50,6 +51,10 @@ public struct HookEvent: Codable, Equatable, Sendable {
     /// The name of the hook tool's own message that reports a session's
     /// issue. Claude Code never sends it. See ``issue``.
     public static let issueReportName = "DontBurnIssue"
+
+    /// The name of the hook tool's own message that reports what a session
+    /// works on without an issue. Claude Code never sends it. See ``topic``.
+    public static let topicReportName = "DontBurnTopic"
 
     /// The event's name, such as `Stop`, from `hook_event_name`.
     public var name: String
@@ -88,6 +93,15 @@ public struct HookEvent: Codable, Equatable, Sendable {
     /// it: it is never taken from Claude Code's event, and any other message
     /// that holds it is refused.
     public var issue: IssueReport?
+    /// What the session works on, in one sentence, which a
+    /// ``topicReportName`` message reports, trimmed. Only the hook tool's
+    /// `topic` command sets it, and every other message that holds it is
+    /// refused. Never logged.
+    public var topic: String?
+    /// The branch checked out in ``folder``, which the hook tool reads with
+    /// ``GitBranch/name(inFolder:)``, or `nil` for none. It is never taken
+    /// from Claude Code's event. Never logged.
+    public var branch: String?
 
     enum CodingKeys: String, CodingKey {
         case name = "hook_event_name"
@@ -104,6 +118,8 @@ public struct HookEvent: Codable, Equatable, Sendable {
         case processID = "claude_pid"
         case tty
         case issue = "dontburn_issue"
+        case topic = "dontburn_topic"
+        case branch = "dontburn_branch"
     }
 
     /// One piece of work still running, of which only its type is kept.
@@ -117,14 +133,23 @@ public struct HookEvent: Codable, Equatable, Sendable {
     /// Throws ``HookEventError/tooLarge`` before decoding anything when `data`
     /// is larger than ``maximumSize``. Throws ``HookEventError/malformed``
     /// when it is not a JSON object with the fields' types, when the name or
-    /// the session id is empty, when the process ID is below 1, and when it
+    /// the session id is empty, when the process ID is below 1, when it
     /// holds an ``issue`` that ``IssueReport`` refuses or that comes on any
-    /// message but ``issueReportName``. Fields outside this type are dropped.
+    /// message but ``issueReportName``, and when a ``topicReportName``
+    /// message holds no ``topic`` that ``IssueReport/shownTitle(_:)`` takes,
+    /// or any other message holds one. A ``branch`` that
+    /// ``GitBranch/checked(_:)`` refuses is dropped, so the event still
+    /// counts. Fields outside this type are dropped.
     public static func decode(_ data: Data) throws -> HookEvent {
-        let event = try decoded(data, maximumSize: maximumSize)
-        guard event.processID ?? 1 > 0, event.issue == nil || event.name == issueReportName else {
-            throw HookEventError.malformed
+        var event = try decoded(data, maximumSize: maximumSize)
+        guard event.processID ?? 1 > 0, event.issue == nil || event.name == issueReportName,
+              (event.topic != nil) == (event.name == topicReportName)
+        else { throw HookEventError.malformed }
+        if let topic = event.topic {
+            guard let shown = IssueReport.shownTitle(topic) else { throw HookEventError.malformed }
+            event.topic = shown
         }
+        event.branch = event.branch.flatMap(GitBranch.checked)
         return event
     }
 
@@ -137,6 +162,15 @@ public struct HookEvent: Codable, Equatable, Sendable {
         self.issue = issue
     }
 
+    /// The hook tool's report that the session `sessionID` of the `claude`
+    /// process `processID` works on `topic`, without an issue.
+    public init(topic: String, sessionID: String, processID: Int32) {
+        name = Self.topicReportName
+        self.sessionID = sessionID
+        self.processID = processID
+        self.topic = topic
+    }
+
     /// Claude Code's `event`, trimmed to the fields the app may keep, with
     /// what only the hook tool knows: the app's variables from `environment`,
     /// the `claude` process ID from its `CLAUDE_PID`, and the tty `tty` finds
@@ -147,17 +181,20 @@ public struct HookEvent: Codable, Equatable, Sendable {
     /// ``HookEventError/malformed`` when `CLAUDE_PID` is missing or not a
     /// number above 0, which `tty` is then never asked about, and when `event`
     /// is not a JSON object with the fields' types, its name or session id
-    /// is empty, or its name is ``issueReportName``. `env`, `claude_pid`,
-    /// `tty` and an issue in `event` are never taken.
+    /// is empty, or its name is ``issueReportName`` or ``topicReportName``.
+    /// `env`, `claude_pid`, `tty`, an issue, a topic and a branch in `event`
+    /// are never taken. The tool sets ``branch`` itself.
     public init(claudeEvent event: Data, environment: [String: String], tty: (Int32) -> String?) throws {
         guard event.count <= Self.maximumClaudeEventSize else { throw HookEventError.tooLarge }
         guard let processID = environment["CLAUDE_PID"].flatMap(Int32.init), processID > 0 else {
             throw HookEventError.malformed
         }
         self = try Self.decoded(event, maximumSize: Self.maximumClaudeEventSize)
-        // Only the issue command reports an issue, never an event.
-        guard name != Self.issueReportName else { throw HookEventError.malformed }
+        // Only the tool's commands report an issue or a topic, never an event.
+        guard name != Self.issueReportName, name != Self.topicReportName else { throw HookEventError.malformed }
         issue = nil
+        topic = nil
+        branch = nil
         self.environment = HookEnvironment(environment)
         self.processID = processID
         self.tty = tty(processID)

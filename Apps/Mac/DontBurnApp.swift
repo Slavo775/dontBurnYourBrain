@@ -220,15 +220,26 @@ struct DontBurnApp: App {
     /// a stand-in login item, a session switcher shown at launch, a terminal
     /// or editor that reads as not installed, a stand-in for Trello's or
     /// Jira's API, sample trackers that fail or never answer, a hook channel
-    /// opened on the sample data, a sample Out of office, more sample
-    /// workspaces, a stand-in for the height of the panel's screen, or a
-    /// setting "Start planned blocks" that is not stored.
+    /// opened on the sample data, sample sessions that take hook messages
+    /// and save their agent time in a folder a check chose, a sample Out of
+    /// office, more sample workspaces, a stand-in for the height of the
+    /// panel's screen, or a setting "Start planned blocks" that is not stored.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
             UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String
         #else
             nil
         #endif
+    }
+
+    /// The folder ``launchArgument(_:)`` names after `-<name>`, for checks
+    /// that keep their files in a temporary folder, or `nil` for none. Only
+    /// an absolute path to an existing folder, at most 1024 bytes long.
+    static func launchFolder(_ name: String) -> URL? {
+        guard let raw = launchArgument(name), raw.utf8.count <= 1024, raw.hasPrefix("/") else { return nil }
+        var isFolder: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: raw, isDirectory: &isFolder)
+        return exists && isFolder.boolValue ? URL(filePath: raw, directoryHint: .isDirectory) : nil
     }
 
     /// The sample set in memory with `-DontBurnSampleData YES`, seeded at

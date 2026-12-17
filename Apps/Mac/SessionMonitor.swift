@@ -14,14 +14,19 @@ import os
 @MainActor
 @Observable
 final class SessionMonitor {
-    /// The events the hook is installed for and the issue command's report,
-    /// the only names the log shows. A report's key, title and address never go to the log.
-    private static let knownEventNames = Set(HookEvent.handledNames + [HookEvent.issueReportName])
+    /// The events the hook is installed for and the issue and topic commands'
+    /// reports, the only names the log shows. A report's key, title, address
+    /// and topic, and an event's branch, never go to the log.
+    private static let knownEventNames = Set(
+        HookEvent.handledNames + [HookEvent.issueReportName, HookEvent.topicReportName],
+    )
 
     /// Called after each event that was received, with the event.
     @ObservationIgnored var onEvent: ((HookEvent) -> Void)?
 
-    /// Whether these are the sample sessions, which no event joins.
+    /// Whether these are the sample sessions, which no event joins. Only
+    /// with a folder for their agent time do they take the events and
+    /// reports of their own sessions.
     let isSample: Bool
 
     /// What the agents worked on, and the proposals he closed and meetings
@@ -35,12 +40,16 @@ final class SessionMonitor {
     /// The identifier of the project whose folder holds a session's folder,
     /// or `nil` for none, so no stretch is kept. Set once the stores are open.
     @ObservationIgnored var project: (AgentSession) -> UUID? = { _ in nil }
+    /// Whether the project with an identifier keeps agent time without an
+    /// issue. Set once the stores are open. None does until then.
+    @ObservationIgnored var keepsTimeWithoutIssue: (UUID) -> Bool = { _ in false }
 
     /// The sessions as their events left them.
     @ObservationIgnored private var store: SessionStore
 
     /// The folder of ``SessionStore/fileName`` and ``AgentTimeLog/fileName``,
-    /// or `nil` to keep both in memory only, as with the sample data.
+    /// or `nil` to keep both in memory only, as with the sample data unless
+    /// a check gave a folder for their agent time.
     @ObservationIgnored private let directory: URL?
     /// The channel, or `nil` for none.
     @ObservationIgnored private let receiver: (any HookMessageReceiving)?
@@ -76,11 +85,14 @@ final class SessionMonitor {
     /// The sample sessions in `sample`, in memory, which no real session ever
     /// joins, with no agent time until ``showSample(_:)``, and the proposals'
     /// settings in memory. `receiver`, when given, is opened and closed with
-    /// the app, and every event it brings is dropped, so the hook channel's
-    /// requests from the hook tool's `run` and `status` can be tried on the
-    /// sample data.
-    init(sample: SessionStore, receiver: (any HookMessageReceiving)? = nil) {
-        directory = nil
+    /// the app, so the hook channel's requests from the hook tool's `run` and
+    /// `status` can be tried on the sample data. Every event it brings is
+    /// dropped, unless `agentTimeFolder` names a folder: then the events and
+    /// reports of the sample sessions themselves count, and the sessions and
+    /// their agent time are saved there, so a check can read what the hook
+    /// tool's messages recorded.
+    init(sample: SessionStore, receiver: (any HookMessageReceiving)? = nil, agentTimeFolder: URL? = nil) {
+        directory = agentTimeFolder
         self.receiver = receiver
         proposals = ProposalSettings(defaults: nil)
         isSample = true
@@ -170,15 +182,20 @@ final class SessionMonitor {
     }
 
     private func receive(_ message: Data, at arrival: Date) {
-        guard !isSample else { return }
+        guard !isSample || directory != nil else { return }
         let before = store
         let event: HookEvent
         do {
-            event = try store.receive(message, at: arrival)
+            event = try HookEvent.decode(message)
         } catch {
             log.error("Refused a hook message: \(String(describing: error), privacy: .public)")
             return
         }
+        // The sample sessions take only their own messages, so no real session joins them.
+        guard !isSample || store.sessions.contains(where: {
+            $0.id == event.sessionID && $0.processID == event.processID
+        }) else { return }
+        store.apply(event, at: arrival)
         // The name comes from outside the app, so only one of Claude Code's own goes to the log as it is.
         let name = Self.knownEventNames.contains(event.name) ? event.name : "an unknown event"
         log.info("Received \(name, privacy: .public)")
@@ -197,7 +214,9 @@ final class SessionMonitor {
     private func record(_ event: HookEvent, at arrival: Date) {
         // While proposals are off no session is passed in, so the open stretches end and none begins.
         let sessions = proposals.isOn ? store.sessions : []
-        let reshaped = recorded.record(event, sessions: sessions, at: arrival, project: project)
+        let reshaped = recorded.record(
+            event, sessions: sessions, at: arrival, project: project, keepsTimeWithoutIssue: keepsTimeWithoutIssue,
+        )
         if reshaped || arrival.timeIntervalSince(agentTimeSavedAt) >= 60 {
             saveAgentTime(at: arrival)
         }

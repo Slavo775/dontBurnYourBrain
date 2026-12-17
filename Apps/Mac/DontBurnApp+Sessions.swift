@@ -12,7 +12,10 @@ extension DontBurnApp {
     /// every launch. The channel then opens only with
     /// `-DontBurnOutsideCommands YES`, as ``OutsideCommandsStandIn`` says, and
     /// takes only those requests, so no real session shows and commands from
-    /// outside can be tried on the sample data.
+    /// outside can be tried on the sample data. With
+    /// `-DontBurnAgentTimeFolder <path>`, an absolute path to an existing
+    /// folder, it opens too, and the sample sessions take their own events
+    /// and reports and save their agent time there, for a check to read.
     static func startSessions(
         sample: SessionScenario?, now: Date, countdown: Countdown,
     ) -> (SessionMonitor?, OutsideCommands) {
@@ -31,11 +34,14 @@ extension DontBurnApp {
             let log = Logger(subsystem: bundleIdentifier, category: "sessions")
             do {
                 let store = try sample.store(root: sampleRoot, now: now)
-                let opens = OutsideCommandsStandIn.opensChannel(
+                let agentTimeFolder = launchFolder("DontBurnAgentTimeFolder")
+                let opens = agentTimeFolder != nil || OutsideCommandsStandIn.opensChannel(
                     sampleData: true, outsideCommands: launchArgument("DontBurnOutsideCommands"),
                 )
                 log.info("Made the sample sessions, \(store.sessions.count) of them, channel open: \(opens)")
-                monitor = SessionMonitor(sample: store, receiver: opens ? socket : nil)
+                monitor = SessionMonitor(
+                    sample: store, receiver: opens ? socket : nil, agentTimeFolder: agentTimeFolder,
+                )
             } catch {
                 log.error("The sample sessions could not be made: \(String(describing: error), privacy: .public)")
                 return (nil, commands)
@@ -66,6 +72,7 @@ extension DontBurnApp {
         trackers: TrackerConnections?, hooks: (sample: SessionScenario?, setup: HookSetup),
     ) -> SessionColumn {
         monitor?.project = { sessionProject($0, in: stores) }
+        monitor?.keepsTimeWithoutIssue = { projectKeepsTimeWithoutIssue($0, in: stores.synced, trackers: trackers) }
         if let sample = hooks.sample, let context = stores.synced?.mainContext {
             // Without the sample projects there is no sample agent time, and nothing else changes.
             let projects = (try? context.fetch(FetchDescriptor<Project>())) ?? []
@@ -77,6 +84,24 @@ extension DontBurnApp {
         ) {
             // With the sample data no profile is read, not even in a stand-in folder.
             hooks.sample?.hooks ?? hooks.setup.currentStatuses()
+        }
+    }
+
+    /// Whether the project with the identifier `id` in `store` keeps agent
+    /// time without an issue, its tracker's through `trackers`, or `false`
+    /// when there is no such project, or the store cannot be read.
+    private static func projectKeepsTimeWithoutIssue(
+        _ id: UUID, in store: ModelContainer?, trackers: TrackerConnections?,
+    ) -> Bool {
+        guard let context = store?.mainContext else { return false }
+        do {
+            let project = try context.fetch(FetchDescriptor<Project>(predicate: #Predicate { $0.id == id })).first
+            return project?.keepsAgentTimeWithoutIssue { trackers?.keepsTime($0) == true } == true
+        } catch {
+            // As for a session's project, only the error's code is logged. Without an answer no stretch is kept.
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "sessions")
+                .error("A project's tracker could not be read, error \((error as NSError).code)")
+            return false
         }
     }
 
