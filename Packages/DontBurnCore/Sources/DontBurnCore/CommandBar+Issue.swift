@@ -1,8 +1,9 @@
 import Foundation
 
 /// An issue's key typed after a start in the command bar, and the project
-/// it names, or why it names none. The bar asks no tracker: a key that fits
-/// is saved as the project's tracker's issue, see ``Issue/linkable(for:)``.
+/// it names, or why it names none, or an own task the bar names. The bar
+/// asks no tracker: a key that fits is saved as the project's tracker's
+/// issue, see ``Issue/linkable(for:)``.
 ///
 /// Only Jira is read. A whole key, such as `ACM-412` in any case, fits the
 /// workspace's one tracked Jira project that is not archived and whose
