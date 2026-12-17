@@ -217,3 +217,82 @@ private func warehouseLog(_ desk: ReviewDesk) -> AgentTimeLog {
         }
     })
 }
+
+// MARK: - The pickers Accept opens
+
+@Test func `recent issues for Log to issue are the tracker's alone, and the limit counts only those kept`(
+) throws {
+    let desk = try ReviewDesk()
+    let tasks = try desk.ownTasks("Update the footer links", "Tidy the cart page", in: desk.webShop)
+    try desk.entry(0, 10, on: issue412)
+    try desk.entry(10, 20, on: tasks[0].issue)
+    try desk.entry(20, 30, on: issue415)
+    try desk.entry(30, 40, on: tasks[1].issue)
+    let footer = tasks[0].issue.key
+    let cart = tasks[1].issue.key
+
+    #expect(desk.webShop.recentIssues().map(\.key) == [cart, "ACM-415", footer, "ACM-412"])
+    #expect(desk.webShop.recentIssues(limit: 2).map(\.key) == [cart, "ACM-415"])
+    #expect(desk.webShop.recentIssues(includingOwnTasks: false).map(\.key) == ["ACM-415", "ACM-412"])
+    #expect(desk.webShop.recentIssues(limit: 1, includingOwnTasks: false).map(\.key) == ["ACM-415"])
+    #expect(desk.webShop.recentIssues(limit: 2, includingOwnTasks: false).map(\.key) == ["ACM-415", "ACM-412"])
+}
+
+/// Data platform's picker over its own tasks "Retry the nightly import" and
+/// "Tidy the import dashboards", whose identifiers start with `CAFEF00D` and
+/// end in 1 and 2, with the first as an earlier one, once its open tasks are
+/// loaded. Returns the tasks' keys too.
+@MainActor
+private func ownTaskPicker() async throws -> (IssuePicker, [String]) {
+    let desk = try ReviewDesk()
+    let tasks = try desk.ownTasks("Retry the nightly import", "Tidy the import dashboards", in: desk.dataPlatform)
+    for (index, task) in tasks.enumerated() {
+        task.id = try #require(UUID(uuidString: "CAFEF00D-0000-4000-8000-00000000000\(index + 1)"))
+    }
+    let tracker = try #require(desk.dataPlatform.ownTaskTracker)
+    let picker = IssuePicker(
+        title: "Data platform", current: nil, earlier: [tasks[0].issue],
+        tracker: IssuePicker.Tracker(name: "Own tasks", kind: .ownTasks, adapter: .success(tracker)),
+        clock: SkippingClock(),
+    )
+    await picker.loadAssigned()
+    return (picker, tasks.map(\.issue.key))
+}
+
+@MainActor
+@Test(arguments: ["cafe", "F00D", "cafef00d-0000-4000", "000000000002"])
+func `the picker over own tasks never matches typed text against a task's identifier`(typed: String) async throws {
+    let (picker, keys) = try await ownTaskPicker()
+    #expect(picker.lines == ["#earlier", keys[0], "#assigned", keys[1]])
+
+    picker.text = typed
+    await picker.search()
+
+    #expect(picker.rows == [.noMatch])
+}
+
+@MainActor
+@Test func `the picker over own tasks still matches its earlier and open tasks by title`() async throws {
+    let (picker, keys) = try await ownTaskPicker()
+
+    picker.text = "IMPORT"
+    await picker.search()
+    #expect(picker.lines == ["#earlier", keys[0], "#assigned", keys[1]])
+
+    picker.text = "dashboards"
+    await picker.search()
+    #expect(picker.lines == ["#assigned", keys[1]])
+}
+
+@MainActor
+@Test(arguments: [true, false])
+func `with Jira or no tracker, the earlier and the assigned issues still match a typed key`(hasJira: Bool) async {
+    let tracker = hasJira ? SampleIssueTracker(capabilities: [.listMyIssues]) : nil
+    let picker = IssuePicker.webShop(earlier: [issue415, SampleData.issues[2]], tracker: tracker)
+    await picker.loadAssigned()
+
+    picker.text = "ACM-4"
+    await picker.search()
+
+    #expect(picker.lines == ["use ACM-4", "#earlier", "ACM-415"] + (hasJira ? ["#assigned", "ACM-412"] : []))
+}
