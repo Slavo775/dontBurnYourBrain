@@ -21,6 +21,12 @@ struct IssuePickerView: View {
     var isForSession = true
     /// What shows between the title and the field for a meetings issue, or `nil`.
     var intro: IssuePickerIntro?
+    /// The project whose own tasks the lines read by, see
+    /// ``DontBurnCore/Issue/words(in:)``, or `nil`, so an own task reads by
+    /// its saved title. Its identifier is never shown.
+    var project: Project?
+    /// Whether it lists a project's own tasks, so its title says "Task for".
+    var isForTasks = false
 
     @FocusState private var isFieldFocused: Bool
 
@@ -29,7 +35,7 @@ struct IssuePickerView: View {
         // Once per update: each line compares itself with the first.
         let rows = picker.rows
         VStack(alignment: .leading, spacing: 14) {
-            PanelTitle("Issue for \(picker.title)") {
+            PanelTitle(isForTasks ? "Task for \(picker.title)" : "Issue for \(picker.title)") {
                 PanelBackButton(action: close)
             }
             // One line, so a long name is cut and never pushes Back.
@@ -130,7 +136,9 @@ struct IssuePickerView: View {
             Button {
                 take(row)
             } label: {
-                ChoosableLine(row: row, isSelected: isSelected)
+                ChoosableLine(
+                    row: row, isSelected: isSelected, current: picker.current?.words(in: project), project: project,
+                )
             }
             .buttonStyle(.plain)
         }
@@ -165,30 +173,40 @@ private struct StatusLine: ViewModifier {
 }
 
 /// A line that does something: open the issue, take it off, use the typed
-/// key, or choose an issue by its key and title. The selected one has the
-/// sunken background and the Return key.
+/// key, or choose an issue by its key and title, an own task by its
+/// reference, if any, and title, as ``DontBurnCore/Issue/words(in:)`` reads
+/// them. The selected one has the sunken background and the Return key.
 private struct ChoosableLine: View {
     let row: IssuePicker.Row
     let isSelected: Bool
+    /// How the current issue reads, which the lines that open it or take it off name.
+    let current: IssueWords?
+    /// The project whose own tasks the issues' lines read by.
+    let project: Project?
 
     var body: some View {
         HStack(spacing: 8) {
             switch row {
             case let .open(key, _):
                 icon("arrow.up.forward.square")
-                Text("Open \(key) in the browser")
+                Text("Open \(current?.name ?? key) in the browser")
             case let .takeOff(key):
                 icon("xmark.circle")
-                Text("Take \(key) off")
+                Text("Take \(current?.name ?? key) off")
             case let .use(issue):
                 icon("number")
                 Text("Use \(issue.key)")
             case let .issue(issue):
-                Text(verbatim: issue.key)
-                    .fontWeight(.medium)
-                    .monospacedDigit()
-                    .fixedSize()
-                Text(verbatim: issue.title)
+                let words = issue.words(in: project)
+                if let key = words.key {
+                    // A tracker's key is never cut. A task's reference, such as an address, keeps its end.
+                    Text(verbatim: key)
+                        .fontWeight(.medium)
+                        .monospacedDigit()
+                        .truncationMode(.middle)
+                        .fixedSize(horizontal: key == issue.key, vertical: false)
+                }
+                Text(verbatim: words.title)
                     .truncationMode(.tail)
                     .padding(.leading, 2)
             case .heading, .loading, .failed, .noMatch, .noIssues:

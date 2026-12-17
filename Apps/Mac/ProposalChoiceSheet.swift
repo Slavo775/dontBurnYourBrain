@@ -29,6 +29,8 @@ struct ProposalChoiceSheet: View {
     @State private var refusal: String?
     /// The open picker, of the project's own tasks or of its issues, or `nil`.
     @State private var picking: IssuePicker?
+    /// Whether ``picking`` lists the project's own tasks.
+    @State private var isPickingTasks = false
 
     init(
         proposal: ProposedTime.Proposal, context: ModelContext, accepted: @escaping () -> Void,
@@ -51,10 +53,13 @@ struct ProposalChoiceSheet: View {
 
     var body: some View {
         if let picking {
-            IssuePickerView(picker: picking, close: closePicker, take: take, isForSession: false)
-                .issuePickerKeys(picking, close: closePicker, take: take)
-                .padding(22)
-                .frame(width: 440, height: 420)
+            IssuePickerView(
+                picker: picking, close: closePicker, take: take, isForSession: false, project: proposal.project,
+                isForTasks: isPickingTasks,
+            )
+            .issuePickerKeys(picking, close: closePicker, take: take)
+            .padding(22)
+            .frame(width: 440, height: 420)
         } else if proposal.acceptStep == .pickIssue, refusal == nil {
             // The picker's place until it opens, as the trackers come from the
             // environment. After a failed store the choice shows, with why.
@@ -175,6 +180,7 @@ struct ProposalChoiceSheet: View {
             title: proposal.project.name.shownName, current: nil, earlier: [], tracker: tracker,
             clock: ContinuousClock(),
         )
+        isPickingTasks = true
     }
 
     /// Opens the picker over the project's tracker, with the issues its entries named lately.
@@ -187,6 +193,7 @@ struct ProposalChoiceSheet: View {
             title: project.name.shownName, current: nil, earlier: project.recentIssues(), tracker: tracker,
             clock: ContinuousClock(),
         )
+        isPickingTasks = false
     }
 
     /// Goes back from the picker: to the choices, or, when the picker was
