@@ -112,16 +112,20 @@ struct IssueKeyAndTitle: View {
     var body: some View {
         HStack(spacing: 4) {
             if let words, let key = words.key {
-                // Never cut: the title gives way first.
+                // The title gives way first. Only a reference too long for the
+                // line on its own, such as an address, is cut, in the middle, as Tasks cuts it.
                 Text(verbatim: key)
                     .fontWeight(.medium)
                     .monospacedDigit()
-                    .fixedSize()
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
                 Text(verbatim: words.title)
                     .foregroundStyle(Color.muted)
                     .truncationMode(.tail)
             } else if let words {
+                // A task with no reference leads with its title, as a key leads.
                 Text(verbatim: words.title)
+                    .fontWeight(.medium)
                     .truncationMode(.tail)
             } else {
                 Text(none)

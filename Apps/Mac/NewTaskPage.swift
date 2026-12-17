@@ -4,14 +4,17 @@ import os
 import SwiftData
 import SwiftUI
 
-/// The issue picker's New task page, in place of its list: "New task" with
-/// Back, then an outlined card with Title, which opens as the typed text and
+/// The issue picker's New task page, in place of its list: the picker's own
+/// "Issue for" title with Back, then the outlined "New task" card of
+/// Proposed's Accept sheet, with Title, which opens as the typed text and
 /// takes typing at once, Reference, and Add. Add, or Return, adds the task to
 /// the picker's project and takes it, see
 /// ``DontBurnCore/IssuePicker/addNewTask()``. Back, or Escape, goes back to the
 /// list. A refusal shows under the fields.
 struct NewTaskPage: View {
     @Binding var task: IssuePicker.NewTask
+    /// The picker's title, the project the task goes to.
+    let title: String
     /// Goes back to the list, as Escape does.
     let back: () -> Void
     /// Adds the task, as Return does.
@@ -21,10 +24,15 @@ struct NewTaskPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PanelTitle("New task") {
+            PanelTitle("Issue for \(title)") {
                 PanelBackButton(action: back)
             }
+            // One line, so a long name is cut and never pushes Back, as on the list.
+            .lineLimit(1)
             VStack(alignment: .leading, spacing: 8) {
+                Text("New task")
+                    .fontWeight(.semibold)
+                    .accessibilityAddTraits(.isHeader)
                 field("Title", text: $task.title, prompt: "What is to be done")
                     .focused($isTitleFocused)
                 HStack(spacing: 8) {

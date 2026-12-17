@@ -99,6 +99,8 @@ private struct ResultRow: View {
                     Text(detail)
                         .font(.system(size: 12))
                         .foregroundStyle(Color.muted)
+                        // A task's title can be long, and the row stays 54 pt. A reason stays whole.
+                        .lineLimit(reason == nil ? 1 : nil)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

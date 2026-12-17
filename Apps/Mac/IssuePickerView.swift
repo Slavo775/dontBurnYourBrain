@@ -27,7 +27,7 @@ struct IssuePickerView: View {
     var body: some View {
         // The New task page, in the list's place until it adds a task or goes back.
         if let task = Binding($picker.newTask) {
-            NewTaskPage(task: task, back: picker.closeNewTask) { picker.addNewTask(take: take) }
+            NewTaskPage(task: task, title: picker.title, back: picker.closeNewTask) { picker.addNewTask(take: take) }
         } else {
             list
         }
