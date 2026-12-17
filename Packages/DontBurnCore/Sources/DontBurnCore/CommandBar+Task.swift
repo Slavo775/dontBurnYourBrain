@@ -21,11 +21,14 @@ public extension BarCommand {
     /// takes the first reading with a match, the longest name first, and for
     /// one name a length of two words, then one, then none.
     ///
-    /// When `rows` start the same workspace and length on a typed key, the
-    /// task starts follow that start, before its start without the issue.
-    /// Otherwise they come last, followed by that start without the issue,
-    /// which ⌘ Return takes, see ``commandReturnRow(in:selected:)``. Each
-    /// asks first while its workspace is off in `dayOff`, as every start does.
+    /// When `rows` start the same workspace and length on a typed key that
+    /// fits a project, the task starts follow that start, before its start
+    /// without the issue. On a refused key they come before that start
+    /// instead, so Return takes a task's start and the refused one follows.
+    /// Otherwise they come last, followed by that start without the issue.
+    /// From a task's start ⌘ Return takes that start without the issue, see
+    /// ``commandReturnRow(in:selected:)``. Each asks first while its
+    /// workspace is off in `dayOff`, as every start does.
     static func addingTaskStarts(
         for text: String, in workspaces: [Workspace], to rows: [BarResult], dayOff: DayOff? = nil,
     ) -> [BarResult] {
@@ -44,7 +47,13 @@ public extension BarCommand {
                 return true
             }
             if let keyed {
-                rows.insert(contentsOf: starts, at: keyed)
+                // A key that fits keeps its place first, a refused one gives it to the tasks.
+                let isRefused = if case let .start(_, _, issue?) = rows[keyed - 1].action {
+                    issue.refusal != nil
+                } else {
+                    false
+                }
+                rows.insert(contentsOf: starts, at: isRefused ? keyed - 1 : keyed)
             } else {
                 rows += starts + [startWithoutIssue(workspace, minutes: minutes, dayOff: dayOff)]
             }
