@@ -8,8 +8,10 @@ public extension Project {
     /// ``Issue/linkable(for:)``. Each is named as its latest entry with a
     /// title names it, as History's issue totals, so an entry linked by its
     /// key alone, such as a meeting's, blanks no title the project knows.
-    func recentIssues(limit: Int = SessionIssues.earlierLimit) -> [Issue] {
-        let issues = linkedIssues
+    /// Without `includingOwnTasks`, only its tracker's issues, as for a
+    /// picker whose issue goes to Time review, which never shows an own task.
+    func recentIssues(limit: Int = SessionIssues.earlierLimit, includingOwnTasks: Bool = true) -> [Issue] {
+        let issues = linkedIssues.filter { includingOwnTasks || $0.trackerKind != .ownTasks }
         var keys: Set<String> = []
         return issues.filter { keys.insert($0.key).inserted }.prefix(limit).map { issue in
             issue.title.isEmpty ? issues.first { $0.key == issue.key && !$0.title.isEmpty } ?? issue : issue

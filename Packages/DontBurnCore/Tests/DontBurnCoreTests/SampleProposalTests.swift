@@ -6,7 +6,9 @@ import Testing
 // Card #147's done-when list: with the sample sessions, which report ACM-412
 // and ACM-413, Proposed shows the agent time, his own time and the total the
 // card's table gives. ACM-413's project, Mobile app, has no tracker that
-// keeps time, so ACM-413 is not proposed. The sample set is seeded as the app
+// keeps time, so ACM-413 is not proposed. Card #214: Web shop's time without
+// an issue is proposed under its summary, and under none. Data platform keeps
+// no such time, so its stretches are not. The sample set is seeded as the app
 // seeds it, at the time the screenshots use.
 
 /// Thursday 15 January 2026, 11:40 in Prague.
@@ -23,7 +25,7 @@ private func sampleContext() throws -> ModelContext {
 }
 
 @Test(arguments: [SessionScenario.list, .many])
-func `the sample sessions propose what the card's table says, and ACM-413 not at all`(
+func `the sample sessions propose what the card's table says, Web shop's summaries too, and ACM-413 not at all`(
     scenario: SessionScenario,
 ) throws {
     let context = try sampleContext()
@@ -37,6 +39,8 @@ func `the sample sessions propose what the card's table says, and ACM-413 not at
     #expect(proposalLines(proposed) == [
         "15 Web shop ACM-412 65+15=75 block 50",
         "15 Web shop ACM-436 18+15=30 cut",
+        "15 Web shop summary:fix the checkout redirect loop 35+15=45",
+        "15 Web shop summary: 20+15=30",
         "14 Web shop ACM-415 100+15=120",
     ])
     // ACM-412 is two sessions at once, each counted.

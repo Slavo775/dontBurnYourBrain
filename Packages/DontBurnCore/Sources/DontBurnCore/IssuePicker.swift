@@ -19,9 +19,15 @@ public enum IssueLoad: Sendable {
 /// issues, then the tracker's issues assigned to the user. With text typed,
 /// it first offers to use the key the text names, then the earlier and the
 /// assigned issues whose key or title holds the text, then what the tracker
-/// finds for it. An issue shows once, in its first part, and the current one
-/// never shows as an issue. A part with nothing left is left out, unless it
-/// is the tracker's and is loading or failed.
+/// finds for it. An own task's key is its identifier, which nobody types, so
+/// in every picker an own task matches by its title alone. An issue shows
+/// once, in its first part, and the current one never shows as an issue. A
+/// part with nothing left is left out, unless it is the tracker's and is
+/// loading or failed. For a tracker whose issues nobody names by a typed
+/// key, as own tasks, see ``TrackerKind/hasTypedKeys``, typed text is never
+/// offered as a key: it is searched for, a key or an address too, and what
+/// the tracker finds shows whole, as it matches more than the picker sees,
+/// such as a task's reference.
 ///
 /// A slow or failing tracker never holds the list back: each tracker part
 /// keeps its own state, and the rest shows at once. Nothing reads the clock
@@ -162,7 +168,10 @@ public final class IssuePicker {
         var rows: [Row] = []
         var shown: Set<String> = current.map { [$0.key] } ?? []
         func add(_ section: Section, _ issues: [Issue]) {
-            let left = issues.filter { Self.issue($0, matches: typed) && shown.insert($0.key).inserted }
+            let isMatched = section == .found && !hasTypedKeys
+            let left = issues.filter { issue in
+                (isMatched || Self.issue(issue, matches: typed)) && shown.insert(issue.key).inserted
+            }
             if !left.isEmpty {
                 rows += [.heading(section)] + left.map(Row.issue)
             }
@@ -180,7 +189,7 @@ public final class IssuePicker {
                 rows.append(.open(key: current.key, address: address))
             }
             rows.append(.takeOff(key: current.key))
-        } else if let issue = Self.typedIssue(typed) {
+        } else if hasTypedKeys, let issue = Self.typedIssue(typed) {
             shown.insert(issue.key)
             rows.append(.use(knownIssue(issue.key) ?? issue))
         }
@@ -257,7 +266,7 @@ public final class IssuePicker {
         }
         let answer: IssueLoad
         do {
-            let issues = Self.isReference(text)
+            let issues = looksUp(text)
                 ? try await adapter.issue(for: text).map { [$0] } ?? []
                 : try await adapter.search(text)
             answer = .loaded(issues.map(\.withCheckedTitle))
@@ -316,7 +325,19 @@ public final class IssuePicker {
     /// Whether the tracker can answer about `text`: look it up when it is a
     /// key or an address, otherwise search for it.
     private func canFind(_ text: String) -> Bool {
-        adapter?.capabilities.contains(Self.isReference(text) ? .lookUp : .search) == true
+        adapter?.capabilities.contains(looksUp(text) ? .lookUp : .search) == true
+    }
+
+    /// Whether people name the issues by typed keys: with no tracker, or
+    /// one whose ``TrackerKind/hasTypedKeys``.
+    private var hasTypedKeys: Bool {
+        tracker?.kind.hasTypedKeys ?? true
+    }
+
+    /// Whether `text` is looked up rather than searched for: a key or an
+    /// address, for a tracker whose issues are named by typed keys.
+    private func looksUp(_ text: String) -> Bool {
+        hasTypedKeys && Self.isReference(text)
     }
 
     /// Whether `text` names an issue, by its key or by an address, rather
@@ -336,9 +357,11 @@ public final class IssuePicker {
         return text.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*-[0-9]+/) == nil ? nil : text.uppercased()
     }
 
-    /// Whether `issue`'s key or title holds `text`, in any case. Every issue
-    /// matches empty text.
+    /// Whether `issue`'s title or key holds `text`, in any case. Every issue
+    /// matches empty text. An own task matches by its title alone, in every
+    /// picker, since its key is its identifier, which nobody types.
     private static func issue(_ issue: Issue, matches text: String) -> Bool {
-        text.isEmpty || issue.key.localizedStandardContains(text) || issue.title.localizedStandardContains(text)
+        text.isEmpty || issue.title.localizedStandardContains(text)
+            || issue.trackerKind != .ownTasks && issue.key.localizedStandardContains(text)
     }
 }

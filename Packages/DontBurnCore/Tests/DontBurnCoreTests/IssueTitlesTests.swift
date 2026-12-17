@@ -235,7 +235,7 @@ private let sampleNow = local(1, 15, 11, 40)
 
 @MainActor
 @Test(.timeLimit(.minutes(1)))
-func `every sample proposal shows a title, ACM-412 its agent's and the others looked up in Acme's Jira`(
+func `every sample issue proposal shows a title, ACM-412 its agent's and the others looked up in Jira, a summary none`(
 ) async throws {
     let context = try ModelContext(ModelStore.inMemory())
     try SampleData.seed(into: context, now: sampleNow)
@@ -253,9 +253,11 @@ func `every sample proposal shows a title, ACM-412 its agent's and the others lo
     titles.beginOpening()
     try await ended(titles.lookUp(proposed.proposals))
 
-    #expect(proposed.proposals.map(\.issueKey) == ["ACM-412", "ACM-436", "ACM-415"])
+    #expect(proposed.proposals.map(\.issueKey) == [
+        "ACM-412", "ACM-436", "summary:fix the checkout redirect loop", "summary:", "ACM-415",
+    ])
     #expect(proposed.proposals.map { titles.title(of: $0) } == [
-        "Checkout redirect loops on the payment page", paymentTitle, SampleData.issues[1].title,
+        "Checkout redirect loops on the payment page", paymentTitle, nil, nil, SampleData.issues[1].title,
     ])
     #expect(tracker.calls.sorted() == ["issue ACM-415", "issue ACM-436"])
     #expect(makes == ["Acme Jira ACM"])

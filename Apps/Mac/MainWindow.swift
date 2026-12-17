@@ -107,8 +107,8 @@ private struct ReviewOpening: Hashable {
 /// and its page goes back to Today once none does. Time review shows only while a
 /// project's tracker keeps time, with the count of today's rows that wait
 /// for their tracker. Proposed shows while its agent time does: with Time
-/// review, while proposals are on and the hook brought agent time that
-/// could still be proposed. It also shows, with no tracker and with
+/// review or own tasks, while proposals are on and the hook brought agent
+/// time that could still be proposed. It also shows, with no tracker and with
 /// proposals off, while a meeting waits in its group, see
 /// ``DontBurnCore/ProposedMeetings``, and then lists that group alone. Its
 /// count is the open proposals and the waiting meetings. Without the
@@ -158,7 +158,7 @@ struct MainWindowView: View {
     private var split: some View {
         let isReviewOffered = isReviewOffered(at: savedAt)
         let isTasksOffered = isTasksOffered(at: savedAt)
-        let agentCount = isReviewOffered ? proposedCount(at: savedAt) : nil
+        let agentCount = proposedCount(at: savedAt)
         let meetingCount = meetingCount(at: savedAt)
         let proposed = agentCount == nil && meetingCount == 0 ? nil : (agentCount ?? 0) + meetingCount
         return NavigationSplitView {
