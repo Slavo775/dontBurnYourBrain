@@ -16,11 +16,13 @@ private func phrase(_ command: BarCommand) -> String {
     }
 }
 
-/// The issue a start names, as ` on ACM-412`, or why its key was refused.
+/// The issue a start names, as ` on ACM-412` or ` on task <title>`, or why
+/// its key was refused.
 private func phrase(_ issue: BarIssue?) -> String {
     switch issue {
     case let .key(key, _): " on \(key)"
     case let .refused(refusal): " refused \(refusal)"
+    case let .task(task): " on task \(task.title)"
     case nil: ""
     }
 }
