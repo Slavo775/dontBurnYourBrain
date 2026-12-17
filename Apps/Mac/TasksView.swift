@@ -67,6 +67,10 @@ struct TasksView: View {
             Button("Delete", role: .destructive) {
                 delete(deleting.task, in: list)
             }
+            // Return confirms, with Keyboard navigation off too, and Escape cancels. A destructive button
+            // takes the default only beside a Cancel of our own: with macOS's, the dialog has none.
+            .keyboardShortcut(.defaultAction)
+            Button("Cancel", role: .cancel) {}
         } message: { deleting in
             // No time, no line about it.
             if deleting.time.total > 0, let project = deleting.task.project {
@@ -109,6 +113,13 @@ struct TasksView: View {
                     .padding(.horizontal, 28)
                     .padding(.vertical, 12)
             }
+        }
+        // ⌘N from the search field. New task's shortcut is matched only in AppKit's pass for shortcuts,
+        // which a key can skip, as in an app that is not active, and the field's editor then ends it,
+        // as Time review's ⌘[ says.
+        .onKeyPress(KeyEquivalent("n"), phases: .down) { key in
+            guard key.modifiers == .command, let list else { return .ignored }
+            return press(.add, on: chosen, in: list) ? .handled : .ignored
         }
         .toolbar {
             ToolbarItem {

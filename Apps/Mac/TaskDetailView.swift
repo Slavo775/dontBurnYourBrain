@@ -111,6 +111,10 @@ struct TaskDetailView: View {
             Button("Delete", role: .destructive) {
                 delete(entry, in: intervals)
             }
+            // Return confirms, with Keyboard navigation off too, and Escape cancels. A destructive button
+            // takes the default only beside a Cancel of our own: with macOS's, the dialog has none.
+            .keyboardShortcut(.defaultAction)
+            Button("Cancel", role: .cancel) {}
         } message: { entry in
             // By its day, since a task's intervals lie on many days, all in one workspace.
             let day = entry.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
