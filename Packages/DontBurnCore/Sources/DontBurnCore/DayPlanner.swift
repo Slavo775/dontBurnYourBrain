@@ -47,7 +47,8 @@ public enum DayPlanError: Error, Equatable, Sendable {
 /// change, a change of length never ends it at or before that moment, and it
 /// lies inside the day it is planned on, which the ``MeetingDay`` given names.
 /// Working hours limit none of it: an item may lie outside them. Touching
-/// is not overlapping. Every change reads the store again at the moment it is
+/// is not overlapping, read in the whole minutes the plan shows, see
+/// ``DayPlan/obstacle(for:)``. Every change reads the store again at the moment it is
 /// given, refuses before changing anything, and saves the context. A change
 /// by hand to a part that meetings made of a block or break makes every part
 /// of it forget, see ``makeRoom(for:now:)``, so nothing joins back later. Nothing

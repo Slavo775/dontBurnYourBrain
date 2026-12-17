@@ -43,11 +43,13 @@ public extension DayPlan {
     /// overlaps, by planned start: the part of a block before `interval`
     /// stays, keeping its start, and so does the part after it, each when it
     /// is at least ``DayPlanner/step`` long. Empty when no planned block lies
-    /// in the way. A meeting, a planned break or the running block in the
-    /// way is not looked at here: ``DayPlanner/insert(_:on:now:)`` refuses it.
+    /// in the way. It overlaps as ``obstacle(for:)`` reads it, in whole
+    /// minutes, so a block it only touches is left alone. A meeting, a
+    /// planned break or the running block in the way is not looked at here:
+    /// ``DayPlanner/insert(_:on:now:)`` refuses it.
     func cuts(by interval: DateInterval) -> [PlanCut] {
         let least = TimeInterval(DayPlanner.step * 60)
-        return blocks.filter { overlap($0.plannedStart, $0.plannedInterval.end, interval) }.map { block in
+        return blocks.filter { overlapInMinutes($0.plannedStart, $0.plannedInterval.end, interval) }.map { block in
             let time = block.plannedInterval
             let before = DateInterval(start: time.start, end: max(time.start, interval.start))
             let after = DateInterval(start: min(interval.end, time.end), end: time.end)
@@ -91,7 +93,9 @@ public extension DayPlanner {
     /// takes the part after: the same workspace, project, issue, rhythm,
     /// preset and note, the issue as it was linked, in a link of its own. A
     /// block with one part left keeps its record for that part, and one with
-    /// none left is removed. A due block whose part before stays keeps its
+    /// none left is removed. Each part keeps its start, and its length is
+    /// counted as ``partMinutes(of:)`` counts it, so it ends in the minute
+    /// its time does. A due block whose part before stays keeps its
     /// start, so it stays due. A meeting, a planned break, taken or not, or
     /// the running block in the way is refused with
     /// ``DayPlanError/inTheWay(_:)``, as any add is, so the running block is
@@ -137,9 +141,10 @@ public extension DayPlanner {
     /// edited or removed, or a block it cut started or changed, and when the
     /// workspace of a block it removed is gone. Refused with
     /// ``DayPlanError/inTheWay(_:)`` when another planned item took part of
-    /// the time a block gets back. A project, a preset or a tracker account
-    /// deleted since is left out of a block that comes back, as deleting it
-    /// leaves it out of every block. Nothing changes when it throws.
+    /// the time a block gets back, in whole minutes, as
+    /// ``DayPlan/obstacle(for:)`` reads it. A project, a preset or a tracker
+    /// account deleted since is left out of a block that comes back, as
+    /// deleting it leaves it out of every block. Nothing changes when it throws.
     func undo(_ insertion: PlanInsertion, now: Date) throws {
         let ids = (insertion.before + insertion.after).map(\.id)
         let stored = try context.fetch(FetchDescriptor<TimeBlock>(predicate: #Predicate { ids.contains($0.id) }))
@@ -154,7 +159,8 @@ public extension DayPlanner {
         for record in insertion.before {
             let time = record.interval
             let isInTheWay = { (other: TimeBlock) in
-                !own.contains(other.persistentModelID) && overlap(other.plannedStart, other.plannedInterval.end, time)
+                !own.contains(other.persistentModelID)
+                    && overlapInMinutes(other.plannedStart, other.plannedInterval.end, time)
             }
             if let other = plan.blocks.first(where: isInTheWay) {
                 throw DayPlanError.inTheWay(.plannedBlock(other.plannedInterval))
@@ -187,19 +193,19 @@ public extension DayPlanner {
         let block = cut.block
         switch (cut.before, cut.after) {
         case let (before?, after?):
-            block.plannedMinutes = Self.minutes(of: before)
+            block.plannedMinutes = Self.partMinutes(of: before)
             let copy = TimeBlock(
-                workspace: block.workspace, plannedStart: after.start, plannedMinutes: Self.minutes(of: after),
+                workspace: block.workspace, plannedStart: after.start, plannedMinutes: Self.partMinutes(of: after),
             )
             context.insert(copy)
             copy.take(from: block)
             return [block, copy]
         case let (before?, nil):
-            block.plannedMinutes = Self.minutes(of: before)
+            block.plannedMinutes = Self.partMinutes(of: before)
             return [block]
         case let (nil, after?):
             block.plannedStart = after.start
-            block.plannedMinutes = Self.minutes(of: after)
+            block.plannedMinutes = Self.partMinutes(of: after)
             return [block]
         case (nil, nil):
             context.delete(block)
@@ -253,6 +259,16 @@ public extension DayPlanner {
     /// The whole minutes `interval` lasts, rounded.
     internal static func minutes(of interval: DateInterval) -> Int {
         Int((interval.duration / 60).rounded())
+    }
+
+    /// The length a part of a planned block that starts where `interval`
+    /// starts is stored with: the whole minutes from the minute its start
+    /// lies in to the minute its end lies in. So the part ends in the minute
+    /// `interval` ends in, read as ``Foundation/Date/startOfMinute`` reads
+    /// it, and never a minute into what starts there, as a length rounded to
+    /// the nearest minute could when the two lie at different seconds.
+    internal static func partMinutes(of interval: DateInterval) -> Int {
+        Int((interval.end.startOfMinute.timeIntervalSince(interval.start.startOfMinute) / 60).rounded())
     }
 }
 

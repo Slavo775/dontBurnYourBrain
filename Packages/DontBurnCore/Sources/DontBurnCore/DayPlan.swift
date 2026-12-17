@@ -183,7 +183,10 @@ public struct DayPlan {
     /// a planned break's, leaving the item itself out: the first meeting that
     /// overlaps it, else the running block, else the first other planned
     /// block, else the first planned break, or `nil` when nothing does.
-    /// Touching is not overlapping.
+    /// Touching is not overlapping, read in the whole minutes the plan shows:
+    /// each time counts as the minute it lies in, so a neighbour that ends or
+    /// starts a few seconds into that minute, as the running block does, only
+    /// touches. A minute more overlaps.
     public func obstacle(for block: TimeBlock) -> Obstacle? {
         obstacle(to: block.plannedInterval, ignoring: block.persistentModelID)
     }
@@ -194,20 +197,22 @@ public struct DayPlan {
     func obstacle(
         to interval: DateInterval, ignoring ignored: PersistentIdentifier?, passesBlocks: Bool = false,
     ) -> Obstacle? {
-        if let meeting = day.meetings.first(where: { overlap($0.start, $0.end, interval) }) {
+        if let meeting = day.meetings.first(where: { overlapInMinutes($0.start, $0.end, interval) }) {
             return .meeting(DateInterval(start: meeting.start, end: meeting.end))
         }
-        if let running, overlap(running.start, running.end, interval) {
+        if let running, overlapInMinutes(running.start, running.end, interval) {
             return .runningBlock(running)
         }
         let other = passesBlocks ? nil : blocks.first { other in
-            other.persistentModelID != ignored && overlap(other.plannedStart, other.plannedInterval.end, interval)
+            other.persistentModelID != ignored
+                && overlapInMinutes(other.plannedStart, other.plannedInterval.end, interval)
         }
         if let other {
             return .plannedBlock(other.plannedInterval)
         }
         let pause = breaks.first { other in
-            other.persistentModelID != ignored && overlap(other.plannedStart, other.plannedInterval.end, interval)
+            other.persistentModelID != ignored
+                && overlapInMinutes(other.plannedStart, other.plannedInterval.end, interval)
         }
         return pause.map { .plannedBreak($0.plannedInterval) }
     }
@@ -272,6 +277,27 @@ public struct DayPlan {
 /// Whether the time from `start` to `end` overlaps `interval`. Touching is not overlapping.
 func overlap(_ start: Date, _ end: Date, _ interval: DateInterval) -> Bool {
     start < interval.end && interval.start < end
+}
+
+/// Whether the time from `start` to `end` overlaps `interval` in the whole
+/// minutes the plan shows and is set in: each time counts as the minute it
+/// lies in, see ``Foundation/Date/startOfMinute``. A running block's end, a
+/// calendar's time or a start a few seconds past the minute shown would
+/// otherwise turn a touch on screen into an overlap. Touching is not
+/// overlapping, and a minute more overlaps.
+func overlapInMinutes(_ start: Date, _ end: Date, _ interval: DateInterval) -> Bool {
+    let minutes = DateInterval(start: interval.start.startOfMinute, end: interval.end.startOfMinute)
+    return overlap(start.startOfMinute, end.startOfMinute, minutes)
+}
+
+public extension Date {
+    /// The start of the minute it lies in, which the plan and Today's
+    /// timeline read every time as, so that seconds past the minute shown
+    /// never turn a touch into an overlap. Every time zone in use lies a
+    /// whole number of minutes off UTC, so it is a minute on the clock too.
+    var startOfMinute: Date {
+        Date(timeIntervalSinceReferenceDate: (timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+    }
 }
 
 public extension TimeBlock {
