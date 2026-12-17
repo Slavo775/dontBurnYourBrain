@@ -63,6 +63,7 @@ All rows below date from 15 November 2026, except those marked 8 Dec, 16 Nov, 18
 | **A task** | Project (and through it the workspace), a required title, an optional reference of free text, an optional note, and a state, open or done. It shows by its reference, else by its title. Its identifier is never shown | An https reference opens in the browser |
 | **Switching off** | *14 Dec* Switching own tasks off hides the project's tasks. It never deletes them or their links, and switching on brings them back | `Project.usesOwnTasks` is a switch, not a delete |
 | **A link of an unknown kind** | *14 Dec* A stored tracker kind this build does not know reads as typed by hand, never as Jira | A newer device may write a kind an older one lacks |
+| **The Tasks page** | *13 Dec* and *17 Dec*, card #210. A page in the window's sidebar while some project uses own tasks, a list by workspace and project, a detail with the task's intervals, and the same sheet as Today's entries for them. Deleting a task asks first, names its hours and leaves its intervals as the project's time without a task. In the delete confirmations of a task, an interval and Today's entry, Return confirms and Escape cancels | See [Tasks](design.md#tasks). A task stays in its project, and an entry of a task cannot move to another workspace. A task's id is never shown |
 
 ## Phase 6: sync, the iPhone app and Live Activity
 
