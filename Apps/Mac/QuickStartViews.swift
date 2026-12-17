@@ -256,12 +256,12 @@ struct CustomBlockForm: View {
                         Text("Issue")
                             .foregroundStyle(Color.muted)
                         Spacer(minLength: 0)
-                        IssueKeyAndTitle(issue: navigation.customIssue, none: "None")
+                        IssueKeyAndTitle(words: customIssueWords, none: "None")
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Issue")
-                .accessibilityValue(navigation.customIssue.map { Text(verbatim: $0.key) } ?? Text("None"))
+                .accessibilityValue(customIssueWords.map { Text(verbatim: $0.name) } ?? Text("None"))
             }
             StartRow(key: nil) {
                 Text("Length")
@@ -305,6 +305,11 @@ struct CustomBlockForm: View {
     /// The project, whose choice also chooses the issue the form opens on.
     private var projectChoice: Binding<Project?> {
         Binding(get: { navigation.customProject }, set: { navigation.chooseCustomProject($0, sessions: sessions) })
+    }
+
+    /// How the chosen issue reads, see ``DontBurnCore/Issue/words(in:)``, or `nil` for none.
+    private var customIssueWords: IssueWords? {
+        navigation.customIssue?.words(in: navigation.customProject)
     }
 }
 

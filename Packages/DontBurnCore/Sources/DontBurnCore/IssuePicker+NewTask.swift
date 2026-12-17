@@ -1,0 +1,49 @@
+import Foundation
+
+/// The picker's New task page: "New task…" opens it with the typed text as
+/// the title, Back or Escape goes back to the list, and Add or Return adds an
+/// own task to ``IssuePicker/taskProject`` and takes it, as choosing its line
+/// would.
+public extension IssuePicker {
+    /// What taking `row` hands on to the picker's owner, as a click or
+    /// Return does: the line itself, or `nil` for "New task…", which opens
+    /// the New task page here, its title the typed text, trimmed, and its
+    /// reference empty.
+    func choose(_ row: Row) -> Row? {
+        guard row == .newTask else { return row }
+        if taskProject != nil {
+            newTask = NewTask(title: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return nil
+    }
+
+    /// Goes back from the New task page to the list, as Back and Escape do.
+    /// Nothing is made.
+    func closeNewTask() {
+        newTask = nil
+    }
+
+    /// Adds the task the New task page holds, open, to ``taskProject``, as
+    /// ``OwnTaskRoster/create(title:reference:note:in:)`` does, closes the
+    /// page, and returns the line that picks it, for the picker's owner to
+    /// take. Return and Add do this. `nil` while the page does not show, or
+    /// when the project is in no store.
+    ///
+    /// A blank title throws ``OwnTaskError/emptyTitle``, and a store that
+    /// cannot save throws its error. Either way the page stays, and says
+    /// why in its ``NewTask/refusal``. The task is its own action: once made,
+    /// it stays, even when what the picker was for is then cancelled.
+    func addNewTask() throws -> Row? {
+        guard let task = newTask, let project = taskProject, let context = project.modelContext else { return nil }
+        do {
+            let made = try OwnTaskRoster(context: context).create(
+                title: task.title, reference: task.reference, in: project,
+            )
+            newTask = nil
+            return .issue(made.issue)
+        } catch {
+            newTask?.refusal = error as? OwnTaskError == .emptyTitle ? .emptyTitle : .notSaved
+            throw error
+        }
+    }
+}

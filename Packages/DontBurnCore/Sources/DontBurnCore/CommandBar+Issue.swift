@@ -16,6 +16,22 @@ public enum BarIssue: Equatable {
     case key(String, project: Project)
     /// A typed key that fits no project of the workspace, and why.
     case refused(BarRefusal)
+    /// An open own task the typed text names, on its project, see
+    /// ``BarCommand/addingTaskStarts(for:in:to:dayOff:)``. Only the command
+    /// bar reads one.
+    case task(OwnTask)
+
+    /// The project and the issue a start on it names, or `nil` for a
+    /// refused key. A typed key is an issue typed by hand on its project,
+    /// saved as the project's tracker's issue without asking the tracker. An
+    /// own task is the task, on its project.
+    public var named: (project: Project?, issue: Issue)? {
+        switch self {
+        case let .key(key, project): (project, Issue(trackerKind: nil, key: key, title: ""))
+        case let .task(task): (task.project, task.issue)
+        case .refused: nil
+        }
+    }
 
     /// Why the key fits no project, or `nil` when it fits one.
     public var refusal: BarRefusal? {

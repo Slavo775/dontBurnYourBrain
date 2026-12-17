@@ -194,11 +194,7 @@ public enum BarCommand: Equatable {
     ) -> BarResult {
         switch self {
         case let .start(workspace, minutes, issue):
-            BarResult(
-                .start(workspace, minutes: minutes ?? workspace.defaultBlockMinutes, issue: issue),
-                refusal: Self.refusal(ofLength: minutes) ?? issue?.refusal,
-                timeOff: Self.timeOff(of: workspace, in: dayOff),
-            )
+            Self.start(workspace, minutes: minutes, issue: issue, dayOff: dayOff)
         case .pause: Self.pause(in: state)
         case .resume: Self.resume(in: state)
         case let .takeBreak(minutes?): Self.startBreak(minutes: minutes, in: state)
@@ -220,34 +216,39 @@ public enum BarCommand: Equatable {
             in: state, dueBreakMinutes: dueBreakMinutes, lastBreakMinutes: lastBreakMinutes, dayOff: dayOff,
         )
         guard case let .start(workspace, minutes, _?) = self else { return [own] }
-        let withoutIssue = BarAction.startWithoutIssue(workspace, minutes: minutes ?? workspace.defaultBlockMinutes)
-        let refusal = Self.refusal(ofLength: minutes)
-        return [own, BarResult(withoutIssue, refusal: refusal, timeOff: Self.timeOff(of: workspace, in: dayOff))]
+        return [own, Self.startWithoutIssue(workspace, minutes: minutes, dayOff: dayOff)]
     }
 
     /// How `workspace` is off in `dayOff`, when a start for it asks first, or `nil`.
-    private static func timeOff(of workspace: Workspace, in dayOff: DayOff?) -> WorkspaceOff? {
+    static func timeOff(of workspace: Workspace, in dayOff: DayOff?) -> WorkspaceOff? {
         dayOff?.off(workspace.id).flatMap { $0.asksBeforeStart ? $0 : nil }
     }
 
     /// The row ⌘ Return takes among `results`, as
-    /// ``results(in:dueBreakMinutes:lastBreakMinutes:dayOff:)`` gives them, with the
-    /// row at `selection` selected.
+    /// ``results(in:dueBreakMinutes:lastBreakMinutes:dayOff:)`` and
+    /// ``addingTaskStarts(for:in:to:dayOff:)`` give them, with the row at
+    /// `selection` selected.
     ///
-    /// On a start on a typed key, fitting or refused, it is the next row, the
-    /// same start without the issue. On any other row it is `selection`, as
-    /// Return takes.
+    /// On a start on a typed key, fitting or refused, or on an own task, it
+    /// is the same start without the issue, which follows the starts of the
+    /// same workspace and length on an issue. On any other row it is
+    /// `selection`, as Return takes.
     public static func commandReturnRow(in results: [BarResult], selected selection: Int) -> Int {
-        let next = selection + 1
-        guard results.indices.contains(selection), results.indices.contains(next),
-              case .start(_, _, _?) = results[selection].action, case .startWithoutIssue = results[next].action
+        guard results.indices.contains(selection), case let .start(workspace, minutes, _?) = results[selection].action
         else { return selection }
-        return next
+        for index in results.indices.dropFirst(selection + 1) {
+            switch results[index].action {
+            case .startWithoutIssue(workspace, minutes): return index
+            case .start(workspace, minutes, _?): continue
+            default: return selection
+            }
+        }
+        return selection
     }
 
     /// ``BarRefusal/blockTooLong`` for a typed length longer than a day, the
     /// same day a break with nothing running may last. A default length is never refused.
-    private static func refusal(ofLength minutes: Int?) -> BarRefusal? {
+    static func refusal(ofLength minutes: Int?) -> BarRefusal? {
         minutes.map { TimeInterval($0) * 60 > IdleBreak.maximumLength } == true ? .blockTooLong : nil
     }
 
@@ -302,8 +303,8 @@ public enum BarAction: Equatable {
     /// Start a block for the workspace, of `minutes`, or switch to it, on
     /// `issue` and its project when it fits one.
     case start(Workspace, minutes: Int, issue: BarIssue? = nil)
-    /// The same start as the row before, which names a typed key, without
-    /// the issue and without a project.
+    /// The same start as the rows before, which name a typed key or an own
+    /// task, without the issue and without a project.
     case startWithoutIssue(Workspace, minutes: Int)
     /// Pause the block, which on a break ends the break.
     case pause

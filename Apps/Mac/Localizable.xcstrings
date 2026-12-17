@@ -1786,6 +1786,9 @@
     "New task" : {
 
     },
+    "New task…" : {
+
+    },
     "New workspace" : {
 
     },
@@ -2602,6 +2605,9 @@
     "Start at login" : {
 
     },
+    "Start block" : {
+
+    },
     "Start now" : {
 
     },
@@ -2938,6 +2944,9 @@
 
     },
     "The stand-in refuses every registration." : {
+
+    },
+    "The task could not be added." : {
 
     },
     "The task could not be changed." : {

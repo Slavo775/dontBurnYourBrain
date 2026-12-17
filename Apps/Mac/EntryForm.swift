@@ -244,7 +244,7 @@ struct EntryForm: View {
         case let .use(issue), let .issue(issue):
             draft.issue = issue
             picker = nil
-        case .heading, .loading, .failed, .noMatch, .noIssues:
+        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask:
             break
         }
     }

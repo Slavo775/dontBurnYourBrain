@@ -9,6 +9,12 @@ import SwiftUI
 /// when it is an `https` address, its note, its actions, and every entry
 /// linked to it, newest first, see ``DontBurnCore/OwnTaskIntervals``.
 ///
+/// Start block starts a block of the task's workspace on the task, as a
+/// quick start does, see ``DontBurnCore/OwnTask/startWorkspace``: at the
+/// workspace's default length and rhythm, switching while a block runs, and
+/// asking first while the workspace is off. Not offered for a done task, nor
+/// for a project whose time is not tracked.
+///
 /// ↑ and ↓ choose an entry, Return, Space or a click opens its sheet, Delete asks
 /// to delete it, and ⌘N adds one, through the entry sheet for a task, see
 /// ``EntryForm``. Each entry has Edit…, Split… and Delete… in its context
@@ -29,6 +35,9 @@ struct TaskDetailView: View {
     @State private var splitting: TimeEntry?
     @State private var deleting: TimeEntry?
     @State private var deleteError: EntryChangeError?
+    /// Whether Start block asks first, its workspace off.
+    @State private var asksToStart = false
+    @Environment(Countdown.self) private var countdown: Countdown?
     /// The latest save of the store, so a change shows at once.
     @State private var savedAt = Date.now
     @FocusState private var isFocused: Bool
@@ -38,7 +47,10 @@ struct TaskDetailView: View {
         let now = fixedTime ?? max(.now, saved)
         let intervals = intervals(at: now)
         VStack(alignment: .leading, spacing: 0) {
-            TaskHeader(task: task, actions: actions, takesIntervals: intervals?.takesIntervals)
+            TaskHeader(
+                task: task, actions: actions, takesIntervals: intervals?.takesIntervals,
+                start: countdown != nil && task.startWorkspace != nil ? { startBlock() } : nil,
+            )
             Group {
                 if let intervals {
                     if intervals.items.isEmpty {
@@ -119,6 +131,16 @@ struct TaskDetailView: View {
             // By its day, since a task's intervals lie on many days, all in one workspace.
             let day = entry.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
             Text("\(day), \(timeRange(entry.start, entry.end ?? now)), is removed for good.")
+        }
+        .confirmationDialog(
+            "Start \(task.startWorkspace?.name.shownName ?? "") anyway?", isPresented: $asksToStart,
+        ) {
+            Button("Start anyway") { startBlock(anyway: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let workspace = task.startWorkspace, let off = countdown?.dayOff.off(workspace.id) {
+                Text(verbatim: outOfOfficeText(off))
+            }
         }
         .alert(
             "The entry was not deleted",
@@ -204,6 +226,25 @@ struct TaskDetailView: View {
         return true
     }
 
+    /// Starts a block on the task now, as a quick start does: of its
+    /// workspace, at its default length and rhythm, naming its project and
+    /// the task. While the workspace is off it asks first, and once
+    /// confirmed, `anyway`, marks the time off worked anyway.
+    private func startBlock(anyway: Bool = false) {
+        guard let countdown, let workspace = task.startWorkspace else { return }
+        if countdown.dayOff.off(workspace.id)?.asksBeforeStart == true {
+            guard anyway else {
+                asksToStart = true
+                return
+            }
+            countdown.workAnyway(byStarting: workspace)
+        }
+        countdown.start(
+            workspace, minutes: workspace.defaultBlockMinutes, presetID: workspace.focusPreset?.id,
+            project: task.project, issue: task.issue,
+        )
+    }
+
     /// Deletes `entry`, choosing the entry ``DontBurnCore/OwnTaskIntervals/chosen(afterRemoving:)`` says.
     private func delete(_ entry: TimeEntry, in intervals: OwnTaskIntervals?) {
         let next = intervals?.chosen(afterRemoving: entry.persistentModelID)
@@ -239,6 +280,8 @@ struct TaskHeader: View {
     let actions: TaskActions
     /// Whether it takes intervals, or `nil` while that could not be read.
     let takesIntervals: Bool?
+    /// Starts a block on the task, or `nil` when none may start, which hides Start block.
+    var start: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -283,10 +326,15 @@ struct TaskHeader: View {
         .padding(.bottom, 8)
     }
 
-    /// Proposed's pair: Edit… and Done or Reopen as small buttons, and
-    /// Delete…, which removes, as muted words.
+    /// Start block, the dark one, when a block may start, Proposed's pair,
+    /// Edit… and Done or Reopen, as small buttons, and Delete…, which
+    /// removes, as muted words.
     private var buttons: some View {
         HStack(spacing: 4) {
+            if let start {
+                Button("Start block", action: start)
+                    .buttonStyle(PanelButtonStyle(isProminent: true))
+            }
             Button("Edit…") { actions.edit(task) }
                 .buttonStyle(PanelButtonStyle())
             actions.markButton(for: task)
