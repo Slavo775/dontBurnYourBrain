@@ -296,3 +296,70 @@ func `with Jira or no tracker, the earlier and the assigned issues still match a
 
     #expect(picker.lines == ["use ACM-4", "#earlier", "ACM-415"] + (hasJira ? ["#assigned", "ACM-412"] : []))
 }
+
+/// Text found only in the identifiers `CAFEF00D-0000-4000-8000-…` of the own
+/// tasks below, never in their titles, which nobody would type.
+private let identifierOnly = ["4", "-", "cafe", "F00D"]
+
+@MainActor
+@Test(arguments: zip(identifierOnly, [
+    ["#earlier", "ACM-415", "#assigned", "ACM-412"],
+    ["#earlier", "ACM-415", "#assigned", "ACM-412", "ACM-398"],
+    ["no match"],
+    ["no match"],
+]))
+func `a Jira picker's recent own task matches by its title alone, while the issues still match by key`(
+    typed: String, lines: [String],
+) async throws {
+    let desk = try ReviewDesk()
+    let footer = try #require(desk.ownTasks("Update the footer links", in: desk.webShop).first)
+    footer.id = try #require(UUID(uuidString: "CAFEF00D-0000-4000-8000-000000000001"))
+    let picker = IssuePicker.webShop(
+        earlier: [footer.issue, issue415], tracker: SampleIssueTracker(capabilities: [.listMyIssues]),
+    )
+    await picker.loadAssigned()
+
+    picker.text = typed
+    #expect(picker.lines == lines)
+
+    picker.text = "footer"
+    #expect(picker.lines == ["#earlier", footer.issue.key])
+
+    picker.text = "ACM-4"
+    #expect(picker.lines == ["use ACM-4", "#earlier", "ACM-415", "#assigned", "ACM-412"])
+}
+
+@MainActor
+@Test(arguments: zip(identifierOnly, [["#earlier", "ACM-412"], ["#earlier", "ACM-412"], ["no match"], ["no match"]]))
+func `the entry form's picker with no tracker matches recent own tasks by title alone, and a typed key by key`(
+    typed: String, lines: [String],
+) throws {
+    let desk = try ReviewDesk()
+    let tasks = try desk.ownTasks("Retry the nightly import", "Tidy the import dashboards", in: desk.dataPlatform)
+    for (index, task) in tasks.enumerated() {
+        task.id = try #require(UUID(uuidString: "CAFEF00D-0000-4000-8000-00000000000\(index + 1)"))
+    }
+    let typedKey = try #require(IssuePicker.typedIssue("ACM-412"))
+    for (start, issue) in [(0.0, tasks[0].issue), (10, typedKey), (20, tasks[1].issue)] {
+        let entry = try insert(
+            desk.context, desk.dataPlatform.workspace, at(start), at(start + 10), project: desk.dataPlatform,
+        )
+        try entry.link(fitting: issue)
+    }
+    try desk.context.save()
+    let earlier = desk.dataPlatform.recentIssues()
+    #expect(earlier.map(\.key) == [tasks[1].issue.key, "ACM-412", tasks[0].issue.key])
+    // As the entry form opens it for a project without a tracker.
+    let picker = IssuePicker(
+        title: "Data platform", current: nil, earlier: earlier, tracker: nil, clock: SkippingClock(),
+    )
+
+    picker.text = typed
+    #expect(picker.lines == lines)
+
+    picker.text = "import"
+    #expect(picker.lines == ["#earlier", tasks[1].issue.key, tasks[0].issue.key])
+
+    picker.text = "ACM-4"
+    #expect(picker.lines == ["use ACM-4", "#earlier", "ACM-412"])
+}
