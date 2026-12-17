@@ -19,6 +19,9 @@ public enum EntryChangeError: Error, Equatable, Sendable {
     case splitNotInside
     /// A meeting entry would have no note, see ``Swift/String/isMeetingNote``.
     case meetingWithoutNote
+    /// The entry names an own task, which belongs to its project, so it
+    /// cannot move to another workspace while it names one.
+    case taskStaysInProject
 }
 
 /// The fields of an entry as the edit form holds them.
@@ -66,6 +69,13 @@ public struct EntryDraft {
     /// Whether saving this draft over `entry` moves it to another workspace.
     public func movesWorkspace(of entry: TimeEntry) -> Bool {
         entry.workspace?.id != workspace?.id
+    }
+
+    /// The draft's length in whole minutes, rounded down, as seconds, as a
+    /// list shows it. Setting it moves the end, so the start stays.
+    public var length: TimeInterval {
+        get { (max(0, end.timeIntervalSince(start)) / 60).rounded(.down) * 60 }
+        set { end = start.addingTimeInterval(max(0, newValue)) }
     }
 
     /// The project an entry names once this draft is saved over `entry`:
@@ -131,6 +141,37 @@ public struct EntryEditor {
         return entry
     }
 
+    /// Adds a manual entry from `draft` on `task` and returns it: of work, in
+    /// the task's project and workspace, linking the task, whatever the
+    /// draft's workspace, kind and issue. Its note is kept as
+    /// ``Swift/String/savedNote`` says.
+    ///
+    /// Throws as ``add(_:at:)`` does, and before changing anything a
+    /// ``ProjectAssignmentError`` for a project whose time is not tracked,
+    /// or an ``IssueLinkError`` for a project that does not use own tasks,
+    /// see ``Issue/linkable(for:)``. A task with no project or workspace,
+    /// which its project's deletion would have deleted, has no workspace.
+    @discardableResult
+    public func add(_ draft: EntryDraft, on task: OwnTask, at now: Date) throws -> TimeEntry {
+        try TimerEngine(context: context).settle(at: now)
+        var draft = draft
+        draft.workspace = task.project?.workspace
+        draft.kind = .work
+        draft.issue = task.issue
+        guard let project = task.project, let workspace = draft.workspace else { throw EntryChangeError.noWorkspace }
+        try project.checkAssignable(to: workspace)
+        try task.issue.checkLinkable(for: project)
+        try check(draft, replacing: nil, at: now)
+        let entry = TimeEntry(
+            workspace: workspace, start: draft.start, end: draft.end, source: .manual, note: draft.note.savedNote,
+        )
+        context.insert(entry)
+        try entry.assign(project)
+        try entry.link(fitting: task.issue)
+        try context.save()
+        return entry
+    }
+
     /// Changes `entry` to `draft`. An entry of the running block takes only the note.
     ///
     /// A changed issue is linked as the entry's project takes it, see
@@ -139,7 +180,9 @@ public struct EntryEditor {
     /// it was is kept as it was linked. A changed note is kept as
     /// ``Swift/String/savedNote`` says, and one left as it was stays as it
     /// is, over several lines too. A meeting with no note is refused, in the
-    /// running block too, see ``EntryChangeError/meetingWithoutNote``.
+    /// running block too, see ``EntryChangeError/meetingWithoutNote``. An
+    /// entry that would name an own task in another workspace is refused,
+    /// see ``EntryChangeError/taskStaysInProject``.
     public func update(_ entry: TimeEntry, to draft: EntryDraft, at now: Date) throws {
         try TimerEngine(context: context).settle(at: now)
         let movesWorkspace = draft.movesWorkspace(of: entry)
@@ -153,6 +196,9 @@ public struct EntryEditor {
             return
         }
         try check(draft, replacing: entry, at: now)
+        guard !movesWorkspace || draft.issue?.trackerKind != .ownTasks else {
+            throw EntryChangeError.taskStaysInProject
+        }
         let relinks = movesWorkspace || draft.issue != entry.issueLink?.issue
         let project = draft.project(savedOver: entry)
         if relinks {

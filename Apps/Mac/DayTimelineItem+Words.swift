@@ -21,12 +21,13 @@ extension DayTimeline.Item {
         return false
     }
 
-    /// The issue of the block or the entry, or `nil` for none and for a meeting.
-    private var issue: Issue? {
+    /// How the issue of the block or the entry reads, see
+    /// ``DontBurnCore/Issue/words(in:)``, or `nil` for none and for a meeting.
+    private var issue: IssueWords? {
         switch kind {
         case .meeting: nil
-        case let .runningBlock(block, _): block.issueLink?.issue
-        case let .entry(entry): entry.entry.issueLink?.issue
+        case let .runningBlock(block, _): block.issueLink?.issue.words(in: block.project)
+        case let .entry(entry): entry.entry.issueLink?.issue.words(in: entry.entry.project)
         }
     }
 
@@ -52,9 +53,9 @@ extension DayTimeline.Item {
         case .meeting: meetingSource
         case let .runningBlock(_, status):
             switch status.state {
-            case .paused: issue.map { Text("\($0.key), paused") } ?? Text("paused")
-            case .onBreak: issue.map { Text("\($0.key), on a break") } ?? Text("on a break")
-            default: issue.map { Text("\($0.key), running") } ?? Text("running")
+            case .paused: issue.map { Text("\($0.name), paused") } ?? Text("paused")
+            case .onBreak: issue.map { Text("\($0.name), on a break") } ?? Text("on a break")
+            default: issue.map { Text("\($0.name), running") } ?? Text("running")
             }
         case let .entry(entry): Text(entry.entry.kind.name)
         }
@@ -83,7 +84,7 @@ extension DayTimeline.Item {
         if isMeeting {
             return meetingSource
         }
-        return issue.map { Text(verbatim: $0.title.isEmpty ? $0.key : "\($0.key) \($0.title)") }
+        return issue.map { Text(verbatim: $0.line()) }
     }
 
     /// Grey for a meeting, the workspace's color for the rest.
@@ -130,5 +131,18 @@ extension DayTimeline.Item {
             let until = entry.isRunning ? String(localized: "now") : timeOfDay(end)
             return Text("\(title), \(Text(entry.entry.kind.name)) from \(timeOfDay(start)) to \(until)")
         }
+    }
+}
+
+extension IssueWords {
+    /// What stands in an issue's key's place where one name fits: the key,
+    /// or the title of an own task with no reference.
+    var name: String {
+        key ?? title
+    }
+
+    /// The key and the title on one line, `separator` apart, or either alone.
+    func line(separator: String = " ") -> String {
+        [key, title].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: separator)
     }
 }

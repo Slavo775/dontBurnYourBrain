@@ -14,6 +14,7 @@ extension ModelContainer {
             try SampleData.seedHistory(into: container.mainContext, now: now, calendar: .current)
             try SampleData.seedReview(into: container.mainContext, now: now, calendar: .current)
             try SampleData.seedWorklogs(into: container.mainContext, now: now, calendar: .current)
+            try SampleData.seedOwnTasks(into: container.mainContext)
             return container
         } catch {
             return nil

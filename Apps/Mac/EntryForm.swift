@@ -9,6 +9,13 @@ import SwiftUI
 /// says why. The issue's picker shows in place of the form, with the
 /// tracker of the entry's project when it has one. For a project whose time
 /// is not tracked, the issue shows only when the entry has one, to take off.
+/// The issue reads as ``DontBurnCore/Issue/words(in:)`` says.
+///
+/// For an own task's interval, opened from the task's detail, one fixed
+/// line names the task's workspace, project and task in place of the
+/// workspace, the kind and the issue, and a Length row stays in step with
+/// the end. A new one is work on the task, see
+/// ``DontBurnCore/EntryEditor/add(_:on:at:)``.
 struct EntryForm: View {
     /// What the form does.
     enum Mode: Identifiable {
@@ -26,9 +33,13 @@ struct EntryForm: View {
     }
 
     let mode: Mode
+    /// The own task whose interval it adds or corrects, or `nil` for any entry.
+    let task: OwnTask?
     let context: ModelContext
     let fixedTime: Date?
     let onChange: () -> Void
+    /// Called with the entry it added, after `onChange`.
+    let added: (TimeEntry) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.trackers) private var trackers
@@ -36,18 +47,29 @@ struct EntryForm: View {
     @State private var refusal: String?
     /// The open issue picker, shown in place of the form, or `nil`.
     @State private var picker: IssuePicker?
+    /// A task's interval's length as typed, or `nil` while it shows the draft's.
+    @State private var typedLength: String?
 
-    init(mode: Mode, context: ModelContext, fixedTime: Date?, onChange: @escaping () -> Void) {
+    init(
+        mode: Mode, task: OwnTask? = nil, context: ModelContext, fixedTime: Date?, onChange: @escaping () -> Void,
+        added: @escaping (TimeEntry) -> Void = { _ in },
+    ) {
         self.mode = mode
+        self.task = task
         self.context = context
         self.fixedTime = fixedTime
         self.onChange = onChange
+        self.added = added
         let now = fixedTime ?? .now
         switch mode {
         case let .edit(entry):
             _draft = State(initialValue: EntryDraft(entry, now: now))
         case let .add(day):
-            _draft = State(initialValue: Self.newDraft(on: day, now: now, context: context))
+            var draft = Self.newDraft(on: day, now: now, context: context)
+            if let task {
+                draft.workspace = task.project?.workspace
+            }
+            _draft = State(initialValue: draft)
         }
     }
 
@@ -84,42 +106,42 @@ struct EntryForm: View {
                 .foregroundStyle(Color.muted)
             }
             Group {
-                DatePicker("Start", selection: $draft.start, displayedComponents: [.date, .hourAndMinute])
+                if let task {
+                    // The task as it reads, with where it lies under it, as Proposed puts a title under its key.
+                    LabeledContent("Task") {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(verbatim: task.issue.words(in: task.project).line())
+                                .lineLimit(2)
+                            Text(verbatim: place(of: task))
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.muted)
+                                .lineLimit(1)
+                        }
+                        .multilineTextAlignment(.trailing)
+                    }
+                }
+                // A new start or end shows the length they give.
+                DatePicker("Start", selection: Binding(get: { draft.start }, set: {
+                    draft.start = $0
+                    typedLength = nil
+                }), displayedComponents: [.date, .hourAndMinute])
                 if entry?.end == nil, entry != nil {
                     LabeledContent("End", value: String(localized: "Running"))
                 } else {
-                    DatePicker("End", selection: $draft.end, displayedComponents: [.date, .hourAndMinute])
-                }
-                Picker("Workspace", selection: $draft.workspace) {
-                    ForEach(workspaceChoices) { workspace in
-                        let name = workspace.name.shownName
-                        (workspace.isArchived ? Text("\(name) (archived)") : Text(verbatim: name))
-                            .tag(Optional(workspace))
-                    }
-                }
-                Picker("Kind", selection: $draft.kind) {
-                    ForEach(EntryEditor.kindChoices(keeping: entry?.kind), id: \.self) { kind in
-                        Text(kind.name).tag(kind)
-                    }
-                }
-                if Issue.isShown(draft.issue, for: project) {
-                    LabeledContent("Issue") {
-                        Button(action: openPicker) {
-                            if let issue = draft.issue {
-                                Text(verbatim: issue.title.isEmpty ? issue.key : "\(issue.key)  \(issue.title)")
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                            } else {
-                                Text("None")
-                            }
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Issue")
-                        .accessibilityValue(draft.issue.map { Text(verbatim: $0.key) } ?? Text("None"))
+                    DatePicker("End", selection: Binding(get: { draft.end }, set: {
+                        draft.end = $0
+                        typedLength = nil
+                    }), displayedComponents: [.date, .hourAndMinute])
+                    if task != nil {
+                        TextField("Length", text: length, prompt: Text("h:mm"))
                     }
                 }
             }
             .disabled(isNoteOnly)
+            if task == nil {
+                otherRows
+                    .disabled(isNoteOnly)
+            }
             // A prompt, so the one field a running entry keeps reads as editable when empty.
             TextField("Note", text: $draft.note, prompt: Text("Add a note"))
             if let refusal {
@@ -145,7 +167,42 @@ struct EntryForm: View {
             .padding()
         }
         .frame(width: 440)
-        .navigationTitle(entry == nil ? "Add entry" : "Edit entry")
+        .navigationTitle(title)
+    }
+
+    /// The workspace, the kind and the issue, which a task's interval has fixed.
+    @ViewBuilder
+    private var otherRows: some View {
+        Picker("Workspace", selection: $draft.workspace) {
+            ForEach(workspaceChoices) { workspace in
+                let name = workspace.name.shownName
+                (workspace.isArchived ? Text("\(name) (archived)") : Text(verbatim: name))
+                    .tag(Optional(workspace))
+            }
+        }
+        Picker("Kind", selection: $draft.kind) {
+            ForEach(EntryEditor.kindChoices(keeping: entry?.kind), id: \.self) { kind in
+                Text(kind.name).tag(kind)
+            }
+        }
+        if Issue.isShown(draft.issue, for: project) {
+            // Read with the entry's own project, so an own task keeps its words while a move is unsaved.
+            let words = draft.issue?.words(in: entry?.project)
+            LabeledContent("Issue") {
+                Button(action: openPicker) {
+                    if let words {
+                        Text(verbatim: words.line(separator: "  "))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    } else {
+                        Text("None")
+                    }
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Issue")
+                .accessibilityValue(words.map { Text(verbatim: $0.name) } ?? Text("None"))
+            }
+        }
     }
 
     /// The project the entry names once saved, see ``DontBurnCore/EntryDraft/project(savedOver:)``.
@@ -205,13 +262,19 @@ struct EntryForm: View {
         do {
             if let entry {
                 try editor.update(entry, to: draft, at: now)
+                onChange()
             } else {
-                try editor.add(draft, at: now)
+                let new = try task.map { try editor.add(draft, on: $0, at: now) } ?? editor.add(draft, at: now)
+                onChange()
+                added(new)
             }
-            onChange()
             dismiss()
         } catch let error as EntryChangeError {
             refusal = error.sentence
+        } catch is IssueLinkError {
+            refusal = String(localized: "This issue doesn't fit the entry's project.")
+        } catch ProjectAssignmentError.notTimeTracked {
+            refusal = String(localized: "This project's time is not tracked, so an entry can't name it.")
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
                 .error("Could not save an entry: \(error.localizedDescription)")
@@ -238,6 +301,41 @@ struct EntryForm: View {
     }
 }
 
+/// What the sheet shows for an own task's interval, and its title.
+private extension EntryForm {
+    /// The length of a task's interval, typed as `h:mm`, which moves the end
+    /// as each keystroke gives a time, see ``DontBurnCore/TimeReview/change(typed:over:)``,
+    /// so a click on Save keeps it. Text that gives no time leaves the end.
+    var length: Binding<String> {
+        let shown = typedLength ?? MenuBarLabel.hoursAndMinutes(draft.length)
+        return Binding(get: { shown }, set: { text in
+            // The field writes its text back as the focus comes and goes, which changes nothing.
+            guard text != shown else { return }
+            typedLength = text
+            if let length = TimeReview.change(typed: text, over: draft.length) {
+                draft.length = length
+            }
+        })
+    }
+
+    /// "Add entry" or "Edit entry", or for a task's interval "Add interval" or "Edit interval".
+    var title: LocalizedStringKey {
+        switch (task == nil, entry == nil) {
+        case (true, true): "Add entry"
+        case (true, false): "Edit entry"
+        case (false, true): "Add interval"
+        case (false, false): "Edit interval"
+        }
+    }
+
+    /// "Globex · Data platform": where the task's interval lies.
+    func place(of task: OwnTask) -> String {
+        let workspace = task.project?.workspace?.name.shownName ?? ""
+        let project = task.project?.name.shownName ?? ""
+        return String(localized: "\(workspace) · \(project)")
+    }
+}
+
 extension EntryChangeError {
     /// The sentence that tells the user why the change was refused.
     var sentence: String {
@@ -260,6 +358,8 @@ extension EntryChangeError {
             return String(localized: "Choose a time that leaves at least a minute on each side.")
         case .meetingWithoutNote:
             return String(localized: "A meeting needs a note.")
+        case .taskStaysInProject:
+            return String(localized: "This entry's task belongs to its project. Take the task off to move the entry.")
         }
     }
 }

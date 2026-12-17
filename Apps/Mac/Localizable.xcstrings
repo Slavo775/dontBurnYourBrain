@@ -269,6 +269,16 @@
         }
       }
     },
+    "%@, %@, is removed for good." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@, is removed for good."
+          }
+        }
+      }
+    },
     "%@, %@." : {
       "localizations" : {
         "en" : {
@@ -312,6 +322,16 @@
         }
       }
     },
+    "%@, done, this week %@, total %@, last worked %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, done, this week %2$@, total %3$@, last worked %4$@"
+          }
+        }
+      }
+    },
     "%@, due now" : {
 
     },
@@ -321,6 +341,26 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@, due now, since %2$@"
+          }
+        }
+      }
+    },
+    "%@, from %@ to %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, from %2$@ to %3$@, %4$@"
+          }
+        }
+      }
+    },
+    "%@, from %@ to %@, %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, from %2$@ to %3$@, %4$@, %5$@"
           }
         }
       }
@@ -385,6 +425,16 @@
     },
     "%@, running" : {
 
+    },
+    "%@, this week %@, total %@, last worked %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, this week %2$@, total %3$@, last worked %4$@"
+          }
+        }
+      }
     },
     "%@, until %@" : {
       "localizations" : {
@@ -903,6 +953,9 @@
     "Add folder…" : {
 
     },
+    "Add interval" : {
+
+    },
     "Add one by its folder, such as .claude in your home folder." : {
 
     },
@@ -946,6 +999,9 @@
 
     },
     "Agent" : {
+
+    },
+    "All" : {
 
     },
     "All %lld" : {
@@ -1311,6 +1367,12 @@
     "Delete this entry?" : {
 
     },
+    "Delete this interval?" : {
+
+    },
+    "Delete “%@”?" : {
+
+    },
     "Delete…" : {
 
     },
@@ -1329,6 +1391,9 @@
     "Dismiss %@" : {
 
     },
+    "Done" : {
+
+    },
     "Drag to move, drag the bottom edge to change the length, right-click to insert here. Once chosen with the arrow keys, Option and an arrow key move it, Shift and an arrow key change the length, I inserts a block or a break, Delete removes it." : {
 
     },
@@ -1345,6 +1410,12 @@
 
     },
     "Edit entry" : {
+
+    },
+    "Edit interval" : {
+
+    },
+    "Edit task" : {
 
     },
     "Edit…" : {
@@ -1550,6 +1621,16 @@
     "It would overlap another entry, %@." : {
 
     },
+    "Its %@ stay on %@ · %@, as time without a task." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Its %1$@ stay on %2$@ · %3$@, as time without a task."
+          }
+        }
+      }
+    },
     "Its entries stay when this is off." : {
 
     },
@@ -1581,6 +1662,9 @@
 
     },
     "Last week" : {
+
+    },
+    "Last worked" : {
 
     },
     "Length" : {
@@ -1822,7 +1906,16 @@
     "No summary" : {
 
     },
+    "No task matches" : {
+
+    },
+    "No tasks yet" : {
+
+    },
     "No time on this day went to a project whose tracker keeps time." : {
+
+    },
+    "No time on this task yet" : {
 
     },
     "No tracked project of %@ uses %@." : {
@@ -1959,6 +2052,9 @@
 
     },
     "Open System Settings" : {
+
+    },
+    "Open in the browser" : {
 
     },
     "Open the command bar" : {
@@ -2152,6 +2248,12 @@
     "Press Resume to go back to work." : {
 
     },
+    "Press ⌘N to add an interval." : {
+
+    },
+    "Press ⌘N to add one." : {
+
+    },
     "Previous day" : {
 
     },
@@ -2258,6 +2360,9 @@
     "Remove “%@”?" : {
 
     },
+    "Reopen" : {
+
+    },
     "Restore" : {
 
     },
@@ -2298,6 +2403,12 @@
 
     },
     "Save this week's entries as a CSV file" : {
+
+    },
+    "Search" : {
+
+    },
+    "Search tasks" : {
 
     },
     "Search, or type a key or an address" : {
@@ -2670,6 +2781,9 @@
     "Task" : {
 
     },
+    "Tasks" : {
+
+    },
     "Teal" : {
 
     },
@@ -2872,6 +2986,21 @@
     "The stand-in refuses every registration." : {
 
     },
+    "The task could not be changed." : {
+
+    },
+    "The task could not be deleted." : {
+
+    },
+    "The task could not be saved." : {
+
+    },
+    "The task's time could not be read" : {
+
+    },
+    "The tasks could not be read" : {
+
+    },
     "The time could not be accepted." : {
 
     },
@@ -2955,13 +3084,25 @@
     "This entry's block is still running. Only its note can change until the block ends." : {
 
     },
+    "This entry's task belongs to its project. Take the task off to move the entry." : {
+
+    },
     "This issue doesn't fit the block's project." : {
+
+    },
+    "This issue doesn't fit the entry's project." : {
 
     },
     "This project belongs to another workspace." : {
 
     },
     "This project's time is not tracked, so a block can't name it." : {
+
+    },
+    "This project's time is not tracked, so an entry can't name it." : {
+
+    },
+    "This project's time is not tracked, so its tasks take no time." : {
 
     },
     "This session's tab is gone." : {
@@ -2974,6 +3115,9 @@
 
     },
     "This tracker can't do that." : {
+
+    },
+    "This week" : {
 
     },
     "This workspace has no projects." : {
@@ -3379,6 +3523,9 @@
     "goes to Time review" : {
 
     },
+    "h:mm" : {
+
+    },
     "hook installed" : {
 
     },
@@ -3451,6 +3598,9 @@
 
     },
     "missed, %@" : {
+
+    },
+    "never" : {
 
     },
     "no block" : {

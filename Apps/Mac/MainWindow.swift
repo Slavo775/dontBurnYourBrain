@@ -87,6 +87,7 @@ final class WindowOpening {
 private enum WindowPage: Hashable {
     case today
     case history
+    case tasks
     case review
     case proposed
 }
@@ -100,8 +101,10 @@ private struct ReviewOpening: Hashable {
     let row: TimeReview.RowID?
 }
 
-/// The sidebar with Today, History, Time review and Proposed and last
-/// week's totals, and the chosen page. Time review shows only while a
+/// The sidebar with Today, History, Tasks, Time review and Proposed and
+/// last week's totals, and the chosen page. Tasks shows only while a
+/// project uses own tasks, see ``DontBurnCore/OwnTaskList/isOffered(in:)``,
+/// and its page goes back to Today once none does. Time review shows only while a
 /// project's tracker keeps time, with the count of today's rows that wait
 /// for their tracker. Proposed shows while its agent time does: with Time
 /// review or own tasks, while proposals are on and the hook brought agent
@@ -154,6 +157,7 @@ struct MainWindowView: View {
     /// The sidebar and the chosen page.
     private var split: some View {
         let isReviewOffered = isReviewOffered(at: savedAt)
+        let isTasksOffered = isTasksOffered(at: savedAt)
         let agentCount = proposedCount(at: savedAt)
         let meetingCount = meetingCount(at: savedAt)
         let proposed = agentCount == nil && meetingCount == 0 ? nil : (agentCount ?? 0) + meetingCount
@@ -166,6 +170,9 @@ struct MainWindowView: View {
                 // The prototype's icons: a clock for Today, bars for History, a check for Time review.
                 Label("Today", systemImage: "clock").tag(WindowPage.today)
                 Label("History", systemImage: "chart.bar").tag(WindowPage.history)
+                if isTasksOffered {
+                    Label("Tasks", systemImage: "checklist").tag(WindowPage.tasks)
+                }
                 if isReviewOffered {
                     let waiting = waitingCount(at: savedAt)
                     Label {
@@ -214,6 +221,8 @@ struct MainWindowView: View {
                             openedDay = day
                             page = .today
                         }
+                    case .tasks where isTasksOffered:
+                        TasksView(context: context, fixedTime: fixedTime, onChange: onChange)
                     case .review where isReviewOffered:
                         TimeReviewView(
                             context: context, fixedTime: fixedTime, day: reviewing?.day, narrowedTo: reviewing?.row,
@@ -258,6 +267,12 @@ struct MainWindowView: View {
         .environment(countdown)
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
             savedAt = .now
+        }
+        // The last project with own tasks switched them off, so the page has nothing left to show.
+        .onChange(of: isTasksOffered) { _, isOffered in
+            if !isOffered, page == .tasks {
+                page = .today
+            }
         }
         .onChange(of: opening?.todayCount) {
             page = .today
@@ -308,6 +323,13 @@ struct MainWindowView: View {
             meetingDays, choices: calendars?.choices ?? CalendarChoices([]), log: sessions.agentTime, in: context,
             now: fixedTime ?? .now, calendar: .current, keepsTime: { trackers?.keepsTime($0) == true },
         ))?.meetings.count ?? 0
+    }
+
+    /// Whether a project uses own tasks, as the store stood at `savedAt`.
+    private func isTasksOffered(at _: Date) -> Bool {
+        guard let context = container?.mainContext else { return false }
+        // A failed read hides Tasks, and Today says why.
+        return (try? OwnTaskList.isOffered(in: context)) ?? false
     }
 
     /// Whether a project's tracker keeps time, as the store stood at `savedAt`.
