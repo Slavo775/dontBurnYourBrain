@@ -286,13 +286,14 @@ public enum OutsideCommand {
         }
     }
 
-    /// What the terminal prints for `status`: what `panel` shows, or that
-    /// nothing is running when it is `nil`, such as "Acme block, 1:24 left."
+    /// What the terminal prints for `status`: what `panel` shows, an own task by its reference or not
+    /// at all, or that nothing is running when it is `nil`, such as "Acme block, 1:24 left."
     public static func statusText(of panel: CompactPanel?) -> String {
         guard let panel else { return "Nothing is running." }
         // The panel's clock is minutes alone under an hour, otherwise hours and minutes.
         let left = panel.clock.contains(":") ? "\(panel.clock) left" : "\(panel.clock) min left"
-        let block = (panel.name.isEmpty ? "Block" : "\(panel.name) block") + (panel.issue.map { " on \($0.key)" } ?? "")
+        let issue = panel.issueWords?.key.map { " on \($0)" } ?? ""
+        let block = (panel.name.isEmpty ? "Block" : "\(panel.name) block") + issue
         return switch panel.state {
         case .idle: "Nothing is running."
         case .working: "\(block), \(left)."
