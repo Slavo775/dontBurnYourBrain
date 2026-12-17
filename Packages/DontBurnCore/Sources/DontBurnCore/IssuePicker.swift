@@ -19,14 +19,15 @@ public enum IssueLoad: Sendable {
 /// issues, then the tracker's issues assigned to the user. With text typed,
 /// it first offers to use the key the text names, then the earlier and the
 /// assigned issues whose key or title holds the text, then what the tracker
-/// finds for it. An issue shows once, in its first part, and the current one
-/// never shows as an issue. A part with nothing left is left out, unless it
-/// is the tracker's and is loading or failed. For a tracker whose issues
-/// nobody names by a typed key, as own tasks, see
-/// ``TrackerKind/hasTypedKeys``, typed text is never offered as a key: it is
-/// searched for, a key or an address too, the earlier and the assigned
-/// issues match it by title alone, and what the tracker finds shows whole,
-/// as it matches more than the picker sees, such as a task's reference.
+/// finds for it. An own task's key is its identifier, which nobody types, so
+/// in every picker an own task matches by its title alone. An issue shows
+/// once, in its first part, and the current one never shows as an issue. A
+/// part with nothing left is left out, unless it is the tracker's and is
+/// loading or failed. For a tracker whose issues nobody names by a typed
+/// key, as own tasks, see ``TrackerKind/hasTypedKeys``, typed text is never
+/// offered as a key: it is searched for, a key or an address too, and what
+/// the tracker finds shows whole, as it matches more than the picker sees,
+/// such as a task's reference.
 ///
 /// A slow or failing tracker never holds the list back: each tracker part
 /// keeps its own state, and the rest shows at once. Nothing reads the clock
@@ -168,9 +169,8 @@ public final class IssuePicker {
         var shown: Set<String> = current.map { [$0.key] } ?? []
         func add(_ section: Section, _ issues: [Issue]) {
             let isMatched = section == .found && !hasTypedKeys
-            let byKey = hasTypedKeys
             let left = issues.filter { issue in
-                (isMatched || Self.issue(issue, matches: typed, byKey: byKey)) && shown.insert(issue.key).inserted
+                (isMatched || Self.issue(issue, matches: typed)) && shown.insert(issue.key).inserted
             }
             if !left.isEmpty {
                 rows += [.heading(section)] + left.map(Row.issue)
@@ -357,11 +357,11 @@ public final class IssuePicker {
         return text.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*-[0-9]+/) == nil ? nil : text.uppercased()
     }
 
-    /// Whether `issue`'s title, or its key when people name it `byKey`,
-    /// holds `text`, in any case. Every issue matches empty text. An own
-    /// task's key is its identifier, which nobody types.
-    private static func issue(_ issue: Issue, matches text: String, byKey: Bool) -> Bool {
+    /// Whether `issue`'s title or key holds `text`, in any case. Every issue
+    /// matches empty text. An own task matches by its title alone, in every
+    /// picker, since its key is its identifier, which nobody types.
+    private static func issue(_ issue: Issue, matches text: String) -> Bool {
         text.isEmpty || issue.title.localizedStandardContains(text)
-            || byKey && issue.key.localizedStandardContains(text)
+            || issue.trackerKind != .ownTasks && issue.key.localizedStandardContains(text)
     }
 }
