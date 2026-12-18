@@ -94,3 +94,13 @@ public extension Project {
         }
     }
 }
+
+public extension TimeReview.Row {
+    /// The issues the row's picker lists under Recent: its project's
+    /// ``Project/recentIssues(limit:includingOwnTasks:)`` without own tasks,
+    /// since Time review never shows an own task, so a pick there would move
+    /// the row's time out of it.
+    var recentIssues: [Issue] {
+        project.recentIssues(includingOwnTasks: false)
+    }
+}
