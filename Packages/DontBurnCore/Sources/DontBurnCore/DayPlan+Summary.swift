@@ -34,7 +34,10 @@ public extension DayPlan {
         public let breaks: TimeInterval
         /// The time planned blocks take outside the working day, each moment
         /// once, which ``planned`` and each workspace's planned time leave out.
-        /// Breaks and the running block are not in it.
+        /// Breaks and the running block are not in it. Each block's start and
+        /// end count as the minute they lie in, see ``Foundation/Date/startOfMinute``,
+        /// as Today shows them, so a block shown ending at the hours' end adds
+        /// nothing, and each minute shown past it adds a whole minute.
         public let outsideHours: TimeInterval
     }
 
@@ -111,7 +114,12 @@ public extension DayPlan {
         let covered = taken + done.values.flatMap(\.self)
         // The working day without the hours left out, which nothing counts in.
         let counted = windows.flatMap { Self.stretches(of: $0, outside: offTimes) }
-        let blockTimes = blocks.map(\.plannedInterval)
+        // In the whole minutes Today shows, as PlanningDay.isOutsideHours
+        // reads them, so seconds past a block's end shown at the hours' end
+        // never make a row of "Outside hours".
+        let blockTimes = blocks.map(\.plannedInterval).map {
+            DateInterval(start: $0.start.startOfMinute, end: $0.end.startOfMinute)
+        }
         return Summary(
             target: counted.reduce(0) { $0 + $1.duration },
             planned: coveredTime(by: covered, within: counted),
