@@ -1,4 +1,3 @@
-import AppKit
 import DontBurnCore
 import os
 import SwiftData
@@ -10,6 +9,12 @@ import SwiftUI
 /// this week, today and by day or by week, see ``TaskTimeSummary``, and every
 /// entry linked to it and its AI time, newest first, see
 /// ``DontBurnCore/OwnTaskIntervals``. AI time is read only.
+///
+/// Start block starts a block of the task's workspace on the task, as a
+/// quick start does, see ``DontBurnCore/OwnTask/startWorkspace``: at the
+/// workspace's default length and rhythm, switching while a block runs, and
+/// asking first while the workspace is off. Not offered for a done task, nor
+/// for a project whose time is not tracked.
 ///
 /// ↑ and ↓ choose an entry, Return, Space or a click opens its sheet, Delete asks
 /// to delete it, and ⌘N adds one, through the entry sheet for a task, see
@@ -33,6 +38,9 @@ struct TaskDetailView: View {
     @State private var splitting: TimeEntry?
     @State private var deleting: TimeEntry?
     @State private var deleteError: EntryChangeError?
+    /// Whether Start block asks first, its workspace off.
+    @State private var asksToStart = false
+    @Environment(Countdown.self) private var countdown: Countdown?
     /// The latest save of the store, so a change shows at once.
     @State private var savedAt = Date.now
     @FocusState private var isFocused: Bool
@@ -42,7 +50,10 @@ struct TaskDetailView: View {
         let now = fixedTime ?? max(.now, saved)
         let intervals = intervals(at: now)
         VStack(alignment: .leading, spacing: 0) {
-            TaskHeader(task: task, actions: actions, takesIntervals: intervals?.takesIntervals)
+            TaskHeader(
+                task: task, actions: actions, takesIntervals: intervals?.takesIntervals,
+                start: countdown != nil && task.startWorkspace != nil ? { startBlock() } : nil,
+            )
             Group {
                 if let intervals {
                     if intervals.rows.isEmpty {
@@ -123,6 +134,16 @@ struct TaskDetailView: View {
             // By its day, since a task's intervals lie on many days, all in one workspace.
             let day = entry.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
             Text("\(day), \(timeRange(entry.start, entry.end ?? now)), is removed for good.")
+        }
+        .confirmationDialog(
+            "Start \(task.startWorkspace?.name.shownName ?? "") anyway?", isPresented: $asksToStart,
+        ) {
+            Button("Start anyway") { startBlock(anyway: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let workspace = task.startWorkspace, let off = countdown?.dayOff.off(workspace.id) {
+                Text(verbatim: outOfOfficeText(off))
+            }
         }
         .alert(
             "The entry was not deleted",
@@ -220,6 +241,25 @@ struct TaskDetailView: View {
         return true
     }
 
+    /// Starts a block on the task now, as a quick start does: of its
+    /// workspace, at its default length and rhythm, naming its project and
+    /// the task. While the workspace is off it asks first, and once
+    /// confirmed, `anyway`, marks the time off worked anyway.
+    private func startBlock(anyway: Bool = false) {
+        guard let countdown, let workspace = task.startWorkspace else { return }
+        if countdown.dayOff.off(workspace.id)?.asksBeforeStart == true {
+            guard anyway else {
+                asksToStart = true
+                return
+            }
+            countdown.workAnyway(byStarting: workspace)
+        }
+        countdown.start(
+            workspace, minutes: workspace.defaultBlockMinutes, presetID: workspace.focusPreset?.id,
+            project: task.project, issue: task.issue,
+        )
+    }
+
     /// Deletes `entry`, choosing the entry ``DontBurnCore/OwnTaskIntervals/chosen(afterRemoving:)`` says.
     private func delete(_ entry: TimeEntry, in intervals: OwnTaskIntervals?) {
         let next = intervals?.chosen(afterRemoving: entry.persistentModelID)
@@ -243,112 +283,6 @@ struct TaskDetailView: View {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
                 .error("Could not read a task's entries: \(error.localizedDescription)")
             return nil
-        }
-    }
-}
-
-/// A task's detail's head: its project as Time review heads it, its title,
-/// "Done" for a done task, its reference, its note and its actions, and
-/// why it takes no time when its project's is not tracked.
-struct TaskHeader: View {
-    let task: OwnTask
-    let actions: TaskActions
-    /// Whether it takes intervals, or `nil` while that could not be read.
-    let takesIntervals: Bool?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let project = task.project {
-                Text("\(project.workspace?.name.shownName ?? "") · \(project.name.shownName)")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(Color.muted)
-                    .lineLimit(1)
-                    .padding(.bottom, 4)
-            }
-            Text(verbatim: task.title)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(task.state == .done ? Color.muted : Color.ink)
-                .accessibilityAddTraits(.isHeader)
-            if task.state == .done {
-                Label("Done", systemImage: "checkmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.muted)
-                    .padding(.top, 4)
-            }
-            if let reference = task.reference {
-                referenceLine(reference)
-                    .padding(.top, 6)
-            }
-            if !task.note.isEmpty {
-                Text(verbatim: task.note)
-                    .textSelection(.enabled)
-                    .padding(.top, 10)
-            }
-            buttons
-                .padding(.top, 14)
-            if takesIntervals == false {
-                Text("This project's time is not tracked, so its tasks take no time.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.muted)
-                    .padding(.top, 12)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 28)
-        .padding(.top, 16)
-        .padding(.bottom, 8)
-    }
-
-    /// Proposed's pair: Edit… and Done or Reopen as small buttons, and
-    /// Delete…, which removes, as muted words.
-    private var buttons: some View {
-        HStack(spacing: 4) {
-            Button("Edit…") { actions.edit(task) }
-                .buttonStyle(PanelButtonStyle())
-            actions.markButton(for: task)
-                .buttonStyle(PanelButtonStyle())
-            Button {
-                actions.delete(task)
-            } label: {
-                Text("Delete…")
-                    .padding(8)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.muted)
-        }
-    }
-
-    /// The reference, in the tint with an arrow when it is an `https`
-    /// address that opens in the browser, muted otherwise.
-    @ViewBuilder
-    private func referenceLine(_ reference: String) -> some View {
-        if let address = task.issue.browserAddress {
-            // Only an `https` address, and only because the owner asked.
-            Button {
-                NSWorkspace.shared.open(address)
-            } label: {
-                HStack(spacing: 4) {
-                    Text(verbatim: reference)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .accessibilityHidden(true)
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.tint)
-            .help(Text("Open in the browser"))
-            .accessibilityLabel(Text(verbatim: reference))
-            .accessibilityHint(Text("Open in the browser"))
-        } else {
-            Text(verbatim: reference)
-                .foregroundStyle(Color.muted)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
         }
     }
 }

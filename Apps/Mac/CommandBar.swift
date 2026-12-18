@@ -36,18 +36,23 @@ final class CommandBarModel {
 
     /// The rows for the typed text, with the timer, today's time off and the
     /// plan as they are now: a day off first, then the planned block, which
-    /// shows with the field empty while one is due, then the commands.
+    /// shows with the field empty while one is due, then the commands, with
+    /// the starts on own tasks put in, see
+    /// ``DontBurnCore/BarCommand/addingTaskStarts(for:in:to:dayOff:)``.
     var results: [BarResult] {
-        BarCommand.dayOffResults(for: text, in: countdown.workspaces, dayOff: countdown.dayOff)
+        let commands = BarCommand.commands(for: text, in: countdown.workspaces).flatMap {
+            $0.results(
+                in: countdown.state,
+                dueBreakMinutes: countdown.panel?.dueBreakMinutes,
+                lastBreakMinutes: countdown.breakMinutes,
+                dayOff: countdown.dayOff,
+            )
+        }
+        return BarCommand.dayOffResults(for: text, in: countdown.workspaces, dayOff: countdown.dayOff)
             + BarCommand.planResults(for: text, plan: countdown.plan, dayOff: countdown.dayOff)
-            + BarCommand.commands(for: text, in: countdown.workspaces).flatMap {
-                $0.results(
-                    in: countdown.state,
-                    dueBreakMinutes: countdown.panel?.dueBreakMinutes,
-                    lastBreakMinutes: countdown.breakMinutes,
-                    dayOff: countdown.dayOff,
-                )
-            }
+            + BarCommand.addingTaskStarts(
+                for: text, in: countdown.workspaces, to: commands, dayOff: countdown.dayOff,
+            )
     }
 
     /// The result ⌘ Return takes, as ``BarCommand/commandReturnRow(in:selected:)`` says.
@@ -274,12 +279,12 @@ extension Countdown {
     /// was taken. The command bar and commands from outside take their rows this way.
     func take(_ action: BarAction) -> Bool {
         switch action {
-        case let .start(workspace, minutes, .key(key, project)?):
-            // Typed by hand, so it is saved as the project's tracker's issue without asking the tracker.
-            let issue = Issue(trackerKind: nil, key: key, title: "")
-            let presetID = workspace.focusPreset?.id
-            start(workspace, minutes: minutes, presetID: presetID, project: project, issue: issue)
-        case let .start(workspace, minutes, _), let .startWithoutIssue(workspace, minutes):
+        case let .start(workspace, minutes, issue):
+            // A refused key is never taken, so a start names its issue's project and issue, or neither.
+            let named = issue?.named
+            start(workspace, minutes: minutes, presetID: workspace.focusPreset?.id, project: named?.project,
+                  issue: named?.issue)
+        case let .startWithoutIssue(workspace, minutes):
             start(workspace, minutes: minutes, presetID: workspace.focusPreset?.id)
         case .pause, .resume: perform(.pauseOrResume)
         case let .startBreak(minutes): startBreak(minutes: minutes)

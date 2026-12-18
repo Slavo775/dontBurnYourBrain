@@ -161,6 +161,7 @@ extension IssuePicker {
             case let .failed(section): "failed \(section)"
             case .noMatch: "no match"
             case .noIssues: "no issues"
+            case .newTask: "new task"
             }
         }
     }

@@ -295,7 +295,7 @@ extension SessionColumn {
             closePicker()
             look()
             lookUpIssue(of: id)
-        case .heading, .loading, .failed, .noMatch, .noIssues:
+        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask:
             break
         }
     }

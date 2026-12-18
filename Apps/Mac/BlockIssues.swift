@@ -9,9 +9,10 @@ extension SessionColumn {
     /// An issue picker for a block naming `project`, titled `title`, on
     /// `current`: with the project's tracker, made afresh because the owner
     /// asked, and the issues of
-    /// ``DontBurnCore/Project/earlierIssues(of:at:project:)``. Without a project
-    /// it offers a typed key alone, and for a project whose time is not
-    /// tracked only the current issue's actions.
+    /// ``DontBurnCore/Project/earlierIssues(of:at:project:)``, then the
+    /// project's open own tasks and "New task…" when it uses them. Without a
+    /// project it offers a typed key alone, and for a project whose time is
+    /// not tracked only the current issue's actions.
     func blockIssuePicker(title: String, current: Issue?, project: Project?) -> IssuePicker {
         let offers = Issue.isOffered(for: project)
         let tracker = offers ? project?.trackerAccount.flatMap { account in
@@ -25,7 +26,7 @@ extension SessionColumn {
         }
         return IssuePicker(
             title: title, current: current, earlier: earlier, tracker: tracker, clock: ContinuousClock(),
-            offersIssues: offers,
+            offersIssues: offers, taskProject: project,
         )
     }
 
@@ -74,15 +75,17 @@ extension Countdown {
 }
 
 /// The running block's issue under the workspace's name: its key and title,
-/// or a muted "Add an issue". A click opens the picker, which changes it or
-/// takes it off. VoiceOver reads it as one button.
+/// an own task's reference and title, or its title alone, or a muted "Add an
+/// issue". A click opens the picker, which changes it or takes it off.
+/// VoiceOver reads it as one button.
 struct BlockIssueLine: View {
-    let issue: Issue?
+    /// How the issue reads, see ``DontBurnCore/Issue/words(in:)``, or `nil` for none.
+    let words: IssueWords?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            IssueKeyAndTitle(issue: issue, none: "Add an issue")
+            IssueKeyAndTitle(words: words, none: "Add an issue")
                 .font(.system(size: 12))
                 .contentShape(.rect)
         }
@@ -92,27 +95,37 @@ struct BlockIssueLine: View {
     }
 
     private var label: Text {
-        guard let issue else { return Text("Add an issue") }
-        return issue.title.isEmpty ? Text("Issue \(issue.key)") : Text("Issue \(issue.key), \(issue.title)")
+        guard let words else { return Text("Add an issue") }
+        guard let key = words.key, !words.title.isEmpty else { return Text("Issue \(words.name)") }
+        return Text("Issue \(key), \(words.title)")
     }
 }
 
 /// An issue's key and its title, muted, on one line, so a long title is cut
-/// and never makes the panel wider, or `none`, muted, without an issue.
+/// and never makes the panel wider, an own task with no reference by its
+/// title alone, or `none`, muted, without an issue.
 struct IssueKeyAndTitle: View {
-    let issue: Issue?
+    /// How the issue reads, see ``DontBurnCore/Issue/words(in:)``, or `nil` for none.
+    let words: IssueWords?
     let none: LocalizedStringKey
 
     var body: some View {
         HStack(spacing: 4) {
-            if let issue {
-                // Never cut: the title gives way first.
-                Text(verbatim: issue.key)
+            if let words, let key = words.key {
+                // The title gives way first. Only a reference too long for the
+                // line on its own, such as an address, is cut, in the middle, as Tasks cuts it.
+                Text(verbatim: key)
                     .fontWeight(.medium)
                     .monospacedDigit()
-                    .fixedSize()
-                Text(verbatim: issue.title)
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
+                Text(verbatim: words.title)
                     .foregroundStyle(Color.muted)
+                    .truncationMode(.tail)
+            } else if let words {
+                // A task with no reference leads with its title, as a key leads.
+                Text(verbatim: words.title)
+                    .fontWeight(.medium)
                     .truncationMode(.tail)
             } else {
                 Text(none)

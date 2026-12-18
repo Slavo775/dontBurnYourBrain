@@ -134,6 +134,29 @@ public extension Project {
     var ownTaskTracker: OwnTaskTracker? {
         usesOwnTasks ? OwnTaskTracker(tasks: ownTasks ?? []) : nil
     }
+
+    /// The project's open own tasks, by title, which a block naming it may
+    /// be started on. None while it does not use own tasks.
+    var openTasks: [OwnTask] {
+        guard usesOwnTasks else { return [] }
+        return (ownTasks ?? []).filter { $0.state == .open }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+}
+
+public extension OwnTask {
+    /// The workspace whose block Start block in the task's detail starts on
+    /// the task, at its default length and rhythm, naming its project: the
+    /// project's, while the task is open, the workspace is not archived, and
+    /// the project uses own tasks and is offered there, see
+    /// ``ProjectRoster/offered(in:)``, so its time is tracked. `nil` otherwise,
+    /// and the detail offers no Start block.
+    var startWorkspace: Workspace? {
+        guard state == .open, let project, project.usesOwnTasks, let workspace = project.workspace,
+              !workspace.isArchived, ProjectRoster.offered(in: workspace).contains(project)
+        else { return nil }
+        return workspace
+    }
 }
 
 /// The adapter of a project's own tasks, which live in the app.

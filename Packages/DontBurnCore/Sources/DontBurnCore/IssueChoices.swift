@@ -49,15 +49,18 @@ public extension Project {
 
     /// The issues a block's picker lists before its tracker's, each key
     /// once: first those of its ``sessionIssues(of:at:project:)``, as the
-    /// owner asked, then its ``recentIssues(limit:)``. None for a project
-    /// whose time is not tracked, see ``Issue/isOffered(for:)``.
+    /// owner asked, then its ``recentIssues(limit:)``. An own task is left
+    /// out unless it is one of its ``openTasks``, so the picker never offers
+    /// a task that is done, deleted, or whose project has own tasks off.
+    /// None for a project whose time is not tracked, see ``Issue/isOffered(for:)``.
     func earlierIssues(
         of sessions: [AgentSession], at now: Date, project: (AgentSession) -> Project?,
     ) -> [Issue] {
         guard Issue.isOffered(for: self) else { return [] }
+        let open = Set(openTasks.map(\.issue.key))
         var keys: Set<String> = []
         return (sessionIssues(of: sessions, at: now, project: project) + recentIssues())
-            .filter { keys.insert($0.key).inserted }
+            .filter { ($0.trackerKind != .ownTasks || open.contains($0.key)) && keys.insert($0.key).inserted }
     }
 
     /// The issue the custom block form opens on for this project: the

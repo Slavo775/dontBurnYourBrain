@@ -370,7 +370,7 @@ extension PanelNavigation {
         case let .use(issue), let .issue(issue):
             takeIssue?(issue)
             closeIssuePicker()
-        case .heading, .loading, .failed, .noMatch, .noIssues:
+        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask:
             break
         }
     }

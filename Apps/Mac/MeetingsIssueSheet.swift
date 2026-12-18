@@ -147,7 +147,7 @@ struct MeetingsIssueSheet: View {
         case let .use(issue), let .issue(issue):
             close()
             picking.take(issue, project)
-        case .heading, .loading, .failed, .noMatch, .noIssues:
+        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask:
             break
         }
     }

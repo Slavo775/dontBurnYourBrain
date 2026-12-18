@@ -32,6 +32,16 @@ struct IssuePickerView: View {
     @FocusState private var isFieldFocused: Bool
 
     var body: some View {
+        // The New task page, in the list's place until it adds a task or goes back.
+        // The page reads the picker, never an unwrapped binding, which would trap once `newTask` is gone.
+        if picker.newTask != nil {
+            NewTaskPage(picker: picker) { picker.addNewTask(take: take) }
+        } else {
+            list
+        }
+    }
+
+    @ViewBuilder private var list: some View {
         let selected = picker.selectedRow
         // Once per update: each line compares itself with the first.
         let rows = picker.rows
@@ -143,9 +153,11 @@ struct IssuePickerView: View {
         case .noIssues:
             Text(isForTasks ? "No open tasks." : isForSession ? "No issues in this session yet." : "No issues yet.")
                 .modifier(StatusLine())
-        case .open, .takeOff, .use, .issue:
+        case .open, .takeOff, .use, .issue, .newTask:
             Button {
-                take(row)
+                if let row = picker.choose(row) {
+                    take(row)
+                }
             } label: {
                 ChoosableLine(
                     row: row, isSelected: isSelected, current: picker.current?.words(in: project), project: project,
@@ -161,6 +173,7 @@ struct IssuePickerView: View {
         case .earlier: isForSession ? "Earlier in this session" : "Recent"
         case .assigned: isForTasks ? "Open tasks" : "Assigned to me"
         case .found: "Found in \(picker.tracker?.name ?? "")"
+        case .tasks: "Tasks"
         }
     }
 
@@ -198,6 +211,9 @@ private struct ChoosableLine: View {
     var body: some View {
         HStack(spacing: 8) {
             switch row {
+            case .newTask:
+                icon("plus")
+                Text("New task…")
             case let .open(key, _):
                 icon("arrow.up.forward.square")
                 Text("Open \(current?.name ?? key) in the browser")
@@ -249,14 +265,19 @@ private struct ChoosableLine: View {
 extension IssuePicker {
     /// A key while the picker is open: Escape closes only the picker with
     /// `close`, ↑ and ↓ move its selection, and Return or the keypad's Enter
-    /// takes the selected line with `take`, once while it is held. Any other
-    /// key without ⌘ or ⌃ types into its field, so no key around it acts.
-    /// Returns whether the key was used, or `nil` for a key with ⌘ or ⌃,
-    /// which keeps its meaning. While an input method is still composing,
-    /// every key is its own.
+    /// takes the selected line with `take`, once while it is held, as
+    /// ``DontBurnCore/IssuePicker/choose(_:)`` hands it on. On the New task
+    /// page, Escape goes back to the list and Return adds the task, see
+    /// ``addNewTask(take:)``. Any other key without ⌘ or ⌃ types into a
+    /// field, so no key around it acts. Returns whether the key was used, or
+    /// `nil` for a key with ⌘ or ⌃, which keeps its meaning. While an input
+    /// method is still composing, every key is its own.
     func handle(_ event: NSEvent, close: () -> Void, take: (Row) -> Void) -> Bool? {
         if (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true {
             return false
+        }
+        if newTask != nil {
+            return handleNewTaskKey(event, take: take)
         }
         switch event.keyCode {
         case 53:
@@ -266,8 +287,8 @@ extension IssuePicker {
         case 125:
             moveSelection(by: 1)
         case 36, 76:
-            if !event.isARepeat, let selectedRow {
-                take(selectedRow)
+            if !event.isARepeat, let row = selectedRow.flatMap(choose) {
+                take(row)
             }
         default:
             return event.modifierFlags.isDisjoint(with: [.command, .control]) ? false : nil
@@ -296,53 +317,6 @@ extension SessionColumn {
             return true
         }
         return picker?.handle(event, close: closePicker, take: take)
-    }
-}
-
-/// A session row's line for its issue: who set it, its key, and its title,
-/// or that the tracker does not know it. VoiceOver reads it as "Issue
-/// ACM-412, its title, set by the agent".
-struct IssueLine: View {
-    let issue: SessionIssue
-
-    var body: some View {
-        HStack(spacing: 4) {
-            // Small and in one slot, so the keys of the agent's and the owner's issues line up.
-            Image(systemName: issue.origin == .agent ? "sparkle" : "person.fill")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(Color.muted)
-                .frame(width: 12)
-            // Never cut: the title gives way first.
-            Text(verbatim: issue.key)
-                .fontWeight(.medium)
-                .monospacedDigit()
-                .foregroundStyle(issue.isNotFound ? Color.muted : Color.ink)
-                .fixedSize()
-            Group {
-                if issue.isNotFound {
-                    Text("not found")
-                        .foregroundStyle(Color.warn)
-                } else if let title = issue.title {
-                    Text(verbatim: title)
-                        .foregroundStyle(Color.muted)
-                        .truncationMode(.tail)
-                }
-            }
-            .padding(.leading, 2)
-        }
-        .font(.system(size: 12))
-        .lineLimit(1)
-        .accessibilityRepresentation {
-            HStack {
-                Text("Issue \(issue.key)")
-                if issue.isNotFound {
-                    Text("not found")
-                } else if let title = issue.title {
-                    Text(verbatim: title)
-                }
-                Text(issue.origin == .agent ? "set by the agent" : "set by you")
-            }
-        }
     }
 }
 
