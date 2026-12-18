@@ -9,22 +9,28 @@ import SwiftUI
 
 extension ProposedView {
     /// The meetings of `day`, under their heading, which names the issue's
-    /// column as the page's header names the proposals'.
+    /// column as the page's header names the proposals', in two lines each
+    /// when `isNarrow`, as the proposals.
     @ViewBuilder
-    func meetingRows(_ day: ProposedMeetings.Day) -> some View {
+    func meetingRows(_ day: ProposedMeetings.Day, isNarrow: Bool) -> some View {
         // Drawn as a project's heading, in a meeting row's columns.
         HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
             HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
                 Text("Meetings")
-                    .frame(minWidth: ProposalColumns.meetingTitle, maxWidth: .infinity, alignment: .leading)
+                    .frame(
+                        minWidth: isNarrow ? 0 : ProposalColumns.meetingTitle, maxWidth: .infinity, alignment: .leading,
+                    )
                     .accessibilityAddTraits(.isHeader)
                 // Each row says its issue, or "no issue".
                 Text("Issue")
-                    .frame(minWidth: 0, maxWidth: ProposalColumns.numbers, alignment: .leading)
+                    .frame(minWidth: 0, maxWidth: ProposalColumns.numbers(isNarrow: isNarrow), alignment: .leading)
                     .layoutPriority(1)
                     .accessibilityHidden(true)
             }
-            Color.clear.frame(width: ProposalColumns.actions, height: 1)
+            // A narrow row's issue ends where the row ends, under this label.
+            if !isNarrow {
+                Color.clear.frame(width: ProposalColumns.actions, height: 1)
+            }
         }
         .font(.callout.weight(.semibold))
         .foregroundStyle(Color.muted)
@@ -33,7 +39,7 @@ extension ProposedView {
         .padding(.bottom, 6)
         ForEach(day.meetings) { meeting in
             Color.line.frame(height: 1)
-            MeetingProposalRow(meeting: meeting) { monitor.dismiss(meeting) }
+            MeetingProposalRow(meeting: meeting, isNarrow: isNarrow) { monitor.dismiss(meeting) }
         }
     }
 
@@ -99,8 +105,11 @@ struct ProposedMeetingDays: ViewModifier {
 /// over its title, or "–" for none, across the numbers', then Accept, which
 /// takes "Add as meeting" through the window's ``MeetingActions``, and
 /// Dismiss. VoiceOver reads the title, time and issue as one sentence.
+/// Narrower than ``ProposalColumns/wideFrom``, the issue moves under the
+/// title, in the numbers' columns, as a proposal's numbers do.
 struct MeetingProposalRow: View {
     let meeting: ProposedMeetings.Meeting
+    var isNarrow = false
     let dismiss: () -> Void
 
     @Environment(\.meetingActions) private var meetingActions
@@ -108,53 +117,82 @@ struct MeetingProposalRow: View {
     var body: some View {
         let event = meeting.offer.meeting
         let title = event.title.shownName
-        HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
-            HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        // Clear with no workspace, so every title starts at one edge.
-                        Circle()
-                            .fill(meeting.offer.workspace?.color.color ?? .clear)
-                            .frame(width: 8, height: 8)
-                        Text(verbatim: title)
-                            .fontWeight(.semibold)
+        Group {
+            if isNarrow {
+                VStack(alignment: .trailing, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
+                        titleAndTime(title, event)
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                            // The title's sentence names the issue, as in the wide row.
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityAddTraits(.isStaticText)
+                            .accessibilityLabel(spoken(title, event))
+                        actions(title)
                     }
-                    Text(verbatim: timeRange(event.start, event.end))
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.muted)
-                        .monospacedDigit()
+                    issue
+                        .frame(width: ProposalColumns.numbers(isNarrow: true), alignment: .leading)
+                        .accessibilityHidden(true)
                 }
-                .frame(minWidth: ProposalColumns.meetingTitle, maxWidth: .infinity, alignment: .leading)
-                // Laid out first, so the title keeps the task's width and the issue takes the numbers'.
-                issue
-                    .frame(minWidth: 0, maxWidth: ProposalColumns.numbers, alignment: .leading)
-                    .layoutPriority(1)
+                .lineLimit(1)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
+                    HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
+                        titleAndTime(title, event)
+                            .frame(minWidth: ProposalColumns.meetingTitle, maxWidth: .infinity, alignment: .leading)
+                        // Laid out first, so the title keeps the task's width and the issue takes the numbers'.
+                        issue
+                            .frame(minWidth: 0, maxWidth: ProposalColumns.numbers(isNarrow: false), alignment: .leading)
+                            .layoutPriority(1)
+                    }
+                    .lineLimit(1)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isStaticText)
+                    .accessibilityLabel(spoken(title, event))
+                    actions(title)
+                }
             }
-            .lineLimit(1)
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isStaticText)
-            .accessibilityLabel(spoken(title, event))
-            // Accept is the row's action, so Dismiss stays quiet beside it.
-            HStack(spacing: 4) {
-                Button("Accept") {
-                    meetingActions?.take(.add, meeting.offer)
-                }
-                .buttonStyle(PanelButtonStyle())
-                .accessibilityLabel(Text("Accept \(title)"))
-                Button(action: dismiss) {
-                    Text("Dismiss")
-                        .padding(8)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.muted)
-                .accessibilityLabel(Text("Dismiss \(title)"))
-            }
-            .fixedSize()
-            .frame(width: ProposalColumns.actions, alignment: .trailing)
         }
         .padding(.vertical, 10)
         .frame(minHeight: 60)
+    }
+
+    /// The workspace's dot and the title, over the meeting's time.
+    private func titleAndTime(_ title: String, _ event: CalendarEvent) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                // Clear with no workspace, so every title starts at one edge.
+                Circle()
+                    .fill(meeting.offer.workspace?.color.color ?? .clear)
+                    .frame(width: 8, height: 8)
+                Text(verbatim: title)
+                    .fontWeight(.semibold)
+            }
+            Text(verbatim: timeRange(event.start, event.end))
+                .font(.system(size: 12))
+                .foregroundStyle(Color.muted)
+                .monospacedDigit()
+        }
+    }
+
+    /// Accept, the row's action, and Dismiss, which stays quiet beside it.
+    private func actions(_ title: String) -> some View {
+        HStack(spacing: 4) {
+            Button("Accept") {
+                meetingActions?.take(.add, meeting.offer)
+            }
+            .buttonStyle(PanelButtonStyle())
+            .accessibilityLabel(Text("Accept \(title)"))
+            Button(action: dismiss) {
+                Text("Dismiss")
+                    .padding(8)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.muted)
+            .accessibilityLabel(Text("Dismiss \(title)"))
+        }
+        .fixedSize()
+        .frame(width: ProposalColumns.actions, alignment: .trailing)
     }
 
     /// The issue's key over its title, as the task shows a proposal's, or "–" for none.

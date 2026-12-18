@@ -10,67 +10,96 @@ import SwiftUI
 /// A summary sits among the issues as "Summary:" in muted ink before its
 /// words, on up to two lines. Its Accept asks where the time goes before
 /// anything is stored, which VoiceOver hears as its hint.
+///
+/// Narrower than ``ProposalColumns/wideFrom``, the numbers move under the
+/// name, in the header's columns, and Accept and Dismiss stay at the end of
+/// the name's line.
 struct ProposalRow: View {
     let proposal: ProposedTime.Proposal
     /// The issue's title, its own or looked up, or `nil` for none.
     let title: String?
     let workspace: Workspace
+    var isNarrow = false
     let accept: () -> Void
     let dismiss: () -> Void
 
     var body: some View {
-        // On the key's line, so the numbers sit level in every row, with or without "cut" under them.
-        HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
-            task
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            // One element, not a Group, whose modifiers would give each
-            // column the whole sentence.
-            HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(verbatim: MenuBarLabel.hoursAndMinutes(proposal.agentTime))
-                    if proposal.isCut {
-                        Text("cut")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.muted)
-                            .help("No event came for a while, so the agent may have stopped earlier.")
+        Group {
+            if isNarrow {
+                // VoiceOver follows the lines: the name, Accept and Dismiss, then the numbers.
+                VStack(alignment: .trailing, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
+                        task
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                        actions
                     }
+                    numbers
                 }
-                .frame(width: ProposalColumns.time, alignment: .trailing)
-                Text(verbatim: MenuBarLabel.hoursAndMinutes(proposal.ownTime))
-                    .frame(width: ProposalColumns.time, alignment: .trailing)
-                Text(verbatim: MenuBarLabel.hoursAndMinutes(proposal.total))
-                    .fontWeight(.semibold)
-                    .frame(width: ProposalColumns.time, alignment: .trailing)
-                Text(verbatim: proposal.blockTime > 0 ? MenuBarLabel.hoursAndMinutes(proposal.blockTime) : "–")
-                    .foregroundStyle(Color.muted)
-                    .frame(width: ProposalColumns.time, alignment: .trailing)
-            }
-            .monospacedDigit()
-            .lineLimit(1)
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isStaticText)
-            .accessibilityLabel(spoken)
-            // Accept is the row's action, so Dismiss stays quiet beside it.
-            HStack(spacing: 4) {
-                // "Accept" with no ellipsis, as a meeting's, which opens its form, so every Accept lines up.
-                Button("Accept", action: accept)
-                    .buttonStyle(PanelButtonStyle())
-                    .accessibilityLabel(Text("Accept \(proposal.shownName)"))
-                    .accessibilityHint(proposal.choices.isEmpty ? Text(verbatim: "") : Text("Asks where the time goes"))
-                Button(action: dismiss) {
-                    Text("Dismiss")
-                        .padding(8)
-                        .contentShape(.rect)
+            } else {
+                // On the key's line, so the numbers sit level in every row, with or without "cut" under them.
+                HStack(alignment: .firstTextBaseline, spacing: ReviewColumns.spacing) {
+                    task
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    numbers
+                    actions
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.muted)
-                .accessibilityLabel(Text("Dismiss \(proposal.shownName)"))
             }
-            .fixedSize()
-            .frame(width: ProposalColumns.actions, alignment: .trailing)
         }
         .padding(.vertical, 10)
         .frame(minHeight: 60)
+    }
+
+    /// The agent's time, marked when cut, his own, the total and a block's time.
+    private var numbers: some View {
+        let time = ProposalColumns.time(isNarrow: isNarrow)
+        // One element, not a Group, whose modifiers would give each
+        // column the whole sentence.
+        return HStack(alignment: .firstTextBaseline, spacing: ProposalColumns.spacing(isNarrow: isNarrow)) {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(verbatim: MenuBarLabel.hoursAndMinutes(proposal.agentTime))
+                if proposal.isCut {
+                    Text("cut")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.muted)
+                        .help("No event came for a while, so the agent may have stopped earlier.")
+                }
+            }
+            .frame(width: time, alignment: .trailing)
+            Text(verbatim: MenuBarLabel.hoursAndMinutes(proposal.ownTime))
+                .frame(width: time, alignment: .trailing)
+            Text(verbatim: MenuBarLabel.hoursAndMinutes(proposal.total))
+                .fontWeight(.semibold)
+                .frame(width: time, alignment: .trailing)
+            Text(verbatim: proposal.blockTime > 0 ? MenuBarLabel.hoursAndMinutes(proposal.blockTime) : "–")
+                .foregroundStyle(Color.muted)
+                .frame(width: time, alignment: .trailing)
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityLabel(spoken)
+    }
+
+    /// Accept, the row's action, and Dismiss, which stays quiet beside it.
+    private var actions: some View {
+        HStack(spacing: 4) {
+            // "Accept" with no ellipsis, as a meeting's, which opens its form, so every Accept lines up.
+            Button("Accept", action: accept)
+                .buttonStyle(PanelButtonStyle())
+                .accessibilityLabel(Text("Accept \(proposal.shownName)"))
+                .accessibilityHint(proposal.choices.isEmpty ? Text(verbatim: "") : Text("Asks where the time goes"))
+            Button(action: dismiss) {
+                Text("Dismiss")
+                    .padding(8)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.muted)
+            .accessibilityLabel(Text("Dismiss \(proposal.shownName)"))
+        }
+        .fixedSize()
+        .frame(width: ProposalColumns.actions, alignment: .trailing)
     }
 
     /// What shows under the name: the issue's title, or that the time goes
@@ -183,9 +212,17 @@ extension ProposedTime.Proposal {
 #Preview {
     if let container = ModelContainer.sample, let proposal = ProposedTime.Proposal.sample(in: container.mainContext) {
         if let workspace = proposal.project.workspace {
-            ProposalRow(proposal: proposal, title: nil, workspace: workspace, accept: {}, dismiss: {})
-                .padding(.horizontal, 28)
-                .frame(width: 900)
+            // Wide, then as narrow as the smallest window draws it.
+            VStack(spacing: 0) {
+                ForEach([false, true], id: \.self) { isNarrow in
+                    ProposalRow(
+                        proposal: proposal, title: nil, workspace: workspace, isNarrow: isNarrow,
+                        accept: {}, dismiss: {},
+                    )
+                    .frame(width: isNarrow ? 335 : 844)
+                }
+            }
+            .padding(.horizontal, 28)
         }
     }
 }
