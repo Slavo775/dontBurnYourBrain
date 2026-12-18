@@ -16,7 +16,7 @@ struct TasksModeSwitch: View {
     @Binding var mode: TasksPageMode
 
     var body: some View {
-        Picker("Show", selection: $mode) {
+        Picker("View", selection: $mode) {
             Text("List").tag(TasksPageMode.list)
             Text("Report").tag(TasksPageMode.report)
         }
@@ -188,7 +188,7 @@ struct TaskTimeSummary: View {
                 .frame(minHeight: 26)
             ReportLine(String(localized: "Today"), time: summary.today)
                 .frame(minHeight: 26)
-            Picker("Show", selection: $byWeek) {
+            Picker("Time by", selection: $byWeek) {
                 Text("By day").tag(false)
                 Text("By week").tag(true)
             }
