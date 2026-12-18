@@ -146,7 +146,7 @@ public final class IssuePicker {
     private var selected: Row?
 
     /// The open own tasks of ``taskProject``, by title.
-    private let tasks: [OwnTask]
+    let tasks: [OwnTask]
     @ObservationIgnored private let clock: any Clock<Duration>
     @ObservationIgnored private let searchPause: Duration
 
@@ -186,8 +186,9 @@ public final class IssuePicker {
     /// The lines for the typed text, in order.
     public var rows: [Row] {
         let typed = offersIssues ? typedText : ""
-        var rows: [Row] = []
-        var shown: Set<String> = current.map { [$0.key] } ?? []
+        let referenced = referencedTasks(typed)
+        var rows: [Row] = referenced.map(Row.issue)
+        var shown = Set(referenced.map(\.key) + (current.map { [$0.key] } ?? []))
         func add(_ section: Section, _ issues: [Issue]) {
             let isMatched = section == .found && !hasTypedKeys
             let left = issues.filter { issue in

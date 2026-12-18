@@ -67,3 +67,15 @@ public extension IssuePicker {
         public internal(set) var refusal: NewTaskRefusal?
     }
 }
+
+extension IssuePicker {
+    /// The open tasks whose whole reference is `typed`, in any case, as the
+    /// command bar matches them, for a picker with no tracker: their lines
+    /// come first and the first is selected, above "Use" and the typed key,
+    /// which no tracker reads. Empty with a tracker, whose typed key stays
+    /// first, as the bar puts a working tracker reading first.
+    func referencedTasks(_ typed: String) -> [Issue] {
+        guard tracker == nil else { return [] }
+        return tasks.filter { $0.reference?.caseInsensitiveCompare(typed) == .orderedSame }.map(\.issue)
+    }
+}
