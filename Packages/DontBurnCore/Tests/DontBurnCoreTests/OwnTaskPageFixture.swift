@@ -45,9 +45,11 @@ struct TaskDesk {
     @discardableResult
     func entry(
         on task: OwnTask, _ start: Date, _ end: Date?, kind: TimeEntryKind = .work, source: TimeEntrySource = .timer,
+        note: String = "",
     ) throws -> TimeEntry {
         let entry = try insert(
-            context, task.project?.workspace, start, end, kind: kind, project: task.project, source: source,
+            context, task.project?.workspace, start, end, kind: kind, project: task.project, note: note,
+            source: source,
         )
         try entry.link(fitting: task.issue)
         try context.save()
