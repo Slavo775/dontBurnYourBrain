@@ -137,6 +137,13 @@ final class SessionMonitor {
         saveAgentTime(at: .now)
     }
 
+    /// Closes `proposal`, which he accepted or dismissed, for good, with the
+    /// time it held that day, see ``DontBurnCore/AgentTimeLog/close(_:)``.
+    func close(_ proposal: ProposedTime.Proposal) {
+        recorded.close(proposal)
+        saveAgentTime(at: .now)
+    }
+
     /// Dismisses `meeting` in Proposed for good, see
     /// ``DontBurnCore/AgentTimeLog/dismissMeeting(_:on:)``. Saved whether
     /// proposals are on or not, and with no hook too.

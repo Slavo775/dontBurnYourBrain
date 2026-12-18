@@ -868,6 +868,16 @@
     "Accept %@" : {
 
     },
+    "Accept %@ of %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Accept %1$@ of %2$@, %3$@"
+          }
+        }
+      }
+    },
     "Add" : {
 
     },
@@ -949,7 +959,19 @@
     "Add one by its folder, such as .claude in your home folder." : {
 
     },
+    "Add the time to %@, the suggested task" : {
+
+    },
+    "Add the time to a new task" : {
+
+    },
+    "Add the time to another of the project's tasks" : {
+
+    },
     "Add these entries to the file by hand:" : {
+
+    },
+    "Add to %@" : {
 
     },
     "Added 15 minutes" : {
@@ -1043,6 +1065,9 @@
 
     },
     "Ask what the time away was" : {
+
+    },
+    "Asks where the time goes" : {
 
     },
     "Assigned to me" : {
@@ -1471,7 +1496,7 @@
     "Folders" : {
 
     },
-    "For projects whose tracker keeps time. The window lists what agents worked on, plus your time." : {
+    "For projects whose tracker keeps time, or that use own tasks." : {
 
     },
     "For work without a ticket. Its tasks stay when this is off." : {
@@ -1660,7 +1685,13 @@
     "Log meetings to" : {
 
     },
+    "Log the time to an issue, through Time review" : {
+
+    },
     "Log to %@…" : {
+
+    },
+    "Log to issue…" : {
 
     },
     "Logged" : {
@@ -1863,6 +1894,9 @@
     "No number key" : {
 
     },
+    "No open tasks." : {
+
+    },
     "No plan yet for %@ of the day." : {
 
     },
@@ -1873,6 +1907,9 @@
 
     },
     "No sessions on this Mac." : {
+
+    },
+    "No summary" : {
 
     },
     "No task matches" : {
@@ -1930,13 +1967,13 @@
     "Nothing goes out until you press Send. Worklogs are seen by everyone who sees the issue." : {
 
     },
+    "Nothing goes to a tracker until you accept it and send it from Time review." : {
+
+    },
     "Nothing has been sent yet." : {
 
     },
     "Nothing is left without a plan." : {
-
-    },
-    "Nothing is logged until you accept it and send it from Time review." : {
 
     },
     "Nothing is paused." : {
@@ -2026,6 +2063,9 @@
     "Open in the browser" : {
 
     },
+    "Open tasks" : {
+
+    },
     "Open the command bar" : {
 
     },
@@ -2054,6 +2094,9 @@
 
     },
     "Other agents" : {
+
+    },
+    "Other task…" : {
 
     },
     "Out of office all day" : {
@@ -2090,6 +2133,12 @@
           }
         }
       }
+    },
+    "Own task" : {
+
+    },
+    "Own task · %@" : {
+
     },
     "Own tasks" : {
 
@@ -2366,6 +2415,9 @@
 
     },
     "Search" : {
+
+    },
+    "Search by title or reference" : {
 
     },
     "Search tasks" : {
@@ -2708,6 +2760,9 @@
     "Stays out until you choose an issue." : {
 
     },
+    "Summary: %@" : {
+
+    },
     "Switch" : {
 
     },
@@ -2739,6 +2794,9 @@
 
     },
     "Task" : {
+
+    },
+    "Task for %@" : {
 
     },
     "Tasks" : {
@@ -2964,6 +3022,9 @@
     "The tasks could not be read" : {
 
     },
+    "The time could not be accepted." : {
+
+    },
     "The time off stays in History, marked as worked anyway." : {
 
     },
@@ -3009,6 +3070,9 @@
 
     },
     "The tracker's answer could not be read. Try again later." : {
+
+    },
+    "The window lists what agents worked on, plus your time." : {
 
     },
     "These entries let the agent run the commands without asking each time. Add them under permissions.allow in the profile's settings.json." : {
@@ -3083,7 +3147,7 @@
     "Time" : {
 
     },
-    "Time an agent works on an issue of a project whose tracker keeps time shows here." : {
+    "Time agents work in a project whose tracker keeps time, or that uses own tasks, shows here." : {
 
     },
     "Time for a break" : {
@@ -3477,6 +3541,9 @@
         }
       }
     },
+    "goes to Time review" : {
+
+    },
     "h:mm" : {
 
     },
@@ -3608,6 +3675,9 @@
     "on a break, %@ left" : {
 
     },
+    "one of the project's tasks" : {
+
+    },
     "paused" : {
 
     },
@@ -3678,6 +3748,9 @@
 
     },
     "start a workspace" : {
+
+    },
+    "suggested task" : {
 
     },
     "taken" : {

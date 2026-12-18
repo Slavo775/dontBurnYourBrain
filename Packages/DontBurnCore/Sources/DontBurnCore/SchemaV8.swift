@@ -34,7 +34,8 @@ public enum SchemaV8: VersionedSchema {
         public internal(set) var day = SchemaV1.unsetDate
         /// The identifier of the project the row is for, see ``SchemaV3/Project/id``.
         public internal(set) var projectID = UUID()
-        /// The key of the row's issue.
+        /// The key of the row's issue, or, since card #214, the identifier
+        /// of an own task, which the time review leaves out.
         public internal(set) var issueKey = ""
         /// The minutes accepted, already rounded by the workspace's step.
         public internal(set) var minutes = 0

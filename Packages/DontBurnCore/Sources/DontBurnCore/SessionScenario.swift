@@ -97,6 +97,13 @@ public enum SessionScenario: String, CaseIterable, Sendable {
     /// Proposed offers 1:15, 0:30 and 2:00. Every stretch has ended. Only
     /// `ACM-412`'s and `ACM-413`'s have the agent's title, so Proposed looks
     /// the others up in Acme's Jira.
+    ///
+    /// Without an issue, Web shop worked 0:35 on the topic "Fix the checkout
+    /// redirect loop" and 0:20 with neither a topic nor a branch, and Data
+    /// platform 1:00 on the branch `feat/GLX-101-import-retries`, 0:25 on the
+    /// topic "Tidy the dashboards' import filters", and 0:35 on the branch
+    /// `fix/GLX-130-warehouse-timeouts`. Data platform proposes them only
+    /// while it uses own tasks.
     public func agentTime(projects: [Project], now: Date) -> AgentTimeLog {
         var log = AgentTimeLog()
         guard !samples.isEmpty else { return log }
@@ -104,7 +111,8 @@ public enum SessionScenario: String, CaseIterable, Sendable {
             guard let project = projects.first(where: { $0.name == sample.project }) else { continue }
             log.stretches.append(WorkStretch(
                 sessionID: "sample-\(sample.session)", projectID: project.id, issueKey: sample.key,
-                issueTitle: sample.title, start: now.addingTimeInterval(-sample.minutesAgo.upperBound * 60),
+                issueTitle: sample.title, summary: sample.summary, branch: sample.branch,
+                start: now.addingTimeInterval(-sample.minutesAgo.upperBound * 60),
                 end: now.addingTimeInterval(-sample.minutesAgo.lowerBound * 60), isCut: sample.isCut, isOpen: false,
             ))
         }
@@ -181,14 +189,19 @@ public enum SessionScenario: String, CaseIterable, Sendable {
         )
     }
 
-    /// One stretch a sample session worked on an issue.
+    /// One stretch a sample session worked on an issue, or without one.
     private struct SampleStretch {
         /// The number in the session's id.
         let session: Int
         let project: String
-        let key: String
+        /// The issue's key, or `nil` for none.
+        let key: String?
         /// The agent's title, or `nil` when the session had none.
         let title: String?
+        /// Without an issue, the topic or what the branch says, or `nil` for none.
+        var summary: String?
+        /// Without an issue or a topic, the branch, or `nil` for none.
+        var branch: String?
         /// From how many minutes ago to how many.
         let minutesAgo: ClosedRange<Double>
         var isCut = false
@@ -211,6 +224,23 @@ public enum SessionScenario: String, CaseIterable, Sendable {
             SampleStretch(
                 session: 2, project: "Mobile app", key: "ACM-413", title: "App icon looks blurry",
                 minutesAgo: 20 ... 50,
+            ),
+            SampleStretch(
+                session: 1, project: "Web shop", key: nil, title: nil, summary: "Fix the checkout redirect loop",
+                minutesAgo: 85 ... 120,
+            ),
+            SampleStretch(session: 6, project: "Web shop", key: nil, title: nil, minutesAgo: 90 ... 110),
+            SampleStretch(
+                session: 4, project: "Data platform", key: nil, title: nil, summary: "import retries",
+                branch: "feat/GLX-101-import-retries", minutesAgo: 100 ... 160,
+            ),
+            SampleStretch(
+                session: 4, project: "Data platform", key: nil, title: nil,
+                summary: "Tidy the dashboards' import filters", minutesAgo: 70 ... 95,
+            ),
+            SampleStretch(
+                session: 7, project: "Data platform", key: nil, title: nil, summary: "warehouse timeouts",
+                branch: "fix/GLX-130-warehouse-timeouts", minutesAgo: 30 ... 65,
             ),
         ]
     }
