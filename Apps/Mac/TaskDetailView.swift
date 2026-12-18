@@ -1,4 +1,3 @@
-import AppKit
 import DontBurnCore
 import os
 import SwiftData
@@ -6,8 +5,10 @@ import SwiftUI
 
 /// A task's detail, in place of the Tasks list, with "Tasks" above it to go
 /// back, also with ⌘[: its reference, which opens in the browser on a click
-/// when it is an `https` address, its note, its actions, and every entry
-/// linked to it, newest first, see ``DontBurnCore/OwnTaskIntervals``.
+/// when it is an `https` address, its note, its actions, its time in all,
+/// this week, today and by day or by week, see ``TaskTimeSummary``, and every
+/// entry linked to it and its AI time, newest first, see
+/// ``DontBurnCore/OwnTaskIntervals``. AI time is read only.
 ///
 /// Start block starts a block of the task's workspace on the task, as a
 /// quick start does, see ``DontBurnCore/OwnTask/startWorkspace``: at the
@@ -31,6 +32,8 @@ struct TaskDetailView: View {
     let back: () -> Void
 
     @State private var chosen: DayLog.Item.ID?
+    /// Whether its time shows by week rather than by day.
+    @State private var byWeek = false
     @State private var form: EntryForm.Mode?
     @State private var splitting: TimeEntry?
     @State private var deleting: TimeEntry?
@@ -53,7 +56,7 @@ struct TaskDetailView: View {
             )
             Group {
                 if let intervals {
-                    if intervals.items.isEmpty {
+                    if intervals.rows.isEmpty {
                         ContentUnavailableView(
                             "No time on this task yet", systemImage: "clock",
                             description: intervals.takesIntervals ? Text("Press ⌘N to add an interval.") : nil,
@@ -160,33 +163,45 @@ struct TaskDetailView: View {
         }
     }
 
-    /// The entries, newest first, under their column header, drawn as the
-    /// Tasks list's rows.
+    /// The task's time, then its entries and AI time, newest first, under
+    /// their column header, drawn as the Tasks list's rows.
     private func rows(_ intervals: OwnTaskIntervals) -> some View {
         List(selection: $chosen) {
+            TaskTimeSummary(summary: intervals.summary, byWeek: $byWeek)
             IntervalColumns.header
+                // Apart from the time above, as a new table.
+                .padding(.top, 18)
                 .taskListRow()
                 .selectionDisabled()
-            ForEach(intervals.items) { item in
-                Button {
-                    press(.open, on: item.id, in: intervals)
-                } label: {
-                    IntervalRow(item: item)
-                        .contentShape(Rectangle())
+            ForEach(intervals.rows) { row in
+                Group {
+                    switch row {
+                    case let .entry(item):
+                        Button {
+                            press(.open, on: item.id, in: intervals)
+                        } label: {
+                            IntervalRow(item: item)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(IntervalRow.spokenLabel(item))
+                        .accessibilityActions { entryButtons(item.entry) }
+                        .contextMenu { entryButtons(item.entry) }
+                    case let .accepted(accepted):
+                        AcceptedRow(accepted: accepted)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(IntervalRow.spokenLabel(item))
-                .accessibilityActions { entryButtons(item.entry) }
-                .contextMenu { entryButtons(item.entry) }
                 .overlay(alignment: .top) {
                     Color.line.frame(height: 1)
                 }
                 .taskListRow()
-                .tag(item.id)
+                .tag(row.id)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        // The time's lines are History's 26 pt, lower than the list's own least height.
+        .environment(\.defaultMinListRowHeight, 0)
         // As the Tasks list, so the keys work with Keyboard navigation off too.
         .focused($isFocused)
         .onAppear { isFocused = true }
@@ -268,119 +283,6 @@ struct TaskDetailView: View {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
                 .error("Could not read a task's entries: \(error.localizedDescription)")
             return nil
-        }
-    }
-}
-
-/// A task's detail's head: its project as Time review heads it, its title,
-/// "Done" for a done task, its reference, its note and its actions, and
-/// why it takes no time when its project's is not tracked.
-struct TaskHeader: View {
-    let task: OwnTask
-    let actions: TaskActions
-    /// Whether it takes intervals, or `nil` while that could not be read.
-    let takesIntervals: Bool?
-    /// Starts a block on the task, or `nil` when none may start, which hides Start block.
-    var start: (() -> Void)?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let project = task.project {
-                Text("\(project.workspace?.name.shownName ?? "") · \(project.name.shownName)")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(Color.muted)
-                    .lineLimit(1)
-                    .padding(.bottom, 4)
-            }
-            Text(verbatim: task.title)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(task.state == .done ? Color.muted : Color.ink)
-                .accessibilityAddTraits(.isHeader)
-            if task.state == .done {
-                Label("Done", systemImage: "checkmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.muted)
-                    .padding(.top, 4)
-            }
-            if let reference = task.reference {
-                referenceLine(reference)
-                    .padding(.top, 6)
-            }
-            if !task.note.isEmpty {
-                Text(verbatim: task.note)
-                    .textSelection(.enabled)
-                    .padding(.top, 10)
-            }
-            buttons
-                .padding(.top, 14)
-            if takesIntervals == false {
-                Text("This project's time is not tracked, so its tasks take no time.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.muted)
-                    .padding(.top, 12)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 28)
-        .padding(.top, 16)
-        .padding(.bottom, 8)
-    }
-
-    /// Start block, the dark one, when a block may start, Proposed's pair,
-    /// Edit… and Done or Reopen, as small buttons, and Delete…, which
-    /// removes, as muted words.
-    private var buttons: some View {
-        HStack(spacing: 4) {
-            if let start {
-                Button("Start block", action: start)
-                    .buttonStyle(PanelButtonStyle(isProminent: true))
-            }
-            Button("Edit…") { actions.edit(task) }
-                .buttonStyle(PanelButtonStyle())
-            actions.markButton(for: task)
-                .buttonStyle(PanelButtonStyle())
-            Button {
-                actions.delete(task)
-            } label: {
-                Text("Delete…")
-                    .padding(8)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.muted)
-        }
-    }
-
-    /// The reference, in the tint with an arrow when it is an `https`
-    /// address that opens in the browser, muted otherwise.
-    @ViewBuilder
-    private func referenceLine(_ reference: String) -> some View {
-        if let address = task.issue.browserAddress {
-            // Only an `https` address, and only because the owner asked.
-            Button {
-                NSWorkspace.shared.open(address)
-            } label: {
-                HStack(spacing: 4) {
-                    Text(verbatim: reference)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .accessibilityHidden(true)
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.tint)
-            .help(Text("Open in the browser"))
-            .accessibilityLabel(Text(verbatim: reference))
-            .accessibilityHint(Text("Open in the browser"))
-        } else {
-            Text(verbatim: reference)
-                .foregroundStyle(Color.muted)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
         }
     }
 }

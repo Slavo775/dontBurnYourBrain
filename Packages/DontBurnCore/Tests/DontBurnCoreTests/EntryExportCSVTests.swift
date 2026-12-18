@@ -20,7 +20,7 @@ private func noted(_ note: String, in desk: Desk) throws -> TimeEntry {
 
 /// The records of `text` read as a spreadsheet reads RFC 4180, after a
 /// leading byte-order mark. Only a CRLF outside quotes ends a record.
-private func records(_ text: String) -> [[String]] {
+func csvRecords(_ text: String) -> [[String]] {
     var records: [[String]] = []
     var record: [String] = []
     var field = ""
@@ -79,7 +79,7 @@ private func records(_ text: String) -> [[String]] {
         // As History's Export writes it.
         try EntryExport.csv(entries, timeZone: prague.timeZone).write(to: url, atomically: true, encoding: .utf8)
         let bytes = try Data(contentsOf: url)
-        let read = try records(#require(String(bytes: bytes, encoding: .utf8)))
+        let read = try csvRecords(#require(String(bytes: bytes, encoding: .utf8)))
 
         #expect(Array(bytes.prefix(7)) == [0xEF, 0xBB, 0xBF] + Array("date".utf8))
         #expect(read.first == EntryExport.columns)
@@ -162,7 +162,7 @@ private func records(_ text: String) -> [[String]] {
     }
 
     let text = csv(all)
-    let read = records(text)
+    let read = csvRecords(text)
 
     let names = ",work,\"Acme, \"\"West\"\"\",\"Web shop, v2\",,,"
     #expect(text.contains(names + "\"Checkout, \"\"the redirect\"\" again\nthen the notes\",timer\r\n"))
@@ -186,7 +186,7 @@ func `a note that starts like a formula gets a leading quote mark, then is quote
     let text = try csv([noted(note, in: desk)])
 
     #expect(text == "\u{FEFF}" + header + opening + field + ",timer\r\n")
-    #expect(records(text).last?[9] == "'" + note)
+    #expect(csvRecords(text).last?[9] == "'" + note)
 }
 
 @Test(arguments: zip(
@@ -198,7 +198,7 @@ func `a note that does not start like a formula is left as it is`(note: String, 
     let text = try csv([noted(note, in: desk)])
 
     #expect(text == "\u{FEFF}" + header + opening + field + ",timer\r\n")
-    #expect(records(text).last?[9] == note)
+    #expect(csvRecords(text).last?[9] == note)
 }
 
 @Test func `a workspace, project, kind or source that starts like a formula is guarded too`() throws {
@@ -238,5 +238,5 @@ func `an issue's key and title are guarded like the other text fields, then quot
 
     // The opening's last two fields, the issue and its title, are this test's.
     #expect(text == "\u{FEFF}" + header + String(opening.dropLast(2)) + fields + ",,timer\r\n")
-    #expect(records(text).last?.count == 11)
+    #expect(csvRecords(text).last?.count == 11)
 }

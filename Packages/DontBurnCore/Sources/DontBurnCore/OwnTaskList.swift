@@ -3,47 +3,37 @@ import SwiftData
 
 /// The time on one own task, as the Tasks page shows it.
 ///
-/// Each number adds up the whole minutes of each entry linked to the task
-/// that counts as tracked, see ``SchemaV3/TimeEntry/countsAsTracked``, a
-/// running one up to `now`.
+/// Each number adds up the task's parts, see ``OwnTaskPart``: the whole
+/// minutes of each entry linked to it that counts as tracked, per day and a
+/// running one up to `now`, and the AI time accepted onto it.
 public struct OwnTaskTime: Equatable, Sendable {
     /// The time since the week of `now` began, on the calendar's first
     /// weekday in its time zone, as seconds.
     public let thisWeek: TimeInterval
     /// The time of all time, as seconds.
     public let total: TimeInterval
-    /// The latest moment of any linked entry: its end, or `now` for a
-    /// running one. `nil` for none.
+    /// The latest moment of any linked entry, its end or `now` for a
+    /// running one, or of its AI time, its start and its minutes. `nil` for
+    /// none.
     public let lastWorked: Date?
 
-    /// The time of `entries`, all linked to one task, at `now`, with weeks in `calendar`.
-    init(_ entries: [TimeEntry], now: Date, calendar: Calendar) {
+    /// The time of `entries` and `accepted`, all on one task, at `now`, with
+    /// weeks in `calendar`.
+    init(_ entries: [TimeEntry], accepted: [AcceptedProposal] = [], now: Date, calendar: Calendar) {
         let weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? now
-        var thisWeek: TimeInterval = 0
-        var total: TimeInterval = 0
-        var lastWorked: Date?
-        for entry in entries {
-            let end = entry.end ?? now
-            lastWorked = max(lastWorked ?? end, end)
-            guard entry.countsAsTracked else { continue }
-            total += Self.wholeMinutes(from: entry.start, to: end)
-            thisWeek += Self.wholeMinutes(from: max(entry.start, weekStart), to: end)
-        }
-        self.thisWeek = thisWeek
-        self.total = total
-        self.lastWorked = lastWorked
+        let parts = OwnTaskPart.parts(of: entries, accepted, now: now, calendar: calendar)
+        thisWeek = TaskTally(parts.filter { $0.day >= weekStart }).total
+        total = TaskTally(parts).total
+        lastWorked = OwnTaskPart.lastWorked(entries, accepted, now: now)
     }
 
-    /// The time on `task` in `context` at `now`, with weeks in `calendar`:
-    /// what the confirmation of its deletion names.
+    /// The measured time on `task` in `context` at `now`, with weeks in
+    /// `calendar`, its AI time left out: what the confirmation of its
+    /// deletion names, since only that time stays its project's.
     public static func of(
         _ task: OwnTask, in context: ModelContext, now: Date, calendar: Calendar,
     ) throws -> OwnTaskTime {
         try OwnTaskTime(task.links(in: context).compactMap(\.entry), now: now, calendar: calendar)
-    }
-
-    private static func wholeMinutes(from start: Date, to end: Date) -> TimeInterval {
-        (max(0, end.timeIntervalSince(start)) / 60).rounded(.down) * 60
     }
 }
 
@@ -165,13 +155,19 @@ public struct OwnTaskList {
     public init(in context: ModelContext, filter: Filter, search: String, now: Date, calendar: Calendar) throws {
         let projects = try Self.projects(in: context)
         let entries = try Self.entriesByTask(in: context)
+        let accepted = try Self.acceptedByTask(in: context)
         var groups: [WorkspaceGroup] = []
         for project in projects {
             guard let workspace = project.workspace else { continue }
             let rows = (project.ownTasks ?? [])
                 .filter { filter.passes($0.state) && Self.matches($0, search: search) }
                 .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-                .map { Row(task: $0, time: OwnTaskTime(entries[$0.id] ?? [], now: now, calendar: calendar)) }
+                .map { task in
+                    let time = OwnTaskTime(
+                        entries[task.id] ?? [], accepted: accepted[task.id] ?? [], now: now, calendar: calendar,
+                    )
+                    return Row(task: task, time: time)
+                }
             guard !rows.isEmpty else { continue }
             let group = ProjectGroup(project: project, rows: rows)
             if groups.last?.workspace.id == workspace.id {
@@ -191,6 +187,12 @@ public struct OwnTaskList {
         } else {
             .noMatch
         }
+    }
+
+    /// Whether the page offers Report mode, see ``OwnTaskReport``: while a
+    /// project it lists has a task, whatever the filter and the search show.
+    public var offersReport: Bool {
+        empty != .noTasks
     }
 
     /// Whether the window offers the Tasks page: while a project uses own
@@ -261,27 +263,16 @@ public struct OwnTaskList {
     ) -> (filter: Filter, search: String) {
         (filter.passes(task.state) ? filter : .open, matches(task, search: search) ? search : "")
     }
-
-    /// The entries linked to an own task, by the task's identifier.
-    private static func entriesByTask(in context: ModelContext) throws -> [UUID: [TimeEntry]] {
-        let kind: String? = TrackerKind.ownTasks.rawValue
-        let links = try context.fetch(FetchDescriptor<IssueLink>(predicate: #Predicate { $0.trackerKindRaw == kind }))
-        var entries: [UUID: [TimeEntry]] = [:]
-        for link in links {
-            guard let entry = link.entry, let id = UUID(uuidString: link.key) else { continue }
-            entries[id, default: []].append(entry)
-        }
-        return entries
-    }
 }
 
-/// A task's detail: every entry linked to it, by the timer or by hand,
-/// newest first, and what a key does with one.
+/// A task's detail: its time in all, this week, today, by day and by week,
+/// and every entry linked to it, by the timer or by hand, and every AI
+/// time accepted onto it, newest first, and what a key does with one.
 ///
 /// Return or Space opens an entry's sheet, Delete asks to delete it, and ⌘N adds
 /// one, all through ``EntryEditor``'s rules. An entry of the running block
-/// takes a note only, so Delete does nothing on it. A snapshot: read it
-/// again after a change.
+/// takes a note only, so Delete does nothing on it. AI time is read only, so
+/// neither key does anything on it. A snapshot: read it again after a change.
 public struct OwnTaskIntervals {
     /// What the detail does for an ``OwnTaskList/Intent``.
     public enum Action {
@@ -293,20 +284,49 @@ public struct OwnTaskIntervals {
         case add
     }
 
+    /// One row of the intervals: an entry, or AI time accepted for a day.
+    public enum Row: Identifiable {
+        /// An entry, whole, a running one up to `now`.
+        case entry(DayLog.Item)
+        /// AI time accepted onto the task, read only.
+        case accepted(AcceptedProposal)
+
+        /// The stored entry's or record's identifier.
+        public var id: PersistentIdentifier {
+            switch self {
+            case let .entry(item): item.id
+            case let .accepted(accepted): accepted.persistentModelID
+            }
+        }
+
+        /// Where it starts, which orders the rows.
+        public var start: Date {
+            switch self {
+            case let .entry(item): item.start
+            case let .accepted(accepted): accepted.start
+            }
+        }
+    }
+
     /// The task.
     public let task: OwnTask
     /// Its entries, newest first, each whole, a running one up to `now`.
     public let items: [DayLog.Item]
+    /// Its entries and its AI time, newest first: what the detail lists.
+    public let rows: [Row]
     /// The time on it.
     public let time: OwnTaskTime
+    /// The time on it in all, this week, today, by day and by week.
+    public let summary: OwnTaskSummary
     /// Whether entries can be added to it: its project's time is tracked
     /// and it uses own tasks, see ``Issue/linkable(for:)``. Otherwise the
     /// detail says that the project's time is not tracked.
     public let takesIntervals: Bool
 
-    /// The detail of `task` in `context` at `now`, with weeks in `calendar`.
+    /// The detail of `task` in `context` at `now`, with days and weeks in `calendar`.
     public init(_ task: OwnTask, in context: ModelContext, now: Date, calendar: Calendar) throws {
         let entries = try task.links(in: context).compactMap(\.entry).sorted { $0.start > $1.start }
+        let accepted = try OwnTaskList.acceptedByTask(in: context, key: task.id.uuidString)[task.id] ?? []
         self.task = task
         items = entries.map { entry in
             DayLog.Item(
@@ -314,7 +334,11 @@ public struct OwnTaskIntervals {
                 counts: entry.countsAsTracked,
             )
         }
-        time = OwnTaskTime(entries, now: now, calendar: calendar)
+        rows = (items.map(Row.entry) + accepted.map(Row.accepted)).sorted { $0.start > $1.start }
+        time = OwnTaskTime(entries, accepted: accepted, now: now, calendar: calendar)
+        summary = OwnTaskSummary(
+            OwnTaskPart.parts(of: entries, accepted, now: now, calendar: calendar), now: now, calendar: calendar,
+        )
         takesIntervals = task.issue.linkable(for: task.project) != nil
     }
 
@@ -335,10 +359,10 @@ public struct OwnTaskIntervals {
         }
     }
 
-    /// The entry chosen once the entry `id` is deleted: the next, else the
-    /// one before, else none.
+    /// The row chosen once the entry `id` is deleted: the next, else the
+    /// one before, else none, an AI row too.
     public func chosen(afterRemoving id: DayLog.Item.ID?) -> DayLog.Item.ID? {
-        items.map(\.id).neighbour(of: id)
+        rows.map(\.id).neighbour(of: id)
     }
 
     /// The entry chosen once `entry` is added: the new one.

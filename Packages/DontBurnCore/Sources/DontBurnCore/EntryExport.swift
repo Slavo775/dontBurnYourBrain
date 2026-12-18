@@ -33,19 +33,21 @@ public enum EntryExport {
     /// The date is the start's day, and the times are ISO 8601 with the
     /// offset, both in `timeZone`. Minutes are the whole entry's whole
     /// minutes, rounded down. A running entry has an empty end and empty
-    /// minutes. Kind and source are their stored values. The issue is its
-    /// key, and its title is the one stored with the entry's link, both
-    /// empty for an entry without an issue.
+    /// minutes. Kind and source are their stored values. The issue reads as
+    /// ``Issue/words(in:)`` reads it for the entry's project: a tracker's
+    /// issue by its key and the title stored with the entry's link, an own
+    /// task by its reference, else its title, and its title, never its
+    /// identifier. Both are empty for an entry without an issue.
     ///
     /// A text field (kind, workspace, project, issue, issue title, note and
     /// source) that starts with `=`, `+`, `-`, `@`, a tab or a carriage
     /// return gets a leading `'` before it is quoted, so a spreadsheet shows
     /// it as text, not a formula.
     public static func csv(_ entries: [TimeEntry], timeZone: TimeZone) -> String {
-        let day = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day()
-        let time = Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: timeZone)
+        let (day, time) = (dayFormat(timeZone), timeFormat(timeZone))
         let rows = entries.map { entry in
-            [
+            let words = entry.issueLink.map { $0.issue.words(in: entry.project) }
+            return [
                 entry.start.formatted(day),
                 entry.start.formatted(time),
                 entry.end?.formatted(time) ?? "",
@@ -54,22 +56,39 @@ public enum EntryExport {
                 entry.kindRaw,
                 entry.workspace?.name ?? "",
                 entry.project?.name ?? "",
-                entry.issueLink?.key ?? "",
-                entry.issueLink?.title ?? "",
+                words.map { $0.key ?? $0.title } ?? "",
+                words?.title ?? "",
                 entry.note,
                 entry.sourceRaw,
             ].map(text)
         }
-        return "\u{FEFF}" + ([columns] + rows)
+        return document(columns, rows)
+    }
+
+    /// A UTF-8 byte-order mark, then `columns` and `rows`, each row ending
+    /// with CRLF and each field quoted as needed, see ``csv(_:timeZone:)``.
+    static func document(_ columns: [String], _ rows: [[String]]) -> String {
+        "\u{FEFF}" + ([columns] + rows)
             .map { $0.map(field).joined(separator: ",") + "\r\n" }
             .joined()
+    }
+
+    /// A day as the CSV files write it, such as `2026-11-17`, in `timeZone`.
+    static func dayFormat(_ timeZone: TimeZone) -> Date.ISO8601FormatStyle {
+        Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day()
+    }
+
+    /// A moment as the CSV files write it, ISO 8601 with the offset, such
+    /// as `2026-11-17T09:00:00+01:00`, in `timeZone`.
+    static func timeFormat(_ timeZone: TimeZone) -> Date.ISO8601FormatStyle {
+        Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: timeZone)
     }
 
     /// `value` with a leading `'` when its first scalar would start a formula.
     ///
     /// The first scalar, not the first character, because `\r\n` is one
     /// character in Swift and must still count as a carriage return.
-    private static func text(_ value: String) -> String {
+    static func text(_ value: String) -> String {
         guard let first = value.unicodeScalars.first, "=+-@\t\r".unicodeScalars.contains(first) else { return value }
         return "'" + value
     }

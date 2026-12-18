@@ -195,7 +195,7 @@ struct ReviewOpeningBar: View {
     }
 }
 
-private extension View {
+extension View {
     /// The prototype's `m-chip`: `ink` on a capsule of `fill`, 9 by 4 pt
     /// around the text, or 7 by 1 pt `isCompact`.
     func chip(_ ink: Color, on fill: Color, isCompact: Bool = false) -> some View {
