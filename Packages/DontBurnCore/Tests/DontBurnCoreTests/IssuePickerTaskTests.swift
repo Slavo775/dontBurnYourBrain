@@ -235,3 +235,85 @@ private func picker(
     #expect(all.first?.issueLink?.trackerAccount === desk.tasks.issues.jira)
     #expect(all.map(\.end) == [at(10), nil])
 }
+
+// MARK: - A typed reference (the owner's decision of 18 Dec)
+
+@MainActor
+@Test func `with no tracker a task's whole reference in any case lists the task first and selected, above the key`(
+) throws {
+    let desk = try TaskStartDesk()
+    let picker = picker(for: desk.dataPlatform)
+    for typed in ["GLX-101", "glx-101", "  Glx-101 "] {
+        picker.text = typed
+        #expect(lines(picker) == ["task Retry the nightly import", "use GLX-101", "new task"], "\(typed)")
+        #expect(picker.selectedRow == .issue(desk.retry.issue), "\(typed)")
+    }
+    // An address names no key, so the task stands alone.
+    picker.text = "https://example.com/tickets/42"
+    #expect(lines(picker) == ["task Write up the warehouse schema", "new task"])
+    // Part of a reference moves nothing ahead: the task stays under Tasks.
+    picker.text = "GLX-10"
+    #expect(lines(picker) == ["use GLX-10", "#tasks", "task Retry the nightly import", "new task"])
+}
+
+@MainActor
+@Test func `two open tasks with the typed reference both come first, by title, and a done one not at all`() throws {
+    let desk = try TaskStartDesk()
+    let alert = try desk.tasks.task("Alert on a failed import", reference: "glx-101", in: desk.dataPlatform)
+    let picker = picker(for: desk.dataPlatform)
+    picker.text = "GLX-101"
+    #expect(lines(picker) == [
+        "task Alert on a failed import", "task Retry the nightly import", "use GLX-101", "new task",
+    ])
+    #expect(picker.selectedRow == .issue(alert.issue))
+
+    // Set up the staging database, GLX-97, is done.
+    picker.text = "GLX-97"
+    #expect(lines(picker) == ["use GLX-97", "new task"])
+}
+
+@MainActor
+@Test func `a title that holds the typed key does not move ahead of the typed key`() throws {
+    let desk = try TaskStartDesk()
+    try desk.tasks.task("Fix GLX-200 retries", in: desk.dataPlatform)
+    let picker = picker(for: desk.dataPlatform)
+    picker.text = "GLX-200"
+    #expect(lines(picker) == ["use GLX-200", "#tasks", "task Fix GLX-200 retries", "new task"])
+    guard case .use? = picker.selectedRow else {
+        Testing.Issue.record("the typed key is not selected")
+        return
+    }
+}
+
+@MainActor
+@Test func `with a tracker account the typed key stays first and the task under Tasks, as the bar puts Jira first`(
+) async throws {
+    let desk = try TaskStartDesk()
+    try desk.tasks.task("Mirror the checkout loop", reference: "ACM-412", in: desk.webShop)
+    let picker = picker(for: desk.webShop, tracker: SampleIssueTracker())
+    await picker.loadAssigned()
+    picker.text = "acm-412"
+    await picker.search()
+
+    #expect(lines(picker) == ["use ACM-412", "#tasks", "task Mirror the checkout loop", "new task"])
+    guard case let .use(issue)? = picker.selectedRow else {
+        Testing.Issue.record("the typed key is not selected")
+        return
+    }
+    #expect(issue.key == "ACM-412")
+}
+
+@MainActor
+@Test func `the current task's reference typed lists that task first, and nothing typed is as before`() throws {
+    let desk = try TaskStartDesk()
+    let picker = picker(for: desk.dataPlatform, current: desk.retry.issue)
+    #expect(lines(picker) == [
+        "#current", "take \(desk.retry.id.uuidString) off",
+        "#tasks", "task Tidy the import dashboards", "task Write up the warehouse schema",
+        "new task",
+    ])
+
+    picker.text = "GLX-101"
+    #expect(lines(picker) == ["task Retry the nightly import", "use GLX-101", "new task"])
+    #expect(picker.selectedRow == .issue(desk.retry.issue))
+}
