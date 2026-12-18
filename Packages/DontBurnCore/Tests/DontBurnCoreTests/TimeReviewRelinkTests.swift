@@ -297,3 +297,43 @@ private func changeLines(_ desk: ReviewDesk) throws -> [String] {
     #expect(try desk.row("ACM-412", now: now).comment == "The first day")
     #expect(try desk.row("ACM-415", now: now).comment.isEmpty)
 }
+
+// MARK: - The picker that changes a row's issue
+
+// Card #221: it lists the project's recent tracker issues and keys typed by
+// hand, never an own task, since Time review never shows one and a pick
+// there would move the row's time out of it.
+
+@Test func `a row's picker lists the recent Jira and typed issues in order, and no own task`() throws {
+    let desk = try ReviewDesk()
+    let footer = try #require(desk.ownTasks("Update the footer links", in: desk.webShop).first)
+    try desk.entry(0, 10, on: issue412)
+    try desk.entry(10, 20, on: typed413)
+    try desk.entry(20, 30, on: footer.issue)
+    try desk.entry(30, 40, on: issue415)
+    // The project's own list names the task, as the entry form's picker shows it.
+    #expect(desk.webShop.recentIssues().map(\.key) == ["ACM-415", footer.issue.key, "ACM-413", "ACM-412"])
+
+    let review = try desk.review()
+
+    #expect(reviewLines(review) == [
+        "Web shop ACM-412 10/0 → 15", "Web shop ACM-413 10/0 → 15", "Web shop ACM-415 10/0 → 15",
+    ])
+    for row in review.rows {
+        #expect(row.recentIssues.map(\.key) == ["ACM-415", "ACM-413", "ACM-412"])
+    }
+}
+
+@Test func `in a project without own tasks, a row's picker lists the project's recent issues as before`() throws {
+    let desk = try ReviewDesk()
+    try desk.entry(0, 10, on: issue412)
+    try desk.entry(10, 20, on: typed413)
+    try desk.entry(20, 30, on: issue415)
+    try desk.entry(30, 40, on: issue412)
+
+    let row = try desk.row("ACM-415")
+
+    #expect(!desk.webShop.usesOwnTasks)
+    #expect(row.recentIssues == desk.webShop.recentIssues())
+    #expect(row.recentIssues.map(\.key) == ["ACM-412", "ACM-415", "ACM-413"])
+}
