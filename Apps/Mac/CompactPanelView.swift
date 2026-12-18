@@ -65,7 +65,7 @@ struct TimerPart: View {
             if section == .middle {
                 IssuePickerView(
                     picker: picker, close: navigation.closeIssuePicker, take: navigation.takeIssueRow,
-                    isForSession: false, intro: navigation.issueIntro,
+                    isForSession: false, intro: navigation.issueIntro, project: picker.taskProject,
                 )
                 // The list scrolls inside a fixed height, so the panel does not grow with it, and less under the cap.
                 .frame(minHeight: 0, idealHeight: 360, maxHeight: 360)
@@ -137,7 +137,7 @@ private struct RunningBlock: View {
                     // There while a block runs, unless its project's time is not tracked and it
                     // names no issue. The header's height keeps the actions below in place either way.
                     if panel.showsIssue {
-                        BlockIssueLine(issue: panel.issue) {
+                        BlockIssueLine(words: panel.issueWords) {
                             navigation.openBlockIssuePicker(countdown: countdown, sessions: sessions)
                         }
                     }

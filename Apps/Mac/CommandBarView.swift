@@ -99,6 +99,8 @@ private struct ResultRow: View {
                     Text(detail)
                         .font(.system(size: 12))
                         .foregroundStyle(Color.muted)
+                        // A task's title can be long, and the row stays 54 pt. A reason stays whole.
+                        .lineLimit(reason == nil ? 1 : nil)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -147,7 +149,8 @@ private struct ResultRow: View {
     }
 
     /// The small line: why the row cannot be taken, otherwise the key of the
-    /// issue it starts on, and when a planned block is, or `nil` for none.
+    /// issue it starts on, an own task by its reference, else its title, and
+    /// when a planned block is, or `nil` for none.
     private var detail: String? {
         if let reason {
             return reason
@@ -159,8 +162,11 @@ private struct ResultRow: View {
         if case let .startPlanned(block) = result.action {
             return plannedWhen(block, at: now)
         }
-        guard case let .start(_, _, .key(key, _)?) = result.action else { return nil }
-        return key
+        switch result.action {
+        case let .start(_, _, .key(key, _)?): return key
+        case let .start(_, _, .task(task)?): return task.issue.words(in: task.project).name
+        default: return nil
+        }
     }
 
     private var symbol: String {
@@ -315,6 +321,10 @@ private func previewModel(_ text: String) -> CommandBarModel {
 
 #Preview("A refused key") {
     CommandBarView(model: previewModel("ac 2h ACMAPP-3")) { _ in }
+}
+
+#Preview("A task") {
+    CommandBarView(model: previewModel("glo import")) { _ in }
 }
 
 #Preview("No match") {

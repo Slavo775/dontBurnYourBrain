@@ -45,6 +45,9 @@ public final class IssuePicker {
         case assigned
         /// What the tracker finds for the typed text.
         case found
+        /// The open own tasks of ``IssuePicker/taskProject`` whose title or
+        /// reference holds the typed text, see ``OwnTaskList/matches(_:search:)``.
+        case tasks
     }
 
     /// One line of the list.
@@ -69,12 +72,15 @@ public final class IssuePicker {
         case noMatch
         /// Nothing is typed, and there is no issue at all to choose.
         case noIssues
+        /// Opens the New task page, see ``IssuePicker/choose(_:)``. The last
+        /// line while the picker has a ``IssuePicker/taskProject``.
+        case newTask
 
         /// Whether the line does something when it is taken, so the arrow
         /// keys stop on it. Headings and status lines do nothing.
         public var isChoosable: Bool {
             switch self {
-            case .open, .takeOff, .use, .issue: true
+            case .open, .takeOff, .use, .issue, .newTask: true
             case .heading, .loading, .failed, .noMatch, .noIssues: false
             }
         }
@@ -113,6 +119,14 @@ public final class IssuePicker {
     /// current issue's actions, and typed text changes nothing, as for a
     /// project whose time is not tracked, see ``Issue/isOffered(for:)``.
     public let offersIssues: Bool
+    /// The project whose open own tasks it lists, in their own part after
+    /// the tracker's, and which "New task…" adds a task to. `nil` when it
+    /// lists no task: for a project that does not use own tasks, and when it
+    /// offers no issues.
+    public let taskProject: Project?
+    /// The New task page, which shows in place of the list while it is not
+    /// `nil`, see ``choose(_:)``.
+    public var newTask: NewTask?
 
     /// The typed text. A change selects the first line again.
     public var text = "" {
@@ -131,25 +145,32 @@ public final class IssuePicker {
     /// The line chosen with the arrow keys, or `nil` for the first.
     private var selected: Row?
 
+    /// The open own tasks of ``taskProject``, by title.
+    let tasks: [OwnTask]
     @ObservationIgnored private let clock: any Clock<Duration>
     @ObservationIgnored private let searchPause: Duration
 
     /// A picker for `title`, with the `current` issue, the `earlier` ones and
     /// the project's `tracker`, which waits `searchPause` on `clock` before
     /// it asks the tracker about typed text. Unless it `offersIssues`, it
-    /// keeps neither the earlier issues nor the tracker.
+    /// keeps neither the earlier issues nor the tracker. It lists the open
+    /// own tasks of `taskProject` while that project uses own tasks, see
+    /// ``Project/openTasks``, and it offers issues.
     ///
     /// A tracker whose adapter could not be made shows its error where the
     /// issues assigned to the user would be.
     public init(
         title: String, current: Issue?, earlier: [Issue], tracker: Tracker?, clock: any Clock<Duration>,
         searchPause: Duration = defaultSearchPause, offersIssues: Bool = true,
+        taskProject: Project? = nil,
     ) {
         self.title = title
         self.current = current
         self.earlier = offersIssues ? earlier : []
         self.tracker = offersIssues ? tracker : nil
         self.offersIssues = offersIssues
+        self.taskProject = offersIssues && taskProject?.usesOwnTasks == true ? taskProject : nil
+        tasks = self.taskProject?.openTasks ?? []
         self.clock = clock
         self.searchPause = searchPause
         if case let .failure(error)? = self.tracker?.adapter {
@@ -165,8 +186,9 @@ public final class IssuePicker {
     /// The lines for the typed text, in order.
     public var rows: [Row] {
         let typed = offersIssues ? typedText : ""
-        var rows: [Row] = []
-        var shown: Set<String> = current.map { [$0.key] } ?? []
+        let referenced = referencedTasks(typed)
+        var rows: [Row] = referenced.map(Row.issue)
+        var shown = Set(referenced.map(\.key) + (current.map { [$0.key] } ?? []))
         func add(_ section: Section, _ issues: [Issue]) {
             let isMatched = section == .found && !hasTypedKeys
             let left = issues.filter { issue in
@@ -200,8 +222,15 @@ public final class IssuePicker {
         if !typed.isEmpty, canFind(typed) {
             add(.found, found)
         }
+        let tasks = tasks.filter { OwnTaskList.matches($0, search: typed) && shown.insert($0.issue.key).inserted }
+        if !tasks.isEmpty {
+            rows += [.heading(.tasks)] + tasks.map { .issue($0.issue) }
+        }
         if rows.isEmpty {
             rows.append(typed.isEmpty ? .noIssues : .noMatch)
+        }
+        if taskProject != nil {
+            rows.append(.newTask)
         }
         return rows
     }
@@ -215,7 +244,7 @@ public final class IssuePicker {
         case .found: if case let .failed(error)? = found {
                 return error
             }
-        case .current, .earlier: break
+        case .current, .earlier, .tasks: break
         }
         return nil
     }

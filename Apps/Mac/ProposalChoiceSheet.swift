@@ -216,7 +216,7 @@ struct ProposalChoiceSheet: View {
         case let .use(issue), let .issue(issue):
             picking = nil
             accept { try proposal.accept(onto: issue.key, in: context) }
-        case .open, .takeOff, .heading, .loading, .failed, .noMatch, .noIssues:
+        case .open, .takeOff, .heading, .loading, .failed, .noMatch, .noIssues, .newTask:
             break
         }
     }

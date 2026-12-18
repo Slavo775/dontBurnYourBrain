@@ -58,6 +58,9 @@ public struct CompactPanel: Equatable, Sendable {
     /// The running block's issue, or `nil` when it names none and on a break
     /// with no block.
     public let issue: Issue?
+    /// How the running block's issue reads, see ``Issue/words(in:)``: an
+    /// own task by its reference and title, never its identifier.
+    public let issueWords: IssueWords?
     /// Whether the running block may be given an issue: not when its project's
     /// time is not tracked, see ``Issue/isOffered(for:)``, nor on a break with no block.
     public let offersIssue: Bool
@@ -90,6 +93,7 @@ public struct CompactPanel: Equatable, Sendable {
         gaps = status.plannedEnd.flatMap { rhythm?.breakFractions(of: block, plannedEnd: $0) } ?? []
         trackedToday = MenuBarLabel.hoursAndMinutes(tracked)
         issue = block.issueLink?.issue
+        issueWords = issue?.words(in: block.project)
         offersIssue = Issue.isOffered(for: block.project)
         showsIssue = Issue.isShown(issue, for: block.project)
         note = ""
@@ -111,6 +115,7 @@ public struct CompactPanel: Equatable, Sendable {
         dueBreakMinutes = nil
         trackedToday = MenuBarLabel.hoursAndMinutes(tracked)
         issue = nil
+        issueWords = nil
         offersIssue = false
         showsIssue = false
         note = idleBreak.note
