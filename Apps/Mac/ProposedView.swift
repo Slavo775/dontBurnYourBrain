@@ -70,10 +70,14 @@ struct ProposedView: View {
     @State private var savedAt = Date.now
     /// The proposal under a summary whose Accept asks where the time goes, or `nil`.
     @State private var choosing: ProposedTime.Proposal?
+    /// Whether the rows are narrower than ``ProposalColumns/wideFrom``, so each takes two lines.
+    @State private var isNarrow = false
 
     var body: some View {
         let saved = savedAt
         content(now: fixedTime ?? .now, savedAt: saved)
+            // Keeps the smallest window at 601 pt with the 210 pt sidebar, as Today and History do.
+            .frame(minWidth: 391)
             .navigationTitle("Proposed")
             .navigationSubtitle("The last \(AgentTimeLog.keepingDays) days")
             .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
@@ -128,7 +132,7 @@ struct ProposedView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if !agentDays.isEmpty {
-                            ProposalColumns.header
+                            ProposalColumns.header(isNarrow: isNarrow)
                         }
                         ForEach(Set(agentDays.map(\.day) + offered.map(\.day)).sorted(by: >), id: \.self) { day in
                             Text(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
@@ -139,9 +143,12 @@ struct ProposedView: View {
                                 agentRows(agents)
                             }
                             if let meetings = offered.first(where: { $0.day == day }) {
-                                meetingRows(meetings)
+                                meetingRows(meetings, isNarrow: isNarrow)
                             }
                         }
+                    }
+                    .onGeometryChange(for: Bool.self) { $0.size.width < ProposalColumns.wideFrom } action: {
+                        isNarrow = $0
                     }
                     .padding(.horizontal, 28)
                     .padding(.top, 24)
@@ -163,6 +170,7 @@ struct ProposedView: View {
                     proposal: proposal,
                     title: titles?.title(of: proposal) ?? proposal.issueTitle,
                     workspace: project.workspace,
+                    isNarrow: isNarrow,
                     accept: {
                         switch proposal.acceptStep {
                         case .store: accept(proposal)
@@ -212,22 +220,46 @@ struct ProposedView: View {
 /// a block's time on the issue, and the buttons. The numbers are narrow, so
 /// the task keeps room for its title in the window's first size. A meeting's
 /// row shares them: its title in the task's, its issue across the numbers'.
+///
+/// Narrower than ``wideFrom``, a row takes two lines: the name with the
+/// buttons at the end of its line, then the numbers, or a meeting's issue,
+/// at the end of the row, under the header's labels, in the Tasks list's
+/// columns.
 enum ProposalColumns {
-    static let time: CGFloat = 52
     static let actions: CGFloat = 140
-    /// The four numbers' columns with the space between them.
-    static let numbers: CGFloat = 4 * time + 3 * ReviewColumns.spacing
     /// What a meeting's title keeps in a narrow window, where its issue is cut first.
     static let meetingTitle: CGFloat = 120
+    /// The rows' width from which every column fits on one line beside a
+    /// task of ``meetingTitle``: 548 pt, a window of 814 pt with the sidebar.
+    static let wideFrom: CGFloat = meetingTitle + numbers(isNarrow: false) + actions + 2 * ReviewColumns.spacing
 
-    static var header: some View {
-        HStack(alignment: .lastTextBaseline, spacing: ReviewColumns.spacing) {
+    /// A number's column: 52 pt, or the Tasks list's 44 pt on a narrow row's own line.
+    static func time(isNarrow: Bool) -> CGFloat {
+        isNarrow ? TaskColumns.time : 52
+    }
+
+    /// The space between the numbers: Time review's 16 pt, or the Tasks list's 12 pt in a narrow row.
+    static func spacing(isNarrow: Bool) -> CGFloat {
+        isNarrow ? TaskColumns.spacing : ReviewColumns.spacing
+    }
+
+    /// The four numbers' columns with the space between them.
+    static func numbers(isNarrow: Bool) -> CGFloat {
+        4 * time(isNarrow: isNarrow) + 3 * spacing(isNarrow: isNarrow)
+    }
+
+    static func header(isNarrow: Bool) -> some View {
+        let time = time(isNarrow: isNarrow)
+        return HStack(alignment: .lastTextBaseline, spacing: spacing(isNarrow: isNarrow)) {
             Text("Task").frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             Text("Agent").frame(width: time, alignment: .trailing)
             Text("You").frame(width: time, alignment: .trailing)
             Text("To log").frame(width: time, alignment: .trailing)
             Text("Block").frame(width: time, alignment: .trailing)
-            Color.clear.frame(width: actions, height: 1)
+            // A narrow row's numbers end where the row ends, under these labels.
+            if !isNarrow {
+                Color.clear.frame(width: actions, height: 1)
+            }
         }
         .lineLimit(2)
         .fixedSize(horizontal: false, vertical: true)
