@@ -217,14 +217,14 @@ struct TimeReviewView: View {
     }
 
     /// Opens the issue picker for `row`, with its project's tracker and the
-    /// issues the project's entries named lately.
+    /// row's recent issues, which leave out own tasks.
     private func openPicker(for row: TimeReview.Row) {
         let project = row.project
         let tracker = project.trackerAccount.flatMap { account in
             trackers?.pickerTracker(for: account, scope: project.trackerScope, in: context)
         }
         picking = Picking(row: row, picker: IssuePicker(
-            title: project.name.shownName, current: row.issue, earlier: project.recentIssues(), tracker: tracker,
+            title: project.name.shownName, current: row.issue, earlier: row.recentIssues, tracker: tracker,
             clock: ContinuousClock(),
         ))
     }
