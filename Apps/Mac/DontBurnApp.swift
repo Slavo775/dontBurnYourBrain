@@ -244,8 +244,8 @@ struct DontBurnApp: App {
 
     /// The sample set in memory with `-DontBurnSampleData YES`, seeded at
     /// `now` with weeks of history before it, a day for the time review
-    /// with what was sent of it, and own tasks on two projects,
-    /// otherwise the store on disk in the folder named after the bundle
+    /// with what was sent of it, and own tasks on two projects, one with
+    /// time by the timer, by hand and from AI, otherwise the store on disk in the folder named after the bundle
     /// identifier, with the presets the app comes with, added once.
     ///
     /// With the sample set, `-DontBurnSampleWorkspaces <count>` adds workspaces
@@ -265,6 +265,7 @@ struct DontBurnApp: App {
                 try SampleData.seedReview(into: container.mainContext, now: now, calendar: .current)
                 try SampleData.seedWorklogs(into: container.mainContext, now: now, calendar: .current)
                 try SampleData.seedOwnTasks(into: container.mainContext)
+                try SampleData.seedTaskSources(into: container.mainContext, now: now, calendar: .current)
                 if let count = launchArgument("DontBurnSampleWorkspaces").flatMap(SampleWorkspaces.count(from:)) {
                     try SampleWorkspaces.seed(upTo: count, into: container.mainContext)
                 }

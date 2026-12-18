@@ -93,50 +93,57 @@ struct HistoryView: View {
     private func export() {
         let calendar = Calendar.current
         let interval = shownInterval
-        let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "export")
         let text: String
         do {
             let entries = try EntryExport.entries(startingIn: interval, in: context, now: fixedTime ?? .now)
             text = EntryExport.csv(entries, timeZone: calendar.timeZone)
         } catch {
-            log.error("Could not read the entries to export: \(error.localizedDescription)")
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "export")
+                .error("Could not read the entries to export: \(error.localizedDescription)")
             exportFailed = true
             return
         }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.commaSeparatedText]
-        panel.nameFieldStringValue = Self.fileName(for: interval, calendar: calendar)
-        panel.directoryURL = Self.exportFolder
-        let save = { (response: NSApplication.ModalResponse) in
-            guard response == .OK, let url = panel.url else { return }
-            do {
-                try text.write(to: url, atomically: true, encoding: .utf8)
-            } catch {
-                log.error("Could not write the export: \(error.localizedDescription)")
-                exportFailed = true
-            }
-        }
-        // A sheet on the window, so the panel stays with it and never opens behind
-        // another app. Without a key window, as when the press came from an
-        // accessibility client, the panel stands on its own.
-        if let window = NSApp.keyWindow {
-            panel.beginSheetModal(for: window, completionHandler: save)
-        } else {
-            panel.begin(completionHandler: save)
+        saveCSV(text, named: Self.fileName(for: interval, calendar: calendar)) {
+            exportFailed = true
         }
     }
 
     /// `2026-01-12–2026-01-18.csv`.
-    private static func fileName(for interval: DateInterval, calendar: Calendar) -> String {
+    static func fileName(for interval: DateInterval, calendar: Calendar) -> String {
         let format = Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day()
         return "\(interval.start.formatted(format))–\(interval.end.addingTimeInterval(-1).formatted(format)).csv"
     }
+}
 
-    /// The folder the save panel opens in with `-DontBurnExportFolder <path>`,
-    /// for checks that keep their files in a temporary folder, or `nil` for
-    /// the panel's own choice. Only an absolute path to an existing folder.
-    private static var exportFolder: URL? {
-        DontBurnApp.launchFolder("DontBurnExportFolder")
+/// Asks where to save `text`, a CSV file, starting on the file name `name`,
+/// then writes it there once as UTF-8, or calls `failed` when it could not.
+///
+/// The panel opens in the folder of `-DontBurnExportFolder <path>`, for
+/// checks that keep their files in a temporary folder, otherwise where the
+/// panel chooses. Only an absolute path to an existing folder.
+@MainActor
+func saveCSV(_ text: String, named name: String, failed: @escaping @MainActor () -> Void) {
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [.commaSeparatedText]
+    panel.nameFieldStringValue = name
+    panel.directoryURL = DontBurnApp.launchFolder("DontBurnExportFolder")
+    let save = { (response: NSApplication.ModalResponse) in
+        guard response == .OK, let url = panel.url else { return }
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "export")
+                .error("Could not write the export: \(error.localizedDescription)")
+            failed()
+        }
+    }
+    // A sheet on the window, so the panel stays with it and never opens behind
+    // another app. Without a key window, as when the press came from an
+    // accessibility client, the panel stands on its own.
+    if let window = NSApp.keyWindow {
+        panel.beginSheetModal(for: window, completionHandler: save)
+    } else {
+        panel.begin(completionHandler: save)
     }
 }
 

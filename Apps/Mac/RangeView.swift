@@ -194,14 +194,15 @@ struct RangeTable: View {
 }
 
 /// One row per issue, indented by `indent`: its key and its title, muted,
-/// as ``DontBurnCore/Issue/words(in:)`` reads them.
+/// as ``DontBurnCore/Issue/words(in:)`` reads them, and the muted word "own"
+/// for an own task, which stays in the app.
 private struct IssueLines: View {
     let issues: [RangeTotals.IssueTotal]
     let indent: CGFloat
 
     var body: some View {
         ForEach(issues) { issue in
-            TallyLine(time: issue.time, name: name(of: issue.words)) {
+            TallyLine(time: issue.time, name: name(of: issue)) {
                 HStack(spacing: 6) {
                     if let key = issue.words.key {
                         Text(verbatim: key)
@@ -212,6 +213,11 @@ private struct IssueLines: View {
                         // An own task with no reference reads by its title alone, in ink.
                         .foregroundStyle(issue.words.key == nil ? Color.ink : Color.muted)
                         .truncationMode(.tail)
+                    if issue.isOwnTask {
+                        Text("own")
+                            .foregroundStyle(Color.muted)
+                            .fixedSize()
+                    }
                 }
                 .lineLimit(1)
                 .padding(.leading, indent)
@@ -220,10 +226,15 @@ private struct IssueLines: View {
         }
     }
 
-    /// `Issue ACM-412, Checkout redirect loops`, or `Issue Fix the footer`
-    /// for an own task with no reference, for VoiceOver.
-    private func name(of words: IssueWords) -> String {
-        guard let key = words.key else { return String(localized: "Issue \(words.title)") }
+    /// `Issue ACM-412, Checkout redirect loops`, `Own task GLX-101, Retry
+    /// the nightly import`, or `Own task Fix the footer` for an own task
+    /// with no reference, for VoiceOver.
+    private func name(of issue: RangeTotals.IssueTotal) -> String {
+        let words = issue.words
+        guard let key = words.key else { return String(localized: "Own task \(words.title)") }
+        if issue.isOwnTask {
+            return String(localized: "Own task \(key), \(words.title)")
+        }
         return words.title.isEmpty
             ? String(localized: "Issue \(key)")
             : String(localized: "Issue \(key), \(words.title)")

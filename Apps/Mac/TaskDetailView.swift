@@ -6,8 +6,10 @@ import SwiftUI
 
 /// A task's detail, in place of the Tasks list, with "Tasks" above it to go
 /// back, also with ⌘[: its reference, which opens in the browser on a click
-/// when it is an `https` address, its note, its actions, and every entry
-/// linked to it, newest first, see ``DontBurnCore/OwnTaskIntervals``.
+/// when it is an `https` address, its note, its actions, its time in all,
+/// this week, today and by day or by week, see ``TaskTimeSummary``, and every
+/// entry linked to it and its AI time, newest first, see
+/// ``DontBurnCore/OwnTaskIntervals``. AI time is read only.
 ///
 /// ↑ and ↓ choose an entry, Return, Space or a click opens its sheet, Delete asks
 /// to delete it, and ⌘N adds one, through the entry sheet for a task, see
@@ -25,6 +27,8 @@ struct TaskDetailView: View {
     let back: () -> Void
 
     @State private var chosen: DayLog.Item.ID?
+    /// Whether its time shows by week rather than by day.
+    @State private var byWeek = false
     @State private var form: EntryForm.Mode?
     @State private var splitting: TimeEntry?
     @State private var deleting: TimeEntry?
@@ -41,7 +45,7 @@ struct TaskDetailView: View {
             TaskHeader(task: task, actions: actions, takesIntervals: intervals?.takesIntervals)
             Group {
                 if let intervals {
-                    if intervals.items.isEmpty {
+                    if intervals.rows.isEmpty {
                         ContentUnavailableView(
                             "No time on this task yet", systemImage: "clock",
                             description: intervals.takesIntervals ? Text("Press ⌘N to add an interval.") : nil,
@@ -138,29 +142,37 @@ struct TaskDetailView: View {
         }
     }
 
-    /// The entries, newest first, under their column header, drawn as the
-    /// Tasks list's rows.
+    /// The task's time, then its entries and AI time, newest first, under
+    /// their column header, drawn as the Tasks list's rows.
     private func rows(_ intervals: OwnTaskIntervals) -> some View {
         List(selection: $chosen) {
+            TaskTimeSummary(summary: intervals.summary, byWeek: $byWeek)
             IntervalColumns.header
                 .taskListRow()
                 .selectionDisabled()
-            ForEach(intervals.items) { item in
-                Button {
-                    press(.open, on: item.id, in: intervals)
-                } label: {
-                    IntervalRow(item: item)
-                        .contentShape(Rectangle())
+            ForEach(intervals.rows) { row in
+                Group {
+                    switch row {
+                    case let .entry(item):
+                        Button {
+                            press(.open, on: item.id, in: intervals)
+                        } label: {
+                            IntervalRow(item: item)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(IntervalRow.spokenLabel(item))
+                        .accessibilityActions { entryButtons(item.entry) }
+                        .contextMenu { entryButtons(item.entry) }
+                    case let .accepted(accepted):
+                        AcceptedRow(accepted: accepted)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(IntervalRow.spokenLabel(item))
-                .accessibilityActions { entryButtons(item.entry) }
-                .contextMenu { entryButtons(item.entry) }
                 .overlay(alignment: .top) {
                     Color.line.frame(height: 1)
                 }
                 .taskListRow()
-                .tag(item.id)
+                .tag(row.id)
             }
         }
         .listStyle(.plain)

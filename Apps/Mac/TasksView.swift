@@ -14,6 +14,9 @@ import SwiftUI
 /// Delete… in its context menu and as VoiceOver's actions. Deleting asks
 /// first, naming the task's time, which stays its project's. The page reads
 /// the store again after each save, not every second.
+///
+/// While a project it lists has a task, a switch offers Report mode in
+/// place of the list, see ``TaskReportView``, which opens on this week.
 struct TasksView: View {
     let context: ModelContext
     let fixedTime: Date?
@@ -22,6 +25,11 @@ struct TasksView: View {
     @State private var filter = OwnTaskList.Filter.open
     @State private var search = ""
     @State private var chosen: OwnTaskList.Row.ID?
+    @State private var mode = TasksPageMode.list
+    /// The report's days, or `nil` for this week until he picks others.
+    @State private var period: ReportPeriod?
+    @State private var workspaceID: UUID?
+    @State private var projectID: UUID?
     /// The task whose detail shows in place of the list, or `nil`.
     @State private var opened: OwnTask?
     /// The open sheet of a new task or of a task's fields, or `nil`.
@@ -36,13 +44,22 @@ struct TasksView: View {
 
     var body: some View {
         let saved = savedAt
-        let list = list(at: fixedTime ?? max(.now, saved))
+        let now = fixedTime ?? max(.now, saved)
+        let list = list(at: now)
         Group {
             if let opened, !opened.isDeleted {
                 TaskDetailView(
                     task: opened, context: context, fixedTime: fixedTime, onChange: onChange,
                     actions: actions(in: list), back: { self.opened = nil },
                 )
+            } else if mode == .report, list?.offersReport == true {
+                VStack(spacing: 0) {
+                    TasksModeSwitch(mode: $mode)
+                    TaskReportView(
+                        context: context, now: now, period: $period, filter: $filter, workspaceID: $workspaceID,
+                        projectID: $projectID, chosen: $chosen, open: open,
+                    )
+                }
             } else {
                 page(list)
             }
@@ -87,6 +104,9 @@ struct TasksView: View {
     /// The filter, the search and the list, or a line where it has no row.
     private func page(_ list: OwnTaskList?) -> some View {
         VStack(spacing: 0) {
+            if list?.offersReport == true {
+                TasksModeSwitch(mode: $mode)
+            }
             filterBar
             Group {
                 if let list {
@@ -213,8 +233,7 @@ struct TasksView: View {
         guard let action = list.action(intent, on: id) else { return false }
         switch action {
         case let .open(task):
-            chosen = task.id
-            opened = task
+            open(task)
         case let .delete(task):
             chosen = task.id
             askToDelete(task)
@@ -222,6 +241,12 @@ struct TasksView: View {
             form = .new(startingIn: project, among: list.projects)
         }
         return true
+    }
+
+    /// Opens `task`'s detail, choosing its row, from the list and from the report.
+    private func open(_ task: OwnTask) {
+        chosen = task.id
+        opened = task
     }
 
     /// Edit…, Done or Reopen, and Delete… for a task, in the list and in its detail.

@@ -289,6 +289,16 @@
         }
       }
     },
+    "%@, AI, from %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, AI, from %2$@, %3$@"
+          }
+        }
+      }
+    },
     "%@, Dev build" : {
 
     },
@@ -432,6 +442,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@, this week %2$@, total %3$@, last worked %4$@"
+          }
+        }
+      }
+    },
+    "%@, tracked %@, AI %@, total %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, tracked %2$@, AI %3$@, total %4$@"
           }
         }
       }
@@ -856,6 +876,9 @@
     "A workspace is one area of work, such as one client." : {
 
     },
+    "AI" : {
+
+    },
     "API key" : {
 
     },
@@ -1005,6 +1028,12 @@
 
     },
     "All %lld" : {
+
+    },
+    "All projects" : {
+
+    },
+    "All workspaces" : {
 
     },
     "Allow" : {
@@ -1186,6 +1215,12 @@
     "Brings the window forward" : {
 
     },
+    "By day" : {
+
+    },
+    "By week" : {
+
+    },
     "Calendars" : {
 
     },
@@ -1341,6 +1376,9 @@
 
     },
     "Current issue" : {
+
+    },
+    "Custom" : {
 
     },
     "Custom block" : {
@@ -1512,6 +1550,9 @@
 
     },
     "Free until %@" : {
+
+    },
+    "From" : {
 
     },
     "From %@ to %@" : {
@@ -1820,6 +1861,9 @@
     "New workspace" : {
 
     },
+    "Next" : {
+
+    },
     "Next day" : {
 
     },
@@ -1913,6 +1957,9 @@
 
     },
     "No tasks yet" : {
+
+    },
+    "No time on tasks" : {
 
     },
     "No time on this day went to a project whose tracker keeps time." : {
@@ -2134,6 +2181,19 @@
     "Own task" : {
 
     },
+    "Own task %@" : {
+
+    },
+    "Own task %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Own task %1$@, %2$@"
+          }
+        }
+      }
+    },
     "Own task · %@" : {
 
     },
@@ -2174,6 +2234,9 @@
 
     },
     "Paused the block" : {
+
+    },
+    "Period" : {
 
     },
     "Plan %@" : {
@@ -2258,6 +2321,9 @@
 
     },
     "Press ⌘N to add one." : {
+
+    },
+    "Previous" : {
 
     },
     "Previous day" : {
@@ -2369,6 +2435,9 @@
     "Reopen" : {
 
     },
+    "Report" : {
+
+    },
     "Restore" : {
 
     },
@@ -2403,6 +2472,9 @@
 
     },
     "Save" : {
+
+    },
+    "Save the shown intervals as a CSV file" : {
 
     },
     "Save this month's entries as a CSV file" : {
@@ -2796,6 +2868,9 @@
     "Tasks" : {
 
     },
+    "Tasks %@" : {
+
+    },
     "Teal" : {
 
     },
@@ -2960,6 +3035,9 @@
 
     },
     "The proposals could not be read" : {
+
+    },
+    "The report could not be read" : {
 
     },
     "The review could not be read" : {
@@ -3162,6 +3240,9 @@
     "Title" : {
 
     },
+    "To" : {
+
+    },
     "To %@" : {
 
     },
@@ -3343,6 +3424,9 @@
 
     },
     "Week" : {
+
+    },
+    "Week of %@" : {
 
     },
     "What is to be done" : {
@@ -3667,6 +3751,9 @@
 
     },
     "one of the project's tasks" : {
+
+    },
+    "own" : {
 
     },
     "paused" : {

@@ -45,6 +45,9 @@ public struct RangeTotals {
         /// entry with a title names it: an own task with its current
         /// reference and title, and every other issue by its key and title.
         public let words: IssueWords
+        /// Whether it is an own task, which stays in the app: History marks
+        /// it "own", where a tracker's issue is to send or logged.
+        public let isOwnTask: Bool
         /// Its counted time.
         public let time: Tally
 
@@ -155,7 +158,7 @@ public struct RangeTotals {
             if let link = item.entry.issueLink {
                 let projectKey = project?.persistentModelID
                 issues[key, default: [:]][projectKey, default: [:]][link.key, default: IssueTally()]
-                    .add(item, words: link.issue.words(in: project))
+                    .add(item, words: link.issue.words(in: project), isOwnTask: link.trackerKind == .ownTasks)
             }
         }
         let totals = workspaces.values
@@ -183,12 +186,15 @@ public struct RangeTotals {
 /// One issue's time and words while ``RangeTotals/tally(_:)`` adds it up.
 private struct IssueTally {
     var words: IssueWords?
+    var isOwnTask = false
     var time = Tally()
 
-    /// Adds `item`, whose entry names the issue as `words` read. Items come
-    /// earliest first, so the latest words with a title stay.
-    mutating func add(_ item: DayLog.Item, words: IssueWords) {
+    /// Adds `item`, whose entry names the issue as `words` read, an own task
+    /// when `isOwnTask`. Items come earliest first, so the latest words with
+    /// a title stay.
+    mutating func add(_ item: DayLog.Item, words: IssueWords, isOwnTask: Bool) {
         time.add(item)
+        self.isOwnTask = self.isOwnTask || isOwnTask
         if self.words == nil || !words.title.isEmpty {
             self.words = words
         }
@@ -200,7 +206,9 @@ private struct IssueTally {
         (tallies ?? [:])
             .map { key, tally in
                 let words = tally.words ?? IssueWords(key: key, title: "")
-                return RangeTotals.IssueTotal(key: key, title: words.title, words: words, time: tally.time)
+                return RangeTotals.IssueTotal(
+                    key: key, title: words.title, words: words, isOwnTask: tally.isOwnTask, time: tally.time,
+                )
             }
             .sorted { ($0.words.key ?? $0.words.title).localizedStandardCompare($1.words.key ?? $1.words.title)
                 == .orderedAscending
