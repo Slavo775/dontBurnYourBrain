@@ -771,7 +771,7 @@ Built on card #133, in `Apps/Mac/TodayPlan.swift`, `PlanItems.swift`, `PlannedBl
   - The per-workspace rows can add up to more than "Planned" when the running block overlaps meetings, because "Planned" counts each moment once.
   - The chosen block's or break's outline shows only while the window is the key window. A chosen free stretch's selection always shows.
   - A free stretch's VoiceOver label reads "to 0:00" at midnight. Open.
-  - Card #178's ⌘Z, right-click menu and drag preview were not checked by an agent. Agents never bring the Dev app forward, so the Edit menu's Undo is not refreshed for them, there is no accessibility action that shows a menu, and agents never drag. The owner checks them by hand. The undo rule itself has 7 tests.
+  - Card #178's ⌘Z, right-click menu and drag preview were not checked by an agent at the time. Agents never bring the Dev app forward, so the Edit menu's Undo is not refreshed for them, and agents never drag. The owner checks those two by hand. Since card #198, an agent can open the right-click menu with `AXShowMenu`, as "Checking a screen" in [../../rules/testing.md](../../rules/testing.md) says. The undo rule itself has 7 tests.
   - `Apps/Mac/PlanInsert.swift` is not in a test target, so the text of the Add title and the refusal was checked by hand. The choice of effect is in the core and tested.
   - A 45-minute part shows one line without the "Outside Acme's hours" note. Its VoiceOver label still carries it.
   - The main window is never released, so `.onDisappear` may not fire when it closes. ⌘Z cannot reach a closed window, so nothing is undone out of sight.
