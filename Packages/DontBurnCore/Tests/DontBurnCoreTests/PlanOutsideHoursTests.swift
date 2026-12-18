@@ -38,3 +38,96 @@ import Testing
     try drawing.desk.add(drawing.desk.globex, monday(8), 45)
     #expect(try blockLines(drawing.day().plan.blocks) == ["Globex 8:00+45", "Acme 18:45+75"])
 }
+
+// MARK: - Whole minutes
+
+// Card #219: a block's start and end count as the minute they lie in, as
+// Today shows them, so seconds past the minute shown never mark a block
+// outside the hours, nor add a row of "Outside hours" to the summary. Read on
+// ``Desk``'s Monday with no meetings, planned at 8:00, with the day's hours
+// from 9:00 to 17:00, and Acme with its own from 7:00 to 12:00 where said.
+
+/// An hour from `start`.
+private func hourFrom(_ start: Date) -> DateInterval {
+    DateInterval(start: start, duration: 3600)
+}
+
+extension Desk {
+    /// Monday with no meetings, Acme with its own hours from 7:00 to 12:00.
+    func morningHours() throws -> PlanningDay {
+        acme.workingHours = clockHours(7, 12)
+        try context.save()
+        return try planningDay([])
+    }
+}
+
+@Test func `a block shown ending at the hours' end is inside them, though it ends seconds past it`() throws {
+    let desk = try Desk()
+    let day = try desk.morningHours()
+
+    #expect(!day.isOutsideHours(hourFrom(monday(11, 0, second: 23)), of: desk.acme))
+    #expect(day.outsideHours(hourFrom(monday(11, 0, second: 23)), of: desk.acme) == nil)
+    // The last second still shows 12:00.
+    #expect(!day.isOutsideHours(hourFrom(monday(11, 0, second: 59)), of: desk.acme))
+    // The form opens on the block as stored, and says nothing either.
+    let block = try desk.add(desk.acme, monday(11, 0, second: 23), 60)
+    #expect(try desk.planningDay([]).outsideHours(of: PlanDraft(block)) == nil)
+}
+
+@Test func `a block shown at the hours' start is inside them, and one shown a minute before is outside`() throws {
+    let desk = try Desk()
+    let day = try desk.morningHours()
+
+    // Shown 7:00.
+    #expect(!day.isOutsideHours(hourFrom(monday(7, 0, second: 40)), of: desk.acme))
+    // Shown 6:59: a start rounds down, never to the nearest minute.
+    #expect(day.isOutsideHours(hourFrom(monday(6, 59, second: 40)), of: desk.acme))
+    #expect(day.outsideHours(hourFrom(monday(6, 59, second: 40)), of: desk.acme)
+        == .ownHours(name: "Acme", stretch(monday(7), monday(12))))
+}
+
+@Test func `a block shown a minute past the hours' end, or before their start, is still outside them`() throws {
+    let desk = try Desk()
+    let day = try desk.morningHours()
+
+    #expect(day.isOutsideHours(hourFrom(monday(11, 1)), of: desk.acme))
+    #expect(day.isOutsideHours(hourFrom(monday(11, 1, second: 23)), of: desk.acme))
+    #expect(day.isOutsideHours(hourFrom(monday(6, 59)), of: desk.acme))
+    #expect(day.isOutsideHours(hourFrom(monday(6)), of: desk.acme))
+}
+
+@Test func `the day's hours apply in whole minutes to a workspace without its own`() throws {
+    let desk = try Desk()
+    let day = try desk.morningHours()
+
+    #expect(day.outsideHours(hourFrom(monday(16, 0, second: 23)), of: desk.personal) == nil)
+    #expect(day.outsideHours(hourFrom(monday(16, 1, second: 23)), of: desk.personal)
+        == .dayHours(stretch(monday(9), monday(17))))
+    #expect(day.outsideHours(hourFrom(monday(8, 59, second: 40)), of: desk.personal)
+        == .dayHours(stretch(monday(9), monday(17))))
+    #expect(day.outsideHours(hourFrom(monday(9, 0, second: 40)), of: nil) == nil)
+}
+
+@Test func `the summary counts no outside hours for a block shown ending at the working day's end`() throws {
+    let desk = try Desk()
+    try desk.add(desk.globex, monday(16, 0, second: 23), 60)
+
+    let summary = try desk.planningDay([]).summary()
+
+    #expect(summary.outsideHours == 0)
+    // The block's own time stays as stored.
+    #expect(summary.workspaces.map(\.planned) == [mins(60) - 23])
+}
+
+@Test func `the summary counts each minute shown outside the working day whole`() throws {
+    let desk = try Desk()
+    // Shown 16:01 to 17:01.
+    try desk.add(desk.globex, monday(16, 1, second: 23), 60)
+    let late = try desk.planningDay([]).summary()
+    #expect(late.outsideHours == mins(1))
+
+    // Shown 8:59 to 9:59.
+    try desk.add(desk.acme, monday(8, 59, second: 40), 60)
+    let both = try desk.planningDay([]).summary()
+    #expect(both.outsideHours == mins(2))
+}

@@ -180,10 +180,14 @@ public struct PlanningDay {
 
     /// Whether `interval`, a block of `workspace`, lies partly or wholly
     /// outside the working hours that apply to it on this day, see
-    /// ``hours(for:)``. Nothing refuses it for that: Today only says so.
+    /// ``hours(for:)``. Its start and end each count as the minute they lie
+    /// in, see ``Foundation/Date/startOfMinute``, as Today shows them, so a
+    /// block shown ending at the hours' end is inside them, and one shown
+    /// starting a minute before their start is outside. Nothing refuses it
+    /// for that: Today only says so.
     public func isOutsideHours(_ interval: DateInterval, of workspace: Workspace?) -> Bool {
         let hours = hours(for: workspace).interval(on: plan.day, in: plan.day.calendar)
-        return interval.start < hours.start || interval.end > hours.end
+        return interval.start.startOfMinute < hours.start || interval.end.startOfMinute > hours.end
     }
 
     /// What the form opens with for `item`: a block of the first workspace
