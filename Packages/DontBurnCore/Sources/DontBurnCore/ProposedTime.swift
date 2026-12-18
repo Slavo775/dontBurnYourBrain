@@ -19,7 +19,7 @@ import SwiftData
 /// dismissed does not come back, and nothing is logged until he sends it
 /// from the time review.
 public struct ProposedTime {
-    /// His own time per issue and day, in minutes, before he changes it.
+    /// His own time per proposal and day, in minutes, before he changes it.
     public static let defaultOwnMinutes = 15
     /// The own times the app accepts, in minutes.
     public static let ownMinutesRange = 0 ... 120

@@ -282,7 +282,7 @@ final class SessionMonitor {
 }
 
 /// Whether the window proposes the time the agents worked on, and his own
-/// time per issue and day on top, one value for every workspace.
+/// time per proposal and day on top, one value for every workspace.
 @MainActor
 @Observable
 final class ProposalSettings {
@@ -294,7 +294,7 @@ final class ProposalSettings {
         didSet { defaults?.set(isOn, forKey: Self.isOnKey) }
     }
 
-    /// His own time per issue and day, in minutes, within ``DontBurnCore/ProposedTime/ownMinutesRange``.
+    /// His own time per proposal and day, in minutes, within ``DontBurnCore/ProposedTime/ownMinutesRange``.
     var ownMinutes: Int {
         didSet { defaults?.set(ownMinutes, forKey: Self.ownMinutesKey) }
     }
