@@ -10,7 +10,8 @@ enum TasksPageMode {
     case report
 }
 
-/// The Tasks page's switch between the list and Report mode.
+/// The Tasks page's switch between the list and Report mode, at the top
+/// left of the page in both, so it never moves.
 struct TasksModeSwitch: View {
     @Binding var mode: TasksPageMode
 
@@ -28,99 +29,148 @@ struct TasksModeSwitch: View {
     }
 }
 
-/// The report's and the detail's columns: a name, then Tracked, AI and Total.
+/// The report's and the detail's columns, drawn as History's table: a
+/// name, then Tracked, AI and Total, so measured and AI time are told apart
+/// in words. The Tasks list's 44 pt columns rather than History's 64 pt, so
+/// the name keeps about 165 pt at the window's narrowest.
 enum ReportColumns {
-    static let time: CGFloat = 52
+    static let time = TaskColumns.time
+    static let spacing = TaskColumns.spacing
+    /// A task's line starts past its project's dot, as History's lines under a workspace.
+    static let indent: CGFloat = 14
 
-    /// The column names, with `name` over the first column.
+    /// The column names, with `name` over the first column, in History's caption.
     static func header(_ name: String) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: TaskColumns.spacing) {
+        HStack(alignment: .lastTextBaseline, spacing: spacing) {
             Text(verbatim: name).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             Text("Tracked").frame(width: time, alignment: .trailing)
             Text("AI").frame(width: time, alignment: .trailing)
             Text("Total").frame(width: time, alignment: .trailing)
         }
         .lineLimit(1)
-        .font(.callout.weight(.semibold))
+        .font(.caption.weight(.semibold))
         .foregroundStyle(Color.muted)
-        .padding(.bottom, 6)
-        .frame(minHeight: 30, alignment: .bottom)
+        .frame(minHeight: 22, alignment: .top)
         // Each row names its columns for VoiceOver.
         .accessibilityHidden(true)
     }
 }
 
-/// One line of time: a name, or a task as it reads, then Tracked, AI and
-/// Total, each named for VoiceOver, so AI time never tells itself by colour.
-struct ReportLine: View {
-    let name: String
-    /// The title under a task's reference, or `nil`.
-    var subtitle: String?
+/// One line of time, as History's table draws one: a name, then Tracked,
+/// AI and Total in tabular figures, a number that is nothing muted. VoiceOver
+/// reads the name with each number, so AI time never tells itself by colour.
+struct ReportLine<Name: View>: View {
     let time: TaskTally
-    var isBold = false
+    /// What VoiceOver reads: the name, then each number with its column's.
+    let spoken: Text
+    @ViewBuilder let name: Name
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: TaskColumns.spacing) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: name)
-                    .fontWeight(.semibold)
-                if let subtitle {
-                    Text(verbatim: subtitle)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.muted)
-                }
-            }
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            Group {
-                number(time.tracked)
-                number(time.fromAI)
-                number(time.total)
-                    .fontWeight(.semibold)
-            }
-            .monospacedDigit()
+        HStack(alignment: .firstTextBaseline, spacing: ReportColumns.spacing) {
+            name
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            number(time.tracked)
+            number(time.fromAI)
+            number(time.total)
         }
         .lineLimit(1)
-        .fontWeight(isBold ? .semibold : nil)
-        .padding(.vertical, 8)
-        .frame(minHeight: 40)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isStaticText)
-        .accessibilityLabel(spokenLabel)
-    }
-
-    /// A line for `task`, by its reference over its title, or its title alone.
-    init(task: OwnTask, time: TaskTally) {
-        let words = task.issue.words(in: task.project)
-        name = words.name
-        subtitle = words.key == nil ? nil : words.title
-        self.time = time
-    }
-
-    /// A line named `name`.
-    init(name: String, time: TaskTally, isBold: Bool = false) {
-        self.name = name
-        self.time = time
-        self.isBold = isBold
+        .accessibilityLabel(spoken)
     }
 
     /// `GLX-101, Retry the nightly import, tracked 4 hours, AI 45 minutes, total 4 hours, 45 minutes`.
-    private var spokenLabel: Text {
-        let named = [name, subtitle].compactMap(\.self).joined(separator: ", ")
+    static func spokenLabel(_ name: String, _ time: TaskTally) -> Text {
         let (tracked, fromAI, total) = (spokenTime(time.tracked), spokenTime(time.fromAI), spokenTime(time.total))
-        return Text("\(named), tracked \(tracked), AI \(fromAI), total \(total)")
+        return Text("\(name), tracked \(tracked), AI \(fromAI), total \(total)")
     }
 
     /// `1:30`, muted when it is nothing.
     private func number(_ seconds: TimeInterval) -> some View {
         Text(verbatim: MenuBarLabel.hoursAndMinutes(seconds))
+            .monospacedDigit()
             .foregroundStyle(seconds > 0 ? Color.ink : Color.muted)
             .frame(width: ReportColumns.time, alignment: .trailing)
     }
 }
 
-/// The top of a task's detail, as rows of its list: its time in all, this
-/// week and today, then by day or by week, newest first, each Tracked, AI
-/// and Total, see ``DontBurnCore/OwnTaskSummary``.
+extension ReportLine where Name == Text {
+    /// A line named `name`, in the row's own weight.
+    init(_ name: String, time: TaskTally) {
+        self.init(time: time, spoken: Self.spokenLabel(name, time)) { Text(verbatim: name) }
+    }
+}
+
+/// A project's line in the report, as History's workspace line: its
+/// workspace's dot and `Globex · Data platform`, in semibold.
+struct ReportProjectLine: View {
+    let project: Project
+    let time: TaskTally
+
+    var body: some View {
+        let name = "\(project.workspace?.name.shownName ?? "") · \(project.name.shownName)"
+        ReportLine(time: time, spoken: ReportLine<Text>.spokenLabel(name, time)) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(project.workspace?.color.color ?? .clear)
+                    .frame(width: 8, height: 8)
+                Text(verbatim: name)
+            }
+        }
+        .fontWeight(.semibold)
+        .frame(minHeight: 34)
+    }
+}
+
+/// A task's line in the report, under its project and past its dot: the
+/// task as the Tasks list reads it, its reference in semibold, cut in the
+/// middle when long, over its muted title, or its title alone. A done task
+/// is muted, with a check where the dot stands above.
+struct ReportTaskLine: View {
+    let task: OwnTask
+    let time: TaskTally
+
+    var body: some View {
+        let words = task.issue.words(in: task.project)
+        let isDone = task.state == .done
+        ReportLine(time: time, spoken: Self.spokenLabel(task, time)) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                // Always there, so every task starts past the dot.
+                Text(Image(systemName: "checkmark"))
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.muted)
+                    .opacity(isDone ? 1 : 0)
+                    .frame(width: ReportColumns.indent, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: words.name)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(isDone ? Color.muted : Color.ink)
+                        // A long reference, such as an address, keeps its end, which tells it apart.
+                        .truncationMode(words.key == nil ? .tail : .middle)
+                    if words.key != nil {
+                        Text(verbatim: words.title)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.muted)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 5)
+        .frame(minHeight: 26)
+    }
+
+    /// `GLX-101, Retry the nightly import, tracked …`, with "done" after the title for a done task.
+    static func spokenLabel(_ task: OwnTask, _ time: TaskTally) -> Text {
+        let name = [task.reference, task.title].compactMap(\.self).joined(separator: ", ")
+        guard task.state == .done else { return ReportLine<Text>.spokenLabel(name, time) }
+        let (tracked, fromAI, total) = (spokenTime(time.tracked), spokenTime(time.fromAI), spokenTime(time.total))
+        return Text("\(name), done, tracked \(tracked), AI \(fromAI), total \(total)")
+    }
+}
+
+/// The top of a task's detail, as rows of its list, drawn as History's
+/// table: its time in all, this week and today, then by day or by week,
+/// newest first, each Tracked, AI and Total, see ``DontBurnCore/OwnTaskSummary``.
 struct TaskTimeSummary: View {
     let summary: OwnTaskSummary
     @Binding var byWeek: Bool
@@ -128,9 +178,16 @@ struct TaskTimeSummary: View {
     var body: some View {
         Group {
             ReportColumns.header("")
-            ReportLine(name: String(localized: "Total"), time: summary.total, isBold: true)
-            ReportLine(name: String(localized: "This week"), time: summary.thisWeek)
-            ReportLine(name: String(localized: "Today"), time: summary.today)
+            ReportLine(String(localized: "Total"), time: summary.total)
+                .fontWeight(.semibold)
+                .frame(minHeight: 26)
+                .overlay(alignment: .top) {
+                    Color.line.frame(height: 1)
+                }
+            ReportLine(String(localized: "This week"), time: summary.thisWeek)
+                .frame(minHeight: 26)
+            ReportLine(String(localized: "Today"), time: summary.today)
+                .frame(minHeight: 26)
             Picker("Show", selection: $byWeek) {
                 Text("By day").tag(false)
                 Text("By week").tag(true)
@@ -138,12 +195,11 @@ struct TaskTimeSummary: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            .padding(.top, 12)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
             ForEach(byWeek ? summary.weeks : summary.days) { line in
-                ReportLine(name: name(of: line), time: line.time)
-                    .overlay(alignment: .top) {
-                        Color.line.frame(height: 1)
-                    }
+                ReportLine(name(of: line), time: line.time)
+                    .frame(minHeight: 26)
             }
         }
         .taskListRow()
@@ -158,9 +214,9 @@ struct TaskTimeSummary: View {
     }
 }
 
-/// AI time accepted onto a task, as a read-only row of its intervals: its
-/// day over its start, its length, and the word "AI" where an entry's note
-/// stands.
+/// AI time accepted onto a task, as a read-only row of its intervals, drawn
+/// as an entry's: its day over its start, its length, and the word "AI"
+/// where an entry names its source, under the note.
 struct AcceptedRow: View {
     let accepted: AcceptedProposal
 
@@ -177,9 +233,8 @@ struct AcceptedRow: View {
             Text(verbatim: MenuBarLabel.hoursAndMinutes(TimeInterval(accepted.minutes * 60)))
                 .fontWeight(.semibold)
                 .frame(width: TaskColumns.time, alignment: .trailing)
-            Text("AI")
-                .foregroundStyle(Color.muted)
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            // AI time has no note, so its line stays empty over the source.
+            IntervalNote(note: "", source: Text("AI"))
         }
         .lineLimit(1)
         .monospacedDigit()
@@ -195,6 +250,25 @@ struct AcceptedRow: View {
         let day = accepted.day.formatted(.dateTime.weekday(.wide).day().month(.wide))
         let length = spokenTime(TimeInterval(accepted.minutes * 60))
         return Text("\(day), AI, from \(timeOfDay(accepted.start)), \(length)")
+    }
+}
+
+/// An interval's last column: its note, muted, over the muted word for
+/// where its time came from, on the line of its times.
+struct IntervalNote: View {
+    let note: String
+    let source: Text
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            // A space keeps an empty note's line, so the source stays on the second line.
+            Text(verbatim: note.isEmpty ? " " : note)
+                .foregroundStyle(Color.muted)
+            source
+                .font(.system(size: 12))
+                .foregroundStyle(Color.muted)
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 }
 

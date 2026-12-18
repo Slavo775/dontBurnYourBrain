@@ -148,6 +148,8 @@ struct TaskDetailView: View {
         List(selection: $chosen) {
             TaskTimeSummary(summary: intervals.summary, byWeek: $byWeek)
             IntervalColumns.header
+                // Apart from the time above, as a new table.
+                .padding(.top, 18)
                 .taskListRow()
                 .selectionDisabled()
             ForEach(intervals.rows) { row in
@@ -177,6 +179,8 @@ struct TaskDetailView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        // The time's lines are History's 26 pt, lower than the list's own least height.
+        .environment(\.defaultMinListRowHeight, 0)
         // As the Tasks list, so the keys work with Keyboard navigation off too.
         .focused($isFocused)
         .onAppear { isFocused = true }

@@ -342,6 +342,16 @@
         }
       }
     },
+    "%@, done, tracked %@, AI %@, total %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, done, tracked %2$@, AI %3$@, total %4$@"
+          }
+        }
+      }
+    },
     "%@, due now" : {
 
     },
@@ -355,22 +365,22 @@
         }
       }
     },
-    "%@, from %@ to %@, %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@, from %2$@ to %3$@, %4$@"
-          }
-        }
-      }
-    },
     "%@, from %@ to %@, %@, %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@, from %2$@ to %3$@, %4$@, %5$@"
+          }
+        }
+      }
+    },
+    "%@, from %@ to %@, %@, %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, from %2$@ to %3$@, %4$@, %5$@, %6$@"
           }
         }
       }
@@ -1861,9 +1871,6 @@
     "New workspace" : {
 
     },
-    "Next" : {
-
-    },
     "Next day" : {
 
     },
@@ -2321,9 +2328,6 @@
 
     },
     "Press ⌘N to add one." : {
-
-    },
-    "Previous" : {
 
     },
     "Previous day" : {
@@ -3576,6 +3580,12 @@
     "becomes a meeting" : {
 
     },
+    "by hand" : {
+
+    },
+    "calendar" : {
+
+    },
     "changed, tracker has %@" : {
 
     },
@@ -3835,6 +3845,9 @@
 
     },
     "taken, %@" : {
+
+    },
+    "timer" : {
 
     },
     "to remove" : {

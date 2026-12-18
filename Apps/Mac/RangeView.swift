@@ -194,8 +194,8 @@ struct RangeTable: View {
 }
 
 /// One row per issue, indented by `indent`: its key and its title, muted,
-/// as ``DontBurnCore/Issue/words(in:)`` reads them, and the muted word "own"
-/// for an own task, which stays in the app.
+/// as ``DontBurnCore/Issue/words(in:)`` reads them, and the muted word "own",
+/// in a chip, for an own task, which stays in the app.
 private struct IssueLines: View {
     let issues: [RangeTotals.IssueTotal]
     let indent: CGFloat
@@ -214,9 +214,10 @@ private struct IssueLines: View {
                         .foregroundStyle(issue.words.key == nil ? Color.ink : Color.muted)
                         .truncationMode(.tail)
                     if issue.isOwnTask {
+                        // A muted chip, as Today's "Logged", so the word never reads as the end of the title.
                         Text("own")
-                            .foregroundStyle(Color.muted)
-                            .fixedSize()
+                            .font(.system(size: 11, weight: .medium))
+                            .chip(Color.muted, on: Color.sunken, isCompact: true)
                     }
                 }
                 .lineLimit(1)

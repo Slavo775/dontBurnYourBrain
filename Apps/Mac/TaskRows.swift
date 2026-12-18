@@ -113,7 +113,8 @@ extension View {
 
 /// One entry of a task, as Proposed draws a meeting: its day over its
 /// times, then its length, muted when it does not count as tracked, as on
-/// Today's list, and its note.
+/// Today's list, and its note over the word for its source, "timer", "by
+/// hand" or "calendar", so its source never tells itself by colour.
 struct IntervalRow: View {
     let item: DayLog.Item
 
@@ -132,9 +133,7 @@ struct IntervalRow: View {
                 .fontWeight(.semibold)
                 .foregroundStyle(item.counts ? Color.ink : Color.muted)
                 .frame(width: TaskColumns.time, alignment: .trailing)
-            Text(verbatim: item.entry.note)
-                .foregroundStyle(Color.muted)
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            IntervalNote(note: item.entry.note, source: Text(Self.source(of: item.entry)))
         }
         .lineLimit(1)
         .monospacedDigit()
@@ -142,14 +141,24 @@ struct IntervalRow: View {
         .frame(minHeight: 60)
     }
 
-    /// "Monday 12 January, from 13:30 to 15:30, 2 hours, the note".
+    /// "Monday 12 January, from 13:30 to 15:30, 2 hours, by hand, the note".
     static func spokenLabel(_ item: DayLog.Item) -> Text {
         let day = item.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
         let until = item.isRunning ? String(localized: "now") : timeOfDay(item.end)
         let length = spokenTime(item.length)
+        let source = String(localized: source(of: item.entry))
         return item.entry.note.isEmpty
-            ? Text("\(day), from \(timeOfDay(item.start)) to \(until), \(length)")
-            : Text("\(day), from \(timeOfDay(item.start)) to \(until), \(length), \(item.entry.note)")
+            ? Text("\(day), from \(timeOfDay(item.start)) to \(until), \(length), \(source)")
+            : Text("\(day), from \(timeOfDay(item.start)) to \(until), \(length), \(source), \(item.entry.note)")
+    }
+
+    /// The word for where `entry`'s time came from, as the CSV file writes it.
+    private static func source(of entry: TimeEntry) -> LocalizedStringResource {
+        switch entry.source {
+        case .timer: "timer"
+        case .manual: "by hand"
+        case .calendar: "calendar"
+        }
     }
 }
 
