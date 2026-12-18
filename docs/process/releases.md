@@ -12,7 +12,7 @@ How the app is versioned, and how a development build and the maintainer's daily
 |---|---|
 | `0.1.0` | End of phase 1: the first build the maintainer uses for a whole working day |
 | `0.x.0` | The end of each later phase |
-| `0.x.y` | A fix to a released version |
+| `0.x.y` | A fix to a released version, or features the maintainer chooses to release before the next phase ends |
 | `1.0.0` | The public release in phase 8 |
 
 - **The build number** is `CURRENT_PROJECT_VERSION`. It is `1` in development builds. The release script sets it to the number of commits on `main` (`git rev-list --count HEAD`, on a full clone). It only ever grows, which TestFlight requires.
@@ -110,7 +110,7 @@ The maintainer runs `./scripts/install-release` when a version is tagged, or whe
 
 The Release master runs it after the maintainer says "release vX.Y.Z":
 
-1. The phase's exit line in `docs/spec/plan.md` is met, or the fix is merged.
+1. The phase's exit line in `docs/spec/plan.md` is met, or, for a `0.x.y`, the fix or the features the maintainer chose for it are merged.
 2. `main` is clean and `./scripts/check` passes on its head.
 3. A `CHANGELOG.md` section for the version, from the commits since the last tag, written for people, in a pull request.
 4. From phase 6: if any merged card was marked "schema change", the maintainer confirms the CloudKit schema is deployed to Production.
