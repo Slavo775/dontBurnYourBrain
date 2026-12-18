@@ -47,3 +47,23 @@ public extension IssuePicker {
         }
     }
 }
+
+public extension IssuePicker {
+    /// Why the New task page's Add made no task.
+    enum NewTaskRefusal: Equatable, Sendable {
+        /// The title is blank, see ``OwnTaskError/emptyTitle``.
+        case emptyTitle
+        /// The store could not save the task.
+        case notSaved
+    }
+
+    /// What the New task page holds, see ``IssuePicker/newTask``.
+    struct NewTask: Equatable, Sendable {
+        /// The title, which opens as the typed text.
+        public var title: String
+        /// The reference, which opens empty.
+        public var reference = ""
+        /// Why the latest Add made no task, or `nil`.
+        public internal(set) var refusal: NewTaskRefusal?
+    }
+}

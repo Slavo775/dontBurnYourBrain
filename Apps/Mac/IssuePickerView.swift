@@ -320,53 +320,6 @@ extension SessionColumn {
     }
 }
 
-/// A session row's line for its issue: who set it, its key, and its title,
-/// or that the tracker does not know it. VoiceOver reads it as "Issue
-/// ACM-412, its title, set by the agent".
-struct IssueLine: View {
-    let issue: SessionIssue
-
-    var body: some View {
-        HStack(spacing: 4) {
-            // Small and in one slot, so the keys of the agent's and the owner's issues line up.
-            Image(systemName: issue.origin == .agent ? "sparkle" : "person.fill")
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(Color.muted)
-                .frame(width: 12)
-            // Never cut: the title gives way first.
-            Text(verbatim: issue.key)
-                .fontWeight(.medium)
-                .monospacedDigit()
-                .foregroundStyle(issue.isNotFound ? Color.muted : Color.ink)
-                .fixedSize()
-            Group {
-                if issue.isNotFound {
-                    Text("not found")
-                        .foregroundStyle(Color.warn)
-                } else if let title = issue.title {
-                    Text(verbatim: title)
-                        .foregroundStyle(Color.muted)
-                        .truncationMode(.tail)
-                }
-            }
-            .padding(.leading, 2)
-        }
-        .font(.system(size: 12))
-        .lineLimit(1)
-        .accessibilityRepresentation {
-            HStack {
-                Text("Issue \(issue.key)")
-                if issue.isNotFound {
-                    Text("not found")
-                } else if let title = issue.title {
-                    Text(verbatim: title)
-                }
-                Text(issue.origin == .agent ? "set by the agent" : "set by you")
-            }
-        }
-    }
-}
-
 #Preview("Picker") {
     let tracker = IssuePicker.Tracker(name: "Acme Jira", kind: .jira, adapter: .success(SampleData.tracker(for: .jira)))
     return IssuePickerView(

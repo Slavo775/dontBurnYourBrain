@@ -86,24 +86,6 @@ public final class IssuePicker {
         }
     }
 
-    /// Why the New task page's Add made no task.
-    public enum NewTaskRefusal: Equatable, Sendable {
-        /// The title is blank, see ``OwnTaskError/emptyTitle``.
-        case emptyTitle
-        /// The store could not save the task.
-        case notSaved
-    }
-
-    /// What the New task page holds, see ``IssuePicker/newTask``.
-    public struct NewTask: Equatable, Sendable {
-        /// The title, which opens as the typed text.
-        public var title: String
-        /// The reference, which opens empty.
-        public var reference = ""
-        /// Why the latest Add made no task, or `nil`.
-        public internal(set) var refusal: NewTaskRefusal?
-    }
-
     /// The tracker of the project an issue is picked for.
     public struct Tracker: Sendable {
         /// The account's name, as "Found in" says it.
