@@ -101,7 +101,7 @@ Not every project has a tracker, and the owner still wants to track hours per ta
 
 - Own tasks are a tracker kind that lives in the app, with its own task model and a choice on each project: none, Jira, Trello or Own tasks (card #209, built). A project with an account may switch own tasks on too. Time on a task is an ordinary entry linked through an issue link, so there is no new time model
 - A Tasks page to list, create, edit, finish and delete own tasks, and their intervals (card #210, built)
-- Start a block on an own task from the panel, the command bar and the task's detail, and create one from the picker (card #211)
+- Start a block on an own task from the panel, the command bar and the task's detail, and create one from the picker (card #211, built)
 - Reports on own tasks: the task's detail, a Report mode on the Tasks page, History and a CSV export (card #212)
 - Agent time without an issue is kept under a summary of the work, taken from `dontburn-hook topic` or the git branch (card #213). Proposed offers it, and Accept puts it on an own task, a new task or a Jira issue (card #214)
 - Release 0.5.3: own tasks, reports and AI time without a ticket, installed before phase 6 (card #215)
