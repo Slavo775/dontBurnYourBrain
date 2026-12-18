@@ -3,7 +3,7 @@ import os
 import SwiftData
 import SwiftUI
 
-/// The Sessions tab's switch for proposals, and his own time per issue.
+/// The Sessions tab's switch for proposals, and his own time per proposal.
 struct ProposalSection: View {
     @Bindable var settings: ProposalSettings
 
@@ -13,11 +13,11 @@ struct ProposalSection: View {
                 // Named by hand, as the other switches are, so VoiceOver reads it.
                 .accessibilityLabel("Propose the time agents worked on")
             Stepper(value: $settings.ownMinutes, in: ProposedTime.ownMinutesRange, step: 5) {
-                Text("Your own time per issue: \(settings.ownMinutes) min")
+                Text("Your own time per proposal: \(settings.ownMinutes) min")
                     // The form dims only the arrows of a disabled stepper, so the words dim by hand.
                     .foregroundStyle(settings.isOn ? .primary : .secondary)
             }
-            .accessibilityLabel("Your own time per issue, in minutes")
+            .accessibilityLabel("Your own time per proposal, in minutes")
             .accessibilityValue(Text(settings.ownMinutes, format: .number))
             .disabled(!settings.isOn)
         } header: {

@@ -3553,10 +3553,10 @@
     "You took the day off" : {
 
     },
-    "Your own time per issue, in minutes" : {
+    "Your own time per proposal, in minutes" : {
 
     },
-    "Your own time per issue: %lld min" : {
+    "Your own time per proposal: %lld min" : {
 
     },
     "Your plan started it." : {
