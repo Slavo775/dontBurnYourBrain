@@ -876,6 +876,9 @@ What the shared package decides since card #132 (`DayPlan`, `DayPlanner` and `Wo
 - Week and month. A day is shown in Today, since card #174. A bar chart of hours per day, in workspace colors.
 - A table per task: the issue and its title, the workspace, the time, and its state in the tracker: "3:11 to send" in amber, "logged", or "no issue".
 - Amber always means tracked time that a tracker keeps but has not received yet. Time review collects exactly that.
+- **The switch and the toolbar** (card #224). The Week | Month switch sits in the page, above the chart, in every state: with data, "Nothing tracked" and "The entries could not be read". It is segmented with its label hidden, and VoiceOver names it "Show". This departs from the drawn header switch in the prototype, on the owner's decision of 18 Dec, and matches Report mode's period switch on the Tasks page. The toolbar holds the title and subtitle, Export…, then previous and next.
+- **The window's limit.** History holds the window at 601 pt, as Today does, and nothing goes into the toolbar's overflow, with or without data.
+- **The table at 601 pt.** A long key is cut in the middle, as the Tasks list cuts a reference. The title shows only with room for the whole key and a few letters, else the key stands alone, cut only when even the key does not fit. The "own" chip stays whole, and VoiceOver reads the whole key. The number columns are 48 pt wide with 10 pt between, shared with the day table in Today.
 
 #### History compares the plan with what happened
 
@@ -952,7 +955,7 @@ What card #212 builds, in `Apps/Mac/TaskReportView.swift`, `TaskReportRows.swift
 - **VoiceOver.** Each radio group has its own name: the List/Report switch is "View", Week/Month/Custom is "Period", Open/Done/All is "Show", and By day/By week is "Time by". Each report row and each summary line reads its name with each number, such as "GLX-101, Retry the nightly import, tracked 4 hours, 45 minutes, AI 45 minutes, total 5 hours, 30 minutes". Intervals end with their source.
 - **Without own tasks** there is no switch, no Report mode and no chip, and nothing nags.
 - **Sample data.** GLX-101 "Retry the nightly import" in Globex · Data platform has all three sources, timer, by hand and calendar, plus AI acceptances, this week and last month.
-- **Known limits.** Two devices' AI acceptances for one day, task and project are read as `accept(onto:in:)` reads them, the first one, a limit for phase 6. History does not reach 601 pt with data, also on `main`, which is card #224.
+- **Known limits.** Two devices' AI acceptances for one day, task and project are read as `accept(onto:in:)` reads them, the first one, a limit for phase 6.
 
 ### Time review: the hours are yours to change
 
