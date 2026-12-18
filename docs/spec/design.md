@@ -969,7 +969,7 @@ Since card 110 any day can be reviewed. It opens on today, with previous, next a
   - **Sent text is his.** The comment an add sends is kept as his own, so it stays what was sent. A refused add puts the row back as it was, but keeps any comment, time or left-out he set while the add was out. An unknown outcome keeps the sent comment.
   - **Rows that hold a worklog,** or may hold one, keep what they had, so nothing sent turns "changed" when a note changes. A row whose only push is a failed send still gets the offer.
   - **Known limit.** Such a row cannot be sent with an empty comment: emptying the field offers the notes again. A flag would need a schema field, which the owner declined for now. Meeting notes are covered too (card #205).
-- the issue can be changed from a picker headed "Recent", with the project's recent issues. Each key is named by the project's latest entry with a title.
+- the issue can be changed from a picker headed "Recent", with the project's recent issues. Recent lists only the tracker's issues and issues typed by hand, never an own task, so a click cannot move time meant for the tracker onto one (`TimeReview.Row.recentIssues` in `DontBurnCore`). Each key is named by the project's latest entry with a title.
 - **Meetings in a row** (card #204). A meeting counts in its issue's row, as it is logged to the calendar's issue. A muted line "including 0:45 meetings" shows under the tracked time, on two lines in the Tracked column, only when the row holds meeting time. VoiceOver reads "Tracked …, including … of meetings, …". Sending is unchanged.
 
 The panel's "Log time" button comes later. See [Sending](#time-review-sending) below for the footer, the Send button and the states after it.
