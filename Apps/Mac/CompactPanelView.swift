@@ -65,7 +65,7 @@ struct TimerPart: View {
             if section == .middle {
                 IssuePickerView(
                     picker: picker, close: navigation.closeIssuePicker, take: navigation.takeIssueRow,
-                    isForSession: false, intro: navigation.issueIntro,
+                    isForSession: false, intro: navigation.issueIntro, project: picker.taskProject,
                 )
                 // The list scrolls inside a fixed height, so the panel does not grow with it, and less under the cap.
                 .frame(minHeight: 0, idealHeight: 360, maxHeight: 360)
