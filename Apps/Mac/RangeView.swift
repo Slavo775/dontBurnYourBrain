@@ -59,7 +59,8 @@ struct RangeView: View {
                 if totals.isEmpty, timeOff.isEmpty {
                     ContentUnavailableView("Nothing tracked", systemImage: "chart.bar")
                 } else {
-                    // The prototype's main area: 24 pt above, 28 pt at the sides, 26 pt between.
+                    // The prototype's main area: 24 pt above, 12 of them under the Week/Month switch so
+                    // scrolled rows keep clear of it, 28 pt at the sides, 26 pt between.
                     ScrollView {
                         VStack(alignment: .leading, spacing: 26) {
                             RangeChart(totals: totals, now: now, timeOff: timeOff, open: open)
@@ -78,7 +79,7 @@ struct RangeView: View {
                             RangeTable(totals: totals.totals, total: totals.total)
                         }
                         .padding(.horizontal, 28)
-                        .padding(.top, 24)
+                        .padding(.top, 12)
                         .padding(.bottom, 28)
                     }
                 }
@@ -205,14 +206,28 @@ private struct IssueLines: View {
             TallyLine(time: issue.time, name: name(of: issue)) {
                 HStack(spacing: 6) {
                     if let key = issue.words.key {
-                        Text(verbatim: key)
+                        let key = Text(verbatim: key)
                             .monospacedDigit()
-                            .fixedSize()
-                    }
-                    Text(verbatim: issue.words.title)
+                            // A long reference, such as an address, keeps its end, which tells it apart,
+                            // as the Tasks list cuts it.
+                            .truncationMode(.middle)
+                        // The title gives way before the key: it shows only with room for a few letters,
+                        // never as a sliver of one, and the key is cut only once the title is gone.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 6) {
+                                key
+                                    .layoutPriority(1)
+                                Text(verbatim: issue.words.title)
+                                    .foregroundStyle(Color.muted)
+                                    .frame(minWidth: 24, idealWidth: 24, alignment: .leading)
+                            }
+                            key
+                        }
+                    } else {
                         // An own task with no reference reads by its title alone, in ink.
-                        .foregroundStyle(issue.words.key == nil ? Color.ink : Color.muted)
-                        .truncationMode(.tail)
+                        Text(verbatim: issue.words.title)
+                            .foregroundStyle(Color.ink)
+                    }
                     if issue.isOwnTask {
                         // A muted chip, as Today's "Logged", so the word never reads as the end of the title.
                         Text("own")
@@ -283,12 +298,14 @@ private struct TallyRow<Name: View, Numbers: View>: View {
     @ViewBuilder let numbers: Numbers
 
     var body: some View {
-        HStack(spacing: 16) {
+        // 48 pt holds a month's `168:00` in semibold. Narrow enough that at the smallest
+        // window, 601 pt, with scroll bars shown, an issue line keeps its key whole beside "own".
+        HStack(spacing: 10) {
             name
                 .frame(maxWidth: .infinity, alignment: .leading)
             Group(subviews: numbers) { columns in
                 ForEach(columns) { column in
-                    column.frame(width: 64, alignment: .trailing)
+                    column.frame(width: 48, alignment: .trailing)
                 }
             }
         }

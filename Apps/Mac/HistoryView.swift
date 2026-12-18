@@ -27,22 +27,30 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        TimeOffReader(context: context, interval: shownInterval) { timeOff, meetings in
-            RangeView(
-                context: context, fixedTime: fixedTime, range: $range, timeOff: timeOff, meetings: meetings, open: open,
-            )
-        }
-        .toolbar {
-            // At the right of the header, after the title, as in the prototype.
-            ToolbarItem {
-                Picker("Show", selection: spanChoice) {
-                    Text("Week").tag(HistoryRange.Span.week)
-                    Text("Month").tag(HistoryRange.Span.month)
-                }
-                .pickerStyle(.segmented)
+        VStack(alignment: .leading, spacing: 0) {
+            // In the page, as Report mode's period, so the toolbar fits the smallest window. Above
+            // every state of the page, so an empty range or a failed read never hides it.
+            Picker("Show", selection: spanChoice) {
+                Text("Week").tag(HistoryRange.Span.week)
+                Text("Month").tag(HistoryRange.Span.month)
             }
-            ToolbarSpacer(.fixed)
-            // Apart from the switch and from previous and next, which the shown view adds after it.
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.horizontal, 28)
+            .padding(.vertical, 12)
+            TimeOffReader(context: context, interval: shownInterval) { timeOff, meetings in
+                RangeView(
+                    context: context, fixedTime: fixedTime, range: $range, timeOff: timeOff, meetings: meetings,
+                    open: open,
+                )
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        // Keeps the smallest window at 601 pt with the 210 pt sidebar, as Today does.
+        .frame(minWidth: 391)
+        .toolbar {
+            // Apart from previous and next, which the shown view adds after it.
             ToolbarItem {
                 Button("Export…", systemImage: "square.and.arrow.up") {
                     export()
