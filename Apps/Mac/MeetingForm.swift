@@ -90,19 +90,24 @@ struct MeetingForm: View {
     }
 
     /// The workspace, the meeting's day when it is not today, and its time,
-    /// as the split sheet's Entry row.
+    /// on one line. A row of its own, as the Issue row, since `LabeledContent`
+    /// gives its content only about half the row and cut the day and time.
+    /// Only the workspace's name gives way, cut at its end.
     private var meetingRow: some View {
-        LabeledContent("Meeting") {
-            HStack(spacing: 10) {
-                if let workspace {
-                    WorkspaceName(workspace: workspace)
-                }
-                if let day {
-                    Text(verbatim: day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                }
-                Text(verbatim: timeRange(meeting.start, meeting.end))
-                    .monospacedDigit()
+        HStack(spacing: 10) {
+            Text("Meeting")
+                .fixedSize()
+            Spacer(minLength: 0)
+            if let workspace {
+                WorkspaceName(workspace: workspace)
             }
+            if let day {
+                Text(verbatim: day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                    .fixedSize()
+            }
+            Text(verbatim: timeRange(meeting.start, meeting.end))
+                .monospacedDigit()
+                .fixedSize()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Meeting")
