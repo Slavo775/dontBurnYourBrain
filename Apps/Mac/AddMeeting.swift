@@ -10,7 +10,8 @@ import SwiftUI
 /// A small neutral button, as the prototype's `m-btn` on a tinted strip
 /// (`m-ooo`): the surface color, a 1 pt outline, ink text. The menu says so
 /// with a chevron. In a narrow lane it says only "Add", "Count" or
-/// "Remove", so the title stays.
+/// "Remove", so the title stays, and in a timeline lane narrower still it
+/// shows only its icon.
 struct AddMeeting: View {
     let workspace: Workspace?
     let workspaces: [Workspace]
@@ -37,6 +38,17 @@ struct AddMeeting: View {
         var compact = self
         compact.isCompact = true
         return compact
+    }
+
+    /// Whether it shows only its icon, for a timeline lane too narrow for "Add".
+    var isIcon = false
+
+    /// The same as a small icon, + for Add and Count and − for Remove, with
+    /// the whole words in its tooltip. A menu keeps its chevron.
+    var icon: Self {
+        var icon = compact
+        icon.isIcon = true
+        return icon
     }
 
     var body: some View {
@@ -81,9 +93,21 @@ struct AddMeeting: View {
         }
     }
 
+    /// The icon of a button that shows only its icon: Add and Count each put
+    /// the meeting into tracked time, and Remove takes it out.
+    private var symbol: String {
+        step == .remove ? "minus" : "plus"
+    }
+
     private func label(isMenu: Bool) -> some View {
         HStack(spacing: 4) {
-            isCompact ? shortTitle : fullTitle
+            if isIcon {
+                Image(systemName: symbol)
+                    .font(.system(size: 10, weight: .bold))
+                    .accessibilityLabel(fullTitle)
+            } else {
+                isCompact ? shortTitle : fullTitle
+            }
             if isMenu {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .bold))
@@ -93,7 +117,7 @@ struct AddMeeting: View {
         .font(.system(size: 12, weight: .medium))
         .foregroundStyle(Color.ink)
         .lineLimit(1)
-        .padding(.horizontal, 7)
+        .padding(.horizontal, isIcon ? 4 : 7)
         .frame(height: 16)
         .background(Color.surface, in: .rect(cornerRadius: 5))
         .overlay {
@@ -250,13 +274,17 @@ extension View {
         if let acme = workspaces.first {
             AddMeeting(workspace: acme, workspaces: workspaces) { _ in }
             AddMeeting(workspace: acme, workspaces: workspaces) { _ in }.compact
+            AddMeeting(workspace: acme, workspaces: workspaces) { _ in }.icon
             AddMeeting(workspace: acme, workspaces: workspaces, add: { _ in }, step: .count)
+            AddMeeting(workspace: acme, workspaces: workspaces, add: { _ in }, step: .count).icon
         }
         AddMeeting(workspace: nil, workspaces: workspaces) { _ in }
         AddMeeting(workspace: nil, workspaces: workspaces) { _ in }.compact
+        AddMeeting(workspace: nil, workspaces: workspaces) { _ in }.icon
         AddMeeting(workspace: nil, workspaces: workspaces, add: { _ in }, step: .count)
         AddMeeting.removing {}
         AddMeeting.removing {}.compact
+        AddMeeting.removing {}.icon
     }
     .padding(20)
     .background(Color.muted.opacity(0.14))

@@ -5,7 +5,10 @@ import SwiftUI
 /// color on a pale tint of it, and one line with the title, what it is, and
 /// its status at the end. A short item centres the line, and one too short
 /// for it shows the bar and the tint alone. A meeting that offers "Add as
-/// meeting" is never drawn that short, so its button always shows. A meeting
+/// meeting" is never drawn that short, so its button always shows. In a
+/// narrow lane, a meeting about 55 minutes or taller puts its button on a
+/// second line once the whole title no longer fits beside "Add", and a
+/// shorter one shows the button's icon instead. A meeting
 /// that neither was added nor is counted offers "Not going" in its menu and
 /// to VoiceOver. One he is not going to is drawn behind, see ``SkippedMeetingItem``.
 ///
@@ -93,7 +96,11 @@ struct TimelineItemView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
             if height >= 14 {
                 VStack(alignment: .leading, spacing: 0) {
-                    line(inlineNote: notesBelow ? nil : note, isLogged: log?.isLogged == true)
+                    if let adding, height >= Self.twoLines {
+                        meetingLines(adding, isLogged: log?.isLogged == true)
+                    } else {
+                        line(inlineNote: notesBelow ? nil : note, isLogged: log?.isLogged == true)
+                    }
                     if notesBelow, let note {
                         Text(verbatim: note)
                             .foregroundStyle(Color.muted)
@@ -141,61 +148,119 @@ struct TimelineItemView: View {
     /// The title, what it is, then `inlineNote` when given, the status, and
     /// "logged" when `isLogged`. In a narrow lane the detail gives way first,
     /// then the status and "logged", and the title last.
+    ///
+    /// Each part brings its own 8 pt before it, so a part that is left out
+    /// takes no room from the title.
     private func line(inlineNote: String?, isLogged: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: item.title)
-                .fontWeight(item.isCounted ? .semibold : .medium)
-                .foregroundStyle(item.isCounted ? Color.ink : Color.muted)
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            title
                 // Too long for its lane, it wraps where two lines fit, but not in the running item, nor over a note.
                 .lineLimit(elapsed == 0 && height >= Self.twoLines && item.note == nil ? 2 : 1)
                 .layoutPriority(2)
-            if item.isMeeting {
-                // A meeting's source is a short label, so it shows whole or not at all. One
-                // that is not counted keeps "not counted", so the hatching never speaks alone.
-                ViewThatFits(in: .horizontal) {
-                    item.timelineDetail?
-                        .foregroundStyle(Color.muted)
-                    if !item.isCounted {
-                        Text("not counted")
-                            .foregroundStyle(Color.muted)
-                    }
-                    Color.clear.frame(width: 0, height: 0)
-                }
-            } else {
-                withNote(item.timelineDetail, inlineNote)?
-                    .foregroundStyle(Color.muted)
-            }
+            detail(inlineNote: inlineNote)
             Spacer(minLength: 0)
-            if let adding {
-                // "not tracked" goes whole before the title is cut, then the button
-                // shortens to "Add", and it never goes.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        status?
-                            .foregroundStyle(Color.muted)
-                        adding
-                    }
+            end(isLogged: isLogged)
+        }
+    }
+
+    /// A meeting with a button, tall enough for two lines: one line while
+    /// the whole title fits beside the short button, else the title on a
+    /// line of the lane's whole width and the button at the end of a second.
+    private func meetingLines(_ adding: AddMeeting, isLogged: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            // Measured as the whole title and "Add", drawn as the one line.
+            HStack(spacing: 8) {
+                title
+                adding.compact
+            }
+            .hidden()
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .leading) {
+                line(inlineNote: nil, isLogged: isLogged)
+            }
+            VStack(alignment: .trailing, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    title
+                        .layoutPriority(1)
+                    detail(inlineNote: nil)
+                    Spacer(minLength: 0)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    end(isLogged: isLogged)
+                }
+            }
+        }
+    }
+
+    private var title: some View {
+        Text(verbatim: item.title)
+            .fontWeight(item.isCounted ? .semibold : .medium)
+            .foregroundStyle(item.isCounted ? Color.ink : Color.muted)
+    }
+
+    /// What the item is, after the title, and `inlineNote`, cut first. A
+    /// meeting's source shows whole or not at all.
+    @ViewBuilder
+    private func detail(inlineNote: String?) -> some View {
+        if item.isMeeting {
+            // A meeting's source is a short label, so it shows whole or not at all. One
+            // that is not counted keeps "not counted", so the hatching never speaks alone.
+            ViewThatFits(in: .horizontal) {
+                item.timelineDetail?
+                    .foregroundStyle(Color.muted)
+                    .padding(.leading, 8)
+                if !item.isCounted {
+                    Text("not counted")
+                        .foregroundStyle(Color.muted)
+                        .padding(.leading, 8)
+                }
+                Color.clear.frame(width: 0, height: 0)
+            }
+        } else {
+            withNote(item.timelineDetail, inlineNote)?
+                .foregroundStyle(Color.muted)
+                .padding(.leading, 8)
+        }
+    }
+
+    /// The status, a meeting's button, and "logged" when `isLogged`.
+    @ViewBuilder
+    private func end(isLogged: Bool) -> some View {
+        if let adding {
+            // "not tracked" goes whole before the title is cut, then the button
+            // shortens to "Add", then to its icon, and it never goes.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    status?
+                        .foregroundStyle(Color.muted)
                     adding
-                    adding.compact
                 }
-                .layoutPriority(1)
-            } else if item.isNotTracked {
-                // Without the window's meeting steps there is no button, and "not tracked" still goes whole.
-                ViewThatFits(in: .horizontal) {
-                    status?.foregroundStyle(Color.muted)
-                    Color.clear.frame(width: 0, height: 0)
-                }
-                .layoutPriority(1)
-            } else {
+                adding
+                adding.compact
+                adding.icon
+            }
+            .padding(.leading, 8)
+            .layoutPriority(1)
+        } else if item.isNotTracked {
+            // Without the window's meeting steps there is no button, and "not tracked" still goes whole.
+            ViewThatFits(in: .horizontal) {
                 status?
                     .foregroundStyle(Color.muted)
-                    .layoutPriority(1)
+                    .padding(.leading, 8)
+                Color.clear.frame(width: 0, height: 0)
             }
-            if isLogged {
-                // VoiceOver says ", logged" either way, and an item too short for its line has none.
-                LoggedMark.onTimeline
-                    .layoutPriority(1)
-            }
+            .layoutPriority(1)
+        } else {
+            status?
+                .foregroundStyle(Color.muted)
+                .padding(.leading, 8)
+                .layoutPriority(1)
+        }
+        if isLogged {
+            // VoiceOver says ", logged" either way, and an item too short for its line has none.
+            LoggedMark.onTimeline
+                .padding(.leading, 8)
+                .layoutPriority(1)
         }
     }
 
