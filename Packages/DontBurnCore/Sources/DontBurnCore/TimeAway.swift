@@ -110,6 +110,10 @@ public extension TimerEngine {
     /// one, so no two overlap. Work changes nothing, and so does a time away
     /// that no work entry counts any longer, such as after an edit. A `now`
     /// before the return, as after the clock moved back, is raised to it.
+    /// Work after the return keeps the work entry's note. The meeting or the
+    /// break has none, also when it is the work entry itself because the time
+    /// away began at its start, unless a meeting named gives it its note, as
+    /// below.
     ///
     /// When the question named `meeting`, whose calendar belongs to the
     /// workspace `workspaceID`, or none, and names `issue` for its month, or
@@ -168,6 +172,9 @@ public extension TimerEngine {
             next.end = part.end
             made.append(next)
         }
+        // The meeting or the break has no note, also when it is the work entry
+        // itself. Cleared only now, because the work after the return copies it.
+        made.first(where: { $0.kind != .work })?.note = ""
         if let meeting, let note, let part = made.first(where: { $0.kind == .meeting }) {
             try mark(part, from: meeting, in: workspace, link: link, block: block)
             part.note = note
