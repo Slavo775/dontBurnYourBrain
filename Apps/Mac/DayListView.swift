@@ -187,6 +187,9 @@ struct DayListView: View {
                 button(row) {
                     EntryRow(item: entry, isLogged: log?.isLogged == true, isNarrow: isNarrow)
                 }
+                // The whole note, which the Note column may cut. On the button, so it is given once,
+                // not once for each of the row's texts.
+                .help(Text(verbatim: entry.shownNote ?? ""))
                 .accessibilityActions {
                     if let log, let dayReview {
                         dayReview.logButton(log)
@@ -311,21 +314,6 @@ struct DayListView: View {
     private func adding(_ row: DayList.Row) -> AddMeeting? {
         guard let meetingActions, let offer = list.meetingOffer(on: row) else { return nil }
         return AddMeeting(offer, actions: meetingActions.choosing { _ in chosen = row.id })
-    }
-
-    /// An entry's context menu: Edit…, Split… and Delete…, then "Log to
-    /// KEY…" where the day's review offers `log`.
-    @ViewBuilder
-    private func entryMenu(_ entry: TimeEntry, log: TimeReview.EntryLog?) -> some View {
-        Button("Edit…") { entries.edit(entry) }
-        Button("Split…") { entries.split(entry) }
-            .disabled(EntryEditor.isNoteOnly(entry) || EntryEditor.splitTimes(for: entry, calendar: .current) == nil)
-        Button("Delete…", role: .destructive) { entries.delete(entry) }
-            .disabled(EntryEditor.isNoteOnly(entry))
-        if let log, let dayReview {
-            Divider()
-            dayReview.logButton(log)
-        }
     }
 
     /// Opens Time review on the row ``DontBurnCore/DayList/log(on:in:)``
