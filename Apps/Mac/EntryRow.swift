@@ -27,7 +27,7 @@ struct EntryRow: View {
                 .monospacedDigit()
                 .foregroundStyle(item.counts ? Color.ink : Color.muted)
         } note: {
-            Text(item.entry.note)
+            Text(verbatim: item.shownNote ?? "")
                 .lineLimit(1)
                 .foregroundStyle(Color.muted)
         } end: {

@@ -9,8 +9,13 @@ extension DayListView {
     func spokenLabel(of row: DayList.Row) -> Text {
         switch row.kind {
         case let .item(item):
-            let label = item.spokenStatusLabel
-            return dayReview?.entryLog(for: item)?.isLogged == true ? Text("\(label), logged") : label
+            var label = item.spokenStatusLabel
+            if dayReview?.entryLog(for: item)?.isLogged == true {
+                label = Text("\(label), logged")
+            }
+            // An entry's whole note at the end, as its row shows it and as the timeline says it.
+            guard case let .entry(entry) = item.kind, let note = entry.shownNote else { return label }
+            return Text("\(label), \(note)")
         case let .planned(item):
             let interval = item.plannedInterval
             switch item {

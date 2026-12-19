@@ -15,3 +15,12 @@ extension String {
         return note.isEmpty ? nil : note
     }
 }
+
+extension DayLog.Item {
+    /// The note the day's list shows in the entry's row, on hover and to
+    /// VoiceOver, see ``Swift/String/shownNote``. A meeting entry's too,
+    /// because its row shows its note.
+    var shownNote: String? {
+        entry.note.shownNote
+    }
+}
