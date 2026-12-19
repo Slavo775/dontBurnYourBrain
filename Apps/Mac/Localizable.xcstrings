@@ -177,6 +177,16 @@
     "%@ off" : {
 
     },
+    "%@ on %@ from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ on %2$@ from %3$@ to %4$@"
+          }
+        }
+      }
+    },
     "%@ out of office" : {
 
     },
@@ -2083,6 +2093,16 @@
     },
     "Off" : {
 
+    },
+    "On %@ from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "On %1$@ from %2$@ to %3$@"
+          }
+        }
+      }
     },
     "On a break" : {
 

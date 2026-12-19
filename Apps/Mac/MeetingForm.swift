@@ -5,7 +5,8 @@ import SwiftUI
 
 /// The short form "Add as meeting" opens on a meeting that is over, a sheet
 /// in the window drawn as the entry sheet: "Add as meeting" over one group of
-/// the meeting's workspace and time, its issue with "Another issue…", which
+/// the meeting's workspace, its day when it is not today, and its time, its
+/// issue with "Another issue…", which
 /// opens the block's issue picker, and its note, the meeting's title from the
 /// calendar, which goes to the tracker as the worklog's comment. Add, the
 /// default button, adds it, so an ordinary meeting is one key, Return, and
@@ -17,6 +18,9 @@ import SwiftUI
 /// ``MeetingFormSheet``.
 struct MeetingForm: View {
     let meeting: CalendarEvent
+    /// The day named before the meeting's time, or `nil` on today, see
+    /// ``DontBurnCore/CalendarEvent/shownDay(at:in:)``.
+    var day: Date?
     /// The workspace it is added in, or `nil` for none.
     let workspace: Workspace?
     /// The note, which a meeting needs, see ``DontBurnCore/Swift/String/isMeetingNote``.
@@ -85,22 +89,41 @@ struct MeetingForm: View {
         .frame(width: 440)
     }
 
-    /// The workspace and the meeting's time, as the split sheet's Entry row.
+    /// The workspace, the meeting's day when it is not today, and its time,
+    /// on one line. A row of its own, as the Issue row, since `LabeledContent`
+    /// gives its content only about half the row and cut the day and time.
+    /// Only the workspace's name gives way, cut at its end.
     private var meetingRow: some View {
-        LabeledContent("Meeting") {
-            HStack(spacing: 10) {
-                if let workspace {
-                    WorkspaceName(workspace: workspace)
-                }
-                Text(verbatim: timeRange(meeting.start, meeting.end))
-                    .monospacedDigit()
+        HStack(spacing: 10) {
+            Text("Meeting")
+                .fixedSize()
+            Spacer(minLength: 0)
+            if let workspace {
+                WorkspaceName(workspace: workspace)
             }
+            if let day {
+                Text(verbatim: day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                    .fixedSize()
+            }
+            Text(verbatim: timeRange(meeting.start, meeting.end))
+                .monospacedDigit()
+                .fixedSize()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Meeting")
-        .accessibilityValue(workspace.map {
-            Text("\($0.name.shownName) from \(timeOfDay(meeting.start)) to \(timeOfDay(meeting.end))")
-        } ?? Text("From \(timeOfDay(meeting.start)) to \(timeOfDay(meeting.end))"))
+        .accessibilityValue(spokenMeeting)
+    }
+
+    /// "Acme on Sunday 11 January from 9:30 to 10:00", without the day on
+    /// today and without the workspace when there is none.
+    private var spokenMeeting: Text {
+        let from = timeOfDay(meeting.start), until = timeOfDay(meeting.end)
+        let name = workspace?.name.shownName
+        guard let day = day?.formatted(.dateTime.weekday(.wide).day().month(.wide)) else {
+            return name.map { Text("\($0) from \(from) to \(until)") } ?? Text("From \(from) to \(until)")
+        }
+        return name.map { Text("\($0) on \(day) from \(from) to \(until)") }
+            ?? Text("On \(day) from \(from) to \(until)")
     }
 
     /// The issue, cut at the end, and a push button that opens the picker:
@@ -131,19 +154,22 @@ struct MeetingForm: View {
 /// The moment the previews show: 15 January 2026, 10:01:30 UTC.
 private let previewNow = Date(timeIntervalSince1970: 1_768_471_290)
 
-/// The form of the sample "Acme weekly", from 9:30 to 10:00 on the day of
-/// ``previewNow``, for the previews.
+/// The form of the sample "Acme weekly", from 9:30 to 10:00 on `day`, the
+/// day of ``previewNow`` unless given, for the previews.
 @MainActor
-private func sampleForm(note: String = "Acme weekly", issue: Issue?, showsIssue: Bool = true) -> MeetingForm? {
+private func sampleForm(
+    note: String = "Acme weekly", issue: Issue?, showsIssue: Bool = true, day: Date = previewNow,
+) -> MeetingForm? {
     // A preview that cannot read the sample shows nothing, so failing is fine here.
     guard let container = ModelContainer.sample,
           let acme = try? container.mainContext.fetch(FetchDescriptor<Workspace>(
               sortBy: [SortDescriptor(\.sortOrder)],
           )).first,
-          let meeting = SampleData.meetings(on: previewNow, in: .current).first
+          let meeting = SampleData.meetings(on: day, in: .current).first
     else { return nil }
     return MeetingForm(
-        meeting: meeting, workspace: acme, note: .constant(note), issue: issue, showsIssue: showsIssue,
+        meeting: meeting, day: meeting.shownDay(at: previewNow, in: .current), workspace: acme,
+        note: .constant(note), issue: issue, showsIssue: showsIssue,
     ) { _ in }
 }
 
@@ -172,12 +198,18 @@ private let meetingsIssue = Issue(trackerKind: .jira, key: "ACM-100", title: "Me
     sampleForm(issue: nil, showsIssue: false)
 }
 
+#Preview("Another day") {
+    sampleForm(issue: meetingsIssue, day: previewNow.addingTimeInterval(-24 * 60 * 60))
+}
+
 /// What "Add as meeting" asks about in its form: the meeting, the workspace
 /// it is added in, and the issue the form opens with, as the day view and
 /// Accept in Proposed ask it.
 struct MeetingAdding: Identifiable {
     let id = UUID()
     let meeting: CalendarEvent
+    /// The day the form names before its time, or `nil` on today.
+    let day: Date?
     /// The workspace its entries go to.
     let workspaceID: UUID
     /// The same workspace, or `nil` when it is gone.
@@ -195,7 +227,8 @@ extension MeetingAdding {
     /// `context` at `now`, with the issue its calendar names for its month,
     /// `calendarIssue`, or none, and whether an account keeps time as
     /// `keepsTime` says. The issue it opens with is
-    /// ``DontBurnCore/TimerEngine/preselectedIssue(for:in:calendarIssue:isShown:at:)``'s.
+    /// ``DontBurnCore/TimerEngine/preselectedIssue(for:in:calendarIssue:isShown:at:)``'s,
+    /// and the day it names ``DontBurnCore/CalendarEvent/shownDay(at:in:)``'s.
     init(
         _ meeting: CalendarEvent, in workspaceID: UUID, calendarIssue: MeetingsIssue?, context: ModelContext,
         keepsTime: (TrackerAccount) -> Bool, now: Date,
@@ -216,7 +249,8 @@ extension MeetingAdding {
                 .error("Could not read a meeting's issue: \(error.localizedDescription)")
         }
         self.init(
-            meeting: meeting, workspaceID: workspaceID, workspace: workspace, issue: issue, showsIssue: showsIssue,
+            meeting: meeting, day: meeting.shownDay(at: now, in: .current), workspaceID: workspaceID,
+            workspace: workspace, issue: issue, showsIssue: showsIssue,
         )
     }
 }
@@ -253,7 +287,7 @@ struct MeetingFormSheet: View {
             MeetingsIssueSheet(picking: picking, trackers: trackers, context: context) { self.picking = nil }
         } else {
             MeetingForm(
-                meeting: adding.meeting, workspace: adding.workspace, note: $note, issue: issue,
+                meeting: adding.meeting, day: adding.day, workspace: adding.workspace, note: $note, issue: issue,
                 showsIssue: adding.showsIssue, anotherIssue: openPicker,
             ) { note in
                 // The issue as picked, so one the project never logged keeps its title.

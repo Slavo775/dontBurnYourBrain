@@ -44,6 +44,14 @@ public extension CalendarEvent {
             return title[found.upperBound...].first.map { !$0.isLetter && !$0.isNumber } ?? true
         }
     }
+
+    /// The day the meeting form names before the event's time: the moment
+    /// it starts, or `nil` when it starts on the day of `now` in `calendar`,
+    /// where the day goes without saying. One that crosses midnight is named
+    /// by the day it starts on.
+    func shownDay(at now: Date, in calendar: Calendar) -> Date? {
+        calendar.isDate(start, inSameDayAs: now) ? nil : start
+    }
 }
 
 /// Which calendars count, the workspace each belongs to, and where its
