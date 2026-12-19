@@ -4,6 +4,8 @@ import Testing
 
 // Card #130: which calendar event is an Out of office entry, and that one is
 // never a meeting. Monday 7 December 2026 in Prague. Every title is invented.
+// Card #232: "Nie som v práci", Slovak for "I am not at work", is a default
+// name too, and every name matches ignoring accents as well as case.
 
 private let everyAnswer: [InvitationAnswer] = [.accepted, .tentative, .unanswered, .notAnInvitation]
 
@@ -28,8 +30,12 @@ func `an event whose time shows as unavailable is Out of office, whatever its ti
 @Test(arguments: [
     "Out of office", "out of office", "OUT OF OFFICE", "OOO", "ooo", "Ooo", "  OOO  ", "OOO: away",
     "OOO - Acme", "Out of office (Globex)", "OOO 2 days", "Out of office.", "OOO\naway",
+    "Nie som v práci", "nie som v praci", "Nie som v práci - lekár", "NIE SOM V PRÁCI: Globex",
+    "Nie som v pra\u{0301}ci - lekár", "Öut of office",
 ])
-func `a title that is or starts with Out of office or OOO, in any case, makes an Out of office entry`(title: String) {
+func `a title that is or starts with a default name, ignoring case and accents, makes an Out of office entry`(
+    title: String,
+) {
     #expect(titled(title).isOutOfOffice())
     #expect(!titled(title).countsAsMeeting)
 }
@@ -37,6 +43,7 @@ func `a title that is or starts with Out of office or OOO, in any case, makes an
 @Test(arguments: [
     "OOOps", "Ooops", "OOO2", "Out of officers", "Out of offices", "Out of", "OO", "Not OOO",
     "Acme OOO sync", "Back from out of office", "", "   ",
+    "Nie som v prácikde", "Nie som v pra\u{0301}cia", "Nie som", "Acme: nie som v práci",
 ])
 func `a title that only holds a name, or runs on past it in the same word, is no Out of office entry`(title: String) {
     #expect(!titled(title).isOutOfOffice())
@@ -55,10 +62,12 @@ func `a title that only holds a name, or runs on past it in the same word, is no
 }
 
 @Test func `a declined Out of office entry is none, by title or by availability`() {
-    for availability in [EventAvailability.busy, .unavailable, .free] {
-        let declined = calendarEvent("OOO", monday(13), monday(15), answer: .declined, availability: availability)
-        #expect(!declined.isOutOfOffice())
-        #expect(!declined.countsAsMeeting)
+    for title in ["OOO", "Nie som v práci"] {
+        for availability in [EventAvailability.busy, .unavailable, .free] {
+            let declined = calendarEvent(title, monday(13), monday(15), answer: .declined, availability: availability)
+            #expect(!declined.isOutOfOffice())
+            #expect(!declined.countsAsMeeting)
+        }
     }
 }
 
@@ -77,7 +86,7 @@ func `a title that only holds a name, or runs on past it in the same word, is no
 func `an entry shown as free is never Out of office, whatever its title, and follows the meeting rules`(
     hasOthers: Bool,
 ) {
-    for title in ["OOO", "Out of office", "OOO: away"] {
+    for title in ["OOO", "Out of office", "OOO: away", "Nie som v práci", "nie som v praci"] {
         let free = calendarEvent(title, monday(13), monday(15), availability: .free, hasOtherAttendees: hasOthers)
         #expect(!free.isOutOfOffice())
         #expect(!free.isOutOfOffice(names: [title]))
@@ -122,6 +131,18 @@ func `an OOO entry shown as busy or unavailable is still Out of office, alone or
     #expect(day.freeUntil(monday(12), from: day.bounds.start, to: day.bounds.end) == day.bounds.end)
     let gaps = day.freeGaps(from: monday(9), to: monday(17))
     #expect(gaps == [stretch(monday(9), monday(10)), stretch(monday(11), monday(17))])
+}
+
+@Test func `a Nie som v práci entry is listed apart, never a meeting or busy, and only from a calendar that counts`() {
+    let weekly = calendarEvent("Acme weekly", monday(10), monday(11))
+    let away = calendarEvent("Nie som v praci - lekár", monday(12), monday(14))
+    let day = meetingDay([away, weekly])
+
+    #expect(day.meetings == [weekly])
+    #expect(day.outOfOffice == [away])
+    #expect(day.busy == [stretch(monday(10), monday(11))])
+    #expect(meetingDay([away], choices: CalendarChoices([])).outOfOffice == [])
+    #expect(meetingDay([away], choices: CalendarChoices([])).busy == [])
 }
 
 @Test func `an Out of office entry of a calendar that does not count, or that he declined, is not listed`() {
