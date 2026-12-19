@@ -238,7 +238,7 @@ private func records(_ desk: Desk) throws -> [String] {
 /// record of no minutes, nothing in the way of a planned item, and nothing a
 /// second run changes. Returns what took time.
 @discardableResult
-private func settled(
+func settled(
     _ desk: Desk, _ events: [CalendarEvent], _ note: String, at now: Date = morning,
 ) throws -> RoomAdjustment? {
     let adjustment = try desk.makeRoom(events, at: now)
