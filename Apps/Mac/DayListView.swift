@@ -58,6 +58,8 @@ struct DayListView: View {
     /// What an insert's undo is registered on, as on the timeline. The list
     /// chooses with `chosen`, never with it.
     @State private var undoTarget = PlanChoice()
+    /// Whether the rows are narrower than ``EntryColumns/wideFrom``, so each takes two lines.
+    @State private var isNarrow = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -132,7 +134,7 @@ struct DayListView: View {
                             .tag(row.id)
                     }
                 } header: {
-                    EntryColumns.header
+                    EntryColumns.header(isNarrow: $isNarrow)
                 }
             }
         }
@@ -183,7 +185,7 @@ struct DayListView: View {
             if case let .entry(entry) = item.kind {
                 let log = dayReview?.entryLog(for: item)
                 button(row) {
-                    EntryRow(item: entry, isLogged: log?.isLogged == true)
+                    EntryRow(item: entry, isLogged: log?.isLogged == true, isNarrow: isNarrow)
                 }
                 .accessibilityActions {
                     if let log, let dayReview {
@@ -197,7 +199,7 @@ struct DayListView: View {
         case .planned:
             let block = list.blockTakingInsert(on: row, now: now)
             button(row) {
-                DayListRow(row: row, now: now, adding: nil)
+                DayListRow(row: row, now: now, adding: nil, isNarrow: isNarrow)
             }
             .modifier(InsertMenu(block: block) { _ in insert(on: row.id) })
             .accessibilityActions {
@@ -207,7 +209,7 @@ struct DayListView: View {
             }
         case .free:
             button(row) {
-                DayListRow(row: row, now: now, adding: nil)
+                DayListRow(row: row, now: now, adding: nil, isNarrow: isNarrow)
             }
             .accessibilityActions {
                 // SwiftUI hands these actions to the accessibility API last first,
@@ -216,12 +218,12 @@ struct DayListView: View {
                 Button("Add block…") { press(.open, on: row.id) }
             }
         case let .offHours(off):
-            DayListRow(row: row, now: now, adding: nil)
+            DayListRow(row: row, now: now, adding: nil, isNarrow: isNarrow)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spokenLabel(of: row))
                 .listRowBackground(Hatching(color: off.workspace?.color.color ?? Color.muted))
         case .pastPlanned:
-            DayListRow(row: row, now: now, adding: nil)
+            DayListRow(row: row, now: now, adding: nil, isNarrow: isNarrow)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spokenLabel(of: row))
         }
@@ -346,7 +348,7 @@ private extension DayListView {
         let offer = adding(row)
         let attendance = MeetingAttendance(item, actions: meetingActions?.choosing { _ in chosen = row.id })
         let logs = MeetingLogs(item, review: dayReview)
-        return DayListRow(row: row, now: now, adding: offer)
+        return DayListRow(row: row, now: now, adding: offer, isNarrow: isNarrow)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenLabel(of: row))
             .accessibilityActions {
