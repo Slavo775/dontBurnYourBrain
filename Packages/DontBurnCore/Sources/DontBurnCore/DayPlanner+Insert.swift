@@ -4,7 +4,8 @@ import SwiftData
 /// What adding an item over a planned block does to that block, see
 /// ``DayPlan/cuts(by:)``: the parts of it that stay, before and after the
 /// new item, and the minutes of each part dropped for being shorter than
-/// ``DayPlanner/step``.
+/// ``DayPlanner/step`` in whole minutes, as ``DayPlanner/partMinutes(of:)``
+/// counts it.
 public struct PlanCut {
     /// What becomes of the block.
     public enum Effect: Equatable, Sendable {
@@ -23,7 +24,9 @@ public struct PlanCut {
     /// The part after the new item that stays, to the block's planned end, or `nil`.
     public let after: DateInterval?
     /// The minutes of the part before the new item, dropped for being
-    /// shorter than ``DayPlanner/step``, or 0 when it stays or there is none.
+    /// shorter than ``DayPlanner/step`` in whole minutes, counted as
+    /// ``DayPlanner/partMinutes(of:)`` counts them, or 0 when it stays or
+    /// there is none.
     public let droppedBefore: Int
     /// The minutes of the part after the new item, dropped as ``droppedBefore`` is.
     public let droppedAfter: Int
@@ -42,22 +45,22 @@ public extension DayPlan {
     /// What a new item over `interval` does to each planned block it
     /// overlaps, by planned start: the part of a block before `interval`
     /// stays, keeping its start, and so does the part after it, each when it
-    /// is at least ``DayPlanner/step`` long. Empty when no planned block lies
+    /// is at least ``DayPlanner/step`` long in whole minutes, as
+    /// ``DayPlanner/partMinutes(of:)`` counts it. Empty when no planned block lies
     /// in the way. It overlaps as ``obstacle(for:)`` reads it, in whole
     /// minutes, so a block it only touches is left alone. A meeting, a
     /// planned break or the running block in the way is not looked at here:
     /// ``DayPlanner/insert(_:on:now:)`` refuses it.
     func cuts(by interval: DateInterval) -> [PlanCut] {
-        let least = TimeInterval(DayPlanner.step * 60)
-        return blocks.filter { overlapInMinutes($0.plannedStart, $0.plannedInterval.end, interval) }.map { block in
+        blocks.filter { overlapInMinutes($0.plannedStart, $0.plannedInterval.end, interval) }.map { block in
             let time = block.plannedInterval
             let before = DateInterval(start: time.start, end: max(time.start, interval.start))
             let after = DateInterval(start: min(interval.end, time.end), end: time.end)
-            let isKept = { (part: DateInterval) in part.duration >= least }
+            let isKept = DayPlanner.isKept
             return PlanCut(
                 block: block, before: isKept(before) ? before : nil, after: isKept(after) ? after : nil,
-                droppedBefore: isKept(before) ? 0 : DayPlanner.minutes(of: before),
-                droppedAfter: isKept(after) ? 0 : DayPlanner.minutes(of: after),
+                droppedBefore: isKept(before) ? 0 : DayPlanner.partMinutes(of: before),
+                droppedAfter: isKept(after) ? 0 : DayPlanner.partMinutes(of: after),
             )
         }
     }
@@ -256,9 +259,12 @@ public extension DayPlanner {
         return try context.fetch(FetchDescriptor<Model>()).first { $0[keyPath: key] == id }
     }
 
-    /// The whole minutes `interval` lasts, rounded.
-    internal static func minutes(of interval: DateInterval) -> Int {
-        Int((interval.duration / 60).rounded())
+    /// Whether a part cut from a planned block stays: when it is at least
+    /// ``step`` long in whole minutes, as ``partMinutes(of:)`` counts it, so
+    /// a part Today shows as a full step is kept even when its seconds fall
+    /// short of one.
+    internal static func isKept(_ part: DateInterval) -> Bool {
+        partMinutes(of: part) >= step
     }
 
     /// The length a part of a planned block that starts where `interval`
