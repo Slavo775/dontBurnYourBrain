@@ -45,7 +45,8 @@ public extension DayPlanner {
     /// The time a meeting takes from a planned block, or a planned break, is
     /// cut out, as ``insert(_:on:now:)`` cuts: the original's record keeps the
     /// first part, a copy takes each later one, and a part shorter than
-    /// ``step`` is dropped. Each part's length is counted as
+    /// ``step`` in whole minutes, as ``partMinutes(of:)`` counts it, is
+    /// dropped. Each part's length is counted as
     /// ``partMinutes(of:)`` counts it, so a part, the time given back too,
     /// ends in the minute its time does, never a minute into what starts
     /// there. When no part is left, the original's record is
@@ -238,17 +239,16 @@ private extension DayPlanner {
         let others = cutting.isEmpty
             ? items.filter { overlapInMinutes($0.start, $0.end, region) }
             : items + kept.map(\.span)
-        let least = TimeInterval(Self.step * 60)
         let keys = Set(cutting.map(\.key))
         let stretches = DayPlan.stretches(of: region, outside: others)
-        // A part under a step is dropped only while a meeting takes time. Once none does, all
-        // of it comes back, its whole time even when another item now lies over all of it. Only
-        // a stretch of seconds within one minute, which would be a part of no minute, stays out,
+        // A part under a step in whole minutes is dropped only while a meeting takes time. Once none
+        // does, all of it comes back, its whole time even when another item now lies over all of it.
+        // Only a stretch of seconds within one minute, which would be a part of no minute, stays out,
         // the time left after a started part too.
         let back = stretches.filter { Self.partMinutes(of: $0) > 0 }
         let parts = cutting.isEmpty
             ? (back.isEmpty && Self.partMinutes(of: region) > 0 ? [region] : back)
-            : stretches.filter { $0.duration >= least }
+            : stretches.filter(Self.isKept)
         return RoomLayout(
             cutting: cutting,
             parts: parts,
