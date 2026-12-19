@@ -361,12 +361,7 @@ What card #177 builds. These are the owner's decisions on card #177, 10 Dec, see
 - **Out of scope.** A checklist of tasks. A note on a meeting from the calendar: its title stays its title, and the timeline draws no note on a meeting.
 - **In the day's list,** a planned block's row shows the block's note by the same one-line rule (card #193). An entry's note is shown in its Note column on one line, line breaks as spaces and cut by the column, and the row's hover help and VoiceOver label give the whole note (card #194). A row without a note has no help. Unlike the timeline, the list also shows, hovers and speaks a meeting entry's note, because its row shows it.
 - **Known limits, open on the Backlog.**
-<<<<<<< HEAD
-  - Card #194: in the day's list, an older note with several lines shows only its first line, VoiceOver reads its raw line break, and there is no hover. A note saved since card #177 is one line.
   - Card #196: in a narrow lane, the menu form of a short meeting's button keeps its chevron, so only "…" is left of the title beside "+ ⌄". On a tall meeting's second line the button keeps its 8 pt leading gap, so "Remove" falls to its icon in an 84 pt lane. An entry's status at the end of its line ("Work", "Meeting") can be cut with no "…" in a narrow lane.
-=======
-  - Card #196: at 601 pt, three lanes squeeze the meeting suggestions.
->>>>>>> origin/main
 
 ### A break with nothing running
 
