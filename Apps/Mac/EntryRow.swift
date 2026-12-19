@@ -9,6 +9,7 @@ struct EntryRow: View {
     var isLogged = false
 
     var body: some View {
+        let note = item.shownNote
         HStack(spacing: EntryColumns.spacing) {
             (item.isRunning ? Text("\(timeOfDay(item.start))–now") : Text(verbatim: timeRange(item.start, item.end)))
                 .monospacedDigit()
@@ -27,7 +28,7 @@ struct EntryRow: View {
                 .monospacedDigit()
                 .foregroundStyle(item.counts ? Color.ink : Color.muted)
                 .frame(width: EntryColumns.length, alignment: .trailing)
-            Text(item.entry.note)
+            Text(verbatim: note ?? "")
                 .lineLimit(1)
                 .foregroundStyle(Color.muted)
             Spacer(minLength: 0)
@@ -36,6 +37,8 @@ struct EntryRow: View {
             }
         }
         .frame(minHeight: 30)
+        // The whole note, which the Note column may cut.
+        .help(Text(verbatim: note ?? ""))
     }
 }
 
