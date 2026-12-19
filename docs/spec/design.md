@@ -801,7 +801,7 @@ What card #176 builds, in `Apps/Mac/MeetingActions.swift` and `MeetingViews.swif
 
 Card #205, the owner's decisions. "Add as meeting" in the Today timeline and the List, on any day, and Accept in [Proposed](#proposed-meetings) (card #206), opens a form and adds nothing until Add is pressed. The form is `MeetingFormSheet` in `Apps/Mac/MeetingForm.swift`, and its state is `MeetingForm` there, behind `MeetingAdding`. The rules are in `DontBurnCore`.
 
-- **The sheet.** A 440 pt grouped sheet headed "Add as meeting": a read-only Meeting row with the workspace and time, an Issue row, a Note field, and Cancel and Add. Add is the default, so Return adds and Escape cancels. The Note holds the calendar's title, focused and selected when the form opens directly.
+- **The sheet.** A 440 pt grouped sheet headed "Add as meeting": a read-only Meeting row with the workspace and time (card #216: when the meeting does not start on today, the day comes before the time in the short form, such as "Sun, 11 Jan", and only the workspace name is cut when space runs out; a meeting across midnight is named by the day it starts on), an Issue row, a Note field, and Cancel and Add. Add is the default, so Return adds and Escape cancels. The Note holds the calendar's title, focused and selected when the form opens directly.
 - **The note is required.** A note that is blank after trimming disables Add and shows "A meeting needs a note.". `String.isMeetingNote` says what counts. The same rule refuses a blank note in `TimerEngine.take(_:in:issue:note:at:)` (`MeetingEntryError.blankNote`, before any change), in time away's `settle`, and in the entry sheet (`EntryChangeError.meetingWithoutNote`, "A meeting needs a note.", on add and on update, so an old meeting entry with no note must get one when it is saved). Every piece of a taken meeting gets the note. A meeting entry with no note is not split until it has one.
 - **The issue shown.** The first that exists: the calendar's issue for the meeting's month (card #204); else, while the Issue row shows, the issue that every block's work during the meeting shares, in the meeting's workspace; else none. This is `TimerEngine.preselectedIssue(for:in:calendarIssue:isShown:at:)`. The row reads the key and title with "Another issue…", or only "Choose an issue…" when none is preselected.
 - **Add.** With an issue shown, every meeting entry gets it and its project. With none, card #204's rule applies: the block's issue inside a block, none outside.
@@ -809,7 +809,7 @@ Card #205, the owner's decisions. "Add as meeting" in the Today timeline and the
 - **No Issue row** when no project of the meeting's workspace has a tracker that keeps time. Add then follows card #204's rule unseen. The sample Globex shows this.
 - **"An issue per month" with no issue for the month.** The new-month prompt comes first, unchanged. Its pick keeps the month's issue and then the form opens with it. Escape on the prompt adds nothing. Cancel on the form keeps the month's issue and adds nothing.
 - **Escape or Cancel** adds nothing, and the meeting stays offered. With no calendar the button does not show, as before.
-- **VoiceOver.** The heading, "Meeting" with "Acme from 9:30 to 10:00", "Issue" with the key, "Note", Cancel and Add.
+- **VoiceOver.** The heading, "Meeting" with "Acme from 9:30 to 10:00", or on another day "Acme on Sunday, 11 January from 9:30 to 10:00" (with no workspace, "On Sunday, 11 January from 9:30 to 10:00"), "Issue" with the key, "Note", Cancel and Add.
 - **The panel has no form.** Its Today list shows only meetings that are not over, so it never offers "Add as meeting", and its form hook does nothing. The panel's meeting question and the answer "Meeting about time away" stay one click, with the calendar's title as the note. A blank title is stored as "Unnamed".
 - **Known limits.** The answer "Meeting about time away" with no calendar meeting in that time makes a meeting entry with no note, and the entry sheet asks for one on save. "An issue per month" in a workspace with no project cannot answer the prompt, because the picker offers no "Use" without a project. Switching the calendar's mode is the way out. The issue picked with "Another issue…", and the one picked in the new-month prompt, keep their title (`MeetingsIssue.picked`).
 ### Not going to a meeting
@@ -1104,7 +1104,6 @@ Card #206, the look approved by the owner on 2026-12-14. A counted meeting that 
   - A dismissal is per Mac.
   - A dismissed meeting moved to a later day can come back for the window's last days.
   - Right after a calendar's workspace changes in Settings, its rows can show "–" until the calendars are read again, at once.
-  - The form shows no day yet: Backlog card #216.
   - The sidebar works out 14 days of offers at each draw (`ponytail:` in `Apps/Mac/MainWindow.swift`).
 - **The sample data.** The weekday mornings are fully tracked, so the group shows weekend meetings. At `-DontBurnFixedTime 2026-01-12T09:41:30+01:00`, yesterday (Sunday) shows Acme weekly.
 
