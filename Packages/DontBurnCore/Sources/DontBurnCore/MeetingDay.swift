@@ -2,8 +2,10 @@ import Foundation
 
 public extension CalendarEvent {
     /// The names an Out of office entry is known by, by default, since a
-    /// Google calendar may send nothing else that marks one.
-    static let outOfOfficeNames = ["Out of office", "OOO"]
+    /// Google calendar may send nothing else that marks one. "Nie som v
+    /// práci" is there because an entry titled in Slovak comes with no
+    /// marker either.
+    static let outOfOfficeNames = ["Out of office", "OOO", "Nie som v práci"]
 
     /// Whether the event counts as a meeting, with ``outOfOfficeNames``.
     /// See ``countsAsMeeting(outOfOfficeNames:)``.
@@ -24,7 +26,8 @@ public extension CalendarEvent {
 
     /// Whether the event is an Out of office entry: one he did not decline,
     /// whose time shows as unavailable, or whose title is one of `names` or
-    /// starts with one, ignoring case. A start must end where a word does,
+    /// starts with one, ignoring case and accents, so "Nie som v praci" is
+    /// "Nie som v práci". A start must end where a word does,
     /// so "OOO: away" is one and "OOOps" is not. An all-day one is one too.
     /// An empty name matches nothing.
     ///
@@ -36,7 +39,8 @@ public extension CalendarEvent {
         guard availability != .unavailable else { return true }
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return names.contains { name in
-            guard let found = title.range(of: name, options: [.anchored, .caseInsensitive]) else { return false }
+            guard let found = title.range(of: name, options: [.anchored, .caseInsensitive, .diacriticInsensitive])
+            else { return false }
             return title[found.upperBound...].first.map { !$0.isLetter && !$0.isNumber } ?? true
         }
     }
