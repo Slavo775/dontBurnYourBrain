@@ -12,8 +12,9 @@ public extension NewPlanItem {
     /// start. Never before the block's start, and, for a due block, never
     /// before the next quarter hour after `now`, see
     /// ``PlanningDay/Opening/earliestStart``. Its default length is cut at
-    /// the block's end, and its form opens on another workspace than the
-    /// block's, see ``PlanningDay/draft(for:lastBreakMinutes:)``. The
+    /// the block's end, and its form opens on the first other active
+    /// workspace in the order of Settings, see
+    /// ``PlanningDay/draft(for:lastBreakMinutes:)``. The
     /// timeline and the list both open this one.
     init?(inserting block: TimeBlock, at moment: Date? = nil, now: Date) {
         let time = block.plannedInterval
