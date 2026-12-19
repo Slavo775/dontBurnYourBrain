@@ -60,13 +60,35 @@ struct OpeningItem: View {
         .zIndex(drawing != nil || isChosen ? 1 : 0)
     }
 
-    /// "2 hours free, from 15:00 to 17:00", and the keys' selection when there is one.
+    /// Each of the opening's ``PlanningDay/Opening/parts`` as it is drawn,
+    /// such as "15 min free, from 16:45 to 17:00, then outside working hours
+    /// until the end of the day", and the keys' selection when there is one.
     private var spokenLabel: Text {
-        let free = freeLength(opening.interval)
-        let from = timeOfDay(opening.interval.start), until = timeOfDay(opening.interval.end)
-        let stretch = Text("\(free) free, from \(from) to \(until)")
-        guard plan.choice.item == .opening(opening.id), let selection = plan.choice.selection else { return stretch }
-        return Text("\(stretch), chosen \(timeRange(selection.start, selection.end))")
+        var stretch: Text?
+        for part in opening.parts {
+            let words = spokenWords(of: part, isFirst: stretch == nil)
+            stretch = stretch.map { Text("\($0), then \(words)") } ?? words
+        }
+        let label = stretch ?? Text(verbatim: "")
+        guard plan.choice.item == .opening(opening.id), let selection = plan.choice.selection else { return label }
+        return Text("\(label), chosen \(timeRange(selection.start, selection.end))")
+    }
+
+    /// One part as it is drawn: a dashed one as ``freeWords(_:endsTheDay:)``
+    /// says, a plain one "Outside working hours, from 0:00 to 7:00". A plain
+    /// part after the first starts where the one before ended, so at the
+    /// day's end it reads "outside working hours until the end of the day".
+    private func spokenWords(of part: PlanningDay.OpeningPart, isFirst: Bool) -> Text {
+        if part.isDashed {
+            return freeWords(part.interval, endsTheDay: part.endsTheDay)
+        }
+        let from = timeOfDay(part.interval.start), until = timeOfDay(part.interval.end)
+        return switch (isFirst, part.endsTheDay) {
+        case (true, false): Text("Outside working hours, from \(from) to \(until)")
+        case (true, true): Text("Outside working hours, from \(from) to the end of the day")
+        case (false, false): Text("outside working hours, from \(from) to \(until)")
+        case (false, true): Text("outside working hours until the end of the day")
+        }
     }
 
     /// Where `date` lies below the item's top, which is 1 pt below its start,
@@ -91,6 +113,16 @@ struct OpeningItem: View {
 func freeLength(_ interval: DateInterval) -> String {
     Duration.seconds(Int(interval.duration) / 60 * 60)
         .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+}
+
+/// Free time as VoiceOver reads it: "2 hrs free, from 15:00 to 17:00", or
+/// "7 hrs, 15 min free, from 16:45 to the end of the day" when `interval`
+/// ends the day, as ``PlanningDay/Opening/endsTheDay`` says.
+func freeWords(_ interval: DateInterval, endsTheDay: Bool) -> Text {
+    let free = freeLength(interval), from = timeOfDay(interval.start)
+    return endsTheDay
+        ? Text("\(free) free, from \(from) to the end of the day")
+        : Text("\(free) free, from \(from) to \(timeOfDay(interval.end))")
 }
 
 /// A part of a free stretch in the working time, as the prototype's `b add`:

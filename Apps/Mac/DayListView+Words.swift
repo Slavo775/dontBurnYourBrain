@@ -5,7 +5,9 @@ import SwiftUI
 // an empty day.
 
 extension DayListView {
-    /// What VoiceOver reads of `row`, worded as its timeline item.
+    /// What VoiceOver reads of `row`, worded as its timeline item. Free time
+    /// is read whole, as its row shows it, and not part by part as the
+    /// timeline draws it: "7 hrs, 15 min free, from 16:45 to the end of the day".
     func spokenLabel(of row: DayList.Row) -> Text {
         switch row.kind {
         case let .item(item):
@@ -34,8 +36,7 @@ extension DayListView {
             let hours = offHoursText(DateInterval(start: off.start, end: off.end), in: list.bounds)
             return Text(verbatim: String(AttributedString(localized: "**\(name) out of office** \(hours)").characters))
         case let .free(opening):
-            let from = timeOfDay(opening.interval.start), until = timeOfDay(opening.interval.end)
-            return Text("\(freeLength(opening.interval)) free, from \(from) to \(until)")
+            return freeWords(opening.interval, endsTheDay: opening.endsTheDay)
         }
     }
 

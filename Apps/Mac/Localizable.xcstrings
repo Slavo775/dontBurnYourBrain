@@ -67,6 +67,16 @@
         }
       }
     },
+    "%@ free, from %@ to the end of the day" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ free, from %2$@ to the end of the day"
+          }
+        }
+      }
+    },
     "%@ from %@ to %@" : {
       "localizations" : {
         "en" : {
@@ -455,6 +465,16 @@
     },
     "%@, running" : {
 
+    },
+    "%@, then %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, then %2$@"
+          }
+        }
+      }
     },
     "%@, this week %@, total %@, last worked %@" : {
       "localizations" : {
@@ -2198,6 +2218,19 @@
     "Outside hours" : {
 
     },
+    "Outside working hours, from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Outside working hours, from %1$@ to %2$@"
+          }
+        }
+      }
+    },
+    "Outside working hours, from %@ to the end of the day" : {
+
+    },
     "Outside your working hours (%@ to %@)" : {
       "localizations" : {
         "en" : {
@@ -3797,6 +3830,19 @@
     },
     "one of the project's tasks" : {
 
+    },
+    "outside working hours until the end of the day" : {
+
+    },
+    "outside working hours, from %@ to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "outside working hours, from %1$@ to %2$@"
+          }
+        }
+      }
     },
     "own" : {
 
