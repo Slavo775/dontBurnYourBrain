@@ -21,6 +21,18 @@ import SwiftData
 /// calendar the day has no meetings and no Out of office, so the whole day is
 /// one free stretch and only a day off by hand is off.
 public struct PlanningDay {
+    /// One part of an ``Opening`` as Today draws it, see ``Opening/parts``.
+    public struct OpeningPart: Equatable {
+        /// Its time.
+        public let interval: DateInterval
+        /// Whether it is one of the ``Opening/workingParts``, drawn dashed
+        /// with its length. Otherwise it is drawn plain, with no words.
+        public let isDashed: Bool
+        /// Whether it ends at the day's end, the next midnight, which reads
+        /// as the end of the day and not as 0:00.
+        public let endsTheDay: Bool
+    }
+
     /// A free stretch of the day where a click or a drag adds an item.
     public struct Opening: Identifiable {
         /// From its start, ``DayPlan/now`` or later, to the next thing in the
@@ -35,10 +47,35 @@ public struct PlanningDay {
         /// takes, so it passes over the planned blocks next to it, which the
         /// new item then splits, see ``DayPlanner/insert(_:on:now:)``.
         public let reach: DateInterval
+        /// Whether it ends at the day's end, the end of the plan's day
+        /// bounds, so on a day the clocks change too: the next midnight.
+        public let endsTheDay: Bool
 
         /// Its end, which stays while ``DayPlan/now`` moves its start on.
         public var id: Date {
             interval.end
+        }
+
+        /// The whole ``interval`` in time order, as Today draws it: each of
+        /// the ``workingParts`` dashed, and the time before, between and
+        /// after them plain. A piece of working time shorter than
+        /// ``DayPlanner/step`` is not dashed, so it is part of the plain
+        /// time next to it. Only the last part can end the day.
+        public var parts: [OpeningPart] {
+            var parts: [OpeningPart] = []
+            var start = interval.start
+            func add(until end: Date, isDashed: Bool) {
+                guard end > start else { return }
+                let time = DateInterval(start: start, end: end), ends = endsTheDay && end >= interval.end
+                parts.append(OpeningPart(interval: time, isDashed: isDashed, endsTheDay: ends))
+                start = end
+            }
+            for part in workingParts {
+                add(until: part.start, isDashed: false)
+                add(until: part.end, isDashed: true)
+            }
+            add(until: interval.end, isDashed: false)
+            return parts
         }
 
         /// Where its new items may start: its start, moved on as
@@ -157,6 +194,7 @@ public struct PlanningDay {
                     workingParts: workingStretches.compactMap { $0.intersection(with: free) }
                         .filter { $0.duration >= least },
                     reach: reaches.first { $0.start <= free.start && free.end <= $0.end } ?? free,
+                    endsTheDay: free.end >= plan.day.bounds.end,
                 )
             }
     }

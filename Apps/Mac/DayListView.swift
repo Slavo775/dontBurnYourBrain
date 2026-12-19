@@ -28,7 +28,8 @@ import SwiftUI
 /// "Insert…" open the form of a new item inside it, see
 /// ``DayList/insert(on:now:)``. The list takes the focus when it shows, so
 /// the keys work with Keyboard navigation off too. VoiceOver reads each row
-/// as its timeline item, with the same actions.
+/// as its timeline item, with the same actions, and free time whole, as its
+/// row shows it.
 struct DayListView: View {
     let list: DayList
     /// The day's entries, whose totals stand above the rows.
