@@ -128,8 +128,9 @@ public struct NewPlanItem: Hashable, Identifiable {
     /// Whether it opens as a break, otherwise as a block.
     public var isBreak = false
     /// The identifier of the workspace of the planned block it goes inside,
-    /// as the key I, "Insert here…" and "Insert…" ask, which its form opens
-    /// on only when no other is left, or `nil` for any other new item.
+    /// as the key I, "Insert here…" and "Insert…" ask, or `nil` for any other
+    /// new item. Its form opens on the first other active workspace in the
+    /// order of Settings, and on this one only when no other is left.
     public var blockWorkspaceID: UUID?
 
     /// Its start, which no other new item shares.
