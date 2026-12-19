@@ -359,10 +359,14 @@ What card #177 builds. These are the owner's decisions on card #177, 10 Dec, see
 - **With no note,** nothing changes in how an item looks.
 - **Time review** offers the notes of an issue's work and meeting entries as the worklog comment, see [Time review: the hours are yours to change](#time-review-the-hours-are-yours-to-change).
 - **Out of scope.** A checklist of tasks. A note on a meeting from the calendar: its title stays its title, and the timeline draws no note on a meeting.
-- **In the day's list,** a planned block's row shows the block's note by the same one-line rule (card #193). An entry's note is shown in its Note column, cut by the column.
+- **In the day's list,** a planned block's row shows the block's note by the same one-line rule (card #193). An entry's note is shown in its Note column on one line, line breaks as spaces and cut by the column, and the row's hover help and VoiceOver label give the whole note (card #194). A row without a note has no help. Unlike the timeline, the list also shows, hovers and speaks a meeting entry's note, because its row shows it.
 - **Known limits, open on the Backlog.**
+<<<<<<< HEAD
   - Card #194: in the day's list, an older note with several lines shows only its first line, VoiceOver reads its raw line break, and there is no hover. A note saved since card #177 is one line.
   - Card #196: in a narrow lane, the menu form of a short meeting's button keeps its chevron, so only "…" is left of the title beside "+ ⌄". On a tall meeting's second line the button keeps its 8 pt leading gap, so "Remove" falls to its icon in an 84 pt lane. An entry's status at the end of its line ("Work", "Meeting") can be cut with no "…" in a narrow lane.
+=======
+  - Card #196: at 601 pt, three lanes squeeze the meeting suggestions.
+>>>>>>> origin/main
 
 ### A break with nothing running
 
@@ -1131,7 +1135,7 @@ A list of the day instead of the timeline, and corrections by hand. The rules fo
 Since card #175 the List shows the same day as the timeline, as rows, in `Apps/Mac/DayListView.swift` and `DayListRow.swift`, fed by `DayList` in `DontBurnCore`. A later day is never an empty page. These are the owner's decisions on card #175.
 
 - **The columns** stay: Time, Workspace, Kind, Length and Note. Each kind of row carries its timeline cue.
-  - An entry is as before.
+  - An entry is as before, and its Note shows the note on one line, cut by the column, as the timeline does (card #194). Hover gives the whole note, once, on the row. VoiceOver reads the item, ", logged" when logged, then ", <the whole note>", with nothing added when there is no note. A meeting entry's note is shown here, though the timeline leaves it out.
   - The running block is one row in place of its own entries. Kind says "running", "paused" or "on a break", and Note says how long is left.
   - A planned block has a dashed dot and reads "planned", or "missed" once its time has passed. Its length is muted. Its Note shows the project or issue, then the block's note, as the timeline shows it under the block's name: one line, line breaks as spaces, and nothing for a blank note (card #193).
   - A planned break has the cup and reads "planned", or "taken".
