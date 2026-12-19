@@ -70,7 +70,7 @@ func `a title that only holds a name, or runs on past it in the same word, is no
     #expect(titled("Vacation week").isOutOfOffice(names: ["Vacation"]))
     #expect(!titled("Vacation week").countsAsMeeting(outOfOfficeNames: ["Vacation"]))
     #expect(!titled("Out of office").isOutOfOffice(names: ["Vacation"]))
-    #expect(CalendarEvent.outOfOfficeNames == ["Out of office", "OOO"])
+    #expect(CalendarEvent.outOfOfficeNames == ["Out of office", "OOO", "Nie som v práci"])
 }
 
 @Test(arguments: [false, true])
