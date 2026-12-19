@@ -25,19 +25,22 @@ import SwiftUI
 /// is. The rest is muted, and free time, time off and a meeting he is not
 /// going to are muted throughout.
 /// ``DayListView`` hatches the rows of time off and of a meeting that does
-/// not count, as the timeline does.
+/// not count, as the timeline does. In a narrow list the row takes two
+/// lines, see ``EntryColumns``.
 struct DayListRow: View {
     let row: DayList.Row
     let now: Date
     /// A meeting's button at the row's end, Add, Count or Remove, or `nil`.
     let adding: AddMeeting?
+    /// Whether the row takes two lines, see ``EntryColumns/wideFrom``.
+    var isNarrow = false
 
     var body: some View {
-        HStack(spacing: EntryColumns.spacing) {
+        EntryColumns.Row(isNarrow: isNarrow) {
             Text(verbatim: timeRange(row.start, row.end))
                 .monospacedDigit()
                 .foregroundStyle(isQuiet ? Color.muted : Color.ink)
-                .frame(width: EntryColumns.time, alignment: .leading)
+        } name: {
             HStack(spacing: 6) {
                 mark
                     // The cup and the door are wider than a dot, so they overhang it, and the names line up.
@@ -46,21 +49,22 @@ struct DayListRow: View {
                 name
             }
             .lineLimit(1)
-            .frame(width: EntryColumns.workspace, alignment: .leading)
+        } kind: {
             (kind ?? Text(verbatim: ""))
                 .lineLimit(1)
                 .foregroundStyle(Color.muted)
-                .frame(width: EntryColumns.kind, alignment: .leading)
+        } length: {
             Text(MenuBarLabel.hoursAndMinutes(length))
                 .fontWeight(isRunning ? .semibold : .regular)
                 .monospacedDigit()
                 .foregroundStyle(isRunning ? Color.ink : Color.muted)
-                .frame(width: EntryColumns.length, alignment: .trailing)
+        } note: {
             (note ?? Text(verbatim: ""))
                 .lineLimit(1)
                 .foregroundStyle(Color.muted)
                 // A meeting's title comes before its button, as on the timeline.
                 .layoutPriority(2)
+        } end: {
             if let adding {
                 // The button says "Add", "Count" or "Remove" where its whole words would cut the title.
                 ViewThatFits(in: .horizontal) {
@@ -270,11 +274,16 @@ private func dayListRowPreview() -> some View {
             return true
         }
     }
-    return VStack(alignment: .leading, spacing: 0) {
-        ForEach(rows ?? []) { DayListRow(row: $0, now: now, adding: nil) }
+    // Wide, then as narrow as the smallest window draws it.
+    return HStack(alignment: .top, spacing: 40) {
+        ForEach([false, true], id: \.self) { isNarrow in
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(rows ?? []) { DayListRow(row: $0, now: now, adding: nil, isNarrow: isNarrow) }
+            }
+            .frame(width: isNarrow ? 330 : 720)
+        }
     }
     .padding(20)
-    .frame(width: 760)
 }
 
 #Preview {
