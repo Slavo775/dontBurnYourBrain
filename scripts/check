@@ -1,5 +1,6 @@
 #!/bin/bash
-# The whole local check: format, lint, project, build, tests, privacy scan.
+# The whole local check: conflict markers, format, lint, project, build, tests,
+# privacy scan.
 # Stops at the first failure and ends with one summary line. A pass on a clean
 # working tree records a receipt for HEAD. See docs/process/checks.md.
 set -uo pipefail
@@ -22,6 +23,26 @@ run() {
         echo "check: FAIL at $name |${steps# ·}"
         exit 1
     fi
+}
+
+# Merge conflict markers left in the files the privacy scan reads. A line of
+# ======= alone is also a Markdown heading underline, so it never counts.
+# git grep exits 1 when nothing matches and 2 or more on an error.
+markers() {
+    local found
+    found=$(git grep -nIE --untracked '^(<<<<<<<|>>>>>>>)( |$)')
+    case $? in
+        0)
+            echo "markers: conflict markers left in these files:"
+            echo "$found"
+            return 1
+            ;;
+        1) return 0 ;;
+        *)
+            echo "markers: git grep failed, so the files could not be read for markers."
+            return 1
+            ;;
+    esac
 }
 
 # Only this checkout's own config. In a worktree SwiftFormat would also read the
@@ -169,6 +190,7 @@ privacy() {
     return $failed
 }
 
+run markers markers
 run format format
 run lint lint
 run generate generate
