@@ -263,56 +263,33 @@ private struct ChoosableLine: View {
 }
 
 extension IssuePicker {
-    /// A key while the picker is open: Escape closes only the picker with
-    /// `close`, ↑ and ↓ move its selection, and Return or the keypad's Enter
-    /// takes the selected line with `take`, once while it is held, as
-    /// ``DontBurnCore/IssuePicker/choose(_:)`` hands it on. On the New task
-    /// page, Escape goes back to the list and Return adds the task, see
-    /// ``addNewTask(take:)``. Any other key without ⌘ or ⌃ types into a
-    /// field, so no key around it acts. Returns whether the key was used, or
-    /// `nil` for a key with ⌘ or ⌃, which keeps its meaning. While an input
-    /// method is still composing, every key is its own.
+    /// A key while the picker is open, as ``DontBurnCore/IssuePicker/press(_:isComposing:)``
+    /// says: `close` closes the picker, `take` takes a line, and the New task
+    /// page's task is added with ``addNewTask(take:)``. Returns whether the
+    /// key was used, or `nil` for a key with ⌘ or ⌃, which keeps its meaning.
     func handle(_ event: NSEvent, close: () -> Void, take: (Row) -> Void) -> Bool? {
-        if (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true {
-            return false
-        }
-        if newTask != nil {
-            return handleNewTaskKey(event, take: take)
-        }
-        switch event.keyCode {
-        case 53:
-            close()
-        case 126:
-            moveSelection(by: -1)
-        case 125:
-            moveSelection(by: 1)
-        case 36, 76:
-            if !event.isARepeat, let row = selectedRow.flatMap(choose) {
-                take(row)
-            }
-        default:
-            return event.modifierFlags.isDisjoint(with: [.command, .control]) ? false : nil
+        let isComposing = (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true
+        switch press(PressedKey(event), isComposing: isComposing) {
+        case .used: break
+        case .close: close()
+        case let .take(row): take(row)
+        case .addNewTask: addNewTask(take: take)
+        case .passOn: return false
+        case .keepsMeaning: return nil
         }
         return true
     }
 }
 
 extension SessionColumn {
-    /// A key for the sessions' issues, while the column is shown: ⌥⌘1 to
-    /// ⌥⌘9, with ⌥⌘ alone, open the picker of the session listed at that
-    /// place under the chosen chip, with or without Focus, as ⌘n focuses
-    /// it. They are matched by key code, because ⌥ makes a digit another
-    /// character. While a picker is open, its keys are
-    /// ``IssuePicker/handle(_:close:take:)``'s. Returns whether the key was
-    /// used, or `nil` for a key that is not theirs.
+    /// A key for the sessions' issues: while the column is shown, ⌥⌘1 to
+    /// ⌥⌘9 do as ``DontBurnCore/SessionList/issueKeyIntent(of:)`` says, and
+    /// while a picker is open, its keys are ``IssuePicker/handle(_:close:take:)``'s.
+    /// Returns whether the key was used, or `nil` for a key that is not theirs.
     func handleIssueKey(_ event: NSEvent) -> Bool? {
-        // The digit keys 1 to 9 of an ANSI keyboard, in order.
-        let digitKeyCodes: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
-        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        if isShown, modifiers == [.command, .option], let place = digitKeyCodes.firstIndex(of: event.keyCode) {
-            let rows = list.rows.prefix(SessionList.keyedRowCount)
-            if !event.isARepeat, rows.indices.contains(place) {
-                openPicker(for: rows[place].id)
+        if isShown, let intent = list.issueKeyIntent(of: PressedKey(event)) {
+            if case let .openPicker(id) = intent {
+                openPicker(for: id)
             }
             return true
         }

@@ -157,18 +157,13 @@ final class SessionSwitcherController: NSObject, NSWindowDelegate {
         announce()
     }
 
-    /// Escape closes with no jump. The shortcut's keys step forward, and with
-    /// ⇧ added they step back, a held key again on each repeat, as macOS's
-    /// own app switcher does. Every key is the strip's while it is open, so
-    /// none reaches the app's menu, such as ⌘Q.
+    /// The strip's keys, as ``SessionSwitcher/intent(of:for:)`` says. Every
+    /// key is the strip's while it is open, so none reaches the app's menu.
     private func handleKey(_ event: NSEvent) -> Bool {
-        if event.keyCode == 53 {
-            close()
-        } else if let direction = SessionSwitcher.direction(
-            ofKey: Int(event.keyCode), modifiers: GlobalShortcut.modifiers(of: event.modifierFlags),
-            for: shortcut.shortcut,
-        ) {
-            step(direction)
+        switch SessionSwitcher.intent(of: PressedKey(event), for: shortcut.shortcut) {
+        case .close: close()
+        case let .step(direction): step(direction)
+        case .nothing: break
         }
         return true
     }

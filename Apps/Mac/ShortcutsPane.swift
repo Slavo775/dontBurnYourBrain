@@ -163,25 +163,22 @@ private struct ShortcutRecorder: View {
         shortcut.isRecording = false
     }
 
+    /// Does with the key what ``DontBurnCore/GlobalShortcut/recording(keyCode:modifiers:besides:)`` says.
     private func record(keyCode: Int, flags: NSEvent.ModifierFlags) {
+        let other = shortcut.other
         let modifiers = GlobalShortcut.modifiers(of: flags)
-        if keyCode == 53, modifiers.isEmpty {
+        switch GlobalShortcut.recording(keyCode: keyCode, modifiers: modifiers, besides: other?.shortcut) {
+        case .cancel:
             refusal = nil
             stop()
-            return
+        case let .record(new):
+            refusal = nil
+            shortcut.shortcut = new
+            stop()
+        case .refuseNoModifier: refusal = .noModifier
+        case .refuseAppCommand: refusal = .appCommand
+        case .refuseOther: refusal = other.map { .usedBy($0.kind) }
         }
-        guard let new = GlobalShortcut(keyCode: keyCode, modifiers: modifiers) else {
-            let isAppCommand = GlobalShortcut.isAppCommand(keyCode: keyCode, modifiers: modifiers)
-            refusal = isAppCommand ? .appCommand : .noModifier
-            return
-        }
-        if let other = shortcut.other, other.shortcut == new {
-            refusal = .usedBy(other.kind)
-            return
-        }
-        refusal = nil
-        shortcut.shortcut = new
-        stop()
     }
 }
 

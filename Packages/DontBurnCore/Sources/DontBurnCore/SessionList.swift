@@ -166,6 +166,30 @@ public struct SessionList: Equatable, Sendable {
         return row.canFocus ? row : nil
     }
 
+    /// What ⌥⌘1 to ⌥⌘9 ask of the column showing the list.
+    public enum IssueKeyIntent: Equatable, Sendable {
+        /// Opens the issue picker of the session `id`.
+        case openPicker(Row.ID)
+        /// Nothing, and the key goes no further: a repeat, or no session at that place.
+        case nothing
+    }
+
+    /// The digit keys 1 to 9 of an ANSI keyboard, in order, by virtual key code.
+    private static let digitKeyCodes = [18, 19, 20, 21, 23, 22, 26, 28, 25]
+
+    /// What `key` asks of the column showing the list, or `nil` for a key
+    /// that is not one of ⌥⌘1 to ⌥⌘9. With ⌥⌘ alone, they open the picker of
+    /// the session listed at that place, with or without Focus, as ⌘n
+    /// focuses it, once per press. They are matched by key code, because ⌥
+    /// makes a digit another character.
+    public func issueKeyIntent(of key: PressedKey) -> IssueKeyIntent? {
+        guard key.modifiers == [.command, .option], let place = Self.digitKeyCodes.firstIndex(of: key.keyCode)
+        else { return nil }
+        let keyed = rows.prefix(Self.keyedRowCount)
+        guard !key.isRepeat, keyed.indices.contains(place) else { return .nothing }
+        return .openPicker(keyed[place].id)
+    }
+
     /// The list of `sessions` at `now` under `filter`.
     ///
     /// `project` finds a session's project, as
