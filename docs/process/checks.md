@@ -18,21 +18,22 @@ The decision was made for cost: on a private repository, tests on GitHub's Mac r
 
 One command, `./scripts/check`, runs everything in this order and stops at the first failure:
 
-1. SwiftFormat in lint mode, with the rules in `.swiftformat`
-2. SwiftLint, strict, with the rules in `.swiftlint.yml`
-3. `xcodegen generate`
-4. Build of the Mac app and the hook tool in Swift 6 mode, with warnings treated as errors. It always signs to run locally, whatever `Local.xcconfig` says, so it never needs a team, a provisioning profile or Apple. The app tests (step 8) do the same
-5. The variant and commit of the built Dev app, described below
-6. The string catalog against the strings the build extracted, described below
-7. Unit tests of `DontBurnCore`, with code coverage
-8. Unit tests of the Mac app, with code coverage, described below
-9. The privacy scan, described below
+1. The conflict marker scan, described below
+2. SwiftFormat in lint mode, with the rules in `.swiftformat`
+3. SwiftLint, strict, with the rules in `.swiftlint.yml`
+4. `xcodegen generate`
+5. Build of the Mac app and the hook tool in Swift 6 mode, with warnings treated as errors. It always signs to run locally, whatever `Local.xcconfig` says, so it never needs a team, a provisioning profile or Apple. The app tests (step 9) do the same
+6. The variant and commit of the built Dev app, described below
+7. The string catalog against the strings the build extracted, described below
+8. Unit tests of `DontBurnCore`, with code coverage
+9. Unit tests of the Mac app, with code coverage, described below
+10. The privacy scan, described below
 
 It ends with one summary line:
 
 ```
-check: PASS | format 0s · lint 0s · generate 0s · build 1s · variant 0s · catalog 0s · tests 4s · app tests 3s · privacy 0s | coverage core 98% · app 33% (16 tests) | total 9s
-check: FAIL at app tests | format 0s · lint 0s · generate 0s · build 18s · variant 0s · catalog 1s · tests 23s · app tests failed
+check: PASS | markers 0s · format 0s · lint 0s · generate 0s · build 1s · variant 0s · catalog 0s · tests 4s · app tests 3s · privacy 0s | coverage core 98% · app 33% (16 tests) | total 9s
+check: FAIL at app tests | markers 0s · format 0s · lint 0s · generate 0s · build 18s · variant 0s · catalog 1s · tests 23s · app tests failed
 ```
 
 The coverage has two numbers. `core` is the share of lines in `DontBurnCore`'s sources that its tests run. The target is 80%. It is printed but does not fail the check yet. `app` is the share of lines in the `Apps/Mac` files the app tests compile, without the test files. It has no target. The brackets hold the number of app tests that passed, and the number skipped when any were.
@@ -83,6 +84,18 @@ xcrun xcresulttool get test-results tests --path DerivedData/Tests/AppTests.xcre
 `Apps/MacTests` must exist. Without it, `xcodegen generate` fails with "missing source directory", so the check fails at `generate`.
 
 The step adds 3 to 4 seconds to a warm check, and 14 to 15 seconds to the first check in a fresh worktree.
+
+### The conflict marker scan
+
+It runs first, because a file with leftover markers is not worth building. It reads the same files as the privacy scan: every file git tracks, plus new files that are not ignored, with binary files skipped. It needs only git.
+
+A line counts as a marker when it starts in the first column with seven `<` or seven `>`, followed by a space or the end of the line. A line of `=======` alone does not count, because it is also a Markdown heading underline. These do not count either: a marker in the middle of a line or inside backticks, an indented marker, seven characters followed by a letter, and anything in an ignored path such as `DerivedData/`. For that reason, never start a line in a doc with a marker, not even in a code block. Write it inside backticks in a sentence, or indent the example.
+
+On a match the step fails and prints `markers: conflict markers left in these files:`, then each `file:line:text`. If git itself fails, the step fails too, after git's own error, with `markers: git grep failed, so the files could not be read for markers.`
+
+Two limits, neither of which applies here: markers of another length, set with `conflict-marker-size` in `.gitattributes`, and a bare marker in a file with CRLF line endings.
+
+Why: on card #196, a merge commit with markers left in a spec file passed the check, got its receipt and was pushed. The pre-commit hook stays as it is. The check runs before every push, and only the check gives the receipt.
 
 ### The privacy scan
 
