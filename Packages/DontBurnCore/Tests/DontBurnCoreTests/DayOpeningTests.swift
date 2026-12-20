@@ -55,6 +55,31 @@ func `a day opens on its timeline while a calendar counts or it has a plan, an e
     #expect(timelines(opening, on: .past) == [false, false, true, true])
 }
 
+@Test(arguments: [ShownDay.Kind.past, .today, .later])
+func `whether the day has a plan is read only when neither the choice nor a counting calendar decides`(
+    kind: ShownDay.Kind,
+) {
+    // Today's time-off bands ask on every tick, and reading the plan goes to the store.
+    var reads = 0
+    func hasPlan() -> Bool {
+        reads += 1
+        return true
+    }
+    var chosen = DayOpening()
+    chosen.choose(showsList: true)
+
+    _ = chosen.showsTimeline(on: kind, calendarCounts: false, hasPlan: hasPlan())
+    let readsWithChoice = reads
+    _ = DayOpening().showsTimeline(on: kind, calendarCounts: true, hasPlan: hasPlan())
+    let readsWithCalendar = reads - readsWithChoice
+    _ = DayOpening().showsTimeline(on: kind, calendarCounts: false, hasPlan: hasPlan())
+
+    #expect(readsWithChoice == 0)
+    // An earlier day does not read the calendar, so its plan decides.
+    #expect(readsWithCalendar == (kind == .past ? 1 : 0))
+    #expect(reads == readsWithChoice + readsWithCalendar + 1)
+}
+
 @Test func `a bar in History opens its day, earlier or today, by the rule`() {
     // Each opening is a new Today, with a new opening.
     let earlier = Today(shown: ShownDay(showing: local(12, 8, 15), at: thursday, in: prague))
