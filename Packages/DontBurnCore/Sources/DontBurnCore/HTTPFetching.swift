@@ -59,11 +59,16 @@ public final class URLSessionFetcher: HTTPFetching {
 }
 
 /// Answers every redirect with no new request, so the redirect itself is the answer.
-private final class RedirectRefuser: NSObject, URLSessionTaskDelegate, Sendable {
+///
+/// It answers before it returns, through the completion handler. The `async`
+/// form runs as a task on Swift's shared thread pool, and the session holds the
+/// redirect back until it answers while the request's timeout runs, so a busy
+/// pool made a redirect time out.
+final class RedirectRefuser: NSObject, URLSessionTaskDelegate, Sendable {
     func urlSession(
         _: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse,
-        newRequest _: URLRequest,
-    ) async -> URLRequest? {
-        nil
+        newRequest _: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void,
+    ) {
+        completionHandler(nil)
     }
 }
