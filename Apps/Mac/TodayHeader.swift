@@ -8,8 +8,8 @@ import SwiftUI
 /// Today's day buttons: "Plan tomorrow", or "Plan Monday" from Friday to
 /// Sunday, while it shows today, and a plain "Back to today" while it shows
 /// another day, then ‹ a day back and › a day on, whose tooltips and
-/// VoiceOver names say the day they go to. Each but "Back to today" calls
-/// `onPlan`, so the day opens on its timeline.
+/// VoiceOver names say the day they go to. Each press they take goes on to
+/// ``DayOpening``, which says whether the day reached shows its timeline.
 /// Their keys work with Keyboard navigation off too: ⇧⌘→ plans the next
 /// weekday, ⌘← goes a day back, ⌘→ a day on, and ⌘T back to today. In a
 /// narrow window "Plan tomorrow" and "Back to today" show icons in place of
@@ -18,9 +18,9 @@ import SwiftUI
 /// ``ShownDay`` holds the day they choose.
 struct PlanDayButtons: ToolbarContent {
     @Binding var shown: ShownDay
+    @Binding var opening: DayOpening
     let now: Date
     let isNarrow: Bool
-    let onPlan: () -> Void
 
     var body: some ToolbarContent {
         ToolbarItemGroup {
@@ -80,7 +80,7 @@ struct PlanDayButtons: ToolbarContent {
     }
 
     /// Takes the `button`'s intent at the moment it is pressed, or the → key's
-    /// when that pressed it. Each but "Back to today" shows the timeline.
+    /// when that pressed it, and passes it on to ``DayOpening`` once taken.
     private func press(_ button: ShownDay.Intent) {
         // SwiftUI takes ⌘→ and ⇧⌘→ alike for whichever of the two shortcuts it finds
         // first, and that changes as the plan button comes and goes. So the key's Shift decides.
@@ -88,8 +88,8 @@ struct PlanDayButtons: ToolbarContent {
         if let key = NSApp.currentEvent, key.type == .keyDown, key.specialKey == .rightArrow {
             intent = ShownDay.Intent(rightArrowWithShift: key.modifierFlags.contains(.shift))
         }
-        guard shown.press(intent, at: now, in: .current), intent != .today else { return }
-        onPlan()
+        guard shown.press(intent, at: now, in: .current) else { return }
+        opening.press(intent, reaching: shown.kind(at: now, in: .current))
     }
 
     /// `title`, or its icon alone in a narrow window, with `title` as its help.

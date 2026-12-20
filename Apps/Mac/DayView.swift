@@ -10,10 +10,11 @@ import SwiftUI
 /// ``TimelineListSwitch``, goes to the list and back, which shows the same
 /// day as rows, see ``DayListView``. Today and a later day open on the
 /// timeline while a calendar counts or the day has a planned block,
-/// otherwise on the list, as before the plan. Its heading names the shown
-/// day, see ``DayHeading``. Today and an earlier day with time for a
-/// tracker that keeps time have a line under it that opens their Time
-/// review, and their entries "Log to KEY…", see ``DayReview``.
+/// otherwise on the list, as before the plan, see ``DayOpening``. Its
+/// heading names the shown day, see ``DayHeading``. Today and an earlier
+/// day with time for a tracker that keeps time have a line under it that
+/// opens their Time review, and their entries "Log to KEY…", see
+/// ``DayReview``.
 ///
 /// An earlier day is over. It opens on its read-only timeline, see
 /// ``HistoryPlanView``, when its plan compares, see ``PastPlan/compares``,
@@ -35,9 +36,8 @@ struct DayView: View {
     @State private var splitting: TimeEntry?
     @State private var deleting: TimeEntry?
     @State private var deleteError: EntryChangeError?
-    /// Whether the list shows, as the switch chose, or `nil` until then, see
-    /// ``showsTimeline(opens:)``. A change of the plan chooses the timeline.
-    @State private var picksList: Bool?
+    /// Whether the timeline or the list shows, see ``DayOpening``.
+    @State private var opening = DayOpening()
     /// The day shown: today, a later day or an earlier one.
     @State private var shown: ShownDay
     /// The meetings of the later day shown, see ``LaterMeetings``.
@@ -163,7 +163,9 @@ struct DayView: View {
                             // Past the timeline's 20 pt and its 46 pt gutter of hours, as its items.
                             TimeOffBands(
                                 context: context, now: now, workspaces: workspaces,
-                                leading: showsTimeline(opens: opensTimeline(on: day, at: now, past: nil)) ? 66 : 20,
+                                leading: showsTimeline(
+                                    at: now, hasPlan: hasPlan(on: day, at: now, past: nil),
+                                ) ? 66 : 20,
                                 laterDay: shown.laterDay(at: now, in: .current).map(meetings(on:)),
                             )
                         }
@@ -178,14 +180,11 @@ struct DayView: View {
     private func toolbar(past: PastDay?) -> some ToolbarContent {
         // With no title in the toolbar, the buttons keep their place at its trailing edge.
         ToolbarSpacer(.flexible)
-        PlanDayButtons(shown: $shown, now: now, isNarrow: isNarrow) {
-            // Today and a later day open on the timeline, and an earlier day as `opensTimeline` says.
-            picksList = shown.canPlan(at: now, in: .current) ? false : nil
-        }
+        PlanDayButtons(shown: $shown, opening: $opening, now: now, isNarrow: isNarrow)
         TimelineListSwitch(
             showsList: Binding(
-                get: { !showsTimeline(opens: opensTimeline(on: shownDay(at: now), at: now, past: past)) },
-                set: { picksList = $0 },
+                get: { !showsTimeline(at: now, hasPlan: hasPlan(on: shownDay(at: now), at: now, past: past)) },
+                set: { opening.choose(showsList: $0) },
             ),
             isNarrow: isNarrow,
         )
@@ -203,7 +202,7 @@ struct DayView: View {
     private func content(day: Date, now: Date, past: PastDay?) -> some View {
         if let past {
             content(past.read({ log(of: day, at: now) }, at: now), of: day, at: now) { log, timeline, plan in
-                if showsTimeline(opens: plan.compares) {
+                if showsTimeline(at: now, hasPlan: plan.compares) {
                     HistoryPlanView(timeline: timeline, past: plan, now: now)
                 } else {
                     list(DayList(timeline, past: plan), log: log, planning: nil, at: now)
@@ -211,11 +210,11 @@ struct DayView: View {
             }
         } else {
             content(plannedRead(of: day, at: now), of: day, at: now) { log, timeline, planning in
-                if showsTimeline(opens: calendars?.today != nil || !planning.plan.isEmpty) {
+                if showsTimeline(at: now, hasPlan: !planning.plan.isEmpty) {
                     TodayPlan(
                         timeline: timeline, planning: planning, now: now, context: context, fixedTime: fixedTime,
                     ) {
-                        picksList = false
+                        opening.notePlanChange(onList: false)
                         planChanges += 1
                         onChange()
                     }
@@ -256,8 +255,7 @@ struct DayView: View {
                 edit: { form = .edit($0) }, split: { splitting = $0 }, delete: { deleting = $0 },
             ),
         ) {
-            // A change of the plan from the list keeps the list, which a first planned block would leave.
-            picksList = true
+            opening.notePlanChange(onList: true)
             planChanges += 1
             onChange()
         }
@@ -370,24 +368,20 @@ private extension DayView {
         shown.day(at: now, in: .current)
     }
 
-    /// Whether the day that holds `day` has a planned block or break at
-    /// `now`. A plan that cannot be read has none, and ``plannedDay(of:at:)``
-    /// logs why.
-    func hasPlan(on day: Date, at now: Date) -> Bool {
-        (try? DayPlan(meetings(on: day), in: context, now: now))?.isEmpty == false
-    }
-
-    /// Whether the day that holds `day` opens on its timeline at `now`: an
-    /// earlier day, `past`, while its plan compares, and another day while a
-    /// calendar counts or it `hasPlan`.
-    func opensTimeline(on day: Date, at now: Date, past: PastDay?) -> Bool {
-        guard let past else { return calendars?.today != nil || hasPlan(on: day, at: now) }
+    /// Whether the day that holds `day` has a plan at `now`, as
+    /// ``DayOpening`` reads it: an earlier day, `past`, one that compares,
+    /// another day a planned block or break. A plan that cannot be read has
+    /// none, and ``plannedRead(of:at:)`` or ``PastDay`` logs why.
+    func hasPlan(on day: Date, at now: Date, past: PastDay?) -> Bool {
+        guard let past else { return (try? DayPlan(meetings(on: day), in: context, now: now))?.isEmpty == false }
         return log(of: day, at: now).map { past.compares($0, at: now) } ?? false
     }
 
-    /// Whether the timeline shows: as chosen with the switch, otherwise when the day `opens` on it.
-    func showsTimeline(opens: Bool) -> Bool {
-        picksList.map(!) ?? opens
+    /// Whether the timeline shows for the day shown at `now`, which `hasPlan`, see ``DayOpening``.
+    func showsTimeline(at now: Date, hasPlan: @autoclosure () -> Bool) -> Bool {
+        opening.showsTimeline(
+            on: shown.kind(at: now, in: .current), calendarCounts: calendars?.today != nil, hasPlan: hasPlan(),
+        )
     }
 }
 
