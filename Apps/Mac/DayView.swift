@@ -160,11 +160,12 @@ struct DayView: View {
                         if past != nil {
                             DayTimeOffBands(notes: timeOff)
                         } else {
-                            let planned = hasPlan(on: day, at: now, past: nil)
                             // Past the timeline's 20 pt and its 46 pt gutter of hours, as its items.
                             TimeOffBands(
                                 context: context, now: now, workspaces: workspaces,
-                                leading: showsTimeline(at: now, hasPlan: planned) ? 66 : 20,
+                                leading: showsTimeline(
+                                    at: now, hasPlan: hasPlan(on: day, at: now, past: nil),
+                                ) ? 66 : 20,
                                 laterDay: shown.laterDay(at: now, in: .current).map(meetings(on:)),
                             )
                         }
@@ -377,9 +378,9 @@ private extension DayView {
     }
 
     /// Whether the timeline shows for the day shown at `now`, which `hasPlan`, see ``DayOpening``.
-    func showsTimeline(at now: Date, hasPlan: Bool) -> Bool {
+    func showsTimeline(at now: Date, hasPlan: @autoclosure () -> Bool) -> Bool {
         opening.showsTimeline(
-            on: shown.kind(at: now, in: .current), calendarCounts: calendars?.today != nil, hasPlan: hasPlan,
+            on: shown.kind(at: now, in: .current), calendarCounts: calendars?.today != nil, hasPlan: hasPlan(),
         )
     }
 }

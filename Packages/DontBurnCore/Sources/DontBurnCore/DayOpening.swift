@@ -17,9 +17,10 @@ public struct DayOpening: Equatable, Sendable {
     /// Whether the timeline shows for a day of `kind`: as chosen, otherwise
     /// as the day opens. `calendarCounts` while a calendar counts, which an
     /// earlier day does not read. `hasPlan` while today or a later day has a
-    /// planned block or break, or an earlier day a plan that compares.
-    public func showsTimeline(on kind: ShownDay.Kind, calendarCounts: Bool, hasPlan: Bool) -> Bool {
-        showsList.map(!) ?? (kind == .past ? hasPlan : calendarCounts || hasPlan)
+    /// planned block or break, or an earlier day a plan that compares, read
+    /// only when neither the choice nor `calendarCounts` decides.
+    public func showsTimeline(on kind: ShownDay.Kind, calendarCounts: Bool, hasPlan: @autoclosure () -> Bool) -> Bool {
+        showsList.map(!) ?? (kind == .past ? hasPlan() : calendarCounts || hasPlan())
     }
 
     /// Takes a press of a day button, or of its key, that ``ShownDay``
