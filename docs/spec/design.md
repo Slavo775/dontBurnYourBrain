@@ -496,7 +496,7 @@ What card 54 builds: ⌘1 to ⌘9 in the wide panel. The [session switcher](#ses
 - **The key caps.** Every row up to the ninth shows its ⌘n at its end, after Focus and the idle time, in the panel's key style. Its digits are all one width, so the Focus buttons line up. A row without Focus has its number too.
 - **Nothing happens** for a row without Focus, for a number past the last row, and while another Focus runs, as for the buttons.
 - **A known limit.** On a keyboard layout whose digits need ⇧, ⌘1 to ⌘9 do nothing.
-- The rules live in `SessionList.key(of:)` and `SessionList.focusableRow(onKey:)` in `DontBurnCore`, and the keys in `Apps/Mac/StatusItemController.swift`.
+- The rules live in `SessionList.key(of:)` and `SessionList.focusableRow(onKey:)` in `DontBurnCore`, and which key does what in `PanelKeys` in `DontBurnCore`, which `Apps/Mac/StatusItemController.swift` only performs.
 
 What card 108 builds: a session's issue on its row, and the picker. Where the issue comes from is card 106's rule, and the tracker side is under [Settings, Trackers](#trackers).
 
@@ -512,7 +512,7 @@ What card 108 builds: a session's issue on its row, and the picker. Where the is
 - **When a part is missing.** Without a tracker on the session's project, the picker offers the earlier issues and the typed key only. Without sessions nothing changes.
 - **VoiceOver.** The row stays one element, and the issue is in what it reads. Its actions are Focus, Choose an issue, Open and Take off. Open shows only for an https address.
 - **Open** goes to the default browser, and only for an https address (`Issue.browserAddress`).
-- Issues are saved only in `Sessions.json`, never synced. The picker's rules live in `IssuePicker.swift` in `DontBurnCore`, and the trackers in `Apps/Mac/SessionTrackers.swift`.
+- Issues are saved only in `Sessions.json`, never synced. The picker's rules and its keys live in `IssuePicker.swift` and `IssuePicker+Keys.swift` in `DontBurnCore` (⌥⌘1 to ⌥⌘9 in `SessionList.issueKeyIntent(of:)`), and the trackers in `Apps/Mac/SessionTrackers.swift`.
 
 ## Pages on the iPhone
 
@@ -619,7 +619,7 @@ How the command bar behaves today, since card 61:
   - **Which build** follows the hook tool's target rule: Release by default, Dev with exactly `--target dev`, or `DONTBURN_TARGET=dev` without the option. Any other word starting with `-`, such as `--target=dev` or `-t dev`, is a usage error and sends nothing. See [releases.md](../process/releases.md#everything-with-a-name-outside-the-app-follows-the-bundle-identifier).
   - **Without the app, a store or the switch** the command is refused or unanswered, and nothing else changes. The panel, the bar and the sessions do not depend on it.
   - **Not built:** a link or URL scheme. The owner dropped it on card #139, and it may become a later card.
-- The rules live in `BarCommand` in `DontBurnCore`. The parser's doc comments and `CommandBarResultTests` hold the result in each timer state.
+- The rules live in `BarCommand` in `DontBurnCore`. What each key does in the bar is in `CommandBarModel` in `Apps/Mac/CommandBarModel.swift`, which a test compiles. The parser's doc comments and `CommandBarResultTests` hold the result in each timer state.
 
 ### Right-click menu on the menu bar item
 
@@ -653,7 +653,7 @@ What card 54 builds: the switcher on its own global shortcut, ⌥ Tab until it i
 - **Known limits.**
   - The strip keeps the sessions it opened with, so a session that changes while it is open shows so at the next opening.
   - A terminal whose Automation was denied stays selectable until the app has read macOS's answer, which it does when the wide panel or Settings, Sessions appears, or at a refused Focus.
-- The rules live in `SessionSwitcher` in `DontBurnCore`, with the order from `SessionList.rows` and the release from `GlobalShortcut.isReleased(holding:)`. The strip is in `Apps/Mac/SessionSwitcherPanel.swift` and `Apps/Mac/SessionSwitcherView.swift`.
+- The rules live in `SessionSwitcher` in `DontBurnCore`, with the order from `SessionList.rows` and the release from `GlobalShortcut.isReleased(holding:)`. What Escape does is `SessionSwitcher.intent(of:for:)`. The strip is in `Apps/Mac/SessionSwitcherPanel.swift` and `Apps/Mac/SessionSwitcherView.swift`.
 
 ### Shortcuts
 
