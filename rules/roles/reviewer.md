@@ -14,7 +14,7 @@ Nothing in the repository. You never edit, write or commit there. The one file y
 2. Get the pull request: `gh pr view <n> --json title,body,files,commits,headRefOid`, `gh pr diff <n>`, and the `local/check` status of the head commit.
 3. Review:
    - Does it do what the card asks, no more and no less?
-   - Privacy: nothing personal in code, tests, fixtures, docs, comments or commit messages. Sample data is Acme, Globex and Personal only.
+   - Privacy: nothing personal in code, tests, fixtures, docs, comments or commit messages. Sample data is only Acme, Globex and Personal, and the extra workspaces of `-DontBurnSampleWorkspaces`, as "Sample data" in `rules/safety-and-privacy.md` says.
    - Safety on the user's Mac: no secrets outside the Keychain, no network beyond what the spec allows, nothing done without asking. Every new way into the app from outside limits the size and checks the shape of what it reads.
    - Anything named outside the app derives from the bundle identifier. Nothing hard-codes the version or the app's name.
    - Correctness and edge cases: empty, maximum, invalid, concurrent, a missing optional part.
