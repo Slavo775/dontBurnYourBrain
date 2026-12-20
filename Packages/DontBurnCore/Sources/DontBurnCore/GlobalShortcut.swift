@@ -86,4 +86,31 @@ public struct GlobalShortcut: Equatable, Sendable {
     public func isReleased(holding held: Modifiers) -> Bool {
         modifiers.isDisjoint(with: held)
     }
+
+    /// What the shortcut recorder does with a key pressed while it waits.
+    public enum Recording: Equatable, Sendable {
+        /// Stops, and the old shortcut stays: Escape alone.
+        case cancel
+        /// Takes `shortcut` as the new one, and stops.
+        case record(GlobalShortcut)
+        /// Keeps waiting, saying that the key needs ⌘, ⌃ or ⌥. Any other key
+        /// that cannot be a shortcut says so too.
+        case refuseNoModifier
+        /// Keeps waiting, saying that apps use ⌘ with this key, see ``isAppCommand(keyCode:modifiers:)``.
+        case refuseAppCommand
+        /// Keeps waiting, saying that the app's other global shortcut uses the keys.
+        case refuseOther
+    }
+
+    /// What the recorder does with the key `keyCode` pressed with
+    /// `modifiers`, with `other` the app's other global shortcut, if any.
+    public static func recording(keyCode: Int, modifiers: Modifiers, besides other: Self?) -> Recording {
+        if keyCode == 53, modifiers.isEmpty {
+            return .cancel
+        }
+        guard let new = Self(keyCode: keyCode, modifiers: modifiers) else {
+            return isAppCommand(keyCode: keyCode, modifiers: modifiers) ? .refuseAppCommand : .refuseNoModifier
+        }
+        return new == other ? .refuseOther : .record(new)
+    }
 }

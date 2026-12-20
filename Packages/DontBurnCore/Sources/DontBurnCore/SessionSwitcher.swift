@@ -58,4 +58,27 @@ public struct SessionSwitcher: Equatable, Sendable {
         }
         return nil
     }
+
+    /// What a key asks of the open strip.
+    public enum KeyIntent: Equatable, Sendable {
+        /// Closes the strip with no jump.
+        case close
+        /// Steps in `direction`.
+        case step(Direction)
+        /// Nothing, and the key goes no further.
+        case nothing
+    }
+
+    /// What `key` asks of the strip of `shortcut` while it is open. Escape,
+    /// with any modifier, closes it. The shortcut's keys step forward, and
+    /// with ⇧ added they step back, as ``direction(ofKey:modifiers:for:)``
+    /// says, a held key again on each repeat, as macOS's own app switcher
+    /// does. Every other key does nothing, as every key is the strip's while
+    /// it is open, so none reaches the app's menu, such as ⌘Q.
+    public static func intent(of key: PressedKey, for shortcut: GlobalShortcut) -> KeyIntent {
+        if key.isEscape {
+            return .close
+        }
+        return direction(ofKey: key.keyCode, modifiers: key.modifiers, for: shortcut).map(KeyIntent.step) ?? .nothing
+    }
 }

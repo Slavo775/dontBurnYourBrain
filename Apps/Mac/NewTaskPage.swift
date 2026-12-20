@@ -1,4 +1,3 @@
-import AppKit
 import DontBurnCore
 import os
 import SwiftData
@@ -88,23 +87,6 @@ extension IssuePicker {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
                 .error("Could not add a task: \(error.localizedDescription)")
         }
-    }
-
-    /// A key on the New task page: Escape goes back to the list, and Return
-    /// or the keypad's Enter adds the task, once while it is held. Any other
-    /// key without ⌘ or ⌃ is the fields', Tab moving between them.
-    func handleNewTaskKey(_ event: NSEvent, take: (Row) -> Void) -> Bool? {
-        switch event.keyCode {
-        case 53:
-            closeNewTask()
-        case 36, 76:
-            if !event.isARepeat {
-                addNewTask(take: take)
-            }
-        default:
-            return event.modifierFlags.isDisjoint(with: [.command, .control]) ? false : nil
-        }
-        return true
     }
 }
 

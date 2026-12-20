@@ -7,20 +7,8 @@ import SwiftUI
 @MainActor
 @Observable
 final class PanelNavigation {
-    enum Page {
-        /// The running block, or the quick start list when nothing runs.
-        case main
-        /// "Switch to", while a block runs.
-        case switching
-        /// The custom block form, while nothing runs.
-        case customBlock
-        /// "Break for", the break's lengths, while working or with nothing running.
-        case breakLength
-        /// The issue picker, for the custom block or the running block.
-        case issue
-        /// The question before a start for a workspace that is off, see ``pendingStart``.
-        case confirmStart
-    }
+    /// Which page the panel shows. On ``PanelPage/confirmStart``, see ``pendingStart``.
+    typealias Page = PanelPage
 
     /// A start for a workspace that is off, which waits for "Start anyway".
     struct PendingStart {
@@ -196,30 +184,6 @@ final class PanelNavigation {
         }
     }
 
-    /// Return or the keypad's Enter on the main page with nothing running:
-    /// starts the planned block or break the page offers, see
-    /// ``DuePlan/panelOffer(isRunning:hasWorkspaces:)``. `nil` when the page
-    /// offers none, or for another key, which keeps its meaning.
-    func handlePlanKey(_ event: NSEvent, with countdown: Countdown) -> Bool? {
-        guard page == .main, [36, 76].contains(event.keyCode),
-              event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
-              let item = countdown.plan?.panelOffer(
-                  isRunning: countdown.panel != nil, hasWorkspaces: !countdown.workspaces.isEmpty,
-              )
-        else { return nil }
-        if !event.isARepeat {
-            startPlanned(item, with: countdown)
-        }
-        return true
-    }
-
-    /// The keys that start something on the page shown: those of the
-    /// question before a start, see ``handleConfirmKey(_:with:)``, then
-    /// Return on the planned block or break, see ``handlePlanKey(_:with:)``.
-    func handleStartKey(_ event: NSEvent, with countdown: Countdown) -> Bool? {
-        handleConfirmKey(event, with: countdown) ?? handlePlanKey(event, with: countdown)
-    }
-
     /// "Start anyway": marks the time off worked anyway, then takes the
     /// start that waits, and returns to the main page.
     func confirmStart(with countdown: Countdown) {
@@ -234,25 +198,6 @@ final class PanelNavigation {
     func cancelStart() {
         pendingStart = nil
         page = pageBeforeConfirm
-    }
-
-    /// A key while the question before a start shows: Return or the
-    /// keypad's Enter starts anyway, Escape goes back, and every other key
-    /// without ⌘, ⌃ or ⌥ does nothing, so a number key starts nothing else.
-    /// `nil` when the question does not show, or for a key with ⌘, ⌃ or ⌥,
-    /// which keeps its meaning.
-    func handleConfirmKey(_ event: NSEvent, with countdown: Countdown) -> Bool? {
-        guard page == .confirmStart, event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else {
-            return nil
-        }
-        if !event.isARepeat {
-            switch event.keyCode {
-            case 36, 76: confirmStart(with: countdown)
-            case 53: cancelStart()
-            default: break
-            }
-        }
-        return true
     }
 
     /// Break, on its button or on B: starts the planned break that is due,

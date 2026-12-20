@@ -154,6 +154,7 @@ targets:
       - Apps/Mac/BlockLength.swift
       - Apps/Mac/TrackerConnections.swift
       - Apps/Mac/BuildInfo+Current.swift
+      - Apps/Mac/CommandBarModel.swift
     dependencies:
       - package: DontBurnCore
     settings:

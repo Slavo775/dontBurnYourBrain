@@ -39,11 +39,10 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         ))
         panel.delegate = self
         // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open. Then every key while
-        // the block's or the custom block's issue picker shows or the question before a start, and the plan's Return.
+        // the block's or the custom block's issue picker shows, then the panel's own keys.
         panel.onKey = { [weak self] event in
             guard let self else { return false }
-            return sessions.handleIssueKey(event) ?? navigation.handleIssueKey(event)
-                ?? navigation.handleStartKey(event, with: countdown) ?? handleKey(event)
+            return sessions.handleIssueKey(event) ?? navigation.handleIssueKey(event) ?? handleKey(event)
         }
         return panel
     }()
@@ -154,91 +153,54 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         mainWindow.show(onToday: onToday)
     }
 
-    /// While a block runs: P pauses and resumes, B opens "Break for" while working, starts a planned
-    /// break that is due and ends a break, + adds 15 minutes, S switches and E ends the block. On a
-    /// break with nothing running, B ends it, + lengthens it and S switches. In a list of workspaces,
-    /// 1 to 9 start the workspace on that key. With nothing running, B opens "Break for", and ⌘N the
-    /// custom block form, where keys without ⌘, ⌃ or ⌥ do as ``BreakLengthKey`` and ``CustomBlockKey``
-    /// say. Elsewhere Escape closes. ⌘O closes the panel and opens the window, and ⌘E widens and
-    /// collapses the panel, on every page. In the wide panel, ⌘1 to ⌘9 focus the sessions in the order
-    /// they are listed under the chosen chip. ⌥⌘1 to ⌥⌘9 and the keys of an open issue picker come
-    /// first, see ``SessionColumn/handleIssueKey(_:)``. Returns whether the key was used.
+    /// The panel's own keys on the page it shows, as ``PanelKeys`` says, after ⌥⌘1 to ⌥⌘9 and the keys of an
+    /// open issue picker, see ``SessionColumn/handleIssueKey(_:)``. Returns whether the key was used.
     ///
     /// A held key acts once. Repeats would extend again and again, pause and
     /// resume into near-empty entries, or start block after block.
     private func handleKey(_ event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-        if modifiers.isEmpty, let used = handleFormKey(event) {
-            return used
-        }
-        if event.keyCode == 53 {
-            if navigation.page == .customBlock {
-                navigation.page = .main
-            } else {
-                closePanel()
+        let offer = countdown.plan?.panelOffer(
+            isRunning: countdown.panel != nil, hasWorkspaces: !countdown.workspaces.isEmpty,
+        )
+        let keys = PanelKeys(
+            page: navigation.page, timerState: countdown.panel?.state, hasStore: countdown.hasStore,
+            workspaceCount: countdown.workspaces.count, isDayOffQuiet: countdown.dayOff.isQuiet,
+            offersPlan: offer != nil, isExpanded: navigation.isExpanded,
+        )
+        switch keys.intent(of: PressedKey(event)) {
+        case .passOn: return false
+        case .breakLengthKey: return handleBreakLengthKey(event)
+        case .customBlockKey: return handleCustomBlockKey(event)
+        case .startPlanned:
+            if let offer {
+                navigation.startPlanned(offer, with: countdown)
             }
-            return true
-        }
-        let key = event.charactersIgnoringModifiers?.lowercased()
-        if modifiers == .command, key == "n" {
-            return openCustomBlock(event)
-        }
-        if modifiers == .command, key == "o" {
-            if !event.isARepeat {
-                openWindow()
-            }
-            return true
-        }
-        // With ⌘ alone, so not with ⇧ either.
-        if modifiers == .command, key == "e", !event.modifierFlags.contains(.shift) {
-            if !event.isARepeat {
-                navigation.isExpanded.toggle()
-            }
-            return true
-        }
-        if modifiers == .command, navigation.isExpanded, focusSession(event) {
-            return true
-        }
-        guard modifiers.isEmpty else { return false }
-        return handlePlainKey(event)
-    }
-
-    /// A key without ⌘, ⌃ or ⌥, on the page the panel shows.
-    private func handlePlainKey(_ event: NSEvent) -> Bool {
-        let isIdle = countdown.panel == nil
-        if isIdle, countdown.hasStore, event.characters?.lowercased() == "b" {
-            if !event.isARepeat {
-                navigation.page = .breakLength
-            }
-            return true
-        }
-        if isIdle || navigation.page == .switching {
-            return quickStart(event)
-        }
-        return takeQuickAction(event)
-    }
-
-    /// ⌘N, only with nothing running, outside "Break for", and a workspace to start.
-    private func openCustomBlock(_ event: NSEvent) -> Bool {
-        guard countdown.panel == nil, ![.customBlock, .breakLength, .issue].contains(navigation.page),
-              !countdown.workspaces.isEmpty
-        else {
-            return false
-        }
-        if !event.isARepeat {
-            // On a day off it is "Start a block anyway".
-            navigation.openCustomBlock(countdown.workspaces, anyway: countdown.dayOff.isQuiet)
+        case .closePanel: closePanel()
+        case .openWindow: openWindow()
+        case .toggleExpanded: navigation.isExpanded.toggle()
+        case let .focusSession(key): focusSession(onKey: key)
+        case let intent: take(intent)
         }
         return true
     }
 
-    /// A key without ⌘, ⌃ or ⌥ in "Break for", or on the custom block form with nothing running, as
-    /// ``CustomBlockKey`` says, or `nil` on another page.
-    private func handleFormKey(_ event: NSEvent) -> Bool? {
-        if navigation.page == .breakLength {
-            return handleBreakLengthKey(event)
+    /// Does what `intent` of the panel's keys asks of its pages and of the timer.
+    private func take(_ intent: PanelKeys.Intent) {
+        switch intent {
+        case .startAnyway: navigation.confirmStart(with: countdown)
+        case .cancelStart: navigation.cancelStart()
+        case let .show(page): navigation.page = page
+        case let .openCustomBlock(anyway): navigation.openCustomBlock(countdown.workspaces, anyway: anyway)
+        case let .quickStart(position): navigation.start(countdown.workspaces[position], with: countdown)
+        case .takeBreak: navigation.takeBreak(with: countdown)
+        case let .perform(action): countdown.perform(action)
+        case .endBlock: countdown.endBlock()
+        default: break
         }
-        guard navigation.page == .customBlock, countdown.panel == nil else { return nil }
+    }
+
+    /// A key without ⌘, ⌃ or ⌥ on the custom block form with nothing running, as ``CustomBlockKey`` says.
+    private func handleCustomBlockKey(_ event: NSEvent) -> Bool {
         switch CustomBlockKey(event).intent(isComposing: panel.isComposing, isRepeat: event.isARepeat) {
         case .start: navigation.startCustomBlock(with: countdown)
         case .goBack: navigation.page = .main
@@ -262,51 +224,6 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         case .passOn: return false
         }
         return true
-    }
-
-    /// 1 to 9, in a list of workspaces.
-    private func quickStart(_ event: NSEvent) -> Bool {
-        guard let key = event.characters.flatMap({ Int($0) }),
-              let position = WorkspaceRoster.quickStartPosition(ofKey: key),
-              countdown.workspaces.indices.contains(position)
-        else { return false }
-        if !event.isARepeat {
-            navigation.start(countdown.workspaces[position], with: countdown)
-        }
-        return true
-    }
-
-    /// P, B, +, S and E, while a block or a break runs.
-    private func takeQuickAction(_ event: NSEvent) -> Bool {
-        guard let state = countdown.panel?.state, let key = event.characters?.lowercased(),
-              ["p", "b", "+", "s", "e"].contains(key)
-        else { return false }
-        if !event.isARepeat {
-            takeQuickAction(key, in: state)
-        }
-        return true
-    }
-
-    /// One of P, B, +, S and E in `state`. One the state does not offer does nothing.
-    private func takeQuickAction(_ key: String, in state: TimerState) {
-        let action: QuickAction
-        switch key {
-        case "p": action = .pauseOrResume
-        case "b":
-            navigation.takeBreak(with: countdown)
-            return
-        case "+": action = .extend
-        case "s" where !countdown.workspaces.isEmpty:
-            navigation.page = .switching
-            return
-        case "e" where state.hasBlock:
-            countdown.endBlock()
-            return
-        default: return
-        }
-        if action.isAvailable(in: state) {
-            countdown.perform(action)
-        }
     }
 }
 
