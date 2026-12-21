@@ -41,6 +41,8 @@ The compiler runs in Swift 6 mode with warnings as errors, SwiftFormat owns the 
 - Global and static state is a `let` constant or belongs to an actor.
 - `@unchecked Sendable`, `nonisolated(unsafe)` and `@preconcurrency` each need a comment that says why it is safe. The Reviewer checks every one.
 - State that guards a write to another service, such as "in flight" or "maybe made", lives in `DontBurnCore` or in one object per store, never in a view's `@State`, because the work can outlive the view. It is read again right before the write. A failure counts as "nothing was written" only when it proves it. Otherwise, such as after a timeout once the request went out, an answer that cannot be read, or a 5xx, the next try looks for the write first.
+- A callback turned into `async` through a continuation keeps a result that arrives before the continuation is stored, and resumes the continuation exactly once, outside any lock. A cancel can make the callback come first, such as URLSession's completion for a task cancelled before it started.
+- A system delegate method whose timing matters, such as URLSession's redirect, uses its completion-handler form. Its `async` form waits for Swift's shared thread pool while the system's timeouts run, and a busy pool makes it time out.
 
 ## SwiftUI
 
