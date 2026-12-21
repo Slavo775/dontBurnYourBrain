@@ -194,13 +194,15 @@ struct DayListRow: View {
         }
     }
 
-    /// The length column: the whole length, as the timeline gives it.
+    /// The length column: the whole length, as the timeline gives it. Free
+    /// time's is the length between the times its row shows, as ``freeLength(_:)`` says it.
     private var length: TimeInterval {
         switch row.kind {
         case let .item(item): item.length
         case let .planned(item): TimeInterval(item.plannedMinutes * 60)
         case let .pastPlanned(block): block.interval.duration
-        case .offHours, .free: row.end.timeIntervalSince(row.start)
+        case .offHours: row.end.timeIntervalSince(row.start)
+        case .free: DateInterval(start: row.start, end: row.end).inWholeMinutes.duration
         }
     }
 
