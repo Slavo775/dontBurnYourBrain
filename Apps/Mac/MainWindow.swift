@@ -40,7 +40,7 @@ final class MainWindowController {
         )
         window.setContentSize(NSSize(width: 860, height: 560))
         // The 210 pt sidebar and a page's 391. The saved frame below is restored within this minimum, before
-        // the pages set their own, so a wider one would widen a window saved at 601 pt.
+        // the detail column sets its own, so a wider one would widen a window saved at 601 pt.
         window.contentMinSize = NSSize(width: 601, height: 400)
         window.center()
         window.setFrameAutosaveName("MainWindow")
@@ -262,7 +262,9 @@ struct MainWindowView: View {
                 }
             }
             .foregroundStyle(Color.ink)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Keeps the smallest window at 601 pt with the 210 pt sidebar, on every page. It also holds a page
+            // whose own minimum is wider to 391 pt, so each page fits that width.
+            .frame(minWidth: 391, maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.surface)
         }
         .environment(\.trackers, trackers)

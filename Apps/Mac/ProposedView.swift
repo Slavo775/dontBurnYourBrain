@@ -76,8 +76,6 @@ struct ProposedView: View {
     var body: some View {
         let saved = savedAt
         content(now: fixedTime ?? .now, savedAt: saved)
-            // Keeps the smallest window at 601 pt with the 210 pt sidebar, as Today and History do.
-            .frame(minWidth: 391)
             .navigationTitle("Proposed")
             .navigationSubtitle("The last \(AgentTimeLog.keepingDays) days")
             .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in

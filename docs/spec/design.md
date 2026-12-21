@@ -674,7 +674,7 @@ Only ⌥ Space and ⌥ Tab are global. Both can be changed in Settings, in case 
 
 Opened with ⌘O. It is used a few times a week, so it can afford detail. A sidebar on the left, 210 pt wide. Tasks shows only while some project uses own tasks, see [Tasks](#tasks). In order: Today, History, Tasks, Time review and, since card #147, Proposed, with an amber count beside Time review of what is waiting today and a grey count beside Proposed of what is open, agent rows and waiting meetings. At the bottom of the sidebar, last week's totals per workspace, which double as the legend for the charts.
 
-The window opens at the size it was closed at, down to the smallest window of 601 × 400 pt, the sidebar's 210 pt plus a page's 391. Never sized, it opens at 860 × 560, centered (card #229). Its own minimum is that 601 × 400, so a window saved at 601 pt does not widen to 680 pt on a fresh start. Known limit: once open, the 400 pt minimum height does not always hold. A request for 300 pt gave 317 pt.
+The window opens at the size it was closed at, down to the smallest window of 601 × 400 pt, the sidebar's 210 pt plus a page's 391. The 391 pt sits once, on the window's detail column, not on each page, so every page gets the same floor (card #230). Never sized, it opens at 860 × 560, centered (card #229). Its own minimum is that 601 × 400, so a window saved at 601 pt does not widen to 680 pt on a fresh start. Known limit: once open, the 400 pt minimum height does not always hold. A request for 300 pt gave 317 pt.
 
 ### Today: plan the whole day
 
@@ -987,6 +987,20 @@ The panel's "Log time" button comes later. See [Sending](#time-review-sending) b
 - **Proposed time in a row,** since card #147. An accepted proposal ([Proposed](#proposed)) shows as "+h:mm proposed" under the tracked time. A row that has only proposed time shows "proposed" over its time. "Goes to the tracker" is the rounded tracked time plus the accepted time. The worklog of a proposed-only row starts at the first stretch's start. A row's title is the one its time entry or the agent's session gave it, otherwise the one looked up in the tracker, see [Issue titles](#issue-titles-in-proposed-and-time-review). While it loads, or when it cannot be looked up, the row shows the key alone.
 - **Clear proposed time** takes the accepted part off a row. On a sent row that has only proposed time it keeps 0:00, so the next send offers the removal.
 - **A relink moves the accepted part** to the new issue. Taking the issue off leaves it on the old one.
+- **The window's limit** (card #230). Time review holds the main window at 601 pt with the sidebar, as Today, History, Tasks and Proposed do. Before, it held it at 616 pt, because its rows' fixed columns needed 406 pt. Choosing Proposed from Time review at 601 pt keeps 601 pt. Nothing goes into the toolbar's overflow at 601 pt. Before, the toolbar overflowed below about 830 pt.
+- **The narrow layout** (card #230, approved by the owner on 2026-12-21). Below 574 pt of row width (`ReviewColumns.wideFrom`), each row takes two lines. The 574 pt is 20 + 96 + 170 + 4 × 16 + 2 × 112, where 112 pt is what the task and the comment each keep in a wide row.
+  - **Line 1:** the switch, the key and title, and Tracked (96 pt).
+  - **Line 2,** under the key and 36 pt in: "Goes to the tracker" (the hours with − and +, the difference, the state and "Clear proposed time") in a 150 pt column, then the comment field.
+  - **The header** has two lines to match: "Task … Tracked", then "Goes to the tracker" and "Comment for the tracker".
+  - **The sentence** "Rounding and breaks follow each workspace" is in the toolbar while the rows are wide. While they are narrow, it is the first line above the rows, muted. An empty day ("Nothing to review", "The review could not be read") measures the page, so it follows the same rule.
+  - **Send** goes under the totals and the status line, at the rows' right end, while narrow.
+  - At 601 pt the comment field shows its whole prompt. "changed, tracker has 0:30" wraps to two lines.
+  - Wide rows are as before.
+- **The switch.** With no scroll bar showing, rows are narrow up to an 839 pt window and wide from 840 pt, which is 574 + 2 × 28 margin + 210. When the narrow rows need a scroll bar (17 pt here), the switch depends on the direction. Widening from narrow, the rows turn wide at 857 pt. Narrowing from wide, they turn narrow at 839 pt, because the wide rows needed no scroll bar. Narrow rows are always taller, so each state holds. The usual 860 pt window is wide. It is built in `Apps/Mac/ReviewColumns.swift` (`ReviewColumns`, `ReviewRowLayout`), `TimeReviewRow.swift`, `TimeReviewView.swift` and `TimeReviewSending.swift`. One layout serves both widths, so a half-typed number, a comment and focus survive the switch.
+- **VoiceOver in narrow rows** reads in screen order: switch, key, title, tracked, −, hours, +, difference, comment, state, "Clear proposed time". Wide rows read as before. The header stays hidden.
+- **Known limits of the layout.**
+  - Whether the toolbar shows the sentence depends on the rows' width, not on the toolbar's own room. With the sidebar hidden (rows are wide from a window of about 630 pt), or a date longer than the sample's at about 840–850 pt, the toolbar could run short of room. Read in the code, not seen.
+  - "The review could not be read" was not seen in the Dev build. The sample data cannot reach it.
 
 #### Time review: sending
 
