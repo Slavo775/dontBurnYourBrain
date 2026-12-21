@@ -300,6 +300,17 @@ public extension Date {
     }
 }
 
+public extension DateInterval {
+    /// The interval in the whole minutes Today shows its times in: from the
+    /// minute its start lies in to the minute its end lies in, see
+    /// ``Foundation/Date/startOfMinute``. So a stretch shown from 9:00 to
+    /// 9:30 lasts 30 minutes, whether it starts at 9:00:23 or ends at
+    /// 9:30:40. Both ends round down, so its end is never before its start.
+    var inWholeMinutes: DateInterval {
+        DateInterval(start: start.startOfMinute, end: end.startOfMinute)
+    }
+}
+
 public extension TimeBlock {
     /// Whether the block, or the break, is planned and due at `moment`: from
     /// its planned start until its planned end. A break that was started is
