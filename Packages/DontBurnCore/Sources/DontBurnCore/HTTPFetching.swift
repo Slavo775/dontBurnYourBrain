@@ -66,6 +66,9 @@ public final class URLSessionFetcher: HTTPFetching {
 final class AnswerReader: NSObject, URLSessionDataDelegate, Sendable {
     private struct Reading {
         var continuation: CheckedContinuation<(Data, HTTPURLResponse), any Error>?
+        /// The first result, kept because a task cancelled before it starts
+        /// can complete before `read(_:into:)` has a continuation to resume.
+        var result: Result<(Data, HTTPURLResponse), any Error>?
         var response: HTTPURLResponse?
         var data = Data()
     }
@@ -78,10 +81,20 @@ final class AnswerReader: NSObject, URLSessionDataDelegate, Sendable {
     }
 
     /// Starts `task`, whose delegate this is, and resumes `continuation` once,
-    /// when the answer is read or the task fails.
+    /// when the answer is read or the task fails, or at once when it has
+    /// already ended.
     func read(_ task: URLSessionTask, into continuation: CheckedContinuation<(Data, HTTPURLResponse), any Error>) {
-        reading.withLock { $0.continuation = continuation }
-        task.resume()
+        let ended = reading.withLock { reading in
+            if reading.result == nil {
+                reading.continuation = continuation
+            }
+            return reading.result
+        }
+        if let ended {
+            continuation.resume(with: ended)
+        } else {
+            task.resume()
+        }
     }
 
     func urlSession(
@@ -126,8 +139,16 @@ final class AnswerReader: NSObject, URLSessionDataDelegate, Sendable {
         }
     }
 
-    /// Resumes the fetch with `result`, unless it was resumed already.
+    /// Ends the fetch with `result` unless it has a result already, and resumes
+    /// it now when `read(_:into:)` is waiting.
     private func finish(_ result: Result<(Data, HTTPURLResponse), any Error>) {
-        reading.withLock { $0.continuation.take() }?.resume(with: result)
+        let waiting = reading.withLock { reading in
+            let first = reading.result == nil
+            if first {
+                reading.result = result
+            }
+            return first ? reading.continuation.take() : nil
+        }
+        waiting?.resume(with: result)
     }
 }
