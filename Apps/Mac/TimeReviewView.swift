@@ -178,7 +178,9 @@ struct TimeReviewView: View {
                     description: narrowing == nil
                         ? Text("No time on this day went to a project whose tracker keeps time.") : nil,
                 )
-                // So the toolbar's sentence leaves it in a narrow window here too.
+                // The whole page, which the rows would fill, so the toolbar's sentence follows the window here
+                // too. The view alone is only as wide as its words.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .measuringRows(inset: 2 * 28, $isNarrow)
             } else {
                 // The prototype's main area: 24 pt above, 28 pt at the sides and below.
@@ -219,6 +221,7 @@ struct TimeReviewView: View {
             }
         } else {
             ContentUnavailableView("The review could not be read", systemImage: "exclamationmark.triangle")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .measuringRows(inset: 2 * 28, $isNarrow)
         }
     }

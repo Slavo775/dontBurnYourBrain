@@ -28,30 +28,16 @@ struct ReviewRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Group {
-                if isNarrow {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: ReviewColumns.spacing) {
-                            checkColumn
-                            taskAndTracked
-                        }
-                        // The hours' box and the comment field are both 32 pt, so they line up at the top.
-                        HStack(alignment: .top, spacing: ReviewColumns.spacing) {
-                            toTrackerColumn
-                                .frame(width: ReviewColumns.narrowToTracker, alignment: .leading)
-                            commentColumn
-                        }
-                        .padding(.leading, ReviewColumns.check + ReviewColumns.spacing)
-                    }
-                } else {
-                    HStack(spacing: ReviewColumns.spacing) {
-                        checkColumn
-                        taskAndTracked
-                        toTrackerColumn
-                            .frame(width: ReviewColumns.toTracker, alignment: .leading)
-                        commentColumn
-                    }
-                }
+            // The same columns on one line or two, so the hours and the comment keep what is typed.
+            ReviewRowLayout(isNarrow: isNarrow) {
+                checkColumn
+                taskAndTracked
+                toTrackerColumn
+                    .frame(
+                        width: isNarrow ? ReviewColumns.narrowToTracker : ReviewColumns.toTracker,
+                        alignment: .leading,
+                    )
+                commentColumn
             }
             .disabled(row.worklogState == .accountGone)
             if let note = refusal ?? stateNote {
