@@ -125,21 +125,6 @@ private func request(_ headers: [String: String]) throws -> URLRequest {
     return request
 }
 
-/// What a fetch gives back: the body and the response.
-private typealias Answer = (Data, HTTPURLResponse)
-
-/// What `fetch` ends with, or nil when the test is cancelled first, such as by
-/// its time limit. Awaiting `fetch` itself ignores that cancellation, so a
-/// fetch that never ended would hang the test instead of failing it.
-private func end(of fetch: Task<Answer, any Error>) async -> Result<Answer, any Error>? {
-    let (ends, ending) = AsyncStream<Result<Answer, any Error>>.makeStream()
-    Task { await ending.yield(fetch.result) }
-    for await end in ends {
-        return end
-    }
-    return nil
-}
-
 @Test func `a redirect is the answer, and the request never goes to the other host`() async throws {
     let asked = try request(["X-Stub": "redirect"])
     let path = try #require(asked.url?.path())

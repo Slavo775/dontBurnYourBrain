@@ -53,14 +53,7 @@ final class TitleDesk {
 /// the run.
 @MainActor
 func ended(_ lookups: Task<Void, Never>) async throws {
-    let (end, ending) = AsyncStream<Void>.makeStream()
-    // Apart from the test's task, so a cancelled test stops waiting even when the lookups never end.
-    Task {
-        await lookups.value
-        ending.finish()
-    }
-    for await _ in end {}
-    try #require(!Task.isCancelled, "The lookups never ended")
+    try #require(await end(of: lookups) != nil, "The lookups never ended")
 }
 
 /// Acme's sample Jira, which holds every lookup until ``releaseOldest()``

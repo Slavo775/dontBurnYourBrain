@@ -27,7 +27,7 @@ func `while a send runs, another check or send on the same sender is refused as 
     await #expect(throws: WorklogSenderError.busy) { try await sender.send(steps) { sentTime } }
     #expect(sender.work == .sending)
     tracker.release("add ACM-412")
-    try await sending.value
+    try #require(await end(of: sending), "The send never ended").get()
     #expect(sender.work == nil)
     #expect(tracker.calls("add") == ["add ACM-412 3600"])
 }
@@ -49,7 +49,7 @@ func `while a check runs, another check or a send is refused, and work ends afte
     await #expect(throws: WorklogSenderError.busy) { try await sender.prepare(desk.review()) }
     await #expect(throws: WorklogSenderError.busy) { try await sender.send([]) { sentTime } }
     tracker.release("look up ACM-412")
-    let steps = try await checking.value
+    let steps = try #require(await end(of: checking), "The check never ended").get()
     #expect(steps.map(\.action) == [.add])
     #expect(sender.work == nil)
 
@@ -76,7 +76,7 @@ func `two sends of the same add, the second started before the first is answered
     try await tracker.waitUntilHolding("add ACM-412")
     try await second.send(again) { sentTime }
     tracker.release("add ACM-412")
-    try await sending.value
+    try #require(await end(of: sending), "The first send never ended").get()
 
     #expect(tracker.calls("add") == ["add ACM-412 3600"])
     #expect(try desk.pushLines() == ["ACM-412 30001 60/60 -"])
@@ -200,7 +200,7 @@ func `the row is saved as maybe sent before its add goes out, and reads to send 
     #expect(stateLines(review) == ["ACM-412 toSend add"])
 
     tracker.release("add ACM-412")
-    try await sending.value
+    try #require(await end(of: sending), "The send never ended").get()
     #expect(try desk.pushLines() == ["ACM-412 30001 60/60 -"])
 }
 

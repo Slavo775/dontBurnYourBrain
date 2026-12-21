@@ -267,7 +267,7 @@ private func sendDay(_ desk: ReviewDesk, editingWhileAdding edit: () throws -> V
     try await tracker.waitUntilHolding("add ACM-412")
     try edit()
     tracker.release("add ACM-412")
-    try await sending.value
+    try #require(await end(of: sending), "The send never ended").get()
 
     #expect(try desk.push("ACM-412").failure == .unknownIssue)
     #expect(try !desk.push("ACM-412").isOutcomeUnknown)
