@@ -184,6 +184,9 @@ struct TaskDetailView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        // The whole note, which the Note column may cut. On the button, so it is given once,
+                        // not once for each of the row's texts.
+                        .help(Text(verbatim: item.shownNote ?? ""))
                         .accessibilityLabel(IntervalRow.spokenLabel(item))
                         .accessibilityActions { entryButtons(item.entry) }
                         .contextMenu { entryButtons(item.entry) }
