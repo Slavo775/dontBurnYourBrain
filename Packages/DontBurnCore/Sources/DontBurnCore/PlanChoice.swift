@@ -300,10 +300,10 @@ public final class PlanChoice {
     }
 
     /// Chooses `opening` with a step at its earliest start selected, or all
-    /// it has when it is shorter.
+    /// its room has when it is shorter, see ``PlanningDay/Opening/room``.
     private func choose(_ opening: PlanningDay.Opening) {
         let start = opening.earliestStart
-        let end = min(start + TimeInterval(DayPlanner.step * 60), opening.interval.end)
+        let end = min(start + TimeInterval(DayPlanner.step * 60), opening.room.end)
         select(DateInterval(start: start, end: end), in: opening, isStretched: false)
     }
 
@@ -314,12 +314,12 @@ public final class PlanChoice {
     }
 
     /// The selection in `opening`, or its first one when the selection no
-    /// longer lies inside it, as after ``DayPlan/now`` moved past its start.
-    /// A drawn one may lie over the planned blocks in its ``PlanningDay/Opening/reach``
-    /// when it `reaches`.
+    /// longer lies inside its room, see ``PlanningDay/Opening/room``, as after
+    /// ``DayPlan/now`` moved past its start. A drawn one may lie over the
+    /// planned blocks in its ``PlanningDay/Opening/reachRoom`` when it `reaches`.
     private func currentSelection(in opening: PlanningDay.Opening, reaches: Bool = false) -> DateInterval {
         let low = reaches ? opening.earliestReach : opening.earliestStart
-        let high = reaches ? opening.reach.end : opening.interval.end
+        let high = reaches ? opening.reachRoom.end : opening.room.end
         if let selection, selection.start >= low, selection.end <= high {
             return selection
         }
@@ -328,12 +328,12 @@ public final class PlanChoice {
     }
 
     /// Moves or stretches the selection in `opening` by a step, as `intent`
-    /// asks, never out of the stretch, and never shorter than a step unless
-    /// the stretch is.
+    /// asks, never out of the stretch's room, see ``PlanningDay/Opening/room``,
+    /// and never shorter than a step unless the room is.
     private func reselect(as intent: Intent, in opening: PlanningDay.Opening) {
         let step = TimeInterval(DayPlanner.step * 60)
         let span = currentSelection(in: opening)
-        let low = opening.earliestStart, high = opening.interval.end
+        let low = opening.earliestStart, high = opening.room.end
         var start = span.start, end = span.end
         switch intent {
         case .moveEarlier:
