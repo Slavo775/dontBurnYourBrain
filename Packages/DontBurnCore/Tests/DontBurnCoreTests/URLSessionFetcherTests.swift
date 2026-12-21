@@ -125,6 +125,21 @@ private func request(_ headers: [String: String]) throws -> URLRequest {
     return request
 }
 
+/// What a fetch gives back: the body and the response.
+private typealias Answer = (Data, HTTPURLResponse)
+
+/// What `fetch` ends with, or nil when the test is cancelled first, such as by
+/// its time limit. Awaiting `fetch` itself ignores that cancellation, so a
+/// fetch that never ended would hang the test instead of failing it.
+private func end(of fetch: Task<Answer, any Error>) async -> Result<Answer, any Error>? {
+    let (ends, ending) = AsyncStream<Result<Answer, any Error>>.makeStream()
+    Task { await ending.yield(fetch.result) }
+    for await end in ends {
+        return end
+    }
+    return nil
+}
+
 @Test func `a redirect is the answer, and the request never goes to the other host`() async throws {
     let asked = try request(["X-Stub": "redirect"])
     let path = try #require(asked.url?.path())
@@ -222,7 +237,8 @@ func `cancelling the caller cancels a request that has no answer yet`() async th
     let fetch = Task { try await fetcher.fetch(asked, upTo: 1000) }
     StubSite.whenSilentRequestArrives(on: path) { fetch.cancel() }
 
-    let error = await #expect(throws: URLError.self) { try await fetch.value }
+    let ended = await end(of: fetch)
+    let error = #expect(throws: URLError.self) { try ended?.get() }
     #expect(error?.code == .cancelled)
 }
 
@@ -236,7 +252,8 @@ func `a fetch from a task that is already cancelled is cancelled`() async throws
         return try await fetcher.fetch(asked, upTo: 1000)
     }
 
-    let error = await #expect(throws: URLError.self) { try await fetch.value }
+    let ended = await end(of: fetch)
+    let error = #expect(throws: URLError.self) { try ended?.get() }
     #expect(error?.code == .cancelled)
 }
 
@@ -253,9 +270,10 @@ func `a request that ends before the fetch waits on it still ends the fetch, wit
     reader.urlSession(session, task: task, didCompleteWithError: URLError(.cancelled))
     reader.urlSession(session, task: task, didCompleteWithError: URLError(.timedOut))
 
-    await #expect(throws: URLError(.cancelled)) {
-        try await withCheckedThrowingContinuation { reader.read(task, into: $0) }
-    }
+    let reading = Task { try await withCheckedThrowingContinuation { reader.read(task, into: $0) } }
+
+    let ended = await end(of: reading)
+    #expect(throws: URLError(.cancelled)) { try ended?.get() }
 }
 
 @Test(arguments: [URLSessionConfiguration.ephemeral, .default])
