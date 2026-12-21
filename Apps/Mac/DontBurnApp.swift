@@ -33,6 +33,8 @@ struct DontBurnApp: App {
     @State private var workingHours: WorkingHoursSetting
     /// The setting "Start planned blocks", the countdown's, which Settings shows.
     @State private var startPlanned: StartPlannedSetting
+    /// What gives the front back when the last window to work in closes. Kept for the life of the app.
+    @State private var frontHandBack = FrontHandBackWatcher()
 
     /// The open store, or `nil` when it could not be opened.
     private let container: ModelContainer?
