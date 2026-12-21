@@ -46,3 +46,45 @@ func `a shown note is one trimmed line, and a blank note shows as none`(note: St
         "Release checklist", "Checkout, \"the redirect\" again then the notes", nil, nil,
     ])
 }
+
+/// Card #236: a task's intervals give the note the same way, as the interval's
+/// row, its help and its spoken label read it.
+@MainActor
+@Test func `a task's interval shows its stored note on one line, and a blank note as none`() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    let day = calendar.startOfDay(for: Sample.start)
+    let container = try ModelStore.inMemory()
+    let context = container.mainContext
+    let globex = Workspace(name: "Globex", color: .indigo)
+    let dataPlatform = Project(name: "Data platform", workspace: globex)
+    dataPlatform.usesOwnTasks = true
+    context.insert(globex)
+    context.insert(dataPlatform)
+    let task = try OwnTaskRoster(context: context).create(
+        title: "Retry the nightly import", reference: "GLX-101", in: dataPlatform,
+    )
+    // Stored over several lines, as notes were saved before card #177, oldest first.
+    let notes = ["Retry the import\nthree times", "Three tries,\r\n\na minute apart\n", " \n\t ", ""]
+    for (hour, note) in notes.enumerated() {
+        let start = day.addingTimeInterval(TimeInterval((9 + hour) * 3600))
+        let entry = TimeEntry(workspace: globex, start: start, end: start.addingTimeInterval(1800), note: note)
+        context.insert(entry)
+        try entry.assign(dataPlatform)
+        try entry.link(task.issue)
+    }
+    try context.save()
+
+    let intervals = try OwnTaskIntervals(task, in: context, now: day.addingTimeInterval(20 * 3600), calendar: calendar)
+    let items = intervals.rows.compactMap { row in
+        if case let .entry(item) = row {
+            item
+        } else {
+            nil
+        }
+    }
+
+    #expect(intervals.rows.count == notes.count)
+    // Newest first.
+    #expect(items.map(\.shownNote) == [nil, nil, "Three tries, a minute apart", "Retry the import three times"])
+}

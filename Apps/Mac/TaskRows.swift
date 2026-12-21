@@ -133,7 +133,7 @@ struct IntervalRow: View {
                 .fontWeight(.semibold)
                 .foregroundStyle(item.counts ? Color.ink : Color.muted)
                 .frame(width: TaskColumns.time, alignment: .trailing)
-            IntervalNote(note: item.entry.note, source: Text(Self.source(of: item.entry)))
+            IntervalNote(note: item.shownNote ?? "", source: Text(Self.source(of: item.entry)))
         }
         .lineLimit(1)
         .monospacedDigit()
@@ -147,9 +147,10 @@ struct IntervalRow: View {
         let until = item.isRunning ? String(localized: "now") : timeOfDay(item.end)
         let length = spokenTime(item.length)
         let source = String(localized: source(of: item.entry))
-        return item.entry.note.isEmpty
-            ? Text("\(day), from \(timeOfDay(item.start)) to \(until), \(length), \(source)")
-            : Text("\(day), from \(timeOfDay(item.start)) to \(until), \(length), \(source), \(item.entry.note)")
+        guard let note = item.shownNote else {
+            return Text("\(day), from \(timeOfDay(item.start)) to \(until), \(length), \(source)")
+        }
+        return Text("\(day), from \(timeOfDay(item.start)) to \(until), \(length), \(source), \(note)")
     }
 
     /// The word for where `entry`'s time came from, as the CSV file writes it.
