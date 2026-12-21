@@ -156,6 +156,10 @@ struct DayView: View {
                         DayHeading(day: day, now: now)
                         if let review, let line = review.review.dayLine {
                             DayReviewLine(line: line) { review.open(nil) }
+                                // SwiftUI's ⇧⌘L keeps the action its button had when it first showed, while
+                                // a click takes the latest. So each day gets a line of its own, or the key
+                                // would open the review of the first day shown.
+                                .id(Calendar.current.startOfDay(for: day))
                         }
                         if past != nil {
                             DayTimeOffBands(notes: timeOff)
