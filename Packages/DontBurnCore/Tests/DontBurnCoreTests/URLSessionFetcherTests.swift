@@ -5,15 +5,20 @@ import Testing
 
 /// Answers every request with no network. A request to a host starting with
 /// `moved.`, or with the header `X-Stub: redirect`, gets a 302 to Globex's site
-/// with the same path. Any other gets a 200 with `X-Stub-Bytes` bytes, and a
-/// Content-Length when `X-Stub-Length` is there. Each test uses a path of its own, so tests that
-/// run at the same time never read each other's requests.
+/// with the same path. With `X-Stub: silent` it gets no answer at all, and with
+/// `X-Stub: plain` a response that is not HTTP. Any other gets a 200 with
+/// `X-Stub-Bytes` bytes, in pieces of `X-Stub-Chunk` bytes when that is there,
+/// and a Content-Length when `X-Stub-Length` is there. Each test uses a path of
+/// its own, so tests that run at the same time never read each other's requests.
 ///
 /// `@unchecked Sendable` because URL loading makes one instance per request
-/// and calls it on its own queue. The only shared state is `seen`, behind a mutex.
+/// and calls it on its own queue. The only shared state is `seen` and
+/// `arrivals`, each behind a mutex.
 private final class StubSite: URLProtocol, @unchecked Sendable {
     /// The address of every request that reached the stub.
     static let seen = Mutex([URL]())
+    /// The streams to end when a request on their path reaches the stub.
+    private static let arrivals = Mutex([String: AsyncStream<Void>.Continuation]())
 
     override static func canInit(with _: URLRequest) -> Bool {
         true
@@ -26,7 +31,15 @@ private final class StubSite: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         guard let client, let url = request.url else { return }
         Self.seen.withLock { $0.append(url) }
-        if request.value(forHTTPHeaderField: "X-Stub") == "redirect" || url.host()?.hasPrefix("moved.") == true {
+        Self.arrivals.withLock { $0.removeValue(forKey: url.path()) }?.finish()
+        let mode = url.host()?.hasPrefix("moved.") == true ? "redirect" : request.value(forHTTPHeaderField: "X-Stub")
+        switch mode {
+        case "silent":
+            return
+        case "plain":
+            let answer = URLResponse(url: url, mimeType: "text/plain", expectedContentLength: 0, textEncodingName: nil)
+            client.urlProtocol(self, didReceive: answer, cacheStoragePolicy: .notAllowed)
+        case "redirect":
             var other = URLComponents(url: url, resolvingAgainstBaseURL: false)
             other?.host = "globex.example"
             guard let target = other?.url,
@@ -37,13 +50,16 @@ private final class StubSite: URLProtocol, @unchecked Sendable {
             else { return client.urlProtocol(self, didFailWithError: URLError(.badURL)) }
             client.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: moved)
             client.urlProtocol(self, didReceive: moved, cacheStoragePolicy: .notAllowed)
-        } else {
+        default:
             let count = request.value(forHTTPHeaderField: "X-Stub-Bytes").flatMap { Int($0) } ?? 0
+            let chunk = request.value(forHTTPHeaderField: "X-Stub-Chunk").flatMap { Int($0) } ?? max(count, 1)
             let length = request.value(forHTTPHeaderField: "X-Stub-Length").map { ["Content-Length": $0] } ?? [:]
             guard let answer = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: length)
             else { return client.urlProtocol(self, didFailWithError: URLError(.badURL)) }
             client.urlProtocol(self, didReceive: answer, cacheStoragePolicy: .notAllowed)
-            client.urlProtocol(self, didLoad: Data(repeating: 0x61, count: count))
+            for start in stride(from: 0, to: count, by: chunk) {
+                client.urlProtocol(self, didLoad: Data(repeating: 0x61, count: min(chunk, count - start)))
+            }
         }
         client.urlProtocolDidFinishLoading(self)
     }
@@ -53,6 +69,13 @@ private final class StubSite: URLProtocol, @unchecked Sendable {
     /// The requests of the test whose path is `path`.
     static func requests(on path: String) -> [URL] {
         seen.withLock { $0.filter { $0.path() == path } }
+    }
+
+    /// A stream that ends when a request on `path` reaches the stub.
+    static func arrival(on path: String) -> AsyncStream<Void> {
+        let (arrival, arriving) = AsyncStream<Void>.makeStream()
+        arrivals.withLock { $0[path] = arriving }
+        return arrival
     }
 }
 
@@ -98,10 +121,22 @@ private func request(_ headers: [String: String]) throws -> URLRequest {
     #expect(short.count == 10)
 }
 
+@Test(arguments: [1, 250])
+func `a body is read up to the limit when it comes in pieces`(chunk: Int) async throws {
+    let asked = try request(["X-Stub-Bytes": "1000", "X-Stub-Chunk": "\(chunk)"])
+
+    let (data, _) = try await stubbedFetcher().fetch(asked, upTo: 1000)
+
+    #expect(data == Data(repeating: 0x61, count: 1000))
+}
+
 @Test(arguments: [
     ["X-Stub-Bytes": "2000"], ["X-Stub-Bytes": "1001"], ["X-Stub-Bytes": "2000", "X-Stub-Length": "2000"],
+    ["X-Stub-Bytes": "1001", "X-Stub-Chunk": "1"], ["X-Stub-Bytes": "1500", "X-Stub-Chunk": "300"],
 ])
-func `a body over the limit is refused, with or without its length announced`(headers: [String: String]) async throws {
+func `a body over the limit is refused, with or without its length announced, whole or in pieces`(
+    headers: [String: String],
+) async throws {
     let fetcher = stubbedFetcher()
     let asked = try request(headers)
 
@@ -113,6 +148,71 @@ func `a body over the limit is refused, with or without its length announced`(he
     let asked = try request(["X-Stub-Bytes": "0", "X-Stub-Length": "5000"])
 
     await #expect(throws: IssueTrackerError.unexpectedResponse) { try await fetcher.fetch(asked, upTo: 1000) }
+}
+
+@Test func `a response that is not HTTP is refused`() async throws {
+    let asked = try request(["X-Stub": "plain"])
+
+    await #expect(throws: IssueTrackerError.unexpectedResponse) { try await stubbedFetcher().fetch(asked, upTo: 1000) }
+}
+
+/// The `async` form of this method waited for a thread from Swift's shared
+/// pool while the request's timeout ran, so a busy pool timed redirects out.
+@Test func `a redirect is refused before the delegate method returns`() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [StubSite.self]
+    let session = URLSession(configuration: configuration)
+    defer { session.invalidateAndCancel() }
+    let asked = try request([:])
+    let address = try #require(asked.url)
+    let other = try #require(URL(string: "https://globex.example/rest/api/3/myself"))
+    let moved = try #require(HTTPURLResponse(
+        url: address, statusCode: 302, httpVersion: "HTTP/1.1",
+        headerFields: ["Location": other.absoluteString],
+    ))
+    let (answers, answering) = AsyncStream<URLRequest?>.makeStream()
+
+    AnswerReader(limit: 1000).urlSession(
+        session, task: session.dataTask(with: asked), willPerformHTTPRedirection: moved,
+        newRequest: URLRequest(url: other),
+    ) { answering.yield($0) }
+    // An answer given after this would be dropped.
+    answering.finish()
+
+    var given: [URLRequest?] = []
+    for await answer in answers {
+        given.append(answer)
+    }
+    #expect(given == [nil])
+}
+
+@Test(.timeLimit(.minutes(1)))
+func `cancelling the caller cancels a request that has no answer yet`() async throws {
+    let fetcher = stubbedFetcher()
+    let asked = try request(["X-Stub": "silent"])
+    let arrival = try StubSite.arrival(on: #require(asked.url?.path()))
+
+    // A task of its own, so the test can cancel it once the request is out.
+    let fetch = Task { try await fetcher.fetch(asked, upTo: 1000) }
+    for await _ in arrival {}
+    fetch.cancel()
+
+    let error = await #expect(throws: URLError.self) { try await fetch.value }
+    #expect(error?.code == .cancelled)
+}
+
+@Test(.timeLimit(.minutes(1)))
+func `a fetch from a task that is already cancelled is cancelled`() async throws {
+    let fetcher = stubbedFetcher()
+    let asked = try request(["X-Stub": "silent"])
+
+    let fetch = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return try await fetcher.fetch(asked, upTo: 1000)
+    }
+
+    let error = await #expect(throws: URLError.self) { try await fetch.value }
+    #expect(error?.code == .cancelled)
 }
 
 @Test(arguments: [URLSessionConfiguration.ephemeral, .default])
