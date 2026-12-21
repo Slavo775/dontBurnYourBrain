@@ -39,7 +39,9 @@ final class MainWindowController {
             ),
         )
         window.setContentSize(NSSize(width: 860, height: 560))
-        window.contentMinSize = NSSize(width: 680, height: 400)
+        // The 210 pt sidebar and a page's 391. The saved frame below is restored within this minimum, before
+        // the pages set their own, so a wider one would widen a window saved at 601 pt.
+        window.contentMinSize = NSSize(width: 601, height: 400)
         window.center()
         window.setFrameAutosaveName("MainWindow")
         return window
