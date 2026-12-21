@@ -64,6 +64,9 @@ struct TasksView: View {
                 page(list)
             }
         }
+        // Keeps the smallest window at 601 pt with the 210 pt sidebar, in the list, a task and Report alike, as
+        // Today, History and Proposed do.
+        .frame(minWidth: 391)
         .navigationTitle("Tasks")
         .sheet(item: $form) { mode in
             TaskForm(mode: mode, context: context, onChange: onChange) { task in
