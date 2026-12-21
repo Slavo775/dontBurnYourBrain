@@ -8,17 +8,22 @@ typealias ReviewWork = WorklogSender.Work
 /// The prototype's review footer: "Tracked h:mm, going to the tracker h:mm" under the
 /// last row, with where the day stands in its trackers below it, and beside
 /// them the button that sends the day, named after what it will do, such as
-/// "Send 2 worklogs (5:00)" or "Send 1 and update 1".
+/// "Send 2 worklogs (5:00)" or "Send 1 and update 1". Beside narrow rows,
+/// the button goes under the totals, at the rows' end.
 struct ReviewFooter: View {
     let review: TimeReview
     let work: ReviewWork?
+    var isNarrow = false
     let send: () -> Void
 
     var body: some View {
         // A line, then 18 pt down to the totals and the button, centred on each other.
         VStack(alignment: .leading, spacing: 18) {
             Color.line.frame(height: 1)
-            HStack(spacing: 16) {
+            let layout = isNarrow
+                ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 12))
+                : AnyLayout(HStackLayout(spacing: 16))
+            layout {
                 VStack(alignment: .leading, spacing: 2) {
                     let tracked = MenuBarLabel.hoursAndMinutes(review.tracked)
                     let toSend = MenuBarLabel.hoursAndMinutes(review.toSend)
@@ -108,6 +113,26 @@ struct ReviewFooter: View {
             }
         }
         return isOpen ? nil : String(localized: "Nothing has been sent yet.")
+    }
+}
+
+extension WorklogFailure {
+    /// What the row says about the failure: what went wrong, and what to do.
+    var message: String {
+        switch self {
+        case .unknownIssue: String(localized: "The tracker doesn't know this issue, so it was not sent.")
+        case .signInRefused: String(localized: "The tracker refused the sign-in. Check the account in Settings.")
+        case .signInMissing:
+            String(localized: "The account's sign-in is missing. Remove the account in Settings and add it again.")
+        case .keychainRefused:
+            String(localized: "The Keychain did not give this account's sign-in. Send again to be asked again.")
+        case .noPermission: String(localized: "The account may not log time on this issue.")
+        case .unreachable: String(localized: "The tracker could not be reached. Nothing went out. Try again.")
+        case .busy: String(localized: "The tracker asked to wait. Try again in a few minutes.")
+        case .noAnswer:
+            String(localized: "No answer came, so the tracker may have it. Trying again looks for it first.")
+        case .unexpectedResponse: String(localized: "The tracker's answer could not be read. Try again later.")
+        }
     }
 }
 

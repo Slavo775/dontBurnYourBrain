@@ -9,6 +9,10 @@ import SwiftUI
 /// + and the row's state in its tracker, and the comment. A row without an
 /// issue offers only to choose one, and a row whose worklog's account is gone
 /// offers nothing.
+///
+/// Narrower than ``ReviewColumns/wideFrom``, it takes two lines: the switch,
+/// the issue and the tracked time, then, under the issue, what goes to the
+/// tracker and the comment. VoiceOver reads it in that order, as the wide row.
 struct ReviewRow: View {
     let row: TimeReview.Row
     /// The issue's title, its own or looked up, or `nil` for none.
@@ -18,41 +22,22 @@ struct ReviewRow: View {
     let refusal: String?
     /// The meetings' part of its tracked time, or `nil` when it holds none.
     var meetings: TimeInterval?
+    var isNarrow = false
     let context: ModelContext
     let chooseIssue: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: ReviewColumns.spacing) {
-                check
-                    .frame(width: ReviewColumns.check)
-                // A left-out row fades, but what he can still change does not.
-                Group {
-                    task
-                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                    tracked
-                        .frame(width: ReviewColumns.tracked, alignment: .trailing)
-                }
-                .opacity(row.isLeftOut ? 0.5 : 1)
-                Group {
-                    if row.issue != nil {
-                        toTracker
-                    } else {
-                        Button("Choose an issue", action: chooseIssue)
-                            .buttonStyle(PanelButtonStyle())
-                    }
-                }
-                .frame(width: ReviewColumns.toTracker, alignment: .leading)
-                Group {
-                    if let issue = row.issue {
-                        CommentField(key: issue.key, text: comment)
-                    } else {
-                        Text("Stays out until you choose an issue.")
-                            .foregroundStyle(Color.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            // The same columns on one line or two, so the hours and the comment keep what is typed.
+            ReviewRowLayout(isNarrow: isNarrow) {
+                checkColumn
+                taskAndTracked
+                toTrackerColumn
+                    .frame(
+                        width: isNarrow ? ReviewColumns.narrowToTracker : ReviewColumns.toTracker,
+                        alignment: .leading,
+                    )
+                commentColumn
             }
             .disabled(row.worklogState == .accountGone)
             if let note = refusal ?? stateNote {
@@ -66,6 +51,47 @@ struct ReviewRow: View {
         }
         .padding(.vertical, 10)
         .frame(minHeight: 78)
+    }
+
+    private var checkColumn: some View {
+        check
+            .frame(width: ReviewColumns.check)
+    }
+
+    /// The task and the tracked time. A left-out row fades, but what he can still change does not.
+    private var taskAndTracked: some View {
+        Group {
+            task
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            tracked
+                .frame(width: ReviewColumns.tracked, alignment: .trailing)
+        }
+        .opacity(row.isLeftOut ? 0.5 : 1)
+    }
+
+    /// What goes to the tracker, or "Choose an issue" for a row without one.
+    @ViewBuilder
+    private var toTrackerColumn: some View {
+        if row.issue != nil {
+            toTracker
+        } else {
+            Button("Choose an issue", action: chooseIssue)
+                .buttonStyle(PanelButtonStyle())
+        }
+    }
+
+    /// The comment, or why a row without an issue stays out.
+    private var commentColumn: some View {
+        Group {
+            if let issue = row.issue {
+                CommentField(key: issue.key, text: comment)
+            } else {
+                Text("Stays out until you choose an issue.")
+                    .foregroundStyle(Color.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 
     /// The switch that leaves the row out, or an empty box for a row without
@@ -278,26 +304,6 @@ private struct ReviewState: View {
         case .sent: .good
         case .failed, .otherAccount: .bad
         case .leftOut, .noIssue, .nothingToSend, .accountGone: .muted
-        }
-    }
-}
-
-extension WorklogFailure {
-    /// What the row says about the failure: what went wrong, and what to do.
-    var message: String {
-        switch self {
-        case .unknownIssue: String(localized: "The tracker doesn't know this issue, so it was not sent.")
-        case .signInRefused: String(localized: "The tracker refused the sign-in. Check the account in Settings.")
-        case .signInMissing:
-            String(localized: "The account's sign-in is missing. Remove the account in Settings and add it again.")
-        case .keychainRefused:
-            String(localized: "The Keychain did not give this account's sign-in. Send again to be asked again.")
-        case .noPermission: String(localized: "The account may not log time on this issue.")
-        case .unreachable: String(localized: "The tracker could not be reached. Nothing went out. Try again.")
-        case .busy: String(localized: "The tracker asked to wait. Try again in a few minutes.")
-        case .noAnswer:
-            String(localized: "No answer came, so the tracker may have it. Trying again looks for it first.")
-        case .unexpectedResponse: String(localized: "The tracker's answer could not be read. Try again later.")
         }
     }
 }

@@ -47,8 +47,6 @@ struct HistoryView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        // Keeps the smallest window at 601 pt with the 210 pt sidebar, as Today does.
-        .frame(minWidth: 391)
         .toolbar {
             // Apart from previous and next, which the shown view adds after it.
             ToolbarItem {
