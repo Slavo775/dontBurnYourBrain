@@ -102,11 +102,16 @@ private final class StubSite: URLProtocol, @unchecked Sendable {
     }
 }
 
-/// A fetcher whose every request is answered by ``StubSite``.
-private func stubbedFetcher() -> URLSessionFetcher {
+/// A configuration whose every request is answered by ``StubSite``.
+private func stubbedConfiguration() -> URLSessionConfiguration {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [StubSite.self]
-    return URLSessionFetcher(configuration: configuration)
+    return configuration
+}
+
+/// A fetcher whose every request is answered by ``StubSite``.
+private func stubbedFetcher() -> URLSessionFetcher {
+    URLSessionFetcher(configuration: stubbedConfiguration())
 }
 
 /// A request to Acme's site on a path of its own, with the stub's `headers`.
@@ -182,9 +187,7 @@ func `a body over the limit is refused, with or without its length announced, wh
 /// The `async` form of this method waited for a thread from Swift's shared
 /// pool while the request's timeout ran, so a busy pool timed redirects out.
 @Test func `a redirect is refused before the delegate method returns`() async throws {
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.protocolClasses = [StubSite.self]
-    let session = URLSession(configuration: configuration)
+    let session = URLSession(configuration: stubbedConfiguration())
     defer { session.invalidateAndCancel() }
     let asked = try request([:])
     let address = try #require(asked.url)
@@ -235,6 +238,24 @@ func `a fetch from a task that is already cancelled is cancelled`() async throws
 
     let error = await #expect(throws: URLError.self) { try await fetch.value }
     #expect(error?.code == .cancelled)
+}
+
+/// URLSession can report a task cancelled before it starts as ended before
+/// the fetch has started waiting on it. A reader that dropped that end left
+/// the fetch waiting forever.
+@Test(.timeLimit(.minutes(1)))
+func `a request that ends before the fetch waits on it still ends the fetch, with its first result`() async throws {
+    let session = URLSession(configuration: stubbedConfiguration())
+    defer { session.invalidateAndCancel() }
+    let task = try session.dataTask(with: request(["X-Stub": "silent"]))
+    let reader = AnswerReader(limit: 1000)
+
+    reader.urlSession(session, task: task, didCompleteWithError: URLError(.cancelled))
+    reader.urlSession(session, task: task, didCompleteWithError: URLError(.timedOut))
+
+    await #expect(throws: URLError(.cancelled)) {
+        try await withCheckedThrowingContinuation { reader.read(task, into: $0) }
+    }
 }
 
 @Test(arguments: [URLSessionConfiguration.ephemeral, .default])
