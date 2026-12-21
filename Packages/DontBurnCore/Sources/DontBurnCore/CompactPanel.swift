@@ -285,6 +285,36 @@ public enum QuickAction: CaseIterable, Sendable {
     }
 }
 
+/// What the panel's Break does, on its button and on B.
+public enum PanelBreak: Equatable, Sendable {
+    /// Starts the planned break that is due, of `minutes`.
+    case startDue(minutes: Int)
+    /// Opens "Break for", to choose the break's length.
+    case chooseLength
+    /// Ends the running break, with or without a block.
+    case endBreak
+    /// Nothing, as while paused.
+    case nothing
+
+    /// What Break does in `state`, with `dueBreakMinutes` the planned break
+    /// that is due, see ``CompactPanel/dueBreakMinutes``.
+    ///
+    /// A due break comes first. Otherwise Break opens "Break for" where a
+    /// break can start, see ``QuickAction/canStartBreak(in:)``, and ends the
+    /// break where ``QuickAction/breakOrEndBreak`` can be taken.
+    public init(in state: TimerState, dueBreakMinutes: Int?) {
+        if let dueBreakMinutes {
+            self = .startDue(minutes: dueBreakMinutes)
+        } else if QuickAction.canStartBreak(in: state) {
+            self = .chooseLength
+        } else if QuickAction.breakOrEndBreak.isAvailable(in: state) {
+            self = .endBreak
+        } else {
+            self = .nothing
+        }
+    }
+}
+
 public extension TimerStatus {
     /// The time the countdown shows: the break's on a break with a planned
     /// length, otherwise the block's. `nil` when no block runs.

@@ -167,7 +167,10 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             workspaceCount: countdown.workspaces.count, isDayOffQuiet: countdown.dayOff.isQuiet,
             offersPlan: offer != nil, isExpanded: navigation.isExpanded,
         )
-        switch keys.intent(of: PressedKey(event)) {
+        // Every intent by name here and in `take(_:)`, never a default, so a new one does not compile
+        // until both say what it does. Two switches, since one with every case is too complex for SwiftLint.
+        let intent = keys.intent(of: PressedKey(event))
+        switch intent {
         case .passOn: return false
         case .breakLengthKey: return handleBreakLengthKey(event)
         case .customBlockKey: return handleCustomBlockKey(event)
@@ -179,12 +182,14 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         case .openWindow: openWindow()
         case .toggleExpanded: navigation.isExpanded.toggle()
         case let .focusSession(key): focusSession(onKey: key)
-        case let intent: take(intent)
+        case .nothing, .startAnyway, .cancelStart, .show, .openCustomBlock, .quickStart, .takeBreak, .perform,
+             .endBlock:
+            take(intent)
         }
         return true
     }
 
-    /// Does what `intent` of the panel's keys asks of its pages and of the timer.
+    /// Does what `intent` of the panel's keys asks of its pages and of the timer. ``handleKey(_:)`` takes the others.
     private func take(_ intent: PanelKeys.Intent) {
         switch intent {
         case .startAnyway: navigation.confirmStart(with: countdown)
@@ -195,7 +200,9 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         case .takeBreak: navigation.takeBreak(with: countdown)
         case let .perform(action): countdown.perform(action)
         case .endBlock: countdown.endBlock()
-        default: break
+        case .passOn, .nothing, .breakLengthKey, .customBlockKey, .startPlanned, .closePanel, .openWindow,
+             .toggleExpanded, .focusSession:
+            break
         }
     }
 
