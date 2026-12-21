@@ -149,8 +149,6 @@ struct DayView: View {
                 .navigationTitle(dayTitle(of: day, now: now))
                 // Today names its day once, large, in its heading, and the toolbar keeps its room for the buttons.
                 .toolbar(removing: .title)
-                // Keeps the smallest window at 601 pt with the 210 pt sidebar, as the toolbar's title did.
-                .frame(minWidth: 391)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     VStack(spacing: 0) {
                         DayHeading(day: day, now: now)

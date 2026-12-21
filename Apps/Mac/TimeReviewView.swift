@@ -19,6 +19,11 @@ import SwiftUI
 /// ``DontBurnCore/IssueTitles``. The look is the
 /// prototype's review screen: a header row, one row per issue with a line
 /// above it, and the totals under the last row.
+///
+/// Narrower than ``ReviewColumns/wideFrom``, each row takes two lines, the
+/// button goes under the totals, and the toolbar's sentence about rounding
+/// moves above the rows, so the window narrows to 601 pt with nothing in the
+/// toolbar's overflow.
 struct TimeReviewView: View {
     let context: ModelContext
     let fixedTime: Date?
@@ -40,6 +45,8 @@ struct TimeReviewView: View {
     @State private var savedAt = Date.now
     /// The steps the sheet asks him to confirm, or `nil` while it is closed.
     @State private var confirming: Confirming?
+    /// Whether the rows are narrower than ``ReviewColumns/wideFrom``, so each takes two lines.
+    @State private var isNarrow = false
 
     /// The review of the day that holds `day`, or of today, narrowed to the
     /// row `narrowedTo` or whole with `nil`, with `back` to the day view it
@@ -93,14 +100,17 @@ struct TimeReviewView: View {
         .navigationTitle("Time review")
         .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
         .toolbar {
-            // The prototype's subtitle at the right of the header, as plain text.
-            ToolbarItem {
-                Text("Rounding and breaks follow each workspace")
-                    .foregroundStyle(Color.muted)
-                    .fixedSize()
-                    .padding(.trailing, 8)
+            // The prototype's subtitle at the right of the header, as plain text. With narrow rows the
+            // toolbar has no room for it beside the day's buttons, so it stands above the rows.
+            if !isNarrow {
+                ToolbarItem {
+                    Text("Rounding and breaks follow each workspace")
+                        .foregroundStyle(Color.muted)
+                        .fixedSize()
+                        .padding(.trailing, 8)
+                }
+                .sharedBackgroundVisibility(.hidden)
             }
-            .sharedBackgroundVisibility(.hidden)
             ToolbarItemGroup {
                 Button("Previous day", systemImage: "chevron.left") {
                     day = DayLog.day(before: day, calendar: .current)
@@ -168,11 +178,20 @@ struct TimeReviewView: View {
                     description: narrowing == nil
                         ? Text("No time on this day went to a project whose tracker keeps time.") : nil,
                 )
+                // So the toolbar's sentence leaves it in a narrow window here too.
+                .measuringRows(inset: 2 * 28, $isNarrow)
             } else {
                 // The prototype's main area: 24 pt above, 28 pt at the sides and below.
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        ReviewColumns.header
+                        // The toolbar's sentence, which has no room there in a narrow window.
+                        if isNarrow {
+                            Text("Rounding and breaks follow each workspace")
+                                .foregroundStyle(Color.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.bottom, 8)
+                        }
+                        ReviewColumns.header(isNarrow: isNarrow)
                         ForEach(review.workspaces) { workspace in
                             ForEach(workspace.projects) { project in
                                 ProjectHeading(workspace: workspace.workspace, project: project.project)
@@ -181,17 +200,18 @@ struct TimeReviewView: View {
                                     ReviewRow(
                                         row: row, title: titles?.title(of: row) ?? row.issue?.title,
                                         workspace: workspace.workspace, refusal: refusals[row.id],
-                                        meetings: row.meetings, context: context,
+                                        meetings: row.meetings, isNarrow: isNarrow, context: context,
                                     ) {
                                         openPicker(for: row)
                                     }
                                 }
                             }
                         }
-                        ReviewFooter(review: review, work: work) {
+                        ReviewFooter(review: review, work: work, isNarrow: isNarrow) {
                             prepare(review)
                         }
                     }
+                    .measuringRows($isNarrow)
                     .padding(.horizontal, 28)
                     .padding(.top, 24)
                     .padding(.bottom, 28)
@@ -199,6 +219,7 @@ struct TimeReviewView: View {
             }
         } else {
             ContentUnavailableView("The review could not be read", systemImage: "exclamationmark.triangle")
+                .measuringRows(inset: 2 * 28, $isNarrow)
         }
     }
 
@@ -341,49 +362,13 @@ private struct Picking: Identifiable {
     }
 }
 
-/// The prototype's review columns: the switch, the task, the tracked time,
-/// what goes to the tracker, and the comment. The task and the comment share
-/// what is left of the width.
-enum ReviewColumns {
-    static let spacing: CGFloat = 16
-    static let check: CGFloat = 20
-    static let tracked: CGFloat = 96
-    static let toTracker: CGFloat = 170
-
-    static var header: some View {
-        HStack(alignment: .lastTextBaseline, spacing: spacing) {
-            Color.clear.frame(width: check, height: 1)
-            Text("Task").frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            Text("Tracked").frame(width: tracked, alignment: .trailing)
-            Text("Goes to the tracker").frame(width: toTracker, alignment: .leading)
-            Text("Comment for the tracker").frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+private extension View {
+    /// Sets `isNarrow` while Time review's rows, `inset` narrower than this
+    /// view, are narrower than ``ReviewColumns/wideFrom``.
+    func measuringRows(inset: CGFloat = 0, _ isNarrow: Binding<Bool>) -> some View {
+        onGeometryChange(for: Bool.self) { $0.size.width - inset < ReviewColumns.wideFrom } action: {
+            isNarrow.wrappedValue = $0
         }
-        // Two lines rather than cut, while the window is narrower than the prototype's.
-        .lineLimit(2)
-        .fixedSize(horizontal: false, vertical: true)
-        .font(.callout.weight(.semibold))
-        .foregroundStyle(Color.muted)
-        .padding(.bottom, 6)
-        .frame(minHeight: 30, alignment: .bottom)
-        // Each row's controls and numbers name what they are.
-        .accessibilityHidden(true)
-    }
-}
-
-/// A project's rows start under its workspace's and its own name, in the
-/// prototype's style for a group in a list. Proposed uses it too.
-struct ProjectHeading: View {
-    let workspace: Workspace
-    let project: Project
-
-    var body: some View {
-        Text("\(workspace.name.shownName) · \(project.name.shownName)")
-            .font(.callout.weight(.semibold))
-            .foregroundStyle(Color.muted)
-            .lineLimit(1)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
-            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -394,5 +379,15 @@ struct ProjectHeading: View {
         )
         .environment(\.trackers, .sample)
         .frame(width: 900, height: 400)
+    }
+}
+
+#Preview("Narrow") {
+    if let container = ModelContainer.sample {
+        TimeReviewView(
+            context: container.mainContext, fixedTime: Date(timeIntervalSince1970: 1_768_466_490), onChange: {},
+        )
+        .environment(\.trackers, .sample)
+        .frame(width: 391, height: 600)
     }
 }
