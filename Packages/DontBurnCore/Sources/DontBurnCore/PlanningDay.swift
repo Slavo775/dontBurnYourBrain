@@ -34,12 +34,17 @@ public struct PlanningDay {
     }
 
     /// A free stretch of the day where a click or a drag adds an item.
+    ///
+    /// Its new items go in its room, see ``PlanningDay/room(of:now:)``: from
+    /// the minute its start lies in, never before ``DayPlan/now``, to the
+    /// minute its end lies in.
     public struct Opening: Identifiable {
         /// From its start, ``DayPlan/now`` or later, to the next thing in the
-        /// way, or the day's end.
+        /// way, or the day's end, as the plan gives it, seconds and all.
         public let interval: DateInterval
         /// Its parts in the working time, see ``PlanningDay/workingStretches``,
-        /// each at least ``DayPlanner/step`` long, in order: where Today draws
+        /// each with room for at least ``DayPlanner/step``, read as
+        /// ``PlanningDay/room(of:now:)`` reads it, in order: where Today draws
         /// it dashed. The rest takes a click or a drag as well, undrawn.
         public let workingParts: [DateInterval]
         /// Where a drag from it may draw: the stretch around it, from
@@ -50,6 +55,8 @@ public struct PlanningDay {
         /// Whether it ends at the day's end, the end of the plan's day
         /// bounds, so on a day the clocks change too: the next midnight.
         public let endsTheDay: Bool
+        /// ``DayPlan/now``, before which none of its items starts.
+        let now: Date
 
         /// Its end, which stays while ``DayPlan/now`` moves its start on.
         public var id: Date {
@@ -58,7 +65,7 @@ public struct PlanningDay {
 
         /// The whole ``interval`` in time order, as Today draws it: each of
         /// the ``workingParts`` dashed, and the time before, between and
-        /// after them plain. A piece of working time shorter than
+        /// after them plain. A piece of working time with room for less than
         /// ``DayPlanner/step`` is not dashed, so it is part of the plain
         /// time next to it. Only the last part can end the day.
         public var parts: [OpeningPart] {
@@ -78,15 +85,19 @@ public struct PlanningDay {
             return parts
         }
 
-        /// Where its new items may start: its start, moved on as
-        /// ``PlanningDay/start(in:)`` says, so on the next quarter hour after now.
+        /// Where its new items may start: the start of its room, see
+        /// ``PlanningDay/room(of:now:)``, moved on to the next quarter hour
+        /// when that leaves a ``DayPlanner/step``, as ``PlanningDay/start(in:)``
+        /// says. A click, a drag, the keys and the list all start there. So an
+        /// opening that starts a few seconds into a minute counts from that
+        /// minute, and one at now from the first whole minute after now.
         public var earliestStart: Date {
-            PlanningDay.start(in: interval)
+            PlanningDay.start(in: PlanningDay.room(of: interval, now: now))
         }
 
         /// Where a drag over the ``reach`` may start first, as ``earliestStart`` says for the reach.
         var earliestReach: Date {
-            PlanningDay.start(in: reach)
+            PlanningDay.start(in: PlanningDay.room(of: reach, now: now))
         }
 
         /// The time a press at `press` dragged to `pointer` chooses: from the
@@ -180,23 +191,41 @@ public struct PlanningDay {
     }
 
     /// Where a click or a drag adds an item: the plan's gaps in the whole
-    /// day, from ``DayPlan/now`` on, at least ``DayPlanner/step`` long, each
-    /// with its parts in the working time, see ``workingStretches``, which
-    /// Today draws.
+    /// day, from ``DayPlan/now`` on, whose room, see ``room(of:now:)``, holds
+    /// at least ``DayPlanner/step`` in whole minutes, each with its parts in
+    /// the working time, see ``workingStretches``, kept the same way, which
+    /// Today draws. So a gap Today shows as a full step is offered even when
+    /// its edges lie a few seconds off the minute.
     public var openings: [Opening] {
-        let least = TimeInterval(DayPlanner.step * 60)
+        let now = plan.now
+        func fits(_ free: DateInterval) -> Bool {
+            DayPlanner.partMinutes(of: Self.room(of: free, now: now)) >= DayPlanner.step
+        }
         let reaches = plan.gaps(in: plan.day.bounds, outside: plan.fixed)
         return plan.gaps(in: plan.day.bounds)
-            .filter { $0.duration >= least }
+            .filter(fits)
             .map { free in
                 Opening(
                     interval: free,
-                    workingParts: workingStretches.compactMap { $0.intersection(with: free) }
-                        .filter { $0.duration >= least },
+                    workingParts: workingStretches.compactMap { $0.intersection(with: free) }.filter(fits),
                     reach: reaches.first { $0.start <= free.start && free.end <= $0.end } ?? free,
                     endsTheDay: free.end >= plan.day.bounds.end,
+                    now: now,
                 )
             }
+    }
+
+    /// The room new items have in the free time `free` at `now`, in the
+    /// whole minutes Today shows and stores: from where its first item can
+    /// start to the minute its end lies in, see ``Foundation/Date/startOfMinute``.
+    /// Its first item can start at the minute its start lies in, but never
+    /// before `now`, so at `now` on `now` rounded up to the whole minute.
+    /// Empty, at that start, when no whole minute is left. The one reading
+    /// of an ``Opening``, its working parts and its reach.
+    static func room(of free: DateInterval, now: Date) -> DateInterval {
+        let minute = now.startOfMinute
+        let start = max(free.start.startOfMinute, minute < now ? minute + 60 : minute)
+        return DateInterval(start: start, end: max(start, free.end.startOfMinute))
     }
 
     /// A new break's length when no break length was used yet, in minutes.
@@ -327,7 +356,8 @@ public struct PlanningDay {
 
     /// Where a new item in `opening` may start first: its start moved on to
     /// the next quarter hour of the clock when that leaves a ``DayPlanner/step``,
-    /// otherwise to the next whole minute.
+    /// otherwise to the next whole minute. An ``Opening`` gives it its room,
+    /// see ``room(of:now:)``, which starts on a whole minute already.
     static func start(in opening: DateInterval) -> Date {
         /// Every time zone in use lies a whole number of quarter hours off UTC,
         /// so a quarter hour since 1970 is a quarter hour on the clock.
@@ -337,54 +367,5 @@ public struct PlanningDay {
         let step = TimeInterval(DayPlanner.step * 60)
         let quarter = next(step)
         return opening.end.timeIntervalSince(quarter) >= step ? quarter : next(60)
-    }
-}
-
-/// What Today calls the day it shows, see ``DayPlan/name(of:now:in:)``.
-public enum PlanDayName: Equatable, Sendable {
-    /// "Yesterday".
-    case yesterday
-    /// "Today".
-    case today
-    /// "Tomorrow".
-    case tomorrow
-    /// Any other day, earlier or later, by its weekday's name, such as "Saturday".
-    case weekday
-}
-
-public extension DayPlan {
-    /// What Today calls the day that holds `day` at `now`, both read in
-    /// `calendar`: yesterday, today, tomorrow, or any other day by its weekday.
-    static func name(of day: Date, now: Date, in calendar: Calendar) -> PlanDayName {
-        let today = MeetingDay.bounds(ofDayContaining: now, in: calendar)
-        if day < today.start {
-            return day >= DayLog.day(before: now, calendar: calendar) ? .yesterday : .weekday
-        }
-        guard day >= today.end else { return .today }
-        return day < MeetingDay.bounds(ofDayContaining: today.end, in: calendar).end ? .tomorrow : .weekday
-    }
-
-    /// What "Plan tomorrow" calls ``nextWeekday(after:in:)`` from the day that
-    /// holds `now`, read in `calendar`: tomorrow from Monday to Thursday, and
-    /// by its weekday's name, "Plan Monday", from Friday to Sunday. On Sunday
-    /// too, although Monday is tomorrow then, as the owner chose.
-    static func nextWeekdayName(after now: Date, in calendar: Calendar) -> PlanDayName {
-        // 2 is Monday and 5 Thursday.
-        (2 ... 5).contains(calendar.component(.weekday, from: now)) ? .tomorrow : .weekday
-    }
-
-    /// The next day from Monday to Friday after the day that holds `date`,
-    /// from its midnight: tomorrow, or Monday after a Friday, a Saturday or
-    /// a Sunday. "Plan tomorrow" goes there. The weekdays are fixed, not the
-    /// locale's weekend, and read in `calendar`.
-    static func nextWeekday(after date: Date, in calendar: Calendar) -> Date {
-        var day = MeetingDay.bounds(ofDayContaining: date, in: calendar).end
-        // Three steps reach a weekday from any day.
-        for _ in 0 ..< 3 {
-            // 1 is Sunday and 7 Saturday.
-            guard [1, 7].contains(calendar.component(.weekday, from: day)) else { return day }
-            day = MeetingDay.bounds(ofDayContaining: day, in: calendar).end
-        }
-        return day
     }
 }
