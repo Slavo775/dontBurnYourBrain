@@ -200,16 +200,13 @@ final class PanelNavigation {
         page = pageBeforeConfirm
     }
 
-    /// Break, on its button or on B: starts the planned break that is due,
-    /// opens "Break for" where a break can start, and ends the running break.
+    /// Break, on its button or on B, as ``PanelBreak`` says.
     func takeBreak(with countdown: Countdown) {
-        let state = countdown.state
-        if let minutes = countdown.panel?.dueBreakMinutes {
-            countdown.startPlannedBreak(minutes: minutes)
-        } else if QuickAction.canStartBreak(in: state) {
-            page = .breakLength
-        } else if QuickAction.breakOrEndBreak.isAvailable(in: state) {
-            countdown.perform(.breakOrEndBreak)
+        switch PanelBreak(in: countdown.state, dueBreakMinutes: countdown.panel?.dueBreakMinutes) {
+        case let .startDue(minutes): countdown.startPlannedBreak(minutes: minutes)
+        case .chooseLength: page = .breakLength
+        case .endBreak: countdown.perform(.breakOrEndBreak)
+        case .nothing: break
         }
     }
 

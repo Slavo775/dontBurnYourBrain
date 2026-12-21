@@ -75,7 +75,7 @@ public struct PanelKeys: Equatable, Sendable {
         /// Starts the workspace at `position` in the list of workspaces, counted from 0.
         case quickStart(position: Int)
         /// Break: starts the planned break that is due, opens "Break for",
-        /// or ends the break, whichever the state offers.
+        /// or ends the break, whichever the state offers, see ``PanelBreak``.
         case takeBreak
         /// Takes `action`, which the state offers.
         case perform(QuickAction)
