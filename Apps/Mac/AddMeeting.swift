@@ -11,7 +11,7 @@ import SwiftUI
 /// (`m-ooo`): the surface color, a 1 pt outline, ink text. The menu says so
 /// with a chevron. In a narrow lane it says only "Add", "Count" or
 /// "Remove", so the title stays, and in a timeline lane narrower still it
-/// shows only its icon.
+/// shows only its icon, the menu's without its chevron.
 struct AddMeeting: View {
     let workspace: Workspace?
     let workspaces: [Workspace]
@@ -44,7 +44,8 @@ struct AddMeeting: View {
     var isIcon = false
 
     /// The same as a small icon, + for Add and Count and − for Remove, with
-    /// the whole words in its tooltip. A menu keeps its chevron.
+    /// the whole words in its tooltip. A menu drops its chevron, so a short
+    /// meeting keeps part of its title, and a click still opens it.
     var icon: Self {
         var icon = compact
         icon.isIcon = true
@@ -108,7 +109,7 @@ struct AddMeeting: View {
             } else {
                 isCompact ? shortTitle : fullTitle
             }
-            if isMenu {
+            if isMenu, !isIcon {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(Color.muted)

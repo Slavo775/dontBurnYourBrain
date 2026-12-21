@@ -186,7 +186,7 @@ struct TimelineItemView: View {
                     Spacer(minLength: 0)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    end(isLogged: isLogged)
+                    end(isLogged: isLogged, startsLine: true)
                 }
             }
         }
@@ -223,9 +223,10 @@ struct TimelineItemView: View {
         }
     }
 
-    /// The status, a meeting's button, and "logged" when `isLogged`.
+    /// The status, a meeting's button, and "logged" when `isLogged`. On a
+    /// line it starts, the button has no gap before it.
     @ViewBuilder
-    private func end(isLogged: Bool) -> some View {
+    private func end(isLogged: Bool, startsLine: Bool = false) -> some View {
         if let adding {
             // "not tracked" goes whole before the title is cut, then the button
             // shortens to "Add", then to its icon, and it never goes.
@@ -239,10 +240,16 @@ struct TimelineItemView: View {
                 adding.compact
                 adding.icon
             }
-            .padding(.leading, 8)
+            .padding(.leading, startsLine ? 0 : 8)
             .layoutPriority(1)
-        } else if item.isNotTracked {
-            // Without the window's meeting steps there is no button, and "not tracked" still goes whole.
+        } else if case .runningBlock = item.kind {
+            // The running block's state and time left are long, so they shorten with "…" rather than go.
+            status?
+                .foregroundStyle(Color.muted)
+                .padding(.leading, 8)
+                .layoutPriority(1)
+        } else {
+            // An entry's kind, and "not tracked" without the window's meeting steps, go whole or not at all.
             ViewThatFits(in: .horizontal) {
                 status?
                     .foregroundStyle(Color.muted)
@@ -250,11 +257,6 @@ struct TimelineItemView: View {
                 Color.clear.frame(width: 0, height: 0)
             }
             .layoutPriority(1)
-        } else {
-            status?
-                .foregroundStyle(Color.muted)
-                .padding(.leading, 8)
-                .layoutPriority(1)
         }
         if isLogged {
             // VoiceOver says ", logged" either way, and an item too short for its line has none.
