@@ -9,7 +9,8 @@ import SwiftUI
 /// An `NSWindow` held here rather than a SwiftUI scene, so the panel's key
 /// handler, which has no SwiftUI environment, can open it too. The app has no
 /// Dock icon, so the window opens behind the active app unless the app is
-/// activated and the window ordered front by hand.
+/// activated and the window ordered front by hand. When it closes as the
+/// app's last window to work in, ``FrontHandBackWatcher`` gives the front back.
 @MainActor
 final class MainWindowController {
     private let container: ModelContainer?

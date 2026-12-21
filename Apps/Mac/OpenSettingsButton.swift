@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// The app has no Dock icon, so its windows open behind the active app unless
 /// the app is activated and the window is ordered front by hand. When Settings
-/// closes, the app the user was in right before this app became active gets
+/// closes as the app's last window to work in, ``FrontHandBackWatcher`` gives
 /// the front back.
 struct OpenSettingsButton: View {
     /// The window's navigation, to open it on the Sessions tab, or `nil` to
@@ -14,12 +14,6 @@ struct OpenSettingsButton: View {
     var sessionsTab: SettingsNavigation?
 
     @Environment(\.openSettings) private var openSettings
-
-    /// The app the user was in last before this one, while Settings is open,
-    /// to hand the front back to when it closes.
-    private static var appBefore: NSRunningApplication?
-    /// The one task that waits for Settings to close, while it is open.
-    private static var waitingForClose: Task<Void, Never>?
 
     var body: some View {
         Button(sessionsTab == nil ? "Settings…" : "Open Settings, Sessions") {
@@ -47,15 +41,6 @@ struct OpenSettingsButton: View {
                 NSApplication.shared.activate()
             }
             window?.makeKeyAndOrderFront(nil)
-            if let window {
-                // The last opening wins: the app in front now is the one to go back to.
-                if let previous {
-                    Self.appBefore = previous
-                }
-                if Self.waitingForClose == nil {
-                    Self.giveFrontBack(when: window)
-                }
-            }
         }
         // A link to one tab takes no key, so ⌘ and comma keep their one meaning.
         .keyboardShortcut(sessionsTab == nil ? KeyboardShortcut(",") : nil)
@@ -79,48 +64,5 @@ struct OpenSettingsButton: View {
             x: max(area.minX, min(area.midX - size.width / 2, area.maxX - size.width)),
             y: min(area.maxY - size.height, max(area.minY, area.midY - size.height / 2)),
         ))
-    }
-
-    /// Keeps `appBefore` up to date while `window` is open, and when it closes,
-    /// hands the front back to that app if this app still has the front and
-    /// no other window of it is open to work in.
-    ///
-    /// The user can leave for another app and come back, by choosing Settings
-    /// again or by clicking its window, so the app before is the one that was
-    /// active last before this one, not the one in front at the first opening.
-    private static func giveFrontBack(when window: NSWindow) {
-        let ownProcess = ProcessInfo.processInfo.processIdentifier
-        // Tasks of their own, because they wait for the window to close, long
-        // after the button's action has returned.
-        waitingForClose = Task {
-            let activations = Task {
-                for await notification in NSWorkspace.shared.notificationCenter.notifications(
-                    named: NSWorkspace.didActivateApplicationNotification,
-                ) {
-                    let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                    // Both tasks run on the main actor, so once the window has
-                    // closed, a late activation no longer changes the app before.
-                    guard !Task.isCancelled, let app, app.processIdentifier != ownProcess else { continue }
-                    appBefore = app
-                }
-            }
-            for await _ in NotificationCenter.default.notifications(
-                named: NSWindow.willCloseNotification, object: window,
-            ) {
-                break
-            }
-            activations.cancel()
-            // Another window the user works in, such as the main window, keeps
-            // the front. Panels never become main, and the menu bar item's
-            // window has no title bar, so neither counts.
-            let otherWindowOpen = NSApplication.shared.windows.contains {
-                $0 !== window && $0.isVisible && $0.canBecomeMain
-            }
-            if NSApplication.shared.isActive, !otherWindowOpen {
-                appBefore?.activate(from: .current)
-            }
-            appBefore = nil
-            waitingForClose = nil
-        }
     }
 }
