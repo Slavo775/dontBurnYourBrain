@@ -85,32 +85,44 @@ public struct PlanningDay {
             return parts
         }
 
-        /// Where its new items may start: the start of its room, see
-        /// ``PlanningDay/room(of:now:)``, moved on to the next quarter hour
-        /// when that leaves a ``DayPlanner/step``, as ``PlanningDay/start(in:)``
-        /// says. A click, a drag, the keys and the list all start there. So an
-        /// opening that starts a few seconds into a minute counts from that
-        /// minute, and one at now from the first whole minute after now.
-        public var earliestStart: Date {
-            PlanningDay.start(in: PlanningDay.room(of: interval, now: now))
+        /// Where its new items go: the ``interval`` read in whole minutes, as
+        /// ``PlanningDay/room(of:now:)`` reads it. The keys' selection ends
+        /// in it at the latest.
+        var room: DateInterval {
+            PlanningDay.room(of: interval, now: now)
         }
 
-        /// Where a drag over the ``reach`` may start first, as ``earliestStart`` says for the reach.
+        /// Where a drag over the ``reach`` may draw: the reach read as ``room`` reads the interval.
+        var reachRoom: DateInterval {
+            PlanningDay.room(of: reach, now: now)
+        }
+
+        /// Where its new items may start: the start of its ``room``, moved on
+        /// to the next quarter hour when that leaves a ``DayPlanner/step``, as
+        /// ``PlanningDay/start(in:)`` says. A click, a drag, the keys and the
+        /// list all start there. So an opening that starts a few seconds into
+        /// a minute counts from that minute, and one at now from the first
+        /// whole minute after now.
+        public var earliestStart: Date {
+            PlanningDay.start(in: room)
+        }
+
+        /// Where a drag over the ``reach`` may start first, as ``earliestStart`` says for the ``reachRoom``.
         var earliestReach: Date {
-            PlanningDay.start(in: PlanningDay.room(of: reach, now: now))
+            PlanningDay.start(in: reachRoom)
         }
 
         /// The time a press at `press` dragged to `pointer` chooses: from the
         /// quarter hour the press lies in, down or up to the quarter hour
         /// nearest the pointer, at least ``DayPlanner/step`` long, and never
-        /// past the ``reach``, so it passes over a planned block and stops at
-        /// the edge of the meeting, the planned break or the running block
-        /// next to it, either way. A press that did not move chooses its own
-        /// quarter hour, as a click does. Where the reach leaves less than a
-        /// step, it chooses all it has.
+        /// out of the ``reachRoom``, so it passes over a planned block and
+        /// stops at the edge of the meeting, the planned break or the running
+        /// block next to it, either way, on the whole minute. A press that did
+        /// not move chooses its own quarter hour, as a click does. Where the
+        /// reach leaves less than a step, it chooses all it has.
         public func span(from press: Date, to pointer: Date) -> DateInterval {
             let step = TimeInterval(DayPlanner.step * 60)
-            let low = earliestReach, high = reach.end
+            let low = earliestReach, high = reachRoom.end
             func clamped(_ date: Date) -> Date {
                 min(max(date, low), high)
             }
