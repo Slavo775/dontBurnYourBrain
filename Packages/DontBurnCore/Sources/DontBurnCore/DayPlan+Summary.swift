@@ -15,8 +15,10 @@ public extension DayPlan {
         /// The time of the working day something covers, each moment once:
         /// a meeting that counts, a planned block or break, the running block
         /// from its start to its planned end, or a work entry up to ``DayPlan/now``.
-        /// Without the hours left out of ``target``, so it never exceeds it.
-        /// "Planned 6:00 of 8:00" reads it against ``target``.
+        /// Planned blocks and breaks count in the whole minutes Today shows
+        /// them in, see ``Foundation/DateInterval/inWholeMinutes``, the rest
+        /// at its own times. Without the hours left out of ``target``, so it
+        /// never exceeds it. "Planned 6:00 of 8:00" reads it against ``target``.
         public let planned: TimeInterval
         /// The time the meetings that count take, but those a meeting slot
         /// counts in a workspace's plan, see ``DayPlan/meetingSlots``.
@@ -30,7 +32,9 @@ public extension DayPlan {
         /// it, without the hours left out of ``target``. A whole day off has none.
         public let unplanned: TimeInterval
         /// The time the planned breaks take, each one whole, wherever on the
-        /// day it lies, each moment once. It is in no workspace's time.
+        /// day it lies, each moment once, in the whole minutes Today shows
+        /// them in, see ``Foundation/DateInterval/inWholeMinutes``. It is in
+        /// no workspace's time.
         public let breaks: TimeInterval
         /// The time planned blocks take outside the working day, each moment
         /// once, which ``planned`` and each workspace's planned time leave out.
@@ -46,8 +50,9 @@ public extension DayPlan {
     struct WorkspaceTime: Identifiable {
         /// The workspace, archived or not.
         public let workspace: Workspace
-        /// The time its planned blocks take, missed ones included, the
-        /// meetings its meeting slots count, at their current times, and its
+        /// The time its planned blocks take, missed ones included, in the
+        /// whole minutes Today shows them in, see ``Foundation/DateInterval/inWholeMinutes``,
+        /// the meetings its meeting slots count, at their current times, and its
         /// running block from its start to its planned end, as ``DayPlan/running``
         /// gives it. The running block's tracked work also counts as done, and
         /// a block that ended counts only as done.
@@ -82,7 +87,16 @@ public extension DayPlan {
         var planned: [PersistentIdentifier: [DateInterval]] = [:]
         var done: [PersistentIdentifier: [DateInterval]] = [:]
         let meetingTimes = meetingTimes
-        var plannedTimes = blocks.compactMap { block in block.workspace.map { ($0, block.plannedInterval) } }
+        // Planned blocks and breaks in the whole minutes Today shows, as
+        // PlanningDay.isOutsideHours reads them, so seconds past a block's
+        // end shown at the hours' end never make a row of "Outside hours",
+        // and seconds a planned time is stored with never take a minute off
+        // a row or the planned total. The rest counts at its own times.
+        let blockTimes = blocks.map(\.plannedInterval.inWholeMinutes)
+        let breakTimes = breaks.map(\.plannedInterval.inWholeMinutes)
+        var plannedTimes = blocks.compactMap { block in
+            block.workspace.map { ($0, block.plannedInterval.inWholeMinutes) }
+        }
         if let running, let workspace = runningWorkspace {
             plannedTimes.append((workspace, running))
         }
@@ -111,15 +125,10 @@ public extension DayPlan {
             }
             .filter { $0.planned > 0 || $0.done > 0 }
             .sorted { $0.workspace.isListed(before: $1.workspace) }
-        let covered = taken + done.values.flatMap(\.self)
+        // What `taken` holds, its planned blocks and breaks in whole minutes, and the work done.
+        let covered = day.busy + (running.map { [$0] } ?? []) + blockTimes + breakTimes + done.values.flatMap(\.self)
         // The working day without the hours left out, which nothing counts in.
         let counted = windows.flatMap { Self.stretches(of: $0, outside: offTimes) }
-        // In the whole minutes Today shows, as PlanningDay.isOutsideHours
-        // reads them, so seconds past a block's end shown at the hours' end
-        // never make a row of "Outside hours".
-        let blockTimes = blocks.map(\.plannedInterval).map {
-            DateInterval(start: $0.start.startOfMinute, end: $0.end.startOfMinute)
-        }
         return Summary(
             target: counted.reduce(0) { $0 + $1.duration },
             planned: coveredTime(by: covered, within: counted),
@@ -127,7 +136,7 @@ public extension DayPlan {
             workspaces: times,
             unplanned: windows.flatMap(gaps(in:)).flatMap { Self.stretches(of: $0, outside: offTimes) }
                 .reduce(0) { $0 + $1.duration },
-            breaks: Self.covered(by: breaks.map(\.plannedInterval), within: day.bounds),
+            breaks: Self.covered(by: breakTimes, within: day.bounds),
             outsideHours: coveredTime(by: blockTimes, within: Self.stretches(of: day.bounds, outside: windows)),
         )
     }

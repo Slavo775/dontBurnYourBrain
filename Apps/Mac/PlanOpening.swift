@@ -109,9 +109,10 @@ struct OpeningItem: View {
     }
 }
 
-/// How long `interval` is, in whole minutes, as "30 min" or "1 hr, 30 min".
+/// How long `interval` is between the times Today shows for it, as "30 min"
+/// or "1 hr, 30 min", see ``Foundation/DateInterval/inWholeMinutes``.
 func freeLength(_ interval: DateInterval) -> String {
-    Duration.seconds(Int(interval.duration) / 60 * 60)
+    Duration.seconds(interval.inWholeMinutes.duration)
         .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
 }
 

@@ -269,12 +269,12 @@ public extension DayPlanner {
 
     /// The length a part of a planned block that starts where `interval`
     /// starts is stored with: the whole minutes from the minute its start
-    /// lies in to the minute its end lies in. So the part ends in the minute
-    /// `interval` ends in, read as ``Foundation/Date/startOfMinute`` reads
-    /// it, and never a minute into what starts there, as a length rounded to
-    /// the nearest minute could when the two lie at different seconds.
+    /// lies in to the minute its end lies in, see ``Foundation/DateInterval/inWholeMinutes``.
+    /// So the part ends in the minute `interval` ends in, and never a minute
+    /// into what starts there, as a length rounded to the nearest minute
+    /// could when the two lie at different seconds.
     internal static func partMinutes(of interval: DateInterval) -> Int {
-        Int((interval.end.startOfMinute.timeIntervalSince(interval.start.startOfMinute) / 60).rounded())
+        Int((interval.inWholeMinutes.duration / 60).rounded())
     }
 }
 

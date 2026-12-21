@@ -115,8 +115,8 @@ extension Desk {
     let summary = try desk.planningDay([]).summary()
 
     #expect(summary.outsideHours == 0)
-    // The block's own time stays as stored.
-    #expect(summary.workspaces.map(\.planned) == [mins(60) - 23])
+    // The block counts in the whole minutes Today shows it in, 16:00 to 17:00.
+    #expect(summary.workspaces.map(\.planned) == [mins(60)])
 }
 
 @Test func `the summary counts each minute shown outside the working day whole`() throws {
