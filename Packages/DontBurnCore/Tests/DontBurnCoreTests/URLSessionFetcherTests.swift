@@ -15,10 +15,16 @@ import Testing
 /// and calls it on its own queue. The only shared state is `seen` and
 /// `arrivals`, each behind a mutex.
 private final class StubSite: URLProtocol, @unchecked Sendable {
+    /// Where a silent request on a path stands: an action waits for it, or it
+    /// came before any action did.
+    private enum Arrival {
+        case awaited(@Sendable () -> Void)
+        case arrived
+    }
+
     /// The address of every request that reached the stub.
     static let seen = Mutex([URL]())
-    /// The streams to end when a request on their path reaches the stub.
-    private static let arrivals = Mutex([String: AsyncStream<Void>.Continuation]())
+    private static let arrivals = Mutex([String: Arrival]())
 
     override static func canInit(with _: URLRequest) -> Bool {
         true
@@ -31,10 +37,17 @@ private final class StubSite: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         guard let client, let url = request.url else { return }
         Self.seen.withLock { $0.append(url) }
-        Self.arrivals.withLock { $0.removeValue(forKey: url.path()) }?.finish()
         let mode = url.host()?.hasPrefix("moved.") == true ? "redirect" : request.value(forHTTPHeaderField: "X-Stub")
         switch mode {
         case "silent":
+            let action = Self.arrivals.withLock { arrivals -> (@Sendable () -> Void)? in
+                guard case let .awaited(action) = arrivals[url.path()] else {
+                    arrivals[url.path()] = .arrived
+                    return nil
+                }
+                return action
+            }
+            action?()
             return
         case "plain":
             let answer = URLResponse(url: url, mimeType: "text/plain", expectedContentLength: 0, textEncodingName: nil)
@@ -71,11 +84,21 @@ private final class StubSite: URLProtocol, @unchecked Sendable {
         seen.withLock { $0.filter { $0.path() == path } }
     }
 
-    /// A stream that ends when a request on `path` reaches the stub.
-    static func arrival(on path: String) -> AsyncStream<Void> {
-        let (arrival, arriving) = AsyncStream<Void>.makeStream()
-        arrivals.withLock { $0[path] = arriving }
-        return arrival
+    /// Runs `action` once a silent request on `path` reaches the stub: on the
+    /// stub's own thread when the request comes later, and at once when it
+    /// came already. Neither waits for a thread from Swift's shared pool, which
+    /// the whole suite keeps busy for longer than a request's timeout.
+    static func whenSilentRequestArrives(on path: String, _ action: @escaping @Sendable () -> Void) {
+        let came = arrivals.withLock { arrivals in
+            guard case .arrived = arrivals[path] else {
+                arrivals[path] = .awaited(action)
+                return false
+            }
+            return true
+        }
+        if came {
+            action()
+        }
     }
 }
 
@@ -190,12 +213,11 @@ func `a body over the limit is refused, with or without its length announced, wh
 func `cancelling the caller cancels a request that has no answer yet`() async throws {
     let fetcher = stubbedFetcher()
     let asked = try request(["X-Stub": "silent"])
-    let arrival = try StubSite.arrival(on: #require(asked.url?.path()))
+    let path = try #require(asked.url?.path())
 
-    // A task of its own, so the test can cancel it once the request is out.
+    // A task of its own, so the stub can cancel it once the request is out.
     let fetch = Task { try await fetcher.fetch(asked, upTo: 1000) }
-    for await _ in arrival {}
-    fetch.cancel()
+    StubSite.whenSilentRequestArrives(on: path) { fetch.cancel() }
 
     let error = await #expect(throws: URLError.self) { try await fetch.value }
     #expect(error?.code == .cancelled)
