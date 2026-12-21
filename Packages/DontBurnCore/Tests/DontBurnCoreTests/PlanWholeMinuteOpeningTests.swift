@@ -54,19 +54,29 @@ private func clickLines(at moment: Date, in opening: PlanningDay.Opening) -> [St
 }
 
 /// What ↓ chooses in the opening of `day` that ends at `end`, pressed until
-/// it gets there, and what Return then opens, each as `start–end`.
+/// it gets there, the selection after each of `intents`, and what Return
+/// then opens, each as `start–end`.
 @MainActor
-private func keyLines(_ desk: Desk, _ day: PlanningDay, endingAt end: Date) throws -> [String] {
+private func keyLines(
+    _ desk: Desk, _ day: PlanningDay, endingAt end: Date, then intents: [PlanChoice.Intent] = [],
+) throws -> [String] {
     let choice = PlanChoice()
+    func press(_ intent: PlanChoice.Intent) throws -> PlanChoice.Outcome {
+        try choice.press(intent, on: day, planner: desk.planner, now: day.plan.now)
+    }
     let index = try #require(PlanChoice.items(of: day).firstIndex(of: .opening(end)))
     for _ in 0 ... index {
-        _ = try choice.press(.next, on: day, planner: desk.planner, now: day.plan.now)
+        _ = try press(.next)
     }
-    let selection = choice.selection.map(clockSpan) ?? "-"
-    guard case let .add(item) = try choice.press(.open, on: day, planner: desk.planner, now: day.plan.now) else {
-        return [selection, "-"]
+    var lines = [choice.selection.map(clockSpan) ?? "-"]
+    for intent in intents {
+        _ = try press(intent)
+        lines.append(choice.selection.map(clockSpan) ?? "-")
     }
-    return [selection, newLine(item)]
+    guard case let .add(item) = try press(.open) else {
+        return lines + ["-"]
+    }
+    return lines + [newLine(item)]
 }
 
 // MARK: - A gap with seconds at its edges
@@ -261,4 +271,61 @@ func `after a running block that ends a few seconds after now, an item starts at
 
     #expect(clockSpan(gap.reach) == "10:00:40–11:15")
     #expect(clockSpan(gap.span(from: monday(11, 10), to: monday(10))) == "10:00–11:15")
+}
+
+// MARK: - The end of the room
+
+@MainActor
+@Test func `a click near the end of a gap whose end has seconds chooses whole minutes, and Add starts on one`() throws {
+    let desk = try Desk()
+    let plan = try today(desk, meetings(monday(10), monday(11, 7, second: 40), then: monday(11, 22, second: 10)))
+    let gap = try opening(plan, endingAt: monday(11, 22, second: 10))
+
+    #expect(clickLines(at: monday(11, 18), in: gap) == ["11:07–11:22", "11:07–11:22:10"])
+    let choice = PlanChoice()
+    let added = try choice.add(
+        plan.draft(for: choice.click(at: monday(11, 18), in: gap)), on: plan, planner: desk.planner, now: morning,
+    )
+    #expect(itemLine(added.item) == "Acme 11:07+15")
+    #expect(added.item.plannedStart == monday(11, 7))
+
+    let other = try Desk()
+    let late = try today(other, meetings(monday(10), monday(11, 0, second: 50), then: monday(11, 15, second: 30)))
+    let short = try opening(late, endingAt: monday(11, 15, second: 30))
+    #expect(clickLines(at: monday(11, 15, second: 10), in: short) == ["11:00–11:15", "11:00–11:15:30"])
+}
+
+@MainActor
+@Test func `a click or a drag in a gap that ends a few seconds into a minute stops at that minute`() throws {
+    let desk = try Desk()
+    let plan = try today(desk, meetings(monday(10), monday(11), then: monday(11, 20, second: 40)))
+    let gap = try opening(plan, endingAt: monday(11, 20, second: 40))
+
+    #expect(clickLines(at: monday(11, 16), in: gap) == ["11:05–11:20", "11:05–11:20:40"])
+    #expect(clockSpan(gap.span(from: monday(11), to: monday(11, 30))) == "11:00–11:20")
+    #expect(newLine(PlanChoice().draw(from: monday(11), to: monday(11, 30), in: gap)) == "11:00–11:20:40 20 minutes")
+}
+
+@Test func `a drag over a planned block stops at the minute the meeting after it starts in`() throws {
+    let desk = try Desk()
+    try desk.stored(desk.globex, monday(11, 20), 20)
+    let plan = try today(desk, meetings(monday(10), monday(11), then: monday(11, 50, second: 40)))
+    let gap = try opening(plan, endingAt: monday(11, 20))
+
+    #expect(clockSpan(gap.reach) == "11:00–11:50:40")
+    #expect(clockSpan(gap.span(from: monday(11), to: monday(12, 30))) == "11:00–11:50")
+}
+
+@MainActor
+@Test func `the keys keep the selection in a gap's room, so ⌥↓ and ⇧↓ stop at the minute its end lies in`() throws {
+    let desk = try Desk()
+    let plan = try today(desk, meetings(monday(10), monday(11), then: monday(11, 20, second: 40)))
+    let end = monday(11, 20, second: 40)
+
+    #expect(try keyLines(desk, plan, endingAt: end, then: [.moveLater]) == [
+        "11:00–11:15", "11:05–11:20", "11:05–11:20:40",
+    ])
+    #expect(try keyLines(desk, plan, endingAt: end, then: [.longer, .longer]) == [
+        "11:00–11:15", "11:00–11:20", "11:00–11:20", "11:00–11:20:40 20 minutes",
+    ])
 }
