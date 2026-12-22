@@ -5,7 +5,7 @@ import SwiftUI
 /// on the display that was clicked, also over an app in full screen.
 ///
 /// The app has no Dock icon, so its windows open behind the active app unless
-/// the app is activated and the window is ordered front by hand. When Settings
+/// the app asks to come forward, as ``FrontRequest`` does. When Settings
 /// closes as the app's last window to work in, ``FrontHandBackWatcher`` gives
 /// the front back.
 struct OpenSettingsButton: View {
@@ -18,8 +18,7 @@ struct OpenSettingsButton: View {
     var body: some View {
         Button(sessionsTab == nil ? "Settings…" : "Open Settings, Sessions") {
             sessionsTab?.tab = .sessions
-            let previous = NSWorkspace.shared.frontmostApplication
-                .flatMap { $0.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : $0 }
+            let previous = FrontRequest.otherFrontApp
             openSettings()
             let window = Self.window
             // SwiftUI makes the window `.fullScreenNone`, which keeps it off
@@ -32,15 +31,7 @@ struct OpenSettingsButton: View {
             if let window {
                 Self.place(window)
             }
-            // `activate()` alone is declined while another app is active, even
-            // after a click on the menu bar item, so the app asks with the
-            // active app as the source.
-            if let previous {
-                NSRunningApplication.current.activate(from: previous)
-            } else {
-                NSApplication.shared.activate()
-            }
-            window?.makeKeyAndOrderFront(nil)
+            FrontRequest.shared.bringForward(window, from: previous)
         }
         // A link to one tab takes no key, so ⌘ and comma keep their one meaning.
         .keyboardShortcut(sessionsTab == nil ? KeyboardShortcut(",") : nil)
