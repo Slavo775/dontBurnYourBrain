@@ -38,7 +38,9 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
     - the branch, its pushes and their receipts;
     - the pull request and its verdicts.
 
-    Ask for one yes, and change nothing on the board or on GitHub before it. A Leader that resumes the card or takes it over does not ask again. Each of these needs a yes of its own, asked with the exact list of items: a new card, a change to another card other than step 9's merge order, a label, a delete of anything the flow did not make for the card, or a bulk change to files or branches that the card does not ask for.
+    Ask for one yes, and change nothing on the board or on GitHub before it. A Leader that resumes the card or takes it over does not ask again. Each of these needs a yes of its own, asked with the exact list of items: a new card, a change to another card other than step 9's merge order, a label on a card that already exists, a delete of anything the flow did not make for the card, or a bulk change to files or branches that the card does not ask for.
+
+    **A new card carries its labels from the start.** Write it with each label that fits, as "The board" in `docs/process/tasks.md` says: its phase's label when it belongs to a phase, `Spike` when it is a spike, and `Fixes` when it corrects something seen broken or wrong, or a finding of an audit. Its description's `Labels:` line names them, or says why there is none. The yes for the new card covers them. Never leave them to the owner.
 12. Comment on the card: `**Leader**: <the owner's yes, the plan, who works on it> → <next>`.
 13. When a brief says what a stored record holds or covers, first walk it through each case the card names, such as an entry over several days, a removed source and two devices, and write the outcome of each into the brief.
 
