@@ -3,22 +3,21 @@ import DontBurnCore
 import os
 import SwiftUI
 
-// Today's header, the day buttons and the Timeline/List switch, and the day it shows.
+// Today's header, the day buttons, their keys and the Timeline/List switch, and the day it shows.
 
 /// Today's day buttons: "Plan tomorrow", or "Plan Monday" from Friday to
 /// Sunday, while it shows today, and a plain "Back to today" while it shows
 /// another day, then ‹ a day back and › a day on, whose tooltips and
-/// VoiceOver names say the day they go to. Each press they take goes on to
-/// ``DayOpening``, which says whether the day reached shows its timeline.
-/// Their keys work with Keyboard navigation off too: ⇧⌘→ plans the next
-/// weekday, ⌘← goes a day back, ⌘→ a day on, and ⌘T back to today. In a
-/// narrow window "Plan tomorrow" and "Back to today" show icons in place of
-/// the words, as ``TimelineListSwitch`` does, so the switch and Add entry
-/// stay in the toolbar down to the smallest window.
+/// VoiceOver names say the day they go to. Each press goes through
+/// ``DayPress``. Their keys are ``DayKeys``. In a narrow window "Plan
+/// tomorrow" and "Back to today" show icons in place of the words, as
+/// ``TimelineListSwitch`` does, so the switch and Add entry stay in the
+/// toolbar down to the smallest window.
 /// ``ShownDay`` holds the day they choose.
 struct PlanDayButtons: ToolbarContent {
-    @Binding var shown: ShownDay
-    @Binding var opening: DayOpening
+    let shown: ShownDay
+    let press: DayPress
+    /// The time the toolbar was drawn at, for the buttons and their names.
     let now: Date
     let isNarrow: Bool
 
@@ -31,7 +30,6 @@ struct PlanDayButtons: ToolbarContent {
                     // An action, never a selected day, so its words say where it goes.
                     label(Text("Back to today"), systemImage: "arrow.uturn.backward")
                 }
-                .keyboardShortcut("t")
                 .id(isNarrow)
             } else {
                 Button {
@@ -42,7 +40,6 @@ struct PlanDayButtons: ToolbarContent {
                         ? Text("Plan tomorrow") : Text("Plan \(next.formatted(.dateTime.weekday(.wide)))")
                     label(title, systemImage: "calendar.badge.plus")
                 }
-                .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
                 // A new item when the width changes, since the toolbar keeps an item's first label.
                 .id(isNarrow)
             }
@@ -52,9 +49,7 @@ struct PlanDayButtons: ToolbarContent {
         ToolbarSpacer(.fixed)
         ToolbarItemGroup {
             stepButton(.previousDay, systemImage: "chevron.left") { Text("Previous day, \($0)") }
-                .keyboardShortcut(.leftArrow)
             stepButton(.nextDay, systemImage: "chevron.right") { Text("Next day, \($0)") }
-                .keyboardShortcut(.rightArrow)
         }
     }
 
@@ -79,19 +74,6 @@ struct PlanDayButtons: ToolbarContent {
         .help(title)
     }
 
-    /// Takes the `button`'s intent at the moment it is pressed, or the → key's
-    /// when that pressed it, and passes it on to ``DayOpening`` once taken.
-    private func press(_ button: ShownDay.Intent) {
-        // SwiftUI takes ⌘→ and ⇧⌘→ alike for whichever of the two shortcuts it finds
-        // first, and that changes as the plan button comes and goes. So the key's Shift decides.
-        var intent = button
-        if let key = NSApp.currentEvent, key.type == .keyDown, key.specialKey == .rightArrow {
-            intent = ShownDay.Intent(rightArrowWithShift: key.modifierFlags.contains(.shift))
-        }
-        guard shown.press(intent, at: now, in: .current) else { return }
-        opening.press(intent, reaching: shown.kind(at: now, in: .current))
-    }
-
     /// `title`, or its icon alone in a narrow window, with `title` as its help.
     @ViewBuilder
     private func label(_ title: Text, systemImage: String) -> some View {
@@ -105,6 +87,61 @@ struct PlanDayButtons: ToolbarContent {
             .help(title)
         } else {
             title
+        }
+    }
+}
+
+/// What a day button or key does with its intent: it takes it on the shown
+/// day at the moment it is pressed, and passes it on to ``DayOpening``, which
+/// says whether the day reached shows its timeline.
+struct DayPress {
+    @Binding var shown: ShownDay
+    @Binding var opening: DayOpening
+    /// The frozen clock of `-DontBurnFixedTime`, or `nil` for the live one.
+    let fixedTime: Date?
+
+    func callAsFunction(_ intent: ShownDay.Intent) {
+        // The clock at the press, never at a draw: a key keeps the action it had when it first showed, and
+        // a button the time of the toolbar's last draw, so after midnight either could still hold yesterday.
+        let now = fixedTime ?? .now
+        guard shown.press(intent, at: now, in: .current) else { return }
+        opening.press(intent, reaching: shown.kind(at: now, in: .current))
+    }
+}
+
+/// The day buttons' keys, which work with Keyboard navigation off too: ⌘T
+/// back to today, ⌘← a day back, ⌘→ a day on and ⇧⌘→ the next weekday's
+/// plan. Each is always there and does nothing where its button is not
+/// offered, see ``DontBurnCore/ShownDay/press(_:at:in:)``. Hidden buttons in
+/// the page rather than shortcuts on ``PlanDayButtons``: after ⇧⌘L opened
+/// Time review and a click on "Back to" came back, the toolbar's ⌘T never
+/// reached its button, while a shortcut in the page did.
+struct DayKeys: ViewModifier {
+    let press: DayPress
+
+    func body(content: Content) -> some View {
+        content.background {
+            ZStack {
+                key(.today).keyboardShortcut("t")
+                key(.previousDay).keyboardShortcut(.leftArrow)
+                key(.nextDay).keyboardShortcut(.rightArrow)
+                key(.planNextWeekday).keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
+            }
+            .hidden()
+        }
+    }
+
+    private func key(_ intent: ShownDay.Intent) -> some View {
+        Button {
+            // SwiftUI takes ⌘→ and ⇧⌘→ alike for whichever of the two shortcuts it finds first. So the
+            // key's Shift decides.
+            if let key = NSApp.currentEvent, key.type == .keyDown, key.specialKey == .rightArrow {
+                press(ShownDay.Intent(rightArrowWithShift: key.modifierFlags.contains(.shift)))
+            } else {
+                press(intent)
+            }
+        } label: {
+            EmptyView()
         }
     }
 }
