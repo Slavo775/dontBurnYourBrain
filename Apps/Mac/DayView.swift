@@ -52,6 +52,7 @@ struct DayView: View {
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     @Environment(Countdown.self) private var countdown: Countdown?
     @Environment(\.trackers) private var trackers
+    @Environment(\.isWindowVisible) private var isWindowVisible
 
     /// Today, or the day that holds `day`.
     init(
@@ -137,14 +138,13 @@ struct DayView: View {
     /// The shown day with its heading and toolbar, with `past` for an
     /// earlier day, which has `timeOff`.
     private func page(past: PastDay?, timeOff: [DayTimeOff.Note]) -> some View {
-        // Every second, so the running entry and the totals count up. An
-        // earlier day is over, so it is drawn once, and again after each save.
-        let ticks = past == nil
+        // Every second while the window shows, so the running entry and the totals count up.
+        let ticks = past == nil && isWindowVisible
         return TimelineView(SteppedSchedule { ticks ? $0.addingTimeInterval(1) : nil }) { timeline in
-            // An earlier day reads the clock when it draws, after a save too. Read
-            // before `fixedTime`, so a save draws it again at a fixed time too.
+            // An earlier day is over, so it is drawn once, and again after each save, and reads the clock
+            // when it draws. Read before `fixedTime`, so a save draws it again at a fixed time too.
             let saved = savedAt
-            let now = fixedTime ?? (ticks ? timeline.date : max(.now, saved))
+            let now = fixedTime ?? (past == nil ? timeline.date : max(.now, saved))
             let day = shownDay(at: now)
             let review = dayReview(of: day, at: now)
             content(day: day, now: now, past: past)
