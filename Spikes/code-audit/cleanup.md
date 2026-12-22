@@ -10,7 +10,7 @@ Card #252. Audited at commit `2f68d8f`. No product code changed.
 
 ## Method
 
-Everything ran from the worktree root, read-only, with Python 3 and the tools macOS already has (`git`, `size`). The scripts were saved in a folder made with `mktemp -d` and removed afterwards. They are not in the repository. They are in the appendix, so the Tester can repeat every number: save them as `$T/dup.py`, `$T/dead.py` and so on, then run the commands below from the worktree root.
+Everything ran from the worktree root, read-only, with Python 3 and the tools macOS already has (`git`, `size`). The scripts were saved in a folder made with `OUT=$(mktemp -d)` and removed afterwards. They are not in the repository. They are in the appendix, so the Tester can repeat every number: save them as `$OUT/dup.py`, `$OUT/dead.py` and so on, then run the commands below from the worktree root.
 
 **What counts as what.** The `.swift` files that git tracks are sorted into four sets:
 
@@ -29,8 +29,8 @@ Everything ran from the worktree root, read-only, with Python 3 and the tools ma
 `exact` compares the lines as written. `renamed` also replaces every identifier with `x` and every string or number with `0`, keeping Swift's keywords, so it finds copies with different names. It also finds false matches, such as enum case lists and `import` headers. The production, test and schema sets are counted separately, so a production line never matches a test line.
 
 ```
-python3 -I $T/dup.py 8 40 exact
-python3 -I $T/dup.py 8 60 renamed
+python3 -I $OUT/dup.py 8 40 exact
+python3 -I $OUT/dup.py 8 60 renamed
 ```
 
 **Dead code** (`dead.py`). It removes comments and the text of string literals, keeping the code inside `\( )`. It lists every name that production code declares with `func`, `var`, `let`, `struct`, `class`, `enum`, `protocol`, `actor`, `typealias` or an enum `case`. Each name is then counted where the declaration can be seen: its own file for `private`, `Apps/Mac` for the app's declarations, the core's sources for the core's internal ones, and all production code for `public` ones. A name used nowhere but its declaration is a candidate. The script also prints how often production as a whole and the tests use it. Each candidate was then read by hand. A second pass (`types.py`) lists the types that no other file names. `git grep -w` confirmed each candidate that was kept.
@@ -66,7 +66,7 @@ Most valuable first. No finding here is a bug, so none is CRITICAL.
 
 **Where.** `project.yml:108-114` (the `dontburn-hook` target depends on the whole `DontBurnCore` package). `Tools/dontburn-hook/main.swift:2` (`import DontBurnCore`).
 
-**Evidence.** The tool is 231 lines. It uses types from six core files: `GitBranch.swift`, `HookEvent.swift`, `HookChannel.swift`, `IssueReport.swift`, `OutsideCommand.swift` and `FocusHandle.swift` (for `TerminalDevice`). Their Debug objects come to 0.26 MB of the core's 7.1 MB, or 0.3 MB with `JSONText.o`, which they may need. But it links the whole core, with every SwiftData model and every frozen schema. In B's Debug build, `DontBurn.app/Contents/Helpers/dontburn-hook` is 13.2 MB, next to a 39 MB `DontBurn.debug.dylib`. The release linker strips unused functions, but Swift keeps type metadata and protocol conformances, so much of the core probably stays. How much a Release build keeps is for B's measurement. On the code side, this is the only copy that can move the bundle by megabytes.
+**Evidence.** The tool is 231 lines. It uses types from six core files: `GitBranch.swift`, `HookEvent.swift`, `HookChannel.swift`, `IssueReport.swift`, `OutsideCommand.swift` and `FocusHandle.swift` (for `TerminalDevice`). Their Debug objects come to 0.26 MB of the core's 7.1 MB, or 0.3 MB with `JSONText.o`, which they may need. But it links the whole core, with every SwiftData model and every frozen schema. In B's Debug build, `DontBurn.app/Contents/Helpers/dontburn-hook` is 13.2 MB, next to a `DontBurn.debug.dylib` of 39,057,840 bytes (37M in `du -h`). The release linker strips unused functions, but Swift keeps type metadata and protocol conformances, so much of the core probably stays. How much a Release build keeps is for B's measurement. On the code side, this is the only copy that can move the bundle by megabytes.
 
 **Proposed fix card.** *"The hook tool links only the hook's own code."* Move the hook-channel files, and what they need, into a small library target in the package, such as `DontBurnHook`. The core depends on that target and re-exports it, and the tool depends on it alone. No behaviour changes. Covered today by `HookChannelTests`, `HookEventTests`, `OutsideCommandTests`, `OutsideCommandLineTests`, `OutsideAnswerTests`, `IssueReportTests` and `GitBranchTests` in the core, and `HookSocketRequestTests` in `Apps/MacTests`. Nothing tests the tool binary itself: the card should add a check that runs `dontburn-hook --version`.
 
@@ -243,7 +243,7 @@ Of the 90 hits from `dead.py`, 89 were read and are in use. 34 have no use in pr
 
 ## Appendix: the scripts
 
-Run each from the worktree root as `python3 -I $T/<script>`. `funcs.py` and `types.py` reuse `dead.py`'s helpers, so keep all of them in one folder.
+Run each from the worktree root as `python3 -I $OUT/<script>`. `funcs.py` and `types.py` reuse `dead.py`'s helpers, so keep all of them in one folder.
 
 `dup.py`, the duplicate finder. Arguments: window, groups to print, `exact` or `renamed`.
 
@@ -345,7 +345,7 @@ for name, p, n, kind, scope in sorted(decls, key=lambda d: (d[1], d[2])):
         print(f'{p}:{n}\t{kind} {name}\tscope={scope}\tprod-wide={seen(name, prod)}\ttests={seen(name, tests)}')
 ```
 
-`types.py`, the types that no other production file names. Run it as `python3 $T/types.py`, without `-I`, so it finds `dead.py` next to it. Keep the lines that say `own-file=0`. There were none.
+`types.py`, the types that no other production file names. Run it as `python3 $OUT/types.py`, without `-I`, so it finds `dead.py` next to it. Keep the lines that say `own-file=0`. There were none.
 
 ```python
 import re, sys
@@ -358,7 +358,7 @@ for name, p, n, kind, scope in decls:
     if other == 0: print(f'{p}:{n}\t{kind} {name}\town-file={own}\ttests={sum(uses[f][name] for f in paths if cat(f) == "test")}')
 ```
 
-`funcs.py`, the longest bodies: `python3 -I $T/funcs.py $T/dead.py 20`.
+`funcs.py`, the longest bodies: `python3 -I $OUT/funcs.py $OUT/dead.py 20`.
 
 ```python
 import re, sys
@@ -431,10 +431,10 @@ The shell steps, from the worktree root:
 ```sh
 # Launch arguments read in code, against those named anywhere else
 git grep -ohE '(launchArgument|launchFolder)\("-?DontBurn[A-Za-z]+"' -- Apps/Mac Packages/DontBurnCore/Sources Tools \
-  | sed -E 's/.*"(-?)(DontBurn[A-Za-z]+)"/\2/' | sort -u > "$T/args-code.txt"
+  | sed -E 's/.*"(-?)(DontBurn[A-Za-z]+)"/\2/' | sort -u > "$OUT/args-code.txt"
 git grep -ohE '\-DontBurn[A-Za-z]+' -- docs rules scripts .claude CLAUDE.md README.md project.yml \
-  | tr -d '-' | sort -u > "$T/args-docs.txt"
-diff "$T/args-code.txt" "$T/args-docs.txt"   # no output: the same 24
+  | tr -d '-' | sort -u > "$OUT/args-docs.txt"
+diff "$OUT/args-code.txt" "$OUT/args-docs.txt"   # no output: the same 24
 # Settings keys: each forKey:/@AppStorage key is read and written
 git grep -nE '@AppStorage\(|forKey:' -- Apps/Mac Packages/DontBurnCore/Sources Tools | grep -v forHTTPHeaderField
 # Crash paths and notes

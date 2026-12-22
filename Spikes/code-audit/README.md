@@ -64,6 +64,7 @@ It needs a free Mac for about 65 minutes, and the Dev build only. It never waits
      until_minute 15; sample "$PID" 5 -file "$OUT/sample-closed-today.txt"
      until_minute 20; Spikes/code-audit/cycle.sh "$PID" "$OUT" c2
      until_minute 30; Spikes/code-audit/cycle.sh "$PID" "$OUT" c3
+     until_minute 35; sample "$PID" 5 -file "$OUT/sample-closed-today-2.txt"
      until_minute 40; Spikes/code-audit/cycle.sh "$PID" "$OUT" c4
      until_minute 50; Spikes/code-audit/cycle.sh "$PID" "$OUT" c5 stay
      until_minute 55; sample "$PID" 5 -file "$OUT/sample-closed-review.txt"
@@ -72,6 +73,7 @@ It needs a free Mac for about 65 minutes, and the Dev build only. It never waits
    ```
 
    - Nothing is open until minute 10. The idle sample at minute 5 shows only waiting threads.
+   - The sample at minute 35 is a second one closed on Today. `ps`'s `%cpu` stays above 5 % for three readings in a row there, as in both runs so far.
    - Cycles c1 to c4 leave the main window closed on Today. c5 leaves it closed on Time review.
    - Each cycle follows "Running the Dev build". It runs the input check before each step. It opens the panel and closes it with Escape. It opens the main window with Show menu and "Open the window", which brings the app forward by design. It selects Time review, types `abc` into an empty comment field, checks each key in the field, and deletes the text with three Backspaces. It waits 10 s and the input check, selects Today, closes the window with its close button, and checks that the app gives the front back.
 
@@ -85,14 +87,12 @@ It needs a free Mac for about 65 minutes, and the Dev build only. It never waits
    # Each cycle: memory before and after, whether each window closed, the typing and the menu bar title
    /usr/bin/grep -vE 'not free' "$OUT/cycles.log"
    # P1: does a closed window still redraw? A count above 0 says yes
-   for f in sample-idle sample-closed-today sample-closed-review; do
+   for f in sample-idle sample-closed-today sample-closed-today-2 sample-closed-review; do
      printf '%s: ' "$f"; /usr/bin/grep -cE 'DayView|TimeReview|RangeView|DayLog|TimelineView' "$OUT/$f.txt"
      sed -n '/Sort by top of stack/,/^$/p' "$OUT/$f.txt"
    done
    /usr/bin/grep -E 'Physical footprint|nodes malloced|leaks? for|ROOT LEAK' "$OUT/leaks-start.txt" "$OUT/leaks-end.txt"
    ```
-
-   If CPU stays above 5 % for three readings in a row, take `sample "$PID" 5` and keep the top of the heaviest stack.
 
 8. **The app's size,** of the Debug build: `du -sh DerivedData/Build/Products/Debug/DontBurn.app`, `du -sh DerivedData/Build/Products/Debug/DontBurn.app/Contents/* DerivedData/Build/Products/Debug/DontBurn.app/Contents/*/*`, and `size -m DerivedData/Build/Products/Debug/DontBurn.app/Contents/MacOS/DontBurn.debug.dylib`.
 
@@ -122,10 +122,17 @@ Part A read code only. Its commands read the Dev build that part B's step 1 make
 
 ```sh
 APP=DerivedData/Build/Products/Debug/DontBurn.app
-codesign -dvvv --entitlements - "$APP" 2>&1 | /usr/bin/grep -E '^(Identifier|CodeDirectory|Signature|TeamIdentifier)=|get-task-allow|runtime'
+codesign -dvvv --entitlements - "$APP" 2>&1 | /usr/bin/grep -E '^(Identifier|Signature|TeamIdentifier)=|^CodeDirectory |get-task-allow|runtime'
 codesign -d -r- "$APP"
 codesign -dvvv --entitlements - "$APP/Contents/Helpers/dontburn-hook" 2>&1 | /usr/bin/grep -E 'flags=|get-task-allow'
-plutil -p "$APP/Contents/Info.plist" | /usr/bin/grep -E 'NSAppTransportSecurity|CFBundleURLTypes|NSAppleEvent' || echo "none of them"
+plutil -p "$APP/Contents/Info.plist" | /usr/bin/grep -E 'NSAppTransportSecurity|CFBundleURLTypes|NSAppleScriptEnabled|OSAScriptingDefinition' || echo "none of them"
 ```
 
-`flags=0x2(adhoc)` with no `runtime` means the hardened runtime is off (S1). `designated => cdhash H"…"` means the signature changes with every build (S3). The code searches behind each finding are named in each one's "Where" in [security.md](security.md). `git /usr/bin/grep -n -E 'SecretStoring|KeychainSecrets|RememberedSecrets' -- Apps Packages/DontBurnCore/Sources Tools` is the first of them.
+What they print, and what it means:
+
+- The app: `Identifier=` the Dev bundle identifier, the `CodeDirectory` line with `flags=0x2(adhoc)`, `Signature=adhoc`, `TeamIdentifier=not set`, and the `com.apple.security.get-task-allow` key. No line says `runtime`, so the hardened runtime is off (S1).
+- `Executable=` the app's path, which holds the user name, then `# designated => cdhash H"…"`: the signature changes with every build (S3).
+- The hook tool: its `CodeDirectory` line with `flags=0x2(adhoc)`, and the `get-task-allow` key.
+- `none of them`: no App Transport Security exception, no URL scheme, and no scripting dictionary through which other apps could send the app Apple events. The `NSAppleEventsUsageDescription` that `plutil -p` also lists is for the events the app sends itself, for Focus.
+
+The code searches behind each finding are named in each one's "Where" in [security.md](security.md). `git grep -n -E 'SecretStoring|KeychainSecrets|RememberedSecrets' -- Apps Packages/DontBurnCore/Sources Tools` is the first of them.

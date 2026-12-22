@@ -6,7 +6,7 @@ Card #252, part B. Code read and Dev build run at `2f68d8f`.
 
 - **The lag is explained: the main window keeps redrawing after it closes (P1).** The window is made once and kept for the whole run, so closing it only hides it. The page it was on keeps redrawing every second, and each redraw reads the store again. In the 60-minute run, the app used 0.04 s of CPU per minute until the window first opened. After that, with the window closed, it used 3.05 s per minute on Today and 1.70 s per minute on Time review. That is 71 and 40 times as much, about 5 % and 3 % of one core. A 5-second `sample` of the closed window on Today shows its main thread busy in 235 of 2,191 samples, in `TimelineView` updates, `DayView.content`, `DayView.plannedRead` and `DayView.dayReview`. Closed on Time review, it is busy in 152 of 2,480, in `TimelineView` updates and `TimeReviewView.review(at:)`. Before the first opening, every sample of the main thread was waiting.
 - **Why it grows with use:** this cost starts at the first opening and lasts until the app quits. The reads in each redraw grow with history and with the day's entries. The benchmark puts Today's reads at 3.7 ms per second with no history and 5.9 ms with a year of it, and History's current month at 18 to 22 ms per second. The run used the sample set, which has two days. While the window stayed closed, the cost per minute also rose a little each minute: on Today from 2.9 to 3.2 s between two cycles, and on Time review from 1.4 to 2.0 s in 9 minutes. Opening the window again brought it back down. The run is too short to say whether it keeps rising. A run of a few hours with the window closed would settle that.
-- **Memory does not grow with use.** The first opening of the window added about 75 MiB, from 77 to 152 MiB, which stays because the window is kept. After that, the memory right after each cycle was 160 to 163 MiB, and 138 MiB after the last one. `leaks` found the same single 48-byte AppKit object at both ends, and nothing of the app's own.
+- **Memory does not grow with use.** The first opening of the window added about 75 MiB, from 77 to 152 MiB, which stays because the window is kept. After that, the memory right after each of cycles 1 to 4 was 160 to 163 MiB, so it did not grow from cycle to cycle. `leaks` found the same single 48-byte AppKit object at both ends, and nothing of the app's own.
 - **Typing showed no lag with the sample set.** In each of the five cycles, every key typed into a Time review comment reached the field within 54 to 157 ms, which is one or two of the helper's reads, 50 ms apart. Each key still saves the store and makes the window read its sidebar and the review again (P2). That cost grows with history, and on a busy main thread, as with P1, it adds up.
 - **What to fix first:** stop the closed window's redraws (P1), then save comments once instead of on every key (P2), then the issue picker's read of all entries (P3).
 
@@ -24,7 +24,7 @@ Card #252, part B. Code read and Dev build run at `2f68d8f`.
 
 ## How this was checked
 
-- **A 60-minute run of the Dev build** with `-DontBurnSampleData YES` and five use cycles, done as [README.md](README.md) says. [`soak.sh`](soak.sh) measured it once a minute. `leaks` ran at the start and the end, and `sample` ran four times for 5 seconds: idle, twice with the window closed, and once when CPU stayed above 5 %. The cycles ran through [`cycle.sh`](cycle.sh) and [`ax.swift`](ax.swift), as "Running the Dev build" in `rules/testing.md` says.
+- **A 60-minute run of the Dev build** with `-DontBurnSampleData YES` and five use cycles, done as [README.md](README.md) says. [`soak.sh`](soak.sh) measured it once a minute. `leaks` ran at the start and the end, and `sample` ran four times for 5 seconds: idle at minute 5, closed on Today at minutes 15 and 35, and closed on Time review at minute 55. At minute 35 `ps`'s `%cpu` had stayed above 5 % for three readings. The cycles ran through [`cycle.sh`](cycle.sh) and [`ax.swift`](ax.swift), as "Running the Dev build" in `rules/testing.md` says.
 - **An earlier 40-minute idle run**, the same day. The screen locked before its first use cycle, so it only shows the app with no window opened. It is kept below as its own table.
 - **A benchmark of the reads the app repeats**, against `DontBurnCore` at this commit, from a throwaway Swift package in a temporary folder, outside the repository. It used the sample set plus 0 to 365 days of made-up history: 8 entries per weekday, 2,080 entries for a year, 5 of each 8 linked to one of 40 issues. The store was on disk in a temporary folder, the build was Debug like the Dev app, and each figure is the median of 15 runs. The sample data holds only two days, so this is how the findings that grow with data are sized. The appendix says how to rebuild it. None of the owner's data was read.
 - **The code** in `Apps/Mac`, `Packages/DontBurnCore/Sources` and `Tools`, read for every `TimelineView`, `Timer`, observer, event monitor, cache, `@Query`, fetch and file read.
@@ -33,7 +33,7 @@ Card #252, part B. Code read and Dev build run at `2f68d8f`.
 
 - **Date:** 2026-12-22, from 17:54 to 18:55 local time. The Dev build of `2f68d8f`, Debug, started with `open -g … --args -DontBurnSampleData YES`. The menu bar item read `Nothing running, 1:00 untracked, 1 session needs you, Dev build`.
 - **The Mac was free throughout.** No step had to wait for the input check, the screen did not lock, and no other Dev build ran.
-- **Schedule:** idle until minute 10, with a `sample` at minute 5. A use cycle at minutes 10, 20, 30, 40 and 50. Each cycle opens the compact panel and closes it with Escape. It then opens the main window with "Open the window" in the right-click menu, selects Time review, types `abc` into an empty comment and deletes it, selects Today, and closes the window. Cycle 5 closes the window on Time review instead. A `sample` with the window closed on Today at minute 15, another on Time review at minute 55, and `leaks` at minutes 0 and 61.
+- **Schedule:** idle until minute 10, with a `sample` at minute 5. A use cycle at minutes 10, 20, 30, 40 and 50. Each cycle opens the compact panel and closes it with Escape. It then opens the main window with "Open the window" in the right-click menu, selects Time review, types `abc` into an empty comment and deletes it, selects Today, and closes the window. Cycle 5 closes the window on Time review instead. A `sample` with the window closed on Today at minutes 15 and 35, another on Time review at minute 55, and `leaks` at minutes 0 and 61.
 - **Every step closed what it opened.** The panel closed with Escape each time. The window closed with its close button, and the app gave the front back each time. Each comment field held its old, empty text again. The menu bar item read `Nothing running` before and after each cycle, only its untracked time moving on (`1:10 untracked` at cycle 1, `1:50` at cycle 5).
 - **CPU, from the growth of `cpu_time`:**
   - Minutes 1 to 10, nothing opened yet: 0.43 s in 10 minutes, 0.043 s per minute.
@@ -43,6 +43,27 @@ Card #252, part B. Code read and Dev build run at `2f68d8f`.
   - In all, 144 s of CPU in 60 minutes. Idle all the way through, the app would have used about 2.6 s.
 - **`ps`'s `%cpu`**, a decaying average, read above 5 % three times in a row at minutes 14 to 16, 20 to 22, 33 to 35 and 45 to 47. The samples at minutes 15 and 35 cover those stretches.
 - **Memory:** 96.2 MiB at launch, 77.4 MiB before the first cycle, 152.8 MiB after it, and between 117 and 160 MiB from then on, ending at 127.8 MiB. The swings follow macOS reclaiming pages, not the cycles. 3 threads throughout. Open files went from 34 to 55 when the window first opened, then stayed at 55.
+
+**Repeated by the Tester, 22 Dec 19:06–20:07,** from the README as written on the same commit, on a fresh folder:
+
+| What | This run, 17:54–18:55 | The Tester's repeat |
+|---|---|---|
+| CPU per minute, minutes 1 to 10, nothing opened | 0.043 s | 0.041 s |
+| CPU per minute, closed on Today, minutes 12 to 50 without the cycle minutes | 3.05 s, from 2.78 to 3.28 | 3.06 s, from 2.91 to 3.29 |
+| CPU per minute, closed on Time review, minutes 52 to 60 | 1.70 s, from 1.42 to 1.96 | 1.78 s, from 1.53 to 1.97 |
+| The minute holding each cycle | 3.75 to 3.92 s, cycle 5 2.84 s | 3.71 to 3.87 s, cycle 5 2.94 s |
+| CPU in the hour | 144 s | 144.8 s |
+| Sample, never opened: lines, main thread busy | 0, 0 of 3,896 | 0, 0 of 3,915 |
+| Sample, closed on Today | minute 15: 72, 235 of 2,191 (10.7 %) | minute 15: 95, 255 of 2,301 (11.1 %) |
+| Second sample, closed on Today | minute 35: 106, 295 of 2,231 (13.2 %) | minute 36: 100, 217 of 2,066 (10.5 %) |
+| Sample, closed on Time review | minute 55: 111, 152 of 2,480 (6.1 %) | minute 55: 98, 157 of 2,302 (6.8 %) |
+| What the first opening added | about 75 MiB, 77 to 152 | 73 MiB, 95.4 to 168.4 |
+| RSS right after cycles 1 to 4, MiB | 162.5, 160.0, 160.9, 162.7 | 168.4, 169.9, 168.1, 166.6 |
+| `leaks` | the same single 48-byte AppKit object at both ends | the same |
+| Footprint at the end | 83.0 MB | 80.0 MB |
+| Typing, key to field | 54 to 157 ms, every field empty again | 53 to 158 ms, 30 of 30 keys, every field empty again |
+
+The Tester's resident memory sat higher throughout, at 95 to 96 MiB before the first opening, because macOS reclaimed fewer pages in that run. The RSS after cycle 5, 137.7 MiB here and 167.5 MiB there, follows that, not the page the window was left on.
 
 Each cycle. The memory is the resident size in MiB. "Window open" runs from Show menu to the window being listed, so it includes the menu. "Time review" runs from selecting it to finding an empty comment field. "Keys" is the time from posting each key to reading it in the field, for `a`, `b`, `c` and three Backspaces, with the field read every 50 ms.
 
@@ -60,7 +81,7 @@ The samples, each 5 seconds. "Lines" counts the lines of the call graph that nam
 |---|---|---|---|---|
 | 5 | never opened | 0 | 0 of 3,896 | none: every thread waited |
 | 15 | closed on Today | 72 | 235 of 2,191 (10.7 %) | `TimelineView` update 103, `DayView.content` 69, `DayView.plannedRead` 68, `DayView.dayReview` 18, `TimeReview.init` 7, `DayLog.init` 5 |
-| 35 | closed on Today, taken when CPU stayed above 5 % | 106 | 295 of 2,231 (13.2 %) | `DayView.content` 62, and the same frames as at minute 15 |
+| 35 | closed on Today, the second, while `%cpu` stayed above 5 % | 106 | 295 of 2,231 (13.2 %) | `DayView.content` 62, and the same frames as at minute 15 |
 | 55 | closed on Time review | 111 | 152 of 2,480 (6.1 %) | `TimelineView` update 23, `TimeReviewView.review(at:)` 11, `TimeReview.init` 4, `DayLog.init` 3 |
 
 - **`leaks` at the start (minute 0):** `Process …: 1 leak for 48 total leaked bytes.` It is `NSAccessibilityWeakReferenceContainer`, an AppKit object left by the accessibility read of the menu bar item. Physical footprint 27.2 MB (peak 28.5 MB), 72,747 nodes for 10,431 KB.
@@ -77,7 +98,7 @@ Every 5 minutes. `cpu s` is the CPU used in the 5 minutes before the reading.
 | 20 | 18:14:00 | 155.3 | 15.76 | 3 | 55 | cycle 2 |
 | 25 | 18:19:00 | 138.3 | 15.77 | 3 | 55 | |
 | 30 | 18:24:01 | 141.2 | 15.75 | 3 | 55 | cycle 3 |
-| 35 | 18:29:00 | 155.1 | 15.32 | 4 | 55 | `sample`, CPU above 5 % |
+| 35 | 18:29:00 | 155.1 | 15.32 | 4 | 55 | `sample`, closed on Today |
 | 40 | 18:34:00 | 153.5 | 15.02 | 3 | 55 | cycle 4 |
 | 45 | 18:39:00 | 117.4 | 15.73 | 3 | 55 | |
 | 50 | 18:44:00 | 120.1 | 15.58 | 5 | 55 | cycle 5, left on Time review |
@@ -377,7 +398,7 @@ This is the Debug build of `2f68d8f`, from `DerivedData/Build/Products/Debug`. A
 | Part | Size |
 |---|---|
 | `DontBurn.app` in all | 50 MB |
-| `Contents/MacOS/DontBurn.debug.dylib`, the app's code in Debug | 37 MB: `__TEXT` 16.9 MB (`__text` 15.3 MB of unoptimized code), `__LINKEDIT` 21.7 MB of symbols, `__DATA` 0.7 MB |
+| `Contents/MacOS/DontBurn.debug.dylib`, the app's code in Debug | 39,057,840 bytes (37M in `du -h`): `__TEXT` 16.9 MB (`__text` 15.3 MB of unoptimized code), `__LINKEDIT` 21.7 MB of symbols, `__DATA` 0.7 MB |
 | `Contents/MacOS/DontBurn`, the stub that loads it | 40 KB |
 | `Contents/MacOS/__preview.dylib` | 20 KB |
 | `Contents/Helpers/dontburn-hook`, the hook tool | 13 MB |
