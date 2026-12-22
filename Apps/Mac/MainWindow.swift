@@ -8,9 +8,9 @@ import SwiftUI
 ///
 /// An `NSWindow` held here rather than a SwiftUI scene, so the panel's key
 /// handler, which has no SwiftUI environment, can open it too. The app has no
-/// Dock icon, so the window opens behind the active app unless the app is
-/// activated and the window ordered front by hand. When it closes as the
-/// app's last window to work in, ``FrontHandBackWatcher`` gives the front back.
+/// Dock icon, so the window opens behind the active app unless the app asks to
+/// come forward, as ``FrontRequest`` does. When it closes as the app's last
+/// window to work in, ``FrontHandBackWatcher`` gives the front back.
 @MainActor
 final class MainWindowController {
     private let container: ModelContainer?
@@ -65,16 +65,14 @@ final class MainWindowController {
         sessions = agents
     }
 
-    /// Opens the window, or brings it forward, in front of the active app,
-    /// on Today, on today, when `onToday`, as the panel's "+N more" row asks.
+    /// Opens the window, or brings it forward, in front of the active app and
+    /// with the keyboard, on Today, on today, when `onToday`, as the panel's
+    /// "+N more" row asks.
     func show(onToday: Bool = false) {
         if onToday {
             opening.todayCount += 1
         }
-        NSApplication.shared.activate()
-        window.makeKeyAndOrderFront(nil)
-        // `activate()` is only a request, which another active app may decline.
-        window.orderFrontRegardless()
+        FrontRequest.shared.bringForward(window)
     }
 }
 
