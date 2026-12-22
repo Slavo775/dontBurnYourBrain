@@ -16,7 +16,13 @@ Someone without access to the board can still work here: give the task in the ch
 | Done | Merged |
 | Cancelled | Dropped, with the reason in a comment |
 
-Labels name the phase (`Phase 0`, `Phase 1`, …) and mark spikes (`Spike`).
+Labels sit on the card from the moment it is written:
+
+- **`Phase 0`, `Phase 1`, …** name the phase. A card takes the label of the phase its `Phase:` line names, and phase 5.1 takes `Phase 5`. The board has no label yet for phases 7 and 8. A card for such a phase is written without it, and its `Labels:` line says so.
+- **`Spike`** marks a spike.
+- **`Fixes`** marks a card that corrects something built that was seen broken or wrong (the app, the hook tool, the scripts or the build), or a finding of an audit. A card that changes only docs, the spec, the rules or a lesson does not carry it.
+
+The rule is in section 2 of [../../rules/roles/leader.md](../../rules/roles/leader.md). A label on a card that already exists needs the owner's yes.
 
 ## Which card is next
 
@@ -25,9 +31,11 @@ The top card in Ready whose `Blocked by` cards are all in Done. `/next` shows it
 ## What every card carries
 
 - A title that names the outcome.
-- Its labels.
+- Its labels, from the start.
 - A description with:
   - the goal in one sentence
+  - a `Phase:` line, when the card belongs to a phase
+  - a `Labels:` line, with its labels or the reason it has none
   - `Blocked by:` and `Blocks:` lines, with card numbers such as `#5`, or `none`
   - where the spec describes it
   - what is in scope and what is not
