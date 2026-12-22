@@ -70,6 +70,10 @@ struct DayView: View {
         fixedTime ?? .now
     }
 
+    private var press: DayPress {
+        DayPress(shown: $shown, opening: $opening, fixedTime: fixedTime)
+    }
+
     var body: some View {
         let isPast = !shown.canPlan(at: now, in: .current)
         // An earlier day reads its meetings and time off once, as History did. Today's
@@ -80,6 +84,7 @@ struct DayView: View {
             let notes = timeOff.first { $0.day == pastBounds?.start }?.notes ?? []
             page(past: isPast ? pastDay(meetings: meetings) : nil, timeOff: notes)
         }
+        .modifier(DayKeys(press: press))
         // A change of the plan moves its blocks at once, and smoothly.
         .animation(.snappy, value: planChanges)
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
@@ -182,7 +187,7 @@ struct DayView: View {
     private func toolbar(past: PastDay?) -> some ToolbarContent {
         // With no title in the toolbar, the buttons keep their place at its trailing edge.
         ToolbarSpacer(.flexible)
-        PlanDayButtons(shown: $shown, opening: $opening, now: now, isNarrow: isNarrow)
+        PlanDayButtons(shown: shown, press: press, now: now, isNarrow: isNarrow)
         TimelineListSwitch(
             showsList: Binding(
                 get: { !showsTimeline(at: now, hasPlan: hasPlan(on: shownDay(at: now), at: now, past: past)) },
