@@ -298,3 +298,16 @@ func `a change of the plan keeps the view it was made on`(kind: ShownDay.Kind) {
     today.opening.choose(showsList: false)
     #expect(today.timelinesShown == [true, true, true, true])
 }
+
+@Test func `a later day that midnight made today steps back to yesterday, which opens by its plan`() {
+    var today = Today(now: local(12, 10, 23, 59))
+    today.press(.nextDay)
+    today.now = local(12, 11, 0, 1)
+    #expect(today.kind == .today)
+
+    today.press(.previousDay)
+
+    #expect(today.shown.day(at: today.now, in: prague) == local(12, 10))
+    #expect(today.kind == .past)
+    #expect(today.timelinesShown == [false, false, true, true])
+}
