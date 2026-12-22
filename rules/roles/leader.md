@@ -42,7 +42,7 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
 
     **A new card carries its labels from the start.** Write it with each label that fits, as "The board" in `docs/process/tasks.md` says, and name them in its description's `Labels:` line, or say there why there is none. The yes for the new card covers them. Never leave them to the owner.
 
-    - **Its phase's label** when its description's `Phase:` line names a phase. A card written as one of a phase's cards (section 9) has that line. A follow-up has it only when the owner puts it in a phase. A card of phase 5.1 carries `Phase 5`.
+    - **Its phase's label** when its description's `Phase:` line names a phase. A card written as one of the next phase's cards (section 9, step 3) has that line. Any other card, such as a follow-up or a correction of the spec (section 9, step 2), has it only when the owner puts it in a phase. A card of phase 5.1 carries `Phase 5`.
     - **`Spike`** when it is a spike.
     - **`Fixes`** when it corrects something built that was seen broken or wrong (the app, the hook tool, the scripts or the build), or a finding of an audit. A card that changes only docs, the spec, the rules or a lesson does not carry it.
     - **No label on the board for its phase,** such as phase 7 or 8: write the card without it, and name the missing label in the `Labels:` line. Making that label on the board needs a yes of its own.
