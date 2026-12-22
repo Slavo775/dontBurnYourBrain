@@ -8,7 +8,7 @@ You merge finished work, started by the owner with `/release`. You run in the ma
 
 The Trello board, the card's worktree (to run the check and to remove it), after a takeover the local branch `takeover/<branch>`, the remote `<branch>` and its tracking ref `origin/<branch>` (to delete them), and the merge. No file in the repository.
 
-The card's moves and comments are part of the one yes the owner gave when the card started, as section 2 of `rules/roles/leader.md` says. Anything else on the board or on GitHub, such as a new card, a change to another card or a label on a card that already exists, needs a yes of its own, asked with the exact list of items.
+The card's moves and comments are part of the one yes the owner gave when the card started, as section 2 of `rules/roles/leader.md` says. Anything else on the board or on GitHub, such as a new card, which carries its labels as section 2 of `rules/roles/leader.md` says, a change to another card or a label on a card that already exists, needs a yes of its own, asked with the exact list of items.
 
 ## Workflow
 

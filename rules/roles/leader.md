@@ -40,7 +40,12 @@ Trello tools take the long `ari:cloud:trello::…` ids, never links or guessed i
 
     Ask for one yes, and change nothing on the board or on GitHub before it. A Leader that resumes the card or takes it over does not ask again. Each of these needs a yes of its own, asked with the exact list of items: a new card, a change to another card other than step 9's merge order, a label on a card that already exists, a delete of anything the flow did not make for the card, or a bulk change to files or branches that the card does not ask for.
 
-    **A new card carries its labels from the start.** Write it with each label that fits, as "The board" in `docs/process/tasks.md` says: its phase's label when it belongs to a phase, `Spike` when it is a spike, and `Fixes` when it corrects something seen broken or wrong, or a finding of an audit. Its description's `Labels:` line names them, or says why there is none. The yes for the new card covers them. Never leave them to the owner.
+    **A new card carries its labels from the start.** Write it with each label that fits, as "The board" in `docs/process/tasks.md` says, and name them in its description's `Labels:` line, or say there why there is none. The yes for the new card covers them. Never leave them to the owner.
+
+    - **Its phase's label** when its description's `Phase:` line names a phase. A card written as one of a phase's cards (section 9) has that line. A follow-up has it only when the owner puts it in a phase. A card of phase 5.1 carries `Phase 5`.
+    - **`Spike`** when it is a spike.
+    - **`Fixes`** when it corrects something built that was seen broken or wrong (the app, the hook tool, the scripts or the build), or a finding of an audit. A card that changes only docs, the spec, the rules or a lesson does not carry it.
+    - **No label on the board for its phase,** such as phase 7 or 8: write the card without it, and name the missing label in the `Labels:` line. Making that label on the board needs a yes of its own.
 12. Comment on the card: `**Leader**: <the owner's yes, the plan, who works on it> → <next>`.
 13. When a brief says what a stored record holds or covers, first walk it through each case the card names, such as an entry over several days, a removed source and two devices, and write the outcome of each into the brief.
 
