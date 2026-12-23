@@ -79,6 +79,23 @@ variant() {
     fi
 }
 
+# The built Dev app and both copies of the hook tool must run with the hardened
+# runtime and carry exactly these entitlements, sorted. See project.yml.
+signature() {
+    local app=DerivedData/Build/Products/Debug/DontBurn.app file keys flags found
+    local hook="com.apple.application-identifier com.apple.security.get-task-allow"
+    while read -r file keys; do
+        flags=$(codesign -dv "$file" 2>&1 | sed -n 's/^CodeDirectory .*flags=[^(]*(\([^)]*\)).*/\1/p')
+        found=$(codesign -d --entitlements - --xml "$file" 2>/dev/null | plutil -convert json -o - - 2>/dev/null | jq -r 'keys | join(" ")')
+        [[ ",$flags," == *,runtime,* ]] || { echo "$file is signed without the hardened runtime, flags '${flags:-none}'."; return 1; }
+        [ "$found" = "$keys" ] || { echo "$file has the entitlements '${found:-none}', not '$keys'."; return 1; }
+    done <<EOF
+$app com.apple.security.automation.apple-events com.apple.security.get-task-allow com.apple.security.personal-information.calendars
+$app/Contents/Helpers/dontburn-hook $hook
+DerivedData/Build/Products/Debug/dontburn-hook $hook
+EOF
+}
+
 # Runs Xcode's own catalog sync, as a build in the Xcode app does, on a copy fed
 # the strings this build extracted, and fails when the copy differs from the
 # tracked catalog. The build system deletes the .stringsdata of a source that is
@@ -196,6 +213,7 @@ run lint lint
 run generate generate
 run build build
 run variant variant
+run signature signature
 run catalog catalog
 run tests tests
 run "app tests" apptests
