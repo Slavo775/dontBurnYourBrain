@@ -171,6 +171,7 @@ The Keychain service derives from the bundle identifier, so Dev never reads Rele
 - **Why it grows with use:** the cost starts at the first opening and lasts until the app quits, and the reads grow with history and with the day's entries.
 - **When the part is not set up:** this is the timer's own window, so it is always there. Without trackers the review read returns nothing, and without calendars the plan's meetings are empty.
 - **Fix, card #253:** tick only while the window is visible, read the day once per save and let the tick move only the running entry's end, and redraw History once a minute.
+- **Status:** fixed by card #253 for the window's tick: Today and Time review redraw each second and History each whole minute, only while the window shows. Read-once-per-save for the day was not part of the fix. The figures above are the audit's own, from before the fix.
 
 ### P2. MEDIUM: every key typed in a Time review comment saves
 

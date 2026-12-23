@@ -777,7 +777,7 @@ Built on card #133, in `Apps/Mac/TodayPlan.swift`, `PlanItems.swift`, `PlannedBl
   - A 45-minute part shows one line without the "Outside Acme's hours" note. Its VoiceOver label still carries it.
   - The main window is never released, so `.onDisappear` may not fire when it closes. ⌘Z cannot reach a closed window, so nothing is undone out of sight.
   - On a day off set by hand, a notification's Start still takes a break. Open.
-  - Today rebuilds the plan and the summary every second, and reads every planned block of the day, missed ones included. This is the ceiling card #132 noted, and it is fine at today's sizes. Since card #179 it also builds the day's `TimeReview` on every draw, which is a `DayLog` and three to five fetches each second (`ponytail:` in `Apps/Mac/DayView.swift` says how to lower it). It is fine at today's sizes, and it happens only with a tracker that keeps time.
+  - While the main window shows, Today rebuilds the plan and the summary every second, and reads every planned block of the day, missed ones included. This is the ceiling card #132 noted, and it is fine at today's sizes. Since card #179 it also builds the day's `TimeReview` on every draw, which is a `DayLog` and three to five fetches each second while the window shows (`ponytail:` in `Apps/Mac/DayView.swift` says how to lower it). It is fine at today's sizes, and it happens only with a tracker that keeps time.
 - **Still to come:** dragging a meeting, and a week view.
 
 ### Meetings on any day
@@ -890,7 +890,7 @@ What card #135 builds, in `Apps/Mac/HistoryPlan.swift`, fed by `PlanComparison` 
 - **The rail** on the right is headed "Plan against what happened". It lists done against planned per workspace, then "Unplanned".
 - **Week and Month** show the same rail, summed, above the table. It sums only the past days that compare, and is left out when no day compares.
 - **Unchanged:** a day with no plan, today, and a day off as a whole look as before, and a day off keeps its mark ([Out of office](#out-of-office)). A day off for one workspace still compares.
-- **Redraws.** A past day in Today redraws after a save of the store, not every second, because it shows only an earlier day. Today still ticks every second. History recomputes only while the shown range holds now (card #84).
+- **Redraws.** A past day in Today redraws after a save of the store, not every second, because it shows only an earlier day. Today and Time review redraw each second, and History each whole minute while its range holds now (cards #84 and #253). All of them redraw only while the main window shows on screen: closed, minimized, on another Space or fully covered, nothing redraws, and reopening shows the current time at once. The window reopens on the page it closed on.
 
 What the shared package decides:
 
