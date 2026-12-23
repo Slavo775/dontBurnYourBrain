@@ -50,6 +50,16 @@ CODE_SIGN_IDENTITY = Apple Development
 - Team-signed builds from the main checkout and builds signed to run locally share one bundle identifier. When they take turns, macOS may ask for the Dev build's permissions again.
 - `./scripts/install-release` reads the same file, as [releases.md](../process/releases.md#on-the-mac) says.
 
+### The hardened runtime
+
+The app and the hook tool run with the hardened runtime in every build, Dev and Release, signed with a team or ad hoc. That way no other program can load code into them. `project.yml` sets `ENABLE_HARDENED_RUNTIME: YES` and `OTHER_CODE_SIGN_FLAGS: --options=runtime`. The flag is needed because Xcode turns the runtime off for ad-hoc Debug builds. The app's entitlements are in `Apps/Mac/DontBurn.entitlements`: Apple events and calendars, nothing else. `get-task-allow` is in Debug only, so a debugger can attach. `./scripts/check` verifies all of it ([checks.md](../process/checks.md#the-signature)).
+
+What it means for development:
+
+- **Xcode Previews do not work for the app target.** The runtime rejects the preview libraries of an ad-hoc build, so the app's Debug sets `ENABLE_DEBUG_DYLIB: NO` in `project.yml`, and a Debug build no longer has a `DontBurn.debug.dylib`. The previews still compile. A view is checked by running the Dev build, with the launch arguments below.
+- Never add `com.apple.security.cs.disable-library-validation` or `com.apple.security.cs.allow-dyld-environment-variables`. They undo the point of the runtime.
+- The first build after this change may make macOS ask again for Automation and Calendars, because the signature changed.
+
 ### Launch arguments
 
 The app reads these arguments from the command line, so a check or a screenshot looks the same on every run. A value saved with `defaults write` is never used. They work only in the Dev build. A Release build ignores all of them: it runs a live clock, follows the system's appearance, opens the store on disk and looks for Claude Code profiles in the home folder.
@@ -119,7 +129,7 @@ How light and dark are checked is in "Checking a screen" of [../../rules/testing
 | Prettier | SwiftFormat | Runs in a pre-commit hook. |
 | Jest, Vitest | Swift Testing (`@Test`) | Unit tests for the shared package: timer engine, rounding, issue tracker payloads. |
 | Playwright | XCUITest | A few smoke tests only. UI tests are slow. |
-| Hot reload | Xcode Previews | Live preview of a single view with sample data. |
+| Hot reload | Xcode Previews | Live preview of a single view with sample data. Not for the app target, see [the hardened runtime](#the-hardened-runtime). |
 | SQLite or Postgres with an ORM | SwiftData | Models are plain Swift classes marked `@Model`. |
 | .env secrets | Keychain | Never in code, never in the database. |
 | GitHub Actions on Linux | A check command on your Mac; GitHub Actions only for releases | Tests on GitHub's Mac runners use up a private repository's free minutes ten times faster, so they run locally. See [../process/checks.md](../process/checks.md). |
@@ -152,7 +162,7 @@ How light and dark are checked is in "Checking a screen" of [../../rules/testing
 
 - **Notifications**, for timer and agent alerts. Asked at a start of a block or a break made with the compact panel open, or after the first hook install in Settings, Sessions that works, never at launch and never at an alert
 - **Automation**, once per terminal app, to select the right tab in Terminal and iTerm2. Asked at the first Focus for that terminal, never at launch, with the reason "Focus brings the tab that holds an agent session to the front.", which `project.yml` sets as `NSAppleEventsUsageDescription`. Denied, that terminal's sessions have no Focus button, and Settings, Sessions shows how to allow it. The permission belongs to the app that asks, so the Dev and the Release build each ask, because each is its own app. VS Code and Cursor need none, because the app reaches them through LaunchServices and sends them no Apple event
-- **Calendars**, to read meetings (phase 5). Asks for full access to events, only when "Connect calendars" is pressed in Settings → Calendars, never at launch. The reason is `NSCalendarsFullAccessUsageDescription` in `project.yml`: "Shows the meetings of the calendars you choose in Settings, and how long you are free between them. Nothing is ever written to a calendar." Denied, restricted or "add events only" read as refused: the pane then says how to allow it, with "Open System Settings", and nothing asks again. The Dev and the Release build each ask, because each is its own app. No calendars entitlement is needed while the hardened runtime is off. When it is turned on for notarization, `com.apple.security.personal-information.calendars` must be added
+- **Calendars**, to read meetings (phase 5). Asks for full access to events, only when "Connect calendars" is pressed in Settings → Calendars, never at launch. The reason is `NSCalendarsFullAccessUsageDescription` in `project.yml`: "Shows the meetings of the calendars you choose in Settings, and how long you are free between them. Nothing is ever written to a calendar." Denied, restricted or "add events only" read as refused: the pane then says how to allow it, with "Open System Settings", and nothing asks again. The Dev and the Release build each ask, because each is its own app. The hardened runtime is on, so `Apps/Mac/DontBurn.entitlements` holds `com.apple.security.personal-information.calendars`, and `com.apple.security.automation.apple-events` for Focus. It holds nothing else
 - **Start at login** asks nothing. It is a switch in Settings → General, off by default, and once it is on, System Settings → Login Items lists the app by its name
 
 Noticing time away needs no permission: the app reads only how long the Mac has had no input, never the input itself, so no Input Monitoring prompt comes.
