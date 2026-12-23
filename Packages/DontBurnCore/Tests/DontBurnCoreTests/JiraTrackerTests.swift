@@ -203,7 +203,7 @@ private let longSummary = String(repeating: "a", count: 1025)
 ])
 func `a search answer of the wrong shape, with a bad key, a long summary or too many issues is refused`(
     body: String,
-) async throws {
+) async {
     let fake = FakeJira([Acme.searchPath: [.ok(body)]])
 
     await #expect(throws: IssueTrackerError.unexpectedResponse) { try await acmeJira(fake).myIssues() }
@@ -231,7 +231,7 @@ func `a search answer of the wrong shape, with a bad key, a long summary or too 
 ])
 func `a projects answer with a bad key, a long name, too many projects or the wrong shape is refused`(
     body: String,
-) async throws {
+) async {
     let fake = FakeJira([Acme.projectsPath: [.ok(body)]])
 
     await #expect(throws: IssueTrackerError.unexpectedResponse) { try await acmeJira(fake).scopes() }
@@ -242,14 +242,14 @@ func `a projects answer with a bad key, a long name, too many projects or the wr
     #"{"key":"ACM-412"}"#,
     "[]",
 ])
-func `a look-up answer with a bad key or the wrong shape is refused`(body: String) async throws {
+func `a look-up answer with a bad key or the wrong shape is refused`(body: String) async {
     let fake = FakeJira([Acme.issuePath("ACM-412"): [.ok(body)]])
 
     await #expect(throws: IssueTrackerError.unexpectedResponse) { try await acmeJira(fake).issue(for: "ACM-412") }
 }
 
 @Test(arguments: [#"{"accountId":""}"#, #"{"displayName":"Acme Developer"}"#, "{}", "null"])
-func `refuses an answer without the user's account id`(body: String) async throws {
+func `refuses an answer without the user's account id`(body: String) async {
     let fake = FakeJira([Acme.myselfPath: [.ok(body)]])
 
     await #expect(throws: IssueTrackerError.unexpectedResponse) { try await acmeJira(fake).checkSignIn() }
@@ -271,7 +271,7 @@ func `refuses an answer without the user's account id`(body: String) async throw
     (500, .unexpectedResponse), (503, .unexpectedResponse), (302, .unexpectedResponse), (301, .unexpectedResponse),
     (204, .unexpectedResponse), (418, .unexpectedResponse),
 ] as [(Int, IssueTrackerError)])
-func `each status Jira answers maps to what the user can do`(status: Int, error: IssueTrackerError) async throws {
+func `each status Jira answers maps to what the user can do`(status: Int, error: IssueTrackerError) async {
     let fake = FakeJira([Acme.myselfPath: [JiraAnswer(status, #"{"errorMessages":["Acme"],"errors":{}}"#)]])
 
     await #expect(throws: error) { try await acmeJira(fake).checkSignIn() }
@@ -288,7 +288,7 @@ private let hiddenScope = JiraAnswer(
     await #expect(throws: IssueTrackerError.scopeNotVisible) { try await tracker.search("checkout") }
 }
 
-@Test func `a 400 elsewhere, or on a search with no scope, is an answer the app can't read`() async throws {
+@Test func `a 400 elsewhere, or on a search with no scope, is an answer the app can't read`() async {
     let fake = FakeJira([Acme.searchPath: [hiddenScope], Acme.projectsPath: [hiddenScope]])
 
     await #expect(throws: IssueTrackerError.unexpectedResponse) { try await acmeJira(fake).myIssues() }
@@ -297,19 +297,19 @@ private let hiddenScope = JiraAnswer(
 
 @Test(arguments: [URLError.Code.notConnectedToInternet, .timedOut, .cannotConnectToHost, .cannotFindHost,
                   .networkConnectionLost, .secureConnectionFailed])
-func `a network failure means the site could not be reached`(code: URLError.Code) async throws {
+func `a network failure means the site could not be reached`(code: URLError.Code) async {
     let fake = FakeJira(failure: URLError(code))
 
     await #expect(throws: IssueTrackerError.unreachable) { try await acmeJira(fake).checkSignIn() }
 }
 
-@Test func `a cancelled request is a cancellation, not an error to show`() async throws {
+@Test func `a cancelled request is a cancellation, not an error to show`() async {
     let fake = FakeJira(failure: URLError(.cancelled))
 
     await #expect(throws: CancellationError.self) { try await acmeJira(fake).myIssues() }
 }
 
-@Test func `the transport's own refusal of an oversize answer passes through`() async throws {
+@Test func `the transport's own refusal of an oversize answer passes through`() async {
     let fake = FakeJira(failure: IssueTrackerError.unexpectedResponse)
 
     await #expect(throws: IssueTrackerError.unexpectedResponse) { try await acmeJira(fake).scopes() }
@@ -327,7 +327,7 @@ func `a network failure means the site could not be reached`(code: URLError.Code
     #expect(fake.requests.count == 3)
 }
 
-@Test func `a site that keeps answering 429 is busy after three retries`() async throws {
+@Test func `a site that keeps answering 429 is busy after three retries`() async {
     let fake = FakeJira([Acme.myselfPath: [.tooMany]])
     let clock = SkippingClock()
 
