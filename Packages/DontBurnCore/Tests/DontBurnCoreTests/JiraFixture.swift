@@ -6,8 +6,11 @@ import Testing
 /// Acme's made-up Jira site.
 let acmeSite = URL(string: "https://acme.example")
 
-/// A made-up sign-in. The email is joined here so the source holds no address.
-let acmeSignIn = JiraSignIn(email: ["dev", "acme.example"].joined(separator: "@"), token: "acme-made-up-token-0001")
+/// A made-up sign-in to Acme's site. The email is joined here so the source holds no address.
+let acmeSignIn = JiraSignIn(
+    email: ["dev", "acme.example"].joined(separator: "@"), token: "acme-made-up-token-0001",
+    site: "https://acme.example",
+)
 
 /// One answer of the fake Jira: a status, a body and its headers.
 struct JiraAnswer {

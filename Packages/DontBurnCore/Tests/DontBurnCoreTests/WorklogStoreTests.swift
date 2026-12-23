@@ -149,7 +149,8 @@ private func reviewContents(_ context: ModelContext) throws -> [String] {
 @Test(arguments: [
     (IssueTrackerError.notFound as any Error, WorklogFailure.unknownIssue),
     (IssueTrackerError.signInRefused, .signInRefused), (TrackerAccountError.signInMissing, .signInMissing),
-    (TrackerAccountError.invalidSiteAddress, .signInMissing), (IssueTrackerError.noPermission, .noPermission),
+    (TrackerAccountError.invalidSiteAddress, .signInMissing), (TrackerAccountError.siteMismatch, .siteMismatch),
+    (IssueTrackerError.noPermission, .noPermission),
     (IssueTrackerError.unreachable, .unreachable), (IssueTrackerError.busy, .busy),
     (IssueTrackerError.noAnswer, .noAnswer), (CancellationError(), .noAnswer),
     (SecretStoreError.keychain(errSecUserCanceled), .keychainRefused),
