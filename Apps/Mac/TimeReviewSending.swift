@@ -124,6 +124,11 @@ extension WorklogFailure {
         case .signInRefused: String(localized: "The tracker refused the sign-in. Check the account in Settings.")
         case .signInMissing:
             String(localized: "The account's sign-in is missing. Remove the account in Settings and add it again.")
+        case .siteMismatch:
+            String(localized: """
+            The account's address isn't the one its sign-in was saved for, so nothing was sent. \
+            Remove the account in Settings and add it again.
+            """)
         case .keychainRefused:
             String(localized: "The Keychain did not give this account's sign-in. Send again to be asked again.")
         case .noPermission: String(localized: "The account may not log time on this issue.")

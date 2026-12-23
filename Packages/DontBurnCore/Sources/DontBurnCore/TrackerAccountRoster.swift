@@ -14,6 +14,9 @@ public enum TrackerAccountError: Error, Equatable, Sendable {
     case invalidToken
     /// The account's sign-in is not in the Keychain, or cannot be read.
     case signInMissing
+    /// The account's address is not the site its sign-in was kept for, so the
+    /// sign-in is not sent there.
+    case siteMismatch
 }
 
 /// Adds and removes tracker accounts, with their sign-in in the Keychain,
@@ -45,12 +48,12 @@ public struct TrackerAccountRoster {
         guard isPlain(email), email.contains("@") else { throw .invalidEmail }
         let token = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isPlain(token) else { throw .invalidToken }
-        return (site, JiraSignIn(email: email, token: token))
+        return (site, JiraSignIn(email: email, token: token, site: site.absoluteString))
     }
 
     /// Adds a Jira account for the site at `siteAddress`, named `displayName`,
-    /// or after the site's host when that is blank, with `email` and `token`
-    /// kept in its Keychain item.
+    /// or after the site's host when that is blank, with `email`, `token` and
+    /// the site's root kept in its Keychain item.
     ///
     /// Checks the input as ``jiraSignIn(siteAddress:email:token:)`` does,
     /// keeps the sign-in, then saves the account. When either fails, nothing
@@ -102,11 +105,7 @@ public struct TrackerAccountRoster {
     /// Keeps `signIn` in `account`'s Keychain item, then saves the account.
     /// When either fails, nothing of the account is left.
     private func add(_ account: TrackerAccount, keeping signIn: some Encodable) throws -> TrackerAccount {
-        // JSON of strings is always UTF-8, so this never fails.
-        guard let kept = try String(bytes: JSONEncoder().encode(signIn), encoding: .utf8) else {
-            throw TrackerAccountError.invalidToken
-        }
-        try secrets.save(kept, for: account.keychainItemID)
+        try keep(signIn, for: account)
         context.insert(account)
         do {
             try context.save()
@@ -118,6 +117,15 @@ public struct TrackerAccountRoster {
             throw error
         }
         return account
+    }
+
+    /// Keeps `signIn` in `account`'s Keychain item, in place of any kept there.
+    private func keep(_ signIn: some Encodable, for account: TrackerAccount) throws {
+        // JSON of strings is always UTF-8, so this never fails.
+        guard let kept = try String(bytes: JSONEncoder().encode(signIn), encoding: .utf8) else {
+            throw TrackerAccountError.invalidToken
+        }
+        try secrets.save(kept, for: account.keychainItemID)
     }
 
     /// Removes `account`: its Keychain item first, then the account. Its
@@ -151,22 +159,47 @@ public struct TrackerAccountRoster {
         return signIn
     }
 
+    /// The site `signIn`, kept for the Jira `account`, may be sent to: the one
+    /// in its item, and only while the account's address still names it, since
+    /// anything that can write the store can change that address.
+    ///
+    /// An item kept before sites were takes the account's address, once. When
+    /// the Keychain refuses that, its error is thrown and the next call tries again.
+    private func site(of signIn: JiraSignIn, for account: TrackerAccount) throws -> URL {
+        let address = JiraSite.address(from: account.baseAddress)
+        if let kept = signIn.site {
+            guard let site = JiraSite.address(from: kept), site == address else {
+                throw TrackerAccountError.siteMismatch
+            }
+            return site
+        }
+        guard let address else { throw TrackerAccountError.invalidSiteAddress }
+        var signIn = signIn
+        signIn.site = address.absoluteString
+        try keep(signIn, for: account)
+        return address
+    }
+
     /// The adapter for `account`, with listing and search in `scope`, or
     /// anywhere with `nil`, sending its requests through `transport` and
     /// waiting on `clock`.
     ///
-    /// Reads the account's sign-in. Throws when its address or its sign-in
-    /// is not usable, and for an account of own tasks, which has none.
+    /// Reads the account's sign-in, which only ever goes to the host it was
+    /// given for. A Jira account's goes to the site kept with it, and
+    /// ``TrackerAccountError/siteMismatch`` is thrown when the account's
+    /// address is another. A Trello account's goes to `trelloAddress`,
+    /// Trello's API unless the caller names a stand-in, whatever address is
+    /// stored. Throws too when the address or the sign-in is not usable, and
+    /// for an account of own tasks, which has none.
     public func tracker(
-        for account: TrackerAccount, scope: String?, transport: any HTTPFetching, clock: any Clock<Duration>,
+        for account: TrackerAccount, scope: String?, trelloAddress: String = TrelloTracker.defaultAddress,
+        transport: any HTTPFetching, clock: any Clock<Duration>,
     ) throws -> any IssueTracking {
         switch account.kind {
         case .jira:
-            guard let site = JiraSite.address(from: account.baseAddress) else {
-                throw TrackerAccountError.invalidSiteAddress
-            }
+            let signIn = try jiraSignIn(for: account)
             return try JiraTracker(
-                site: site, signIn: jiraSignIn(for: account), scope: scope, transport: transport, clock: clock,
+                site: site(of: signIn, for: account), signIn: signIn, scope: scope, transport: transport, clock: clock,
             )
         case .trello:
             let kept: TrelloSignIn = try signIn(for: account)
@@ -176,7 +209,7 @@ public struct TrackerAccountRoster {
                 throw TrackerAccountError.signInMissing
             }
             return try TrelloTracker(
-                address: account.baseAddress, signIn: signIn, board: scope, transport: transport, clock: clock,
+                address: trelloAddress, signIn: signIn, board: scope, transport: transport, clock: clock,
             )
         case .ownTasks:
             // No account is of own tasks, which live in the app: one that
