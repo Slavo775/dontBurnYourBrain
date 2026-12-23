@@ -33,6 +33,7 @@ struct TimeReviewView: View {
     let back: (day: Date, go: () -> Void)?
 
     @Environment(\.trackers) private var trackers
+    @Environment(\.isWindowVisible) private var isWindowVisible
     @State private var day: Date
     /// The one row shown and sent, as an entry's "Log to KEY…" asked, or
     /// `nil` for the whole day.
@@ -68,8 +69,9 @@ struct TimeReviewView: View {
         let now = fixedTime ?? .now
         // The store's sender's, which outlives this view, so a send still running holds the button off.
         let work = sender()?.work
-        // Every second, so today's running entry counts up.
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+        // Every second while the window shows, so today's running entry counts up.
+        let ticks = isWindowVisible
+        TimelineView(SteppedSchedule { ticks ? $0.addingTimeInterval(1) : nil }) { timeline in
             content(now: fixedTime ?? timeline.date, savedAt: saved, work: work)
         }
         // Above the rows, since the toolbar has no room left at the window's narrowest.

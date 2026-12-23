@@ -19,6 +19,7 @@ final class MainWindowController {
     private let countdown: Countdown
     private let sessions: SessionMonitor?
     private let opening = WindowOpening()
+    private var occlusion: (any NSObjectProtocol)?
 
     private lazy var window: NSWindow = {
         let window = NSWindow(
@@ -44,6 +45,14 @@ final class MainWindowController {
         window.contentMinSize = NSSize(width: 601, height: 400)
         window.center()
         window.setFrameAutosaveName("MainWindow")
+        // Closed, minimized, on another Space or covered, its SwiftUI views still update, so its pages
+        // tick only while it shows.
+        occlusion = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main,
+        ) { [opening] notification in
+            guard let window = notification.object as? NSWindow else { return }
+            MainActor.assumeIsolated { opening.isVisible = window.occlusionState.contains(.visible) }
+        }
         return window
     }()
 
@@ -76,12 +85,21 @@ final class MainWindowController {
     }
 }
 
-/// Asks an open window to show Today, on today, from outside its view.
+/// Asks an open window to show Today, on today, from outside its view, and
+/// tells it whether it shows on screen.
 @MainActor
 @Observable
 final class WindowOpening {
     /// How many times Today was asked for. Each change shows it.
     var todayCount = 0
+    /// Whether some of the window shows on screen. Its pages read it as the environment's `isWindowVisible`.
+    var isVisible = true
+}
+
+extension EnvironmentValues {
+    /// Whether some of the main window shows on screen. Its pages tick only
+    /// then, and draw now at once when it shows again.
+    @Entry var isWindowVisible = true
 }
 
 /// The sidebar items.
@@ -152,6 +170,7 @@ struct MainWindowView: View {
         TimelineView(SteppedSchedule { ProposedMeetings.nextRedraw(of: days, after: $0) }) { _ in
             split
         }
+        .environment(\.isWindowVisible, opening?.isVisible ?? true)
         .modifier(ProposedMeetingDays(calendars: calendars, now: fixedTime ?? .now, days: $meetingDays))
     }
 

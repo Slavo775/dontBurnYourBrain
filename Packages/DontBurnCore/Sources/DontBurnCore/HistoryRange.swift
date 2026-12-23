@@ -38,11 +38,15 @@ public struct HistoryRange: Hashable, Sendable {
     }
 
     /// When History draws the range again after `now`, with nothing saved in
-    /// between: a second later while the range holds `now`, so its totals
-    /// count up, then its end, so its last minute counts, and `nil` once it
-    /// has ended, since only a change to the store can change it then.
+    /// between: at the next whole minute while the range holds `now`, so its
+    /// totals, which show minutes, count up, then its end, so its last minute
+    /// counts, and `nil` once it has ended, since only a change to the store
+    /// can change it then.
     public func nextRedraw(after now: Date) -> Date? {
-        now < end ? min(now.addingTimeInterval(1), end) : nil
+        guard now < end else { return nil }
+        // Whole minutes since the reference date are whole minutes on the clock in every time zone in use.
+        let minute = (now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60 + 60
+        return min(Date(timeIntervalSinceReferenceDate: minute), end)
     }
 
     /// The range of the same span just before this one.
