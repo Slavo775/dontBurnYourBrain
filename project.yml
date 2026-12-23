@@ -30,6 +30,11 @@ settings:
     # reaches either build whichever configuration built it.
     DONTBURN_RELEASE_BUNDLE_IDENTIFIER: io.github.slavo775.dontburn
     DONTBURN_DEV_BUNDLE_IDENTIFIER: $(DONTBURN_RELEASE_BUNDLE_IDENTIFIER).dev
+  configs:
+    # Xcode adds get-task-allow to every build while this is YES. Release
+    # leaves it out, so no debugger can attach to the daily copy.
+    Release:
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 
 targets:
   DontBurn:
@@ -98,8 +103,6 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: $(DONTBURN_RELEASE_BUNDLE_IDENTIFIER)
           APP_DISPLAY_NAME: "Don't Burn Your Brain"
           APP_VARIANT: Release
-          # No get-task-allow, so no debugger can attach to the daily copy.
-          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
     postBuildScripts:
       # The variant comes from APP_VARIANT. Dev also carries the short commit
       # hash, read at build time; without git it carries none.
@@ -141,9 +144,6 @@ targets:
         # The hardened runtime, forced as for the app.
         ENABLE_HARDENED_RUNTIME: YES
         OTHER_CODE_SIGN_FLAGS: --options=runtime
-      configs:
-        Release:
-          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 
   # Tests of what stays in Apps/Mac. No host app: the bundle compiles the
   # files under test itself, so the app never starts during a test.
