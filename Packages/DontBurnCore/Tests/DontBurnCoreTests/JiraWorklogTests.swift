@@ -218,7 +218,7 @@ func `a worklog id that is not 1 to 20 digits never reaches a path`(id: String) 
 ] as [(Int, IssueTrackerError)])
 func `a write's status says why it failed, and a 400 means no permission`(
     status: Int, error: IssueTrackerError,
-) async throws {
+) async {
     let fake = FakeJira([worklogs412: [JiraAnswer(status, #"{"errorMessages":["No."]}"#)]])
 
     await #expect(throws: error) { try await acmeJira(fake).addWorklog(draft(), to: "ACM-412") }
@@ -264,7 +264,7 @@ func `a write that never left is unreachable, so nothing went out`(code: URLErro
     await #expect(throws: CancellationError.self) { try await cancelled.addWorklog(draft(), to: "ACM-412") }
 }
 
-@Test func `a write answered 429 is tried again as Jira asks, then busy, each try under the size cap`() async throws {
+@Test func `a write answered 429 is tried again as Jira asks, then busy, each try under the size cap`() async {
     let fake = FakeJira([worklogs412: [JiraAnswer(429, "{}", headers: ["Retry-After": "3"])]])
     let clock = SkippingClock()
 
@@ -289,7 +289,7 @@ func `a write that never left is unreachable, so nothing went out`(code: URLErro
     #expect(clock.sleeps == [.seconds(2)])
 }
 
-@Test func `an answer to a write over 1 MiB is refused`() async throws {
+@Test func `an answer to a write over 1 MiB is refused`() async {
     let big = Data(repeating: 0x20, count: JiraTracker.responseLimit + 1)
     let fake = FakeJira([worklogs412: [JiraAnswer(201, bytes: big)]])
 
