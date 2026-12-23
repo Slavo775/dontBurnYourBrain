@@ -141,7 +141,7 @@ func `a missing, empty or non-string bundle identifier is none`(value: (any Send
 
 // MARK: - The socket's address
 
-@Test func `a socket path of 103 bytes fits, and one of 104 does not`() throws {
+@Test func `a socket path of 103 bytes fits, and one of 104 does not`() {
     let fits = "/" + String(repeating: "a", count: 102)
     let tooLong = fits + "a"
     // Counted in bytes: each é takes two.

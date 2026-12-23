@@ -108,7 +108,7 @@ private final class TerminalLookup {
 }
 
 @Test(arguments: [nil, "", "0", "-1", "-30002", "abc", "30002abc", " 30002", "1.5", "2147483648"] as [String?])
-func `without a CLAUDE_PID above 0 the tool sends nothing, and never looks up a tty`(processID: String?) throws {
+func `without a CLAUDE_PID above 0 the tool sends nothing, and never looks up a tty`(processID: String?) {
     var environment = toolEnvironment
     environment["CLAUDE_PID"] = processID
     let lookup = TerminalLookup()
