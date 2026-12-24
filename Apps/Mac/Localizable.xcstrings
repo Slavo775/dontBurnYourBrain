@@ -2985,6 +2985,9 @@
     "The account this worklog went to is gone, so it can't be changed or removed here." : {
 
     },
+    "The account's address isn't the one its sign-in was saved for, so nothing was sent. Remove the account in Settings and add it again." : {
+
+    },
     "The account's sign-in is missing. Remove the account in Settings and add it again." : {
 
     },
@@ -3222,7 +3225,7 @@
     "This account has no permission for that. Ask the site's admin for access." : {
 
     },
-    "This account's Trello address can't be used. Remove the account and add it again." : {
+    "This account's address isn't the one its sign-in was saved for, so nothing was sent. Remove the account and add it again." : {
 
     },
     "This block has no workspace" : {

@@ -153,12 +153,15 @@ func `a Trello account with a wrong key, token or address is refused, with no it
 
 // MARK: - The account's tracker
 
-@Test func `an added Trello account's tracker reads its key, token, address and board`() async throws {
+@Test func `a Trello account's tracker reads its sign-in and board, and goes to a given stand-in`() async throws {
     let roster = try TrackerAccountRoster(context: ModelContext(ModelStore.inMemory()), secrets: InMemorySecrets())
-    let account = try roster.addTrello(key: key, token: token, address: "http://127.0.0.1:8123", displayName: "")
+    let account = try roster.addTrello(key: key, token: token, address: TrelloTracker.defaultAddress, displayName: "")
     let standIn = TrelloStandInTransport()
 
-    let tracker = try roster.tracker(for: account, scope: acmeWebBoard, transport: standIn, clock: SkippingClock())
+    let tracker = try roster.tracker(
+        for: account, scope: acmeWebBoard, trelloAddress: "http://127.0.0.1:8123", transport: standIn,
+        clock: SkippingClock(),
+    )
 
     #expect(tracker is TrelloTracker)
     #expect(!tracker.capabilities.contains(.keepTime))
@@ -219,14 +222,32 @@ func `a Trello item changed outside the app is as good as none, and nothing is s
 }
 
 @Test(arguments: ["http://acme.example", "http://192.168.1.10:8123", ""])
-func `a Trello account at an address that would send the token in the clear has no tracker`(address: String) throws {
-    let (roster, account) = try trelloAccount(kept: keptSignIn, address: address)
+func `a Trello stand-in at an address that would send the token in the clear gets no tracker`(address: String) throws {
+    let (roster, account) = try trelloAccount(kept: keptSignIn)
     let standIn = TrelloStandInTransport()
 
     #expect(throws: TrackerAccountError.invalidSiteAddress) {
-        try roster.tracker(for: account, scope: nil, transport: standIn, clock: SkippingClock())
+        try roster.tracker(
+            for: account, scope: nil, trelloAddress: address, transport: standIn, clock: SkippingClock(),
+        )
     }
     #expect(standIn.requests.isEmpty)
+}
+
+@Test(arguments: [
+    "https://globex.example", "http://acme.example", "http://192.168.1.10:8123", "http://127.0.0.1:8123", "",
+])
+func `a Trello account stored with another address still talks only to Trello's API`(address: String) async throws {
+    let (roster, account) = try trelloAccount(kept: keptSignIn, address: address)
+    let standIn = TrelloStandInTransport()
+
+    let tracker = try roster.tracker(for: account, scope: nil, transport: standIn, clock: SkippingClock())
+    try await tracker.checkSignIn()
+    _ = try await tracker.myIssues()
+
+    let addresses = standIn.requests.map { "\($0.url?.scheme ?? "")://\($0.url?.host() ?? "")" }
+    #expect(addresses == ["https://api.trello.com", "https://api.trello.com"])
+    #expect(standIn.requests.allSatisfy { $0.url?.port == nil })
 }
 
 // MARK: - Removing

@@ -86,6 +86,9 @@ public enum WorklogFailure: String, Sendable {
     case signInRefused
     /// The account's sign-in is missing from the Keychain, or its address can't be used.
     case signInMissing
+    /// The account's address is not the site its sign-in was kept for, so
+    /// nothing went out.
+    case siteMismatch
     /// The Keychain did not give the account's sign-in, as when he denied its
     /// prompt, so nothing went out. Sending again asks the Keychain again.
     case keychainRefused
@@ -108,6 +111,7 @@ public enum WorklogFailure: String, Sendable {
         case IssueTrackerError.notFound: .unknownIssue
         case IssueTrackerError.signInRefused: .signInRefused
         case TrackerAccountError.signInMissing, TrackerAccountError.invalidSiteAddress: .signInMissing
+        case TrackerAccountError.siteMismatch: .siteMismatch
         case is SecretStoreError: .keychainRefused
         case IssueTrackerError.noPermission: .noPermission
         case IssueTrackerError.unreachable: .unreachable

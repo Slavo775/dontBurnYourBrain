@@ -43,20 +43,25 @@ extension String {
     }
 }
 
-/// The email and the API token that sign in to a Jira Cloud site.
+/// The email and the API token that sign in to a Jira Cloud site, and the
+/// site they are for.
 ///
-/// Both are kept together in the account's one Keychain item, never in the
-/// store. Its descriptions never show the token.
+/// They are kept together in the account's one Keychain item, never in the
+/// store. Its descriptions show none of them.
 public struct JiraSignIn: Codable, Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     /// The email of the Atlassian account.
     public let email: String
     /// The API token of the Atlassian account.
     public let token: String
+    /// The root of the only site the token may be sent to, or `nil` in an
+    /// item kept before sites were, see ``TrackerAccountRoster/tracker(for:scope:trelloAddress:transport:clock:)``.
+    public internal(set) var site: String?
 
-    /// The sign-in of `email` with `token`.
-    public init(email: String, token: String) {
+    /// The sign-in of `email` with `token` to the site at `site`.
+    public init(email: String, token: String, site: String? = nil) {
         self.email = email
         self.token = token
+        self.site = site
     }
 
     /// A description that holds neither the email nor the token.

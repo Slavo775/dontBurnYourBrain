@@ -104,6 +104,36 @@ private func refusing(_ desk: ReviewDesk) -> CountingSecrets {
 }
 
 @MainActor
+@Test func `a changed address sends nothing, and its add is known not to have gone out`() async throws {
+    let desk = try ReviewDesk()
+    let tracker = WorklogTracker()
+    try desk.entry(0, 60, on: issue412)
+    let steps = try await desk.sender(tracker).prepare(desk.review())
+    #expect(steps.map(\.action) == [.add])
+    try desk.entry(60, 120, on: issue415)
+    try desk.sentPush("ACM-415", id: nil, minutes: 60, isUnknown: true)
+    let secrets = CountingSecrets()
+    let kept = try String(bytes: JSONEncoder().encode(acmeSignIn), encoding: .utf8)
+    secrets.put(kept, for: desk.issues.jira.keychainItemID)
+    desk.issues.jira.baseAddress = "https://globex.example"
+    let site = FakeJira()
+    let sender = sender(desk, reading: secrets, site: site)
+
+    try await sender.send(steps) { sentTime }
+    _ = try await sender.prepare(desk.review())
+
+    #expect(site.requests.isEmpty)
+    // The add of this send never went out. The one lost before stays unknown: the mismatch proves nothing about it.
+    #expect(try desk.pushLines() == ["ACM-412 - 60/60 siteMismatch", "ACM-415 ? 60/60 siteMismatch"])
+
+    // So once the address is right, only the lost one is looked for.
+    desk.issues.jira.baseAddress = "https://acme.example"
+    try await desk.sendDay(through: tracker)
+    #expect(tracker.calls("match") == ["match ACM-415 3600"])
+    #expect(tracker.calls("add ACM-412") == ["add ACM-412 3600"])
+}
+
+@MainActor
 @Test func `once he allows the read, the next press reads the sign-in and asks the site`() async throws {
     let desk = try ReviewDesk()
     try desk.entry(0, 60, on: issue412)

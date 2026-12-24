@@ -53,7 +53,7 @@ final class TrackerConnections {
     /// to name.
     ///
     /// Only the Dev build takes `trelloStandIn`, from `-DontBurnTrelloAddress`,
-    /// and only as plain `http` on this Mac, for new Trello accounts. It takes
+    /// and only as plain `http` on this Mac, for every Trello account. It takes
     /// `jiraStandIn`, from `-DontBurnJiraAddress`, by the same rule, for Jira
     /// accounts at that address, see ``useJiraStandIn(in:)``. Only the Dev
     /// build with the sample data takes `sampleState`, from
@@ -90,7 +90,9 @@ final class TrackerConnections {
     func useJiraStandIn(in context: ModelContext) {
         guard isSample, let jiraStandIn else { return }
         // The stand-in reads no sign-in, and the address is written so no scan takes it for a real one.
-        let signIn = JiraSignIn(email: ["dev", "acme.example"].joined(separator: "@"), token: "made-up-token")
+        let signIn = JiraSignIn(
+            email: ["dev", "acme.example"].joined(separator: "@"), token: "made-up-token", site: jiraStandIn,
+        )
         do {
             guard let kept = try String(bytes: JSONEncoder().encode(signIn), encoding: .utf8) else { return }
             for account in try context.fetch(FetchDescriptor<TrackerAccount>()) where account.kind == .jira {
@@ -109,7 +111,7 @@ final class TrackerConnections {
         TrackerConnections(secrets: InMemorySecrets(), isSample: true)
     }
 
-    /// Where a new Trello account reaches Trello: its API, or the stand-in.
+    /// Where every Trello account reaches Trello: its API, or the stand-in.
     private var trelloAddress: String {
         trelloStandIn ?? TrelloTracker.defaultAddress
     }
@@ -130,7 +132,7 @@ final class TrackerConnections {
             return sampleState.map { StalledSampleTracker(state: $0, capabilities: sample.capabilities) } ?? sample
         }
         return try roster(context).tracker(
-            for: account, scope: scope, transport: fetcher, clock: ContinuousClock(),
+            for: account, scope: scope, trelloAddress: trelloAddress, transport: fetcher, clock: ContinuousClock(),
         )
     }
 
@@ -306,9 +308,6 @@ extension Error {
             String(localized: "Trello sent an answer the app can't read. Try again later.")
         case TrackerAccountError.invalidToken:
             String(localized: "Enter the token, with letters and digits only.")
-        // Nobody types Trello's address: only a kept account's can be wrong.
-        case TrackerAccountError.invalidSiteAddress:
-            String(localized: "This account's Trello address can't be used. Remove the account and add it again.")
         default: trackerMessage
         }
     }
@@ -355,6 +354,11 @@ private extension TrackerAccountError {
         case .invalidToken: String(localized: "Enter the API token, with no spaces.")
         case .signInMissing:
             String(localized: "The sign-in of this account is not in the Keychain. Remove it and add it again.")
+        case .siteMismatch:
+            String(localized: """
+            This account's address isn't the one its sign-in was saved for, so nothing was sent. \
+            Remove the account and add it again.
+            """)
         }
     }
 }
