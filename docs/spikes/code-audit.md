@@ -15,7 +15,7 @@ Severity, then the fix card. 6 security findings, 9 performance findings and 16 
 | # | Severity | Finding | Fix card |
 |---|---|---|---|
 | S1 | HIGH | The hardened runtime is off, so code loaded into the app reads the tracker tokens with no prompt | #254 |
-| S2 | HIGH | A tracker account's address comes from the database and is not tied to its token | #255 |
+| S2 | HIGH | A tracker account's address comes from the database and is not tied to its token. Fixed by #255 | #255 |
 | S3 | MEDIUM | The Keychain items trust an ad-hoc signature that changes with every build | #263 |
 | S4 | LOW | "Commands from outside" is a defaults key any program running as the user can turn on | #259 |
 | S5 | LOW | The hook channel is always open, with no rate limit, and queues every datagram on the main thread | #259 |
@@ -124,6 +124,7 @@ An earlier 40-minute idle run, with the screen locked before its first cycle, sh
 - **Precondition:** a program running as the user that writes the app's database file (the app is not sandboxed). Once sync is on, any device on the same iCloud account can do the same, because the address syncs.
 - **When the part is not set up:** with no tracker account there is nothing to redirect. Own tasks have no sign-in.
 - **Fix, card #255:** Release always uses Trello's own address. A Jira sign-in saves the site's root inside its Keychain item, and making a tracker refuses an account whose stored address differs, and says so. Items saved before the change take the current address once, at the first read. A test covers the refusal.
+- **Fixed by card #255.** Trello always goes to its own API, and a Jira sign-in carries its site in the Keychain item. A mismatch sends nothing and shows "This account's address isn't the one its sign-in was saved for, so nothing was sent." Remaining limit: an item saved before the fix takes the account's address at its first read, so an address changed before that read is trusted. Not proven: what macOS asks when an updated app reads and rewrites an old item, and an old item in the running app.
 
 ### S3. MEDIUM: the Keychain items trust an ad-hoc signature
 
