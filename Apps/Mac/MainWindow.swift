@@ -22,7 +22,7 @@ final class MainWindowController {
     private var occlusion: (any NSObjectProtocol)?
 
     private lazy var window: NSWindow = {
-        let window = NSWindow(
+        let window = FloorWindow(
             contentRect: NSRect(x: 0, y: 0, width: 860, height: 560),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: true,
@@ -41,8 +41,9 @@ final class MainWindowController {
         )
         window.setContentSize(NSSize(width: 860, height: 560))
         // The 210 pt sidebar and a page's 391. The saved frame below is restored within this minimum, before
-        // the detail column sets its own, so a wider one would widen a window saved at 601 pt.
-        window.contentMinSize = NSSize(width: 601, height: 400)
+        // the detail column sets its own, so a wider one would widen a window saved at 601 pt. The height
+        // stays, see ``FloorWindow``.
+        window.contentMinSize = NSSize(width: 601, height: FloorWindow.minimumHeight)
         window.center()
         window.setFrameAutosaveName("MainWindow")
         // Closed, minimized, on another Space or covered, its SwiftUI views still update, so its pages
