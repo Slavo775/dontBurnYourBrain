@@ -96,8 +96,8 @@ actor TasksAppProgram: TasksAppReaching {
         var program = try running.flatMap { $0.process.isRunning ? $0 : nil } ?? start()
         running = program
         // Without a reader the write fails, and the program's end, below, says why.
-        async let isSent = Self.write(call + [0x0A], to: program.input)
-        let answers = program.answers
+        let (input, answers) = (program.input, program.answers)
+        async let isSent = Self.write(call + [0x0A], to: input)
         let late = Task { [clock, limits] in
             do {
                 try await clock.sleep(for: limits.answer)

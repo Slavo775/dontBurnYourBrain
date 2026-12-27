@@ -10,6 +10,8 @@ struct PanelView: View {
     let settings: SettingsNavigation
     /// Today's meetings, or `nil` for none.
     var calendars: CalendarConnection?
+    /// The trackers its meetings ask whether time goes by itself, or `nil` for none.
+    var trackers: TrackerConnections?
     let openWindow: () -> Void
     /// Opens the window on Today, as "Today"'s "+N more" row does.
     var openToday: () -> Void = {}
@@ -26,6 +28,7 @@ struct PanelView: View {
             }
         }
         .environment(calendars)
+        .environment(\.trackers, trackers)
     }
 }
 

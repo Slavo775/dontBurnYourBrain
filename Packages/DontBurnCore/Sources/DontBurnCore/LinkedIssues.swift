@@ -60,19 +60,22 @@ struct LinkedIssues {
     /// The project's newest entries with an issue, or with a title for `key`
     /// when given, the latest first, at most `count`.
     private mutating func entries(naming key: String?, atMost count: Int) -> [TimeEntry] {
-        let id = project.id
-        let fits: Predicate<TimeEntry> = if let key {
-            #Predicate { $0.project?.id == id && $0.issueLink?.key == key && $0.issueLink?.title != "" }
-        } else {
-            #Predicate { $0.project?.id == id && $0.issueLink != nil }
-        }
-        var newest = FetchDescriptor(predicate: fits, sortBy: [SortDescriptor(\.start, order: .reverse)])
+        var newest = FetchDescriptor(predicate: fits(key), sortBy: [SortDescriptor(\.start, order: .reverse)])
         newest.fetchLimit = count
         newest.relationshipKeyPathsForPrefetching = [\.issueLink]
         // A project in no store, as a preview's may be, and a read that failed fall back to the entries it holds.
         let read = (try? project.modelContext?.fetch(newest)) ?? held(naming: key, atMost: count)
         entriesRead += read.count
         return read
+    }
+
+    /// Which entries ``entries(naming:atMost:)`` reads.
+    private func fits(_ key: String?) -> Predicate<TimeEntry> {
+        let id = project.id
+        guard let key else {
+            return #Predicate { $0.project?.id == id && $0.issueLink != nil }
+        }
+        return #Predicate { $0.project?.id == id && $0.issueLink?.key == key && $0.issueLink?.title != "" }
     }
 
     /// ``entries(naming:atMost:)`` out of the entries the project holds in memory.

@@ -38,9 +38,9 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         let panel = KeyPanel.floating()
         panel.contentView = NSHostingView(rootView: PanelView(
             countdown: countdown, sessions: sessions, needsYou: needsYou, navigation: navigation, settings: settings,
-            calendars: calendars, openWindow: { [weak self] in self?.openWindow() },
+            calendars: calendars, trackers: trackers, openWindow: { [weak self] in self?.openWindow() },
             openToday: { [weak self] in self?.openWindow(onToday: true) },
-        ).environment(\.trackers, trackers))
+        ))
         panel.delegate = self
         // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open. Then every key while
         // the block's or the custom block's issue picker shows, or the form for an issue, then the panel's own keys.

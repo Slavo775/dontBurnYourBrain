@@ -37,9 +37,8 @@ final class MainWindowController {
             rootView: MainWindowView(
                 container: container, fixedTime: fixedTime, onChange: { [countdown] in countdown.reschedule() },
                 trackers: trackers, calendars: countdown.calendars, countdown: countdown,
-                sessions: sessions, opening: opening,
-            )
-            .environment(\.storeProblem, storeProblem),
+                sessions: sessions, opening: opening, storeProblem: storeProblem,
+            ),
         )
         window.setContentSize(NSSize(width: 860, height: 560))
         // The 210 pt sidebar and a page's 391. The saved frame below is restored within this minimum, before
@@ -168,6 +167,8 @@ struct MainWindowView: View {
     var sessions: SessionMonitor?
     /// What asks it to show Today from outside, or `nil` for nothing.
     var opening: WindowOpening?
+    /// What the window says while there is no `container`.
+    var storeProblem = StoreProblem.unreadable
 
     @State private var page: WindowPage? = .today
     /// The day a bar in History opened Today on, or `nil` for today. A choice
@@ -189,6 +190,7 @@ struct MainWindowView: View {
         TimelineView(SteppedSchedule { ProposedMeetings.nextRedraw(of: days, after: $0) }) { _ in
             split
         }
+        .environment(\.storeProblem, storeProblem)
         .environment(\.isWindowVisible, opening?.isVisible ?? true)
         .modifier(ProposedMeetingDays(calendars: calendars, now: fixedTime ?? .now, days: $meetingDays))
     }
