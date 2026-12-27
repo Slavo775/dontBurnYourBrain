@@ -27,6 +27,9 @@ struct DontBurnApp: App {
     /// sessions, or `nil` without a bundle identifier. With the sample data
     /// they never reach the Keychain or the network.
     @State private var trackers: TrackerConnections?
+    /// What brings time to the Tasks app by itself while its switch is on, or
+    /// `nil` without a store or the trackers. Kept for the life of the app.
+    @State private var timeWriting: TimeWriting?
     /// Commands from outside, whose switch Settings shows. Kept for the life of the app.
     @State private var outsideCommands: OutsideCommands
     /// The working day's hours, the countdown's, which Today and Settings share.
@@ -61,6 +64,7 @@ struct DontBurnApp: App {
         _startPlanned = State(initialValue: countdown.planStarts.setting)
         let trackers = Self.trackers(sampleData: sampleData, container: container)
         _trackers = State(initialValue: trackers)
+        _timeWriting = State(initialValue: Self.timeWriting(container: container, trackers: trackers))
         let (sessions, outsideCommands) = Self.startSessions(sample: sampleSessions, now: now, countdown: countdown)
         _outsideCommands = State(initialValue: outsideCommands)
         let mainWindow = MainWindowController(
@@ -78,7 +82,7 @@ struct DontBurnApp: App {
         _sessionSwitcher = State(initialValue: Self.switcher(sessionColumn, after: commandBar, sampleData: sampleData))
         _statusItem = State(initialValue: StatusItemController(
             countdown: countdown, sessions: sessionColumn, mainWindow: mainWindow, settings: settings,
-            commandBar: commandBar, calendars: calendars,
+            commandBar: commandBar, calendars: calendars, trackers: trackers,
         ))
         _sessions = State(initialValue: sessions)
         _hookSetup = State(initialValue: hookSetup)
@@ -124,22 +128,6 @@ struct DontBurnApp: App {
             planStarts: PlanStarts(setting: startPlanned, presence: presence, defaults: defaults),
         )
         return (countdown, awaySettings)
-    }
-
-    /// The trackers' connections of this launch, see
-    /// ``TrackerConnections/current(sampleData:trelloStandIn:jiraStandIn:tasksFolder:sampleState:)``.
-    /// With the sample data and `-DontBurnJiraAddress`, the sample Jira
-    /// account of `container` moves to the stand-in.
-    private static func trackers(sampleData: Bool, container: ModelContainer?) -> TrackerConnections? {
-        let trackers = TrackerConnections.current(
-            sampleData: sampleData, trelloStandIn: launchArgument("DontBurnTrelloAddress"),
-            jiraStandIn: launchArgument("DontBurnJiraAddress"), tasksFolder: launchArgument("DontBurnTasksFolder"),
-            sampleState: launchArgument("DontBurnTrackerState"),
-        )
-        if sampleData, let context = container?.mainContext {
-            trackers?.useJiraStandIn(in: context)
-        }
-        return trackers
     }
 
     /// The command bar over `countdown`, or `nil` without a store: with

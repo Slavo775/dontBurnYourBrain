@@ -31,10 +31,11 @@ public extension TimeReview {
 
     /// The line under the day's heading, or `nil` for none when the review
     /// has no rows. A failed row waits too, since it has something to send.
+    /// One that is left to the app does not, see ``Row/isLeftToApp``.
     var dayLine: DayLine? {
         let rows = rows
         guard !rows.isEmpty else { return nil }
-        let waiting = rows.compactMap { row in row.pendingAction.map { (row, $0) } }
+        let waiting = rows.filter(\.waitsForHim).compactMap { row in row.pendingAction.map { (row, $0) } }
         let adds = waiting.filter { $0.1 == .add }
         if !adds.isEmpty {
             return .toSend(adds.reduce(0) { $0 + $1.0.toTracker })
@@ -75,7 +76,7 @@ public extension TimeReview {
     /// The review with only the row `id`, under its workspace and project,
     /// or with no rows when the day has no such row.
     func narrowed(to id: RowID) -> TimeReview {
-        TimeReview(day: day, workspaces: workspaces.compactMap { workspace in
+        TimeReview(day: day, running: running, workspaces: workspaces.compactMap { workspace in
             let projects = workspace.projects.compactMap { project in
                 let rows = project.rows.filter { $0.id == id }
                 return rows.isEmpty ? nil : ProjectRows(project: project.project, rows: rows)
@@ -84,9 +85,10 @@ public extension TimeReview {
         })
     }
 
-    /// A review of `day` with `workspaces`.
-    private init(day: Date, workspaces: [WorkspaceRows]) {
+    /// A review of `day` with `workspaces`, and with rows that are `running`.
+    private init(day: Date, running: Set<RowID>, workspaces: [WorkspaceRows]) {
         self.day = day
+        self.running = running
         self.workspaces = workspaces
     }
 }

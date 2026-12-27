@@ -122,6 +122,7 @@ struct PanelTodayList: View {
     var openToday: () -> Void = {}
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+    @Environment(\.trackers) private var trackers
     @Environment(\.panelFit) private var fit
     /// The meeting whose removal from tracked time waits for a yes, or `nil`.
     @State private var removing: TrackedMeeting?
@@ -204,8 +205,8 @@ struct PanelTodayList: View {
     /// new-month prompt on the issue page.
     private func actions(in context: ModelContext) -> MeetingActions {
         MeetingActions(
-            context: context, calendars: calendars, now: { countdown.now }, confirm: { removing = $0 },
-            ask: { _, _ in },
+            context: context, calendars: calendars, writesSince: trackers?.writesTime.since, now: { countdown.now },
+            confirm: { removing = $0 }, ask: { _, _ in },
             prompt: { picking in
                 if let sessions {
                     navigation.openMeetingsIssuePicker(picking, sessions: sessions)

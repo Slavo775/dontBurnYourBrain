@@ -3,7 +3,8 @@ import SwiftData
 import SwiftUI
 
 /// The form that connects the Tasks app on this Mac: what the connection
-/// does, and Connect. There is no address and no sign-in to give.
+/// does, whether time goes there by itself, off at first, and Connect.
+/// There is no address and no sign-in to give.
 ///
 /// The app's program starts only once Connect is pressed. Leaving the form
 /// while it answers stops it, and nothing is connected.
@@ -13,6 +14,8 @@ struct NewTasksAppForm: View {
 
     @Environment(\.modelContext) private var context
     @State private var state = CheckState.idle
+    /// Whether time goes there by itself once it is connected.
+    @State private var writesTime = false
     /// Counts the presses of Connect.
     @State private var request = 0
 
@@ -20,8 +23,10 @@ struct NewTasksAppForm: View {
         TasksAppFormLayout {
             Text("""
             Connected, a project can take its tasks from the Tasks app on this Mac, \
-            for blocks, entries, plans and sessions. Your time on them goes there when you send it from Time review.
+            for blocks, entries, plans and sessions. Your time on them goes there from Time review.
             """)
+        } time: {
+            WritesTimeSwitch(isOn: $writesTime, since: nil)
         } actions: {
             Button("Connect") { request += 1 }
                 .keyboardShortcut(.defaultAction)
@@ -32,7 +37,9 @@ struct NewTasksAppForm: View {
             guard request > 0 else { return }
             state = .checking
             do {
-                try await connected(connections.connectTasksApp(in: context))
+                let account = try await connections.connectTasksApp(in: context)
+                connections.writesTime.turn(on: writesTime, at: DontBurnApp.fixedTime ?? .now)
+                connected(account)
             } catch is CancellationError {
                 // Leaving the form stopped it, so nothing was connected.
             } catch {
@@ -42,8 +49,9 @@ struct NewTasksAppForm: View {
     }
 }
 
-/// The connected Tasks app: that it is on this Mac, and Test. When its tasks
-/// are not the ones this app was connected to, Connect again.
+/// The connected Tasks app: that it is on this Mac, whether time goes there
+/// by itself, and Test. When its tasks are not the ones this app was
+/// connected to, Connect again.
 struct TasksAppAccountForm: View {
     let account: TrackerAccount
     let connections: TrackerConnections
@@ -65,6 +73,14 @@ struct TasksAppAccountForm: View {
     var body: some View {
         TasksAppFormLayout {
             Text("On this Mac. It has no address and no sign-in.")
+        } time: {
+            let writesTime = connections.writesTime
+            WritesTimeSwitch(
+                isOn: Binding(get: { writesTime.since != nil }, set: { isOn in
+                    writesTime.turn(on: isOn, at: DontBurnApp.fixedTime ?? .now)
+                }),
+                since: writesTime.since,
+            )
         } actions: {
             HStack {
                 Button("Test") { request = Request(connects: false) }
@@ -105,10 +121,51 @@ struct TasksAppAccountForm: View {
     }
 }
 
+/// The switch "Write time by itself" and what it does, from `since` on, the
+/// day he switched it on, or from today on while it is off.
+private struct WritesTimeSwitch: View {
+    @Binding var isOn: Bool
+    let since: Date?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Toggle("Write time by itself", isOn: $isOn)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                // VoiceOver reads the switch's own label.
+                Text("Write time by itself")
+                    .accessibilityHidden(true)
+            }
+            Group {
+                if let since {
+                    Text("""
+                    Your time from \(since.formatted(.dateTime.day().month(.wide))) on goes there a few seconds after \
+                    you worked, and so does each change of it.
+                    """)
+                } else {
+                    Text("""
+                    From today on, your time goes there a few seconds after you worked, and so does each change of it.
+                    """)
+                }
+                Text("""
+                Earlier days wait in Time review. Don't run the clock of the Tasks app beside this one, \
+                or the time is there twice.
+                """)
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 /// What both forms of the Tasks app share: its name as the label, what is
-/// said about it, and the actions under that.
-private struct TasksAppFormLayout<Note: View, Actions: View>: View {
+/// said about it, how time gets there, and the actions under that.
+private struct TasksAppFormLayout<Note: View, Time: View, Actions: View>: View {
     @ViewBuilder let note: Note
+    @ViewBuilder let time: Time
     @ViewBuilder let actions: Actions
 
     var body: some View {
@@ -121,6 +178,10 @@ private struct TasksAppFormLayout<Note: View, Actions: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                         // Measured at its full width, so the row is no taller than its lines.
                         .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                GridRow {
+                    accountLabel("Time")
+                    time
                 }
                 GridRow {
                     // An empty cell. Unsized, it would keep the text

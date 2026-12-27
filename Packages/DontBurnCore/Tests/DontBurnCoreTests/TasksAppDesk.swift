@@ -3,6 +3,9 @@ import Foundation
 import SwiftData
 import Testing
 
+/// Midnight at the start of nine's day in Prague.
+let nineDay = prague.startOfDay(for: nine)
+
 /// The review desk with Globex's Data platform on the Tasks app, in its
 /// project Globex API, beside Acme's Web shop on Jira. The Tasks app is the
 /// stand-in in memory.
@@ -67,16 +70,17 @@ struct TasksAppDesk {
         return accepted
     }
 
-    /// The review of the day of `day` read at `now`, with the time that both trackers keep.
-    func review(day: Date = nine, now: Date = at(600)) throws -> TimeReview {
-        try TimeReview(day: day, in: context, now: now, calendar: prague) {
+    /// The review of the day of `day` read at `now`, with the time that both
+    /// trackers keep, and what goes by itself from `since` on.
+    func review(day: Date = nine, now: Date = at(600), since: Date? = nil) throws -> TimeReview {
+        try TimeReview(day: day, in: context, now: now, calendar: prague, writesSince: since) {
             $0.kind.capabilities.contains(.keepTime)
         }
     }
 
     /// The row of `key` in the review of `day`.
-    func row(_ key: String?, day: Date = nine) throws -> TimeReview.Row {
-        try #require(try review(day: day).rows.first { $0.issue?.key == key })
+    func row(_ key: String?, day: Date = nine, since: Date? = nil) throws -> TimeReview.Row {
+        try #require(try review(day: day, since: since).rows.first { $0.issue?.key == key })
     }
 
     /// A sender that reaches the stand-in for the Tasks app's account and `jira` for every other.
@@ -94,6 +98,14 @@ struct TasksAppDesk {
         WorklogSender(context: context, timeZone: prague.timeZone) { account in
             try TasksAppTracker(address: account.baseAddress, project: nil, program: program)
         }
+    }
+
+    /// Writes by itself at `now` what is due since `since`, as a few seconds
+    /// after a change that touched the days `changed`.
+    @MainActor
+    func write(since: Date = nineDay, changed: Set<Date> = [], at now: Date = at(600)) async throws {
+        let days = TimeReview.daysToWrite(since: since, changed: changed, now: now, calendar: prague)
+        try await sender().write(days, since: since, calendar: prague) { now }
     }
 
     /// Prepares the review of `day` and sends every step, as pressing Send on the sheet does.

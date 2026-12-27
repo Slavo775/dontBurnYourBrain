@@ -48,9 +48,10 @@ extension TimeReview {
         /// What was sent of it.
         let sent: Sent
 
-        /// Whether its hours or comment differ from what `push` holds.
+        /// Whether its hours or comment differ from what `push` holds, or
+        /// may, as after a change whose answer was lost.
         func differs(from push: WorklogPush) -> Bool {
-            seconds != push.sentSeconds || comment != push.sentComment
+            push.triedSeconds != nil || seconds != push.sentSeconds || comment != push.sentComment
         }
     }
 }
@@ -74,8 +75,8 @@ extension TimeReview.Row {
         guard account?.kind.capabilities.contains(.keepAgentTime) == true else {
             return [TimeReview.Part(isAgents: false, seconds: total, comment: comment, start: start, sent: sent)]
         }
-        // With no time left at all, each part goes with what was sent of it.
-        let accepted = entries.isEmpty && proposed == nil ? sentAgents.seconds : Int(proposed ?? 0)
+        // With no time left at all, each part goes with what was sent of it, unless the row goes by itself.
+        let accepted = isGone && !goesByItself ? sentAgents.seconds : Int(proposed ?? 0)
         let agents = min(accepted, total)
         let isAgentsAlone = total - agents < 60
         return [
@@ -163,7 +164,7 @@ public extension TimeReview.Row {
     }
 
     /// Why the last try of something that is still to do failed, or `nil`.
-    private var failure: WorklogFailure? {
+    internal var failure: WorklogFailure? {
         parts.first { action(of: $0) != nil && $0.sent.push?.failure != nil }?.sent.push?.failure
     }
 

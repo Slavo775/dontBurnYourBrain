@@ -180,8 +180,13 @@ struct TrackersPane: View {
     private func remove(_ id: TrackerAccount.ID) {
         guard let account = accounts.first(where: { $0.id == id }) else { return }
         let rest = accounts.filter { $0.id != id }
+        let isShared = account.kind.isShared
         do {
             try connections.roster(context).remove(account)
+            if !isShared {
+                // The switch goes with the page it is on. Connected again, it starts off.
+                connections.writesTime.turn(on: false, at: .now)
+            }
             selection = rest.first.map { .account($0.id) }
         } catch {
             removalError = error.trackerMessage

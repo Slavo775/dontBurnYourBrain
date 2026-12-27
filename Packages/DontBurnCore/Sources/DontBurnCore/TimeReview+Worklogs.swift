@@ -79,15 +79,18 @@ extension TimeReview {
     /// calendar title or what he typed in its place, so goes to the tracker
     /// only as the comment he sees and can change before sending. Breaks
     /// give none. A row whose `push` holds a worklog, or may, offers none,
-    /// so nothing sent turns changed when a note changes.
+    /// so nothing sent turns changed when a note changes. When what was sent
+    /// was itself only offered, it stays, or, while the row `goesByItself`,
+    /// follows the notes: a morning's note, then the afternoon's too.
     ///
     /// ponytail: what he typed and the offer share one field and one stored
     /// comment, so an unsent row whose work entries have notes cannot be
     /// sent with an empty comment: emptying the field offers the notes
     /// again. Keep a "cleared" flag on ``SchemaV4/ReviewChange`` if he needs that.
-    static func prefill(from entries: [TimeEntry], push: WorklogPush?) -> String {
-        if push?.mayHoldWorklog == true {
-            return ""
+    static func prefill(from entries: [TimeEntry], push: WorklogPush?, goesByItself: Bool = false) -> String {
+        if let push, push.mayHoldWorklog {
+            guard push.isCommentOffered else { return "" }
+            guard goesByItself else { return push.sentComment }
         }
         var notes: [String] = []
         let noted = entries.filter { $0.kind == .work || $0.kind == .meeting }
@@ -111,13 +114,17 @@ extension TimeReview {
 }
 
 public extension TimeReview {
-    /// How many rows of the day of `now` wait for their tracker: to add, to
-    /// update, to remove, or failed. Read from `context` at `now`, as the review is.
+    /// How many rows of the day of `now` wait for him: to add, to update, to
+    /// remove, or failed. A row the app brings to its tracker by itself, from
+    /// `writesSince` on, waits only once that failed. Read from `context` at
+    /// `now`, as the review is.
     static func waitingCount(
-        in context: ModelContext, now: Date, calendar: Calendar, keepsTime: (TrackerAccount) -> Bool,
+        in context: ModelContext, now: Date, calendar: Calendar, writesSince: Date? = nil,
+        keepsTime: (TrackerAccount) -> Bool,
     ) throws -> Int {
-        try TimeReview(day: now, in: context, now: now, calendar: calendar, keepsTime: keepsTime)
-            .rows.count { $0.pendingAction != nil }
+        try TimeReview(
+            day: now, in: context, now: now, calendar: calendar, writesSince: writesSince, keepsTime: keepsTime,
+        ).rows.count(where: \.waitsForHim)
     }
 
     /// Whether the review can show `workspace`'s rows, so its rounding step

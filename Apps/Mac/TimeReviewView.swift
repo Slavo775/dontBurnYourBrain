@@ -8,7 +8,8 @@ import SwiftUI
 /// time, rounded by each workspace's rule. Each row takes his hours, his
 /// comment and another issue, or is left out. The footer's button sends the
 /// day, only after a sheet that lists each step and its site, through
-/// ``DontBurnCore/WorklogSender``.
+/// ``DontBurnCore/WorklogSender``. Rows that go by themselves, see
+/// ``TimeWriting``, wait for no click and are in no sheet.
 ///
 /// It opens on today, and goes back with previous, next and a picker, never
 /// past today. Opened from a day, it opens on that day with "Back to" it,
@@ -141,6 +142,10 @@ struct TimeReviewView: View {
         }
         .sheet(item: $confirming) { confirming in
             SendSheet(steps: confirming.steps, cancel: { self.confirming = nil }, send: { send(confirming.steps) })
+                // Only while it shows, so what goes by itself goes on once it is closed in any way, and is
+                // never held up for a sheet that a closed page no longer showed.
+                .onAppear { sender()?.isAsking = true }
+                .onDisappear { sender()?.isAsking = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
             savedAt = .now
@@ -229,10 +234,7 @@ struct TimeReviewView: View {
     /// The day's review at `now`, or `nil` once the reason it could not be read is logged.
     private func review(at now: Date) -> TimeReview? {
         do {
-            return try TimeReview(
-                day: day, in: context, now: now, calendar: .current,
-                keepsTime: { trackers?.keepsTime($0) == true },
-            )
+            return try trackers?.review(of: day, in: context, at: now)
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
                 .error("Could not read a day's review: \(error.localizedDescription)")
@@ -331,11 +333,11 @@ struct TimeReviewView: View {
 
     /// Sends `steps`, which he confirmed, one at a time.
     private func send(_ steps: [WorklogStep]) {
-        confirming = nil
         guard let sender = sender() else { return }
         // Not the view's task, which a closed window would cancel: once he
         // confirmed, the steps go out, and each result is kept as it comes.
         Task {
+            confirming = nil
             do {
                 try await sender.send(steps) { fixedTime ?? .now }
                 Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")

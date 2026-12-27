@@ -155,6 +155,7 @@ targets:
       - Apps/Mac/TrackerConnections.swift
       - Apps/Mac/TrackerMessages.swift
       - Apps/Mac/TasksAppProgram.swift
+      - Apps/Mac/TimeWriting.swift
       - Apps/Mac/BuildInfo+Current.swift
       - Apps/Mac/CommandBarModel.swift
     dependencies:

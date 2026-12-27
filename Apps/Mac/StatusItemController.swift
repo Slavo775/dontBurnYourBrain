@@ -21,6 +21,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     /// The Mac's calendars and today's meetings, which the panel shows and
     /// Settings shares, or `nil` without a local store.
     let calendars: CalendarConnection?
+    /// The issue trackers, which the panel's meetings ask whether time goes by itself.
+    private let trackers: TrackerConnections?
     private let navigation = PanelNavigation()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     /// What the item's image shows: the label and the number of waiting sessions.
@@ -36,7 +38,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
             countdown: countdown, sessions: sessions, needsYou: needsYou, navigation: navigation, settings: settings,
             calendars: calendars, openWindow: { [weak self] in self?.openWindow() },
             openToday: { [weak self] in self?.openWindow(onToday: true) },
-        ))
+        ).environment(\.trackers, trackers))
         panel.delegate = self
         // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open. Then every key while
         // the block's or the custom block's issue picker shows, then the panel's own keys.
@@ -55,7 +57,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
 
     init(
         countdown: Countdown, sessions: SessionColumn, mainWindow: MainWindowController, settings: SettingsNavigation,
-        commandBar: CommandBarController?, calendars: CalendarConnection?,
+        commandBar: CommandBarController?, calendars: CalendarConnection?, trackers: TrackerConnections?,
     ) {
         self.countdown = countdown
         self.sessions = sessions
@@ -64,6 +66,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         self.settings = settings
         self.commandBar = commandBar
         self.calendars = calendars
+        self.trackers = trackers
         super.init()
         navigation.onExpandedChange = { [weak self] in
             self?.updateSessions()

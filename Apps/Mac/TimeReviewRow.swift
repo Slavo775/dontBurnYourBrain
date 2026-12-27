@@ -43,8 +43,7 @@ struct ReviewRow: View {
             if let note = refusal ?? stateNote {
                 Text(note)
                     .font(.system(size: 12))
-                    // A gone account is no error he can fix, so it stays as quiet as its state.
-                    .foregroundStyle(refusal == nil && row.worklogState == .accountGone ? Color.muted : Color.bad)
+                    .foregroundStyle(refusal == nil ? stateNoteColor : .bad)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, ReviewColumns.check + ReviewColumns.spacing)
             }
@@ -210,7 +209,7 @@ struct ReviewRow: View {
                 difference
                     .opacity(row.isLeftOut ? 0.5 : 1)
             }
-            ReviewState(state: row.worklogState)
+            ReviewState(state: row.worklogState, isLeftToApp: row.isLeftToApp)
             if row.proposed != nil {
                 ClearProposedButton(row: row, context: context)
             }
@@ -226,6 +225,17 @@ struct ReviewRow: View {
         case .accountGone:
             String(localized: "The account this worklog went to is gone, so it can't be changed or removed here.")
         default: nil
+        }
+    }
+
+    /// The color of ``stateNote``: red, but muted for a gone account, which
+    /// is no error he can fix, and amber for time he changed in the tracker,
+    /// which only waits for his click.
+    private var stateNoteColor: Color {
+        switch row.worklogState {
+        case .accountGone: .muted
+        case .failed(.changedThere): .warn
+        default: .bad
         }
     }
 
@@ -261,49 +271,6 @@ struct ReviewRow: View {
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
                 .error("Could not keep a change to a row: \(error.localizedDescription)")
-        }
-    }
-}
-
-/// The row's state in its tracker under its number, after a dot of its
-/// color: amber while something waits, green once it is in the tracker, red
-/// when it failed, and muted when nothing goes.
-private struct ReviewState: View {
-    let state: WorklogState
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .frame(width: 7, height: 7)
-                .accessibilityHidden(true)
-            Text(label)
-        }
-        .font(.system(size: 12))
-        .foregroundStyle(color)
-    }
-
-    private var label: String {
-        switch state {
-        case .toSend: String(localized: "to send")
-        case .leftOut, .noIssue: String(localized: "left out")
-        case .nothingToSend: String(localized: "nothing to send")
-        case .otherAccount: String(localized: "not sent")
-        case .sent: String(localized: "in the tracker")
-        // Short enough for one line in the 170 pt column, as the prototype's "changed, Jira has 3:15".
-        case let .changed(seconds):
-            String(localized: "changed, tracker has \(MenuBarLabel.hoursAndMinutes(TimeInterval(seconds)))")
-        case .toRemove: String(localized: "to remove")
-        case .failed: String(localized: "failed")
-        case .accountGone: String(localized: "account gone")
-        }
-    }
-
-    private var color: Color {
-        switch state {
-        case .toSend, .changed, .toRemove: .warn
-        case .sent: .good
-        case .failed, .otherAccount: .bad
-        case .leftOut, .noIssue, .nothingToSend, .accountGone: .muted
         }
     }
 }

@@ -57,6 +57,12 @@ public struct TimeReview {
         public let comment: String
         /// Whether he left the row out.
         public let isLeftOut: Bool
+        /// Whether the app itself brings the row to its tracker, without his
+        /// click, see ``TimeReview/goesByItself(_:on:since:)``.
+        public let goesByItself: Bool
+        /// Whether the row's day is one the app looks at without a change of
+        /// it, see ``TimeReview/isLookedAt(_:now:calendar:)``.
+        let isLookedAt: Bool
         /// The workspace's rounding step in minutes, at least 1.
         public let stepMinutes: Int
         /// Midnight at the start of the day.
@@ -76,6 +82,8 @@ public struct TimeReview {
         /// The account that the time he accepted is for, see
         /// ``SchemaV17/AcceptedProposal/trackerAccountID``.
         let acceptedAccountID: UUID?
+        /// Whether he wrote no comment of his own, so ``comment`` is what the notes offer.
+        let isCommentOffered: Bool
 
         /// The project and the issue's key.
         public var id: RowID {
@@ -137,6 +145,10 @@ public struct TimeReview {
     /// The workspaces with rows: active ones in their order, then archived ones.
     public let workspaces: [WorkspaceRows]
 
+    /// The rows with an entry that still runs, which the review leaves out
+    /// when it was asked to.
+    let running: Set<RowID>
+
     /// Every row, in order.
     public var rows: [Row] {
         workspaces.flatMap(\.projects).flatMap(\.rows)
@@ -154,10 +166,14 @@ public struct TimeReview {
 
     /// The review of the day that contains `date`, read from `context` as it
     /// stands at `now`. `keepsTime` tells whether an account's tracker keeps
-    /// time, as its adapter's ``TrackerCapability/keepTime`` says.
+    /// time, as its adapter's ``TrackerCapability/keepTime`` says, and
+    /// `writesSince` the first day whose time the app brings to a tracker by
+    /// itself, or `nil` while it never does, see ``Row/goesByItself``. With
+    /// `isFinished` it counts only entries that ended, for what is written
+    /// before he sees it.
     public init(
-        day date: Date, in context: ModelContext, now: Date, calendar: Calendar,
-        keepsTime: (TrackerAccount) -> Bool,
+        day date: Date, in context: ModelContext, now: Date, calendar: Calendar, writesSince: Date? = nil,
+        isFinished: Bool = false, keepsTime: (TrackerAccount) -> Bool,
     ) throws {
         let log = try DayLog(day: date, in: context, now: now, calendar: calendar)
         let day = log.day
@@ -166,17 +182,13 @@ public struct TimeReview {
         let pushes = try context.fetch(FetchDescriptor<WorklogPush>(predicate: #Predicate { $0.day == day }))
         let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(predicate: #Predicate { $0.day == day }))
         let accounts = pushes.isEmpty ? [] : try context.fetch(FetchDescriptor<TrackerAccount>())
-        var reviewed: [PersistentIdentifier: Bool] = [:]
-        var byProject: [PersistentIdentifier: ProjectItems] = [:]
-        for item in log.items {
-            guard let project = item.entry.project, item.entry.issueLink?.staysInApp != true else { continue }
-            let id = project.persistentModelID
-            let isReviewed = reviewed[id] ?? Self.isReviewed(project, keepsTime: keepsTime)
-            reviewed[id] = isReviewed
-            guard isReviewed else { continue }
-            byProject[id, default: (project, [:])].items[item.entry.issueLink?.key, default: []].append(item)
-        }
+        var (byProject, running) = Self.reviewed(log.items, isFinished: isFinished, keepsTime: keepsTime)
+        self.running = running
         try Self.addRows(for: pushes, accepted, to: &byProject, in: context, keepsTime: keepsTime)
+        let writesSince = try writesSince.flatMap { since in
+            try Self.isKeptAtOtherMidnight(day, in: context, calendar: calendar) ? nil : since
+        }
+        let isLookedAt = Self.isLookedAt(day, now: now, calendar: calendar)
         let projects = byProject.values.compactMap { project, items -> (workspace: Workspace, rows: ProjectRows)? in
             guard let workspace = project.workspace else { return nil }
             let keys = Set(items.keys)
@@ -192,6 +204,7 @@ public struct TimeReview {
                         change: changes.first { $0.projectID == project.id && $0.issueKey == key },
                         sent: sent, sentAgents: sentAgents,
                         accepted: accepted.shown(for: key, of: project, in: sent.account ?? sentAgents.account),
+                        writesSince: writesSince, isLookedAt: isLookedAt,
                     )
                 }
             return (workspace, ProjectRows(project: project, rows: rows))
@@ -203,6 +216,31 @@ public struct TimeReview {
                 return WorkspaceRows(workspace: workspace, projects: projects)
             }
             .sorted { $0.workspace.isListed(before: $1.workspace) }
+    }
+
+    /// The day's `items` that the review shows, by project and issue key,
+    /// and, with `isFinished`, the rows of those it leaves out because their
+    /// entry still runs.
+    private static func reviewed(
+        _ items: [DayLog.Item], isFinished: Bool, keepsTime: (TrackerAccount) -> Bool,
+    ) -> (byProject: [PersistentIdentifier: ProjectItems], running: Set<RowID>) {
+        var reviewed: [PersistentIdentifier: Bool] = [:]
+        var byProject: [PersistentIdentifier: ProjectItems] = [:]
+        var running: Set<RowID> = []
+        for item in items {
+            guard let project = item.entry.project, item.entry.issueLink?.staysInApp != true else { continue }
+            let id = project.persistentModelID
+            let isReviewed = reviewed[id] ?? isReviewed(project, keepsTime: keepsTime)
+            reviewed[id] = isReviewed
+            guard isReviewed else { continue }
+            let key = item.entry.issueLink?.key
+            if isFinished, item.entry.end == nil {
+                running.insert(RowID(projectID: project.id, issueKey: key))
+            } else {
+                byProject[id, default: (project, [:])].items[key, default: []].append(item)
+            }
+        }
+        return (byProject, running)
     }
 
     /// Whether the window offers the review: some project's time is tracked
@@ -249,15 +287,18 @@ extension TimeReview.Row {
     ///
     /// With no items and nothing accepted, the row of a worklog whose time is
     /// gone, it goes with what was sent until he changes it, so nothing
-    /// changes in the tracker by itself. A row with no comment of his offers
-    /// its entries' notes, see ``TimeReview/prefill(from:push:)``, until its push
+    /// changes in the tracker by itself. A row that goes by itself, from
+    /// `writesSince` on, has 0:00 then, whatever number he typed for the time
+    /// that is gone, so its worklog goes too. A row with
+    /// no comment of his offers its entries' notes, see
+    /// ``TimeReview/prefill(from:push:goesByItself:)``, until its push
     /// holds a worklog, or may, so nothing sent turns changed when a note
     /// changes. A push that only keeps why a try failed holds none. Sending
     /// keeps what it sent as his comment.
     init(
         project: Project, day: Date, items: [DayLog.Item], workspace: Workspace, projectKeys: Set<String?>,
         change: ReviewChange?, sent: TimeReview.Sent = .init(), sentAgents: TimeReview.Sent = .init(),
-        accepted: AcceptedProposal? = nil,
+        accepted: AcceptedProposal? = nil, writesSince: Date? = nil, isLookedAt: Bool = true,
     ) {
         var time = Tally(), meetings = Tally()
         for item in items {
@@ -276,15 +317,23 @@ extension TimeReview.Row {
         issue = (links.last { !$0.title.isEmpty } ?? links.last)?.issue
             ?? key.map { Issue(trackerKind: kind, key: $0, title: "") }
         self.time = time
+        let (isGone, isHis) = (items.isEmpty && accepted == nil, !items.isEmpty || sent.mayHoldWorklog)
+        let isTheirs = accepted != nil || sentAgents.mayHoldWorklog
+        goesByItself = TimeReview.goesByItself(
+            (isHis ? [sent] : []) + (isTheirs ? [sentAgents] : []), of: project, on: day, since: writesSince,
+        )
+        self.isLookedAt = isLookedAt
         stepMinutes = max(1, workspace.roundingStepMinutes)
         let step = kind?.takesRoundedTime == false ? 1 : stepMinutes
         proposed = accepted.map { TimeInterval($0.minutes * 60) }
-        rounded = items.isEmpty && proposed == nil
+        rounded = isGone && !goesByItself
             ? TimeInterval(sent.seconds + sentAgents.seconds)
             : min(TimeReview.rounded(time.tracked, toStep: step) + (proposed ?? 0), TimeReview.maximumTime)
-        ownTime = change?.minutes.map { TimeInterval($0 * 60) }
+        ownTime = isGone && goesByItself ? nil : change?.minutes.map { TimeInterval($0 * 60) }
         let own = change?.comment ?? ""
-        comment = own.isEmpty ? TimeReview.prefill(from: items.map(\.entry), push: sent.push) : own
+        isCommentOffered = own.isEmpty
+        comment = own.isEmpty
+            ? TimeReview.prefill(from: items.map(\.entry), push: sent.push, goesByItself: goesByItself) : own
         isLeftOut = change?.isLeftOut ?? false
         self.day = day
         entries = items.map(\.entry)

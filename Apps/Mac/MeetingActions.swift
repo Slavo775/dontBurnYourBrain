@@ -60,7 +60,7 @@ extension MeetingActions {
     /// without the form. The marks go to `calendars`, on this Mac only, at
     /// once. `onChange` follows each step he took, done or not.
     init(
-        context: ModelContext, calendars: CalendarConnection?, now: @escaping () -> Date,
+        context: ModelContext, calendars: CalendarConnection?, writesSince: Date?, now: @escaping () -> Date,
         confirm: @escaping (TrackedMeeting) -> Void, ask: @escaping (MeetingStep, MeetingOffer) -> Void,
         prompt: @escaping (MeetingsPicking) -> Void, form: @escaping (CalendarEvent, UUID, MeetingsIssue?) -> Void,
         onChange: @escaping () -> Void,
@@ -90,7 +90,8 @@ extension MeetingActions {
             },
             remove: { meeting in
                 do {
-                    if let tracked = try TimerEngine(context: context).trackedTime(of: meeting, in: .current) {
+                    let engine = TimerEngine(context: context)
+                    if let tracked = try engine.trackedTime(of: meeting, in: .current, writesSince: writesSince) {
                         confirm(tracked)
                     }
                 } catch {
@@ -181,7 +182,8 @@ struct MeetingDesk: ViewModifier {
     /// The window's steps, which ask through the dialogs and the sheet here.
     private var actions: MeetingActions {
         MeetingActions(
-            context: context, calendars: calendars, now: { fixedTime ?? .now }, confirm: { removing = $0 },
+            context: context, calendars: calendars, writesSince: trackers?.writesTime.since,
+            now: { fixedTime ?? .now }, confirm: { removing = $0 },
             ask: { asking = Asking(step: $0, offer: $1) }, prompt: { sheet = .prompt($0) },
             form: { meeting, workspaceID, issue in
                 sheet = .form(MeetingAdding(

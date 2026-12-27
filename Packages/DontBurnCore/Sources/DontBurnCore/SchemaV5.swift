@@ -101,6 +101,10 @@ public enum WorklogFailure: String, Sendable {
     /// The tracker's answer could not be read. After an add, the next try
     /// looks for it first, since the tracker may have taken it.
     case unexpectedResponse
+    /// The tracker holds other hours or another comment than the app sent, or
+    /// none any longer, changed there by hand. What goes by itself never
+    /// writes over that, see ``TimeReview/Row/goesByItself``: his click does.
+    case changedThere
     /// The Tasks app is not on this Mac. See ``TasksAppError/notInstalled``.
     case appMissing
     /// The Tasks app is too old. See ``TasksAppError/tooOld``.

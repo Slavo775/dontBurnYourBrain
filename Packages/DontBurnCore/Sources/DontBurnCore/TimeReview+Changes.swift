@@ -16,7 +16,7 @@ public extension TimeReview.Row {
     /// offers, and saves it.
     func keep(comment: String, in context: ModelContext) throws {
         let own = TimeReview.comment(
-            typed: comment, over: TimeReview.prefill(from: entries, push: sent.push),
+            typed: comment, over: TimeReview.prefill(from: entries, push: sent.push, goesByItself: goesByItself),
             limit: account?.kind.commentLimit ?? TimeReview.commentLimit,
         )
         try change(in: context) { $0.comment = own }
@@ -32,8 +32,9 @@ public extension TimeReview.Row {
     /// same key as the row's changes nothing.
     ///
     /// Nothing changes for a row whose time is in the tracker, see
-    /// ``TimeReviewError/inTracker``. A failed send of the row is forgotten,
-    /// since it named the issue before.
+    /// ``TimeReviewError/inTracker``, unless it goes there by itself, see
+    /// ``goesByItself``: then the app takes the time off the issue before. A
+    /// failed send of the row is forgotten, since it named the issue before.
     ///
     /// Every entry is checked first, and nothing changes when one is refused:
     /// with ``EntryChangeError/runningBlock`` when it runs or its block runs,
@@ -51,7 +52,7 @@ public extension TimeReview.Row {
     func relink(to issue: Issue?, in context: ModelContext, at now: Date) throws {
         guard issue?.key != self.issue?.key else { return }
         let pushes = [sent.push, sentAgents.push].compactMap(\.self)
-        guard !pushes.contains(where: \.mayHoldWorklog) else { throw TimeReviewError.inTracker }
+        guard goesByItself || !pushes.contains(where: \.mayHoldWorklog) else { throw TimeReviewError.inTracker }
         try TimerEngine(context: context).settle(at: now)
         for entry in entries {
             guard !EntryEditor.isNoteOnly(entry) else { throw EntryChangeError.runningBlock }
@@ -82,7 +83,7 @@ public extension TimeReview.Row {
             own?.issueKey = issue?.key
         }
         try moveAccepted(to: issue?.key, in: context)
-        for push in pushes {
+        for push in pushes where !push.mayHoldWorklog {
             context.delete(push)
         }
         try context.save()

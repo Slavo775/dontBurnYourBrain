@@ -9,7 +9,7 @@ import SwiftData
 // version 16 store opens with its data intact. Version 1's sync rules hold,
 // and every name is permanent once sync is live.
 
-/// The seventeenth version of the data model, the current one.
+/// The seventeenth version of the data model.
 public enum SchemaV17: VersionedSchema {
     /// The version number of this schema.
     public static let versionIdentifier = Schema.Version(17, 0, 0)
@@ -126,9 +126,6 @@ public enum SchemaV17: VersionedSchema {
         }
     }
 }
-
-/// What one row of the time review sent to its tracker. See ``SchemaV17/WorklogPush``.
-public typealias WorklogPush = SchemaV17.WorklogPush
 
 /// The time he accepted from a proposal for one row of the time review. See
 /// ``SchemaV17/AcceptedProposal``.

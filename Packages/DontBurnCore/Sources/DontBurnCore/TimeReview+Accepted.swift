@@ -14,12 +14,13 @@ public extension TimeReview.Row {
     /// A row in its tracker with no tracked time would go back to what was
     /// sent, so nothing would change there. It keeps 0:00 as his number
     /// instead, as a sent row whose time is deleted does, so the next send
-    /// removes the worklog.
+    /// removes the worklog. One that goes by itself has 0:00 then anyway, and
+    /// counts what he tracks later that day.
     func clearProposed(in context: ModelContext) throws {
         guard let key = issue?.key, let accepted = try accepted(key, of: acceptedAccountID, in: context) else { return }
         let agents = accepted.minutes
         context.delete(accepted)
-        if entries.isEmpty, [sent, sentAgents].contains(where: \.mayHoldWorklog) {
+        if entries.isEmpty, !goesByItself, [sent, sentAgents].contains(where: \.mayHoldWorklog) {
             try keep(0, in: context)
         } else if let ownTime, account?.kind.capabilities.contains(.keepAgentTime) == true {
             // With nothing tracked, no row is left for a number to be of.

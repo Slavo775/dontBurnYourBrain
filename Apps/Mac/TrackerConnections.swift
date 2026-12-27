@@ -34,6 +34,8 @@ final class TrackerConnections {
     @ObservationIgnored private let sampleState: SampleTrackerState?
     /// The one session every request goes through.
     @ObservationIgnored private let fetcher = URLSessionFetcher()
+    /// Whether time goes to the Tasks app by itself, and since when.
+    @ObservationIgnored let writesTime: WritesTimeSetting
     /// The time review's sender of worklogs for each store, see ``worklogSender(in:)``.
     @ObservationIgnored private var worklogSenders: [ObjectIdentifier: WorklogSender] = [:]
     /// The issue titles Proposed and Time review look up, for each store, see ``issueTitles(in:)``.
@@ -42,8 +44,10 @@ final class TrackerConnections {
     init(
         secrets: any SecretStoring, isSample: Bool, trelloStandIn: String? = nil, jiraStandIn: String? = nil,
         tasksApp: (any TasksAppReaching)? = nil, sampleState: SampleTrackerState? = nil,
+        defaults: UserDefaults? = nil,
     ) {
         self.secrets = secrets
+        writesTime = WritesTimeSetting(defaults: defaults)
         self.isSample = isSample
         self.trelloStandIn = trelloStandIn
         self.jiraStandIn = jiraStandIn
@@ -89,7 +93,7 @@ final class TrackerConnections {
         return Bundle.main.bundleIdentifier.map {
             TrackerConnections(
                 secrets: RememberedSecrets(KeychainSecrets(service: "\($0).trackers")), isSample: false,
-                trelloStandIn: standIn, jiraStandIn: jira, tasksApp: tasksApp,
+                trelloStandIn: standIn, jiraStandIn: jira, tasksApp: tasksApp, defaults: .standard,
             )
         }
     }
@@ -188,6 +192,16 @@ final class TrackerConnections {
     /// that asks on every draw never makes the Keychain ask by itself.
     func keepsTime(_ account: TrackerAccount) -> Bool {
         account.kind.capabilities.contains(.keepTime)
+    }
+
+    /// The time review of the day that holds `day`, read from `context` at
+    /// `now`: the time of the trackers that keep it, and what goes there by
+    /// itself as its switch says.
+    func review(of day: Date, in context: ModelContext, at now: Date) throws -> TimeReview {
+        try TimeReview(
+            day: day, in: context, now: now, calendar: .current, writesSince: writesTime.since,
+            keepsTime: { keepsTime($0) },
+        )
     }
 
     /// The tracker of `account`, listing and searching in `scope`, as the

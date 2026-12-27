@@ -1385,7 +1385,7 @@
     "Connected" : {
 
     },
-    "Connected, a project can take its tasks from the Tasks app on this Mac, for blocks, entries, plans and sessions. Your time on them goes there when you send it from Time review." : {
+    "Connected, a project can take its tasks from the Tasks app on this Mac, for blocks, entries, plans and sessions. Your time on them goes there from Time review." : {
 
     },
     "Connecting again gives your projects the tasks that are here now. Issues you linked before keep their number and title." : {
@@ -1497,6 +1497,9 @@
 
     },
     "Due now: %@ block" : {
+
+    },
+    "Earlier days wait in Time review. Don't run the clock of the Tasks app beside this one, or the time is there twice." : {
 
     },
     "Earlier in this session" : {
@@ -1620,10 +1623,16 @@
         }
       }
     },
+    "From today on, your time goes there a few seconds after you worked, and so does each change of it." : {
+
+    },
     "General" : {
 
     },
     "Get a token" : {
+
+    },
+    "Goes by itself" : {
 
     },
     "Goes to the tracker" : {
@@ -3267,6 +3276,9 @@
     "The tracker has %@ now, changed there since it was sent. Yours replaces it." : {
 
     },
+    "The tracker has other time here now, or none, changed there since it was sent. Nothing was written over it. Send puts yours in its place." : {
+
+    },
     "The tracker refused the sign-in. Check the account in Settings." : {
 
     },
@@ -3340,6 +3352,9 @@
 
     },
     "This session's tab is gone." : {
+
+    },
+    "This time goes by itself. Change a number or untick a row, and that goes too." : {
 
     },
     "This time includes a block that is still running. Change its issue after the block ends." : {
@@ -3681,6 +3696,9 @@
     "Workspaces can't be shown or changed right now." : {
 
     },
+    "Write time by itself" : {
+
+    },
     "Yesterday" : {
 
     },
@@ -3703,6 +3721,9 @@
 
     },
     "Your plan started it. Undo works for 5 minutes." : {
+
+    },
+    "Your time from %@ on goes there a few seconds after you worked, and so does each change of it." : {
 
     },
     "a block tracked %@" : {
@@ -3739,6 +3760,9 @@
 
     },
     "calendar" : {
+
+    },
+    "changed in the tracker" : {
 
     },
     "changed, tracker has %@" : {
@@ -3780,6 +3804,9 @@
           }
         }
       }
+    },
+    "goes by itself" : {
+
     },
     "goes to Time review" : {
 

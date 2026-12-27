@@ -145,8 +145,9 @@ final class StandInTasksApp: TasksAppCalling {
         calls.map(\.operation).filter { $0 != "hello" }
     }
 
-    /// Changes what the program keeps, as its owner does in the app.
-    func change(_ edit: @Sendable (inout State) -> Void) {
+    /// Changes what the program keeps, as its owner does in the app, and gives what `edit` gives.
+    @discardableResult
+    func change<Value: Sendable>(_ edit: @Sendable (inout State) -> Value) -> Value {
         state.withLock { edit(&$0) }
     }
 

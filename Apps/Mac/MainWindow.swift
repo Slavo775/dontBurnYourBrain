@@ -293,7 +293,8 @@ struct MainWindowView: View {
         guard let context = container?.mainContext, let trackers else { return 0 }
         // A failed read shows no count, and Time review says why.
         return (try? TimeReview.waitingCount(
-            in: context, now: fixedTime ?? .now, calendar: .current, keepsTime: { trackers.keepsTime($0) },
+            in: context, now: fixedTime ?? .now, calendar: .current, writesSince: trackers.writesTime.since,
+            keepsTime: { trackers.keepsTime($0) },
         )) ?? 0
     }
 

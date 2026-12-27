@@ -4,21 +4,20 @@ import SwiftData
 // How an add goes out, and which worklog there is the one it made.
 
 extension WorklogSender {
-    /// Adds the worklog of `step`, which `push` keeps, and gives it.
+    /// Adds the worklog of `step`, and gives it.
     ///
     /// A tracker that keeps a stretch once gives back the one it has. When
     /// that is another row's, as after its removal failed, this one starts a
     /// minute later, so neither row's removal takes the other's hours along.
     /// Each start is saved before it goes out, so after a lost answer the
     /// look for it is at the right minute.
-    func add(
-        _ step: WorklogStep, through tracker: any IssueTracking, as push: WorklogPush,
-    ) async throws -> Worklog {
+    func add(_ step: WorklogStep, through tracker: any IssueTracking) async throws -> Worklog {
         // A tracker that gives the same worklog each time is not asked for ever.
         for minutes in 0 ..< 5 {
             let start = step.start.addingTimeInterval(Double(minutes) * 60)
-            push.sentStart = start
-            try context.save()
+            // Read each time, since the tracker took a while to answer.
+            try push(of: step.id, on: step.day)?.sentStart = start
+            try save()
             let made = try await tracker.addWorklog(WorklogDraft(
                 seconds: step.seconds, start: start, timeZone: step.timeZone, comment: step.comment,
                 isAgents: step.isAgents,

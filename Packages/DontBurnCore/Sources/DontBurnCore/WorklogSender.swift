@@ -2,63 +2,14 @@ import Foundation
 import Observation
 import SwiftData
 
-/// One thing sending the day does in a tracker, as the sheet lists it
-/// before anything goes out.
-public struct WorklogStep: Identifiable, Sendable {
-    /// What it does.
-    public let action: WorklogAction
-    /// The row's day, project and issue key.
-    public let day: Date
-    /// The identifier of the row's project.
-    public let projectID: UUID
-    /// The issue's key.
-    public let issueKey: String
-    /// Whether it is the agents' part of the row, for a tracker that keeps
-    /// it apart from his.
-    public let isAgents: Bool
-    /// The identifier of the account it goes to.
-    public let accountID: UUID
-    /// The kind of the account's tracker.
-    public let trackerKind: TrackerKind
-    /// The address of the account's site, such as `https://acme.atlassian.net`.
-    public let site: String
-    /// The seconds it sends, or for a removal the seconds that were sent.
-    public let seconds: Int
-    /// The comment it sends, or for a removal the comment that was sent.
-    public let comment: String
-    /// What the tracker holds now, read before the sheet, when it differs
-    /// from what was sent, as after a change by hand in the tracker. His
-    /// values win.
-    public let trackerHas: Worklog?
-    /// When the work started, for an add.
-    let start: Date
-    /// The time zone `start` is written in.
-    let timeZone: TimeZone
-    /// The row's tracked seconds, or 0 for the agents' part.
-    let trackedSeconds: Int
-    /// The worklog it changes or removes, `nil` for an add.
-    let worklogID: String?
-
-    /// What tells the steps of a day apart.
-    public struct StepID: Hashable, Sendable {
-        /// The row's project and issue key.
-        public let row: TimeReview.RowID
-        /// Whether it is the agents' part of the row.
-        public let isAgents: Bool
-    }
-
-    /// The row, and which part of it.
-    public var id: StepID {
-        StepID(row: TimeReview.RowID(projectID: projectID, issueKey: issueKey), isAgents: isAgents)
-    }
-}
-
 /// Why a sender did not start.
 public enum WorklogSenderError: Error, Equatable, Sendable {
-    /// It is getting the day ready or sending it already. The two never
-    /// overlap, so a look for a lost add never runs while that add may still
-    /// be going out.
+    /// It is getting the day ready, sending it or writing by itself already.
+    /// They never overlap, so a look for a lost add never runs while that add
+    /// may still be going out.
     case busy
+    /// Others read the tracker's time, so nothing reaches it without his click.
+    case needsHisClick
 }
 
 /// Sends a day of the time review to the trackers that keep time, only
@@ -72,6 +23,11 @@ public enum WorklogSenderError: Error, Equatable, Sendable {
 /// waits for it. A row that was sent is updated, never added again, and an
 /// add whose answer was lost is looked for before it goes again.
 ///
+/// The one exception is a row that goes by itself, see
+/// ``TimeReview/Row/goesByItself``, which the owner switched on for a
+/// tracker nobody else reads: ``write(_:since:calendar:at:)`` brings it up to
+/// date without the sheet, and ``prepare(_:)`` leaves it out.
+///
 /// One sender serves one store for as long as the app runs, and does one
 /// thing at a time, ``work``, so a send that outlives the view that started
 /// it still holds off another.
@@ -84,12 +40,42 @@ public final class WorklogSender {
         case checking
         /// Sends what he confirmed.
         case sending
+        /// Brings up to date what goes by itself.
+        case writing
     }
 
     /// What it does now, or `nil` while it waits for him.
-    public private(set) var work: Work?
+    public internal(set) var work: Work? {
+        didSet {
+            guard work == nil else { return }
+            // His click goes first, and tells once it is done.
+            guard waiting.isEmpty else {
+                let clicks = waiting
+                waiting = []
+                return clicks.forEach { $0.resume() }
+            }
+            tellIfFree()
+        }
+    }
+
+    /// Whether the sheet asks him now, so nothing is written by itself under it.
+    public var isAsking = false {
+        didSet { tellIfFree() }
+    }
+
+    /// Called each time it could write by itself again: its work ended, or the sheet closed.
+    @ObservationIgnored public var onFree: (() -> Void)?
+    /// His clicks on Send that came while it wrote by itself, each until that ends.
+    @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// Whether he waits for what it writes by itself, so it stops after the worklog that is on its way.
+    var isWaitedFor: Bool {
+        !waiting.isEmpty
+    }
+
+    /// Whether it saves what the trackers answered right now. Such a save is no change of his.
+    @ObservationIgnored public private(set) var isSaving = false
     let context: ModelContext
-    private let timeZone: TimeZone
+    let timeZone: TimeZone
     private let tracker: (TrackerAccount) throws -> any IssueTracking
     /// Each account's tracker, or why it could not be made, by the account's
     /// identifier, made afresh by each call, so one press of Send reads an
@@ -107,7 +93,8 @@ public final class WorklogSender {
     }
 
     /// The steps that sending `review`'s day takes, after asking the
-    /// trackers what they must tell first. Sends no change.
+    /// trackers what they must tell first. Sends no change. A row that is
+    /// left to the app, see ``TimeReview/Row/isLeftToApp``, takes none.
     ///
     /// For an add it looks the issue up in the project's tracker: a key the
     /// tracker does not know is not sent, and the row says so. For a change
@@ -120,13 +107,13 @@ public final class WorklogSender {
         try start(.checking)
         defer { work = nil }
         var steps: [WorklogStep] = []
-        for row in review.rows {
+        for row in review.rows where !row.isLeftToApp {
             for part in row.parts where row.action(of: part) != nil {
                 guard !Task.isCancelled else { return steps }
-                if let key = row.issue?.key, let step = await step(for: part, of: row, key: key) {
+                if let step = await step(for: part, of: row) {
                     steps.append(step)
                 }
-                try context.save()
+                try save()
             }
         }
         return steps
@@ -135,7 +122,8 @@ public final class WorklogSender {
     /// Sends `steps`, one at a time, and saves each result as it arrives,
     /// with the time `now` gives. Stops before the next step when the task
     /// is cancelled, and throws when a result cannot be saved, or
-    /// ``WorklogSenderError/busy`` while it prepares or sends already.
+    /// ``WorklogSenderError/busy`` while it prepares or sends already. What
+    /// it writes by itself makes way first, so his click is never lost to it.
     /// Removals go first, so an entry that got another project is gone from
     /// its old row before a tracker that keeps a stretch once gets it again.
     ///
@@ -148,221 +136,127 @@ public final class WorklogSender {
     /// save of its result: the row's comment is as it was before, unless he
     /// changed it while the add was out.
     public func send(_ steps: [WorklogStep], at now: () -> Date) async throws {
+        while work == .writing {
+            await withCheckedContinuation { waiting.append($0) }
+        }
         try start(.sending)
         defer { work = nil }
         for step in steps.filter({ $0.action == .remove }) + steps.filter({ $0.action != .remove }) {
             guard !Task.isCancelled else { break }
-            let push = try push(of: step)
-            var restoreComment: (() throws -> Void)?
-            if step.action == .add {
-                // In the tracker, or maybe, since the sheet: another add could make a second worklog.
-                guard push.worklogID == nil, !push.isOutcomeUnknown else { continue }
-                push.markAdding(step)
-                restoreComment = try keepComment(of: step)
-                try context.save()
+            try await send(step, at: now)
+        }
+    }
+
+    /// Sends `step` and saves its result, with the time `now` gives. One that
+    /// only sends what the row's notes offer keeps no comment as his own.
+    func send(_ step: WorklogStep, at now: () -> Date) async throws {
+        var restoreComment: (() throws -> Void)?
+        if step.action == .add {
+            let push = try push(of: step.id, on: step.day) ?? insertedPush(
+                day: step.day, projectID: step.projectID, key: step.issueKey, accountID: step.accountID,
+                isAgents: step.isAgents,
+            )
+            // In the tracker, or maybe, since the sheet: another add could make a second worklog.
+            guard push.worklogID == nil, !push.isOutcomeUnknown else { return }
+            push.markAdding(step)
+            restoreComment = step.isCommentOffered ? nil : try keepComment(of: step)
+            try save()
+        } else {
+            // It is about that worklog alone, which may be gone since the sheet, or another one's by now.
+            guard let push = try push(of: step.id, on: step.day), push.worklogID == step.worklogID else { return }
+            push.markChanging(step)
+            try save()
+        }
+        let result = await answer { try await carryOut(step) }
+        // Read again, since he may have changed what the row was while the tracker answered.
+        guard let push = try push(of: step.id, on: step.day) else { return }
+        switch result {
+        case let .success(worklogID?):
+            push.record(step, worklogID: worklogID, at: now())
+        case .success(nil):
+            context.delete(push)
+        case .failure(IssueTrackerError.notFound) where step.action != .add:
+            // Gone in the tracker: nothing is left to change or remove.
+            context.delete(push)
+        case let .failure(error):
+            push.fail(WorklogFailure(error), of: step.action)
+            if !push.isOutcomeUnknown {
+                try restoreComment?()
             }
-            do {
-                let tracker = try tracker(for: account(step.accountID))
-                switch step.action {
-                case .add:
-                    let made = try await add(step, through: tracker, as: push)
-                    push.record(step, worklogID: made.id, at: now())
-                case .update:
-                    let id = step.worklogID ?? ""
-                    _ = try await tracker.updateWorklog(
-                        id, on: step.issueKey, seconds: step.seconds, comment: step.comment,
-                    )
-                    push.record(step, worklogID: id, at: now())
-                case .remove:
-                    try await tracker.removeWorklog(step.worklogID ?? "", from: step.issueKey)
-                    context.delete(push)
-                }
-            } catch IssueTrackerError.notFound where step.action != .add {
-                // Gone in the tracker: nothing is left to change or remove.
-                context.delete(push)
-            } catch {
-                push.fail(WorklogFailure(error), afterAdd: step.action == .add)
-                if !push.isOutcomeUnknown {
-                    try restoreComment?()
-                }
-            }
-            try context.save()
+        }
+        try save()
+    }
+
+    /// Does what `step` says in its tracker, and gives the worklog's id, or `nil` once it is removed.
+    private func carryOut(_ step: WorklogStep) async throws -> String? {
+        let tracker = try tracker(for: account(step.accountID))
+        switch step.action {
+        case .add:
+            return try await add(step, through: tracker).id
+        case .update:
+            let id = step.worklogID ?? ""
+            _ = try await tracker.updateWorklog(id, on: step.issueKey, seconds: step.seconds, comment: step.comment)
+            return id
+        case .remove:
+            try await tracker.removeWorklog(step.worklogID ?? "", from: step.issueKey)
+            return nil
         }
     }
 
     /// Starts `next`, or throws ``WorklogSenderError/busy`` while other work
-    /// runs. Each call makes its trackers afresh, so a refusal in one call is
-    /// asked again in the next.
-    private func start(_ next: Work) throws {
-        guard work == nil else { throw WorklogSenderError.busy }
+    /// runs, or while the sheet asks him for one that writes by itself. Each
+    /// call makes its trackers afresh, so a refusal in one call is asked
+    /// again in the next.
+    func start(_ next: Work) throws {
+        guard work == nil, next != .writing || !isAsking else { throw WorklogSenderError.busy }
         work = next
         made = [:]
     }
 
+    private func tellIfFree() {
+        if work == nil, !isAsking {
+            onFree?()
+        }
+    }
+
+    /// Saves what the trackers answered, see ``isSaving``.
+    func save() throws {
+        isSaving = true
+        defer { isSaving = false }
+        try context.save()
+    }
+
+    /// What `question` gave, or the error it threw.
+    private func answer<Value: Sendable>(to question: () async throws -> Value) async -> Result<Value, any Error> {
+        do {
+            return try await .success(question())
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// What `question` gave, or the error it threw, or `nil` once one of
+    /// `models` is gone from the store, as after he deleted an entry or
+    /// removed the account while the tracker answered. Nothing may be read
+    /// from it then, and that change is a moment to try again.
+    func answer<Value: Sendable>(
+        while models: [any PersistentModel], to question: () async throws -> Value,
+    ) async -> Result<Value, any Error>? {
+        let result = await answer(to: question)
+        return models.allSatisfy { $0.modelContext != nil } ? result : nil
+    }
+
     /// The tracker of `account`, made at most once in the call that runs,
-    /// or the failure that making it threw the first time.
-    private func tracker(for account: TrackerAccount) throws -> any IssueTracking {
+    /// or the failure that making it threw the first time. Every call to a
+    /// tracker takes it from here, so while it writes by itself none reaches
+    /// one that others read, whatever a row says.
+    func tracker(for account: TrackerAccount) throws -> any IssueTracking {
+        guard work != .writing || !account.kind.isShared else { throw WorklogSenderError.needsHisClick }
         if let result = made[account.id] {
             return try result.get()
         }
         let result = Result { try tracker(account) }
         made[account.id] = result
         return try result.get()
-    }
-
-    // MARK: - Preparing
-
-    /// The step `part` of `row` takes, once its tracker told what it must, or
-    /// `nil` when it takes none or failed, which its push then keeps.
-    private func step(for part: TimeReview.Part, of row: TimeReview.Row, key: String) async -> WorklogStep? {
-        var push = part.sent.push
-        if let lost = push, lost.isOutcomeUnknown, let account = part.sent.account {
-            do {
-                let held = try held(on: key, in: account, at: lost.sentStart)
-                let found = try await tracker(for: account)
-                    .worklog(matching: lost.draft(in: timeZone), on: key, besides: held)
-                if let found, try takes(found, from: lost.sentStart, on: key, in: account.id) {
-                    lost.adopt(found)
-                } else {
-                    context.delete(lost)
-                    push = nil
-                }
-            } catch {
-                lost.fail(WorklogFailure(error))
-                return nil
-            }
-        }
-        if let sent = push, let id = sent.worklogID, let account = part.sent.account {
-            let action: WorklogAction? = row.isLeftOut || part.seconds < 60 ? .remove
-                : part.differs(from: sent) ? .update : nil
-            guard let action else {
-                sent.failure = nil
-                return nil
-            }
-            do {
-                if let found = try await tracker(for: account).worklog(id, on: key) {
-                    let differs = found.seconds != sent.sentSeconds || found.comment != sent.sentComment
-                    return step(action, for: part, of: row, in: account, over: (sent, differs ? found : nil))
-                }
-                // Gone in the tracker: the row is not sent any longer.
-                context.delete(sent)
-                push = nil
-            } catch {
-                sent.fail(WorklogFailure(error))
-                return nil
-            }
-        }
-        return await addStep(for: part, of: row, key: key, push: push)
-    }
-
-    /// The add of `part` of `row`, once the project's tracker knows `key`, or
-    /// `nil` when it sends nothing, or the key is unknown or the lookup
-    /// failed, which a push then keeps.
-    private func addStep(
-        for part: TimeReview.Part, of row: TimeReview.Row, key: String, push: WorklogPush?,
-    ) async -> WorklogStep? {
-        guard row.isSendable, part.seconds >= 60, row.isLinkedThroughProjectAccount,
-              let account = row.project.trackerAccount
-        else { return nil }
-        let failure: WorklogFailure
-        do {
-            if try await tracker(for: account).issue(for: key) != nil {
-                return step(.add, for: part, of: row, in: account, over: (push, nil))
-            }
-            failure = .unknownIssue
-        } catch {
-            // A lookup that failed says nothing about the key.
-            failure = WorklogFailure(error)
-        }
-        let failed = push ?? insertedPush(
-            day: row.day, projectID: row.project.id, key: key, accountID: account.id, isAgents: part.isAgents,
-        )
-        failed.trackerAccountID = account.id
-        failed.fail(failure)
-        return nil
-    }
-
-    /// The step that does `action` for `part` of `row` in `account`, over
-    /// what `earlier` says was sent, and what the tracker has now when it differs.
-    private func step(
-        _ action: WorklogAction, for part: TimeReview.Part, of row: TimeReview.Row, in account: TrackerAccount,
-        over earlier: (push: WorklogPush?, trackerHas: Worklog?),
-    ) -> WorklogStep {
-        let sends = action != .remove
-        return WorklogStep(
-            action: action, day: row.day, projectID: row.project.id, issueKey: row.issue?.key ?? "",
-            isAgents: part.isAgents, accountID: account.id, trackerKind: account.kind, site: account.baseAddress,
-            seconds: sends ? part.seconds : earlier.push?.sentSeconds ?? 0,
-            comment: sends ? part.comment : earlier.push?.sentComment ?? "", trackerHas: earlier.trackerHas,
-            start: part.start, timeZone: timeZone, trackedSeconds: part.isAgents ? 0 : Int(row.time.tracked),
-            worklogID: earlier.push?.worklogID,
-        )
-    }
-
-    // MARK: - The store
-
-    /// The push of `step`'s row, made when it has none yet.
-    private func push(of step: WorklogStep) throws -> WorklogPush {
-        let (day, projectID, key, isAgents) = (step.day, step.projectID, step.issueKey, step.isAgents)
-        // ponytail: the first of several. Only sync can make a second one; merge them when it arrives.
-        let found = try context.fetch(FetchDescriptor<WorklogPush>(predicate: #Predicate {
-            $0.day == day && $0.projectID == projectID && $0.issueKey == key && $0.isAgents == isAgents
-        })).first
-        return found ?? insertedPush(
-            day: day, projectID: projectID, key: key, accountID: step.accountID, isAgents: isAgents,
-        )
-    }
-
-    /// Keeps the comment `step` sends as the row's own, see
-    /// ``TimeReview/Row/keep(comment:in:)``, and gives what puts the row
-    /// back as it was, read again when it runs: its earlier comment, or no
-    /// change when it had none and holds no minutes and is not left out
-    /// since, else an empty comment. A comment he changed meanwhile stays.
-    /// An empty one keeps nothing.
-    private func keepComment(of step: WorklogStep) throws -> (() throws -> Void)? {
-        guard !step.comment.isEmpty else { return nil }
-        let found = try reviewChange(of: step)
-        let change = found ?? ReviewChange(day: step.day, projectID: step.projectID, issueKey: step.issueKey)
-        let earlier = found?.comment
-        if found == nil {
-            context.insert(change)
-        }
-        change.comment = step.comment
-        return { [self] in
-            guard let change = try reviewChange(of: step), change.comment == step.comment else { return }
-            if let earlier {
-                change.comment = earlier
-            } else if change.minutes == nil, !change.isLeftOut {
-                context.delete(change)
-            } else {
-                change.comment = ""
-            }
-        }
-    }
-
-    /// The stored change of the row `step` is for, or `nil` for none.
-    private func reviewChange(of step: WorklogStep) throws -> ReviewChange? {
-        let (day, projectID, key) = (step.day, step.projectID, Optional(step.issueKey))
-        // ponytail: the first of several. Only sync can make a second one; merge them when it arrives.
-        return try context.fetch(FetchDescriptor<ReviewChange>(predicate: #Predicate {
-            $0.day == day && $0.projectID == projectID && $0.issueKey == key
-        })).first
-    }
-
-    private func insertedPush(
-        day: Date, projectID: UUID, key: String, accountID: UUID, isAgents: Bool,
-    ) -> WorklogPush {
-        let push = WorklogPush(
-            day: day, projectID: projectID, issueKey: key, trackerAccountID: accountID, isAgents: isAgents,
-        )
-        context.insert(push)
-        return push
-    }
-
-    /// The account `id`. Throws ``TrackerAccountError/signInMissing`` when it is gone.
-    private func account(_ id: UUID) throws -> TrackerAccount {
-        let accounts = try context.fetch(FetchDescriptor<TrackerAccount>(predicate: #Predicate { $0.id == id }))
-        guard let account = accounts.first else { throw TrackerAccountError.signInMissing }
-        return account
     }
 }

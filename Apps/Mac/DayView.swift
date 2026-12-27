@@ -341,9 +341,7 @@ private extension DayView {
         do {
             // ponytail: one review per draw, and today draws every second, each reading the day's entries,
             // changes and pushes again. Hand it the day's log if that ever shows in a profile.
-            let review = try TimeReview(
-                day: day, in: context, now: now, calendar: .current, keepsTime: { trackers.keepsTime($0) },
-            )
+            let review = try trackers.review(of: day, in: context, at: now)
             return DayReview(review: review) { openReview(day, $0) }
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")

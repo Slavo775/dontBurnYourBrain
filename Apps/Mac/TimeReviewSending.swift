@@ -8,8 +8,9 @@ typealias ReviewWork = WorklogSender.Work
 /// The prototype's review footer: "Tracked h:mm, going to the tracker h:mm" under the
 /// last row, with where the day stands in its trackers below it, and beside
 /// them the button that sends the day, named after what it will do, such as
-/// "Send 2 worklogs (5:00)" or "Send 1 and update 1". Beside narrow rows,
-/// the button goes under the totals, at the rows' end.
+/// "Send 2 worklogs (5:00)" or "Send 1 and update 1". It counts only what
+/// waits for him, not what goes by itself. Beside narrow rows, the button
+/// goes under the totals, at the rows' end.
 struct ReviewFooter: View {
     let review: TimeReview
     let work: ReviewWork?
@@ -57,7 +58,7 @@ struct ReviewFooter: View {
 
     /// What sending does now, or `nil` when no row waits.
     private var waiting: (shown: String, spoken: String)? {
-        let steps = review.rows.flatMap(\.pendingSteps)
+        let steps = review.rows.filter { !$0.isLeftToApp }.flatMap(\.pendingSteps)
         let adds = steps.filter { $0.action == .add }
         let addTime = TimeInterval(adds.reduce(0) { $0 + $1.seconds })
         let updates = steps.count { $0.action == .update }
@@ -85,9 +86,12 @@ struct ReviewFooter: View {
         switch work {
         case .checking: String(localized: "Checking the tracker…")
         case .sending: String(localized: "Sending…")
-        case nil:
+        // What goes by itself takes a moment and asks nothing of him.
+        case .writing, nil:
             if let waiting {
                 waiting.shown
+            } else if review.rows.contains(where: { $0.isLeftToApp && $0.pendingAction != nil }) {
+                String(localized: "Goes by itself")
             } else if review.rows.contains(where: { $0.worklogState == .sent }) {
                 String(localized: "Everything is in the tracker")
             } else {
@@ -99,6 +103,10 @@ struct ReviewFooter: View {
     /// Where the day stands in its trackers, under the totals, or `nil` while
     /// a failure leaves it open.
     private var status: String? {
+        let rows = review.rows.filter { $0.issue != nil }
+        if !rows.isEmpty, rows.allSatisfy({ $0.goesByItself && !$0.waitsForHim }) {
+            return String(localized: "This time goes by itself. Change a number or untick a row, and that goes too.")
+        }
         var isOpen = false
         for row in review.rows {
             switch row.worklogState {
@@ -137,6 +145,11 @@ extension WorklogFailure {
         case .noAnswer:
             String(localized: "No answer came, so the tracker may have it. Trying again looks for it first.")
         case .unexpectedResponse: String(localized: "The tracker's answer could not be read. Try again later.")
+        case .changedThere:
+            String(localized: """
+            The tracker has other time here now, or none, changed there since it was sent. \
+            Nothing was written over it. Send puts yours in its place.
+            """)
         case .appMissing: String(localized: "The Tasks app is not on this Mac. Nothing went out.")
         case .appTooOld:
             String(localized: "This version of the Tasks app is too old. Update it to 0.4.0 or newer, then try again.")
