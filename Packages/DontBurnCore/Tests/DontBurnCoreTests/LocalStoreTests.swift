@@ -267,8 +267,11 @@ private func meetingAttributes(in schema: Schema) -> [String] {
 }
 
 @Test func `no attribute of either store could hold a meeting's title or attendees`() {
-    // The two titles the synced store keeps are a linked issue's, from its
-    // tracker, and an own task's, which the user typed for it.
+    // Two of the three titles the synced store keeps are a linked issue's, from
+    // its tracker, and an own task's, which the user typed for it. The third,
+    // of time that also goes to the Tasks app, is one of these two again, or
+    // the issue's key, kept until the app answered. Meetings with no issue go
+    // out without a title, which a test in `TimeCopyLostTests` holds.
     // The three event attributes hold only an event's key: EventKit's identifier
     // and the occurrence's original start. One links a meeting entry to the
     // event it was made from, so the meeting counts as taken. One links a
@@ -280,7 +283,7 @@ private func meetingAttributes(in schema: Schema) -> [String] {
     // keep none.
     #expect(meetingAttributes(in: ModelStore.schema).sorted() == [
         "IssueLink.title", "OwnTask.title", "TimeBlock.calendarEventKey", "TimeBlock.roomMeetingKeys",
-        "TimeEntry.calendarEventKey", "TimeOff.calendarEventKey",
+        "TimeCopy.sentTitle", "TimeEntry.calendarEventKey", "TimeOff.calendarEventKey",
     ])
     // The local store's three meetings fields say where a calendar's meetings
     // are logged: a mode, a project's identifier and an issue's key. None holds

@@ -88,6 +88,30 @@ func `switched off, a project sends nothing after a lost add when another one's 
     #expect(copies == (isMade ? [false] : []))
 }
 
+/// What a lost add of a meeting keeps as its title: the issue's, or its key
+/// when it has none, and nothing for a meeting with no issue.
+@MainActor
+@Test(arguments: [
+    (nil, ""), (typed413, "ACM-413"), (issue412, issue412.title),
+] as [(DontBurnCore.Issue?, String)])
+func `a lost add of a meeting keeps the title of its issue, never the meeting's`(
+    issue: DontBurnCore.Issue?, title: String,
+) async throws {
+    let desk = try CopyDesk()
+    // A meeting's note is its title in the calendar, unless he typed another.
+    let meeting = "Planning with Globex"
+    try desk.entry(0, 30, on: issue, kind: .meeting, note: meeting)
+    desk.app.loses("logTime", isMade: false)
+    try await desk.desk.write()
+
+    let copies = try desk.desk.context.fetch(FetchDescriptor<TimeCopy>())
+    #expect(copies.map(\.isOutcomeUnknown) == [true])
+    #expect(copies.map(\.sentTitle) == [title])
+    // The note goes as the comment, as he chose, and into nothing else that is kept.
+    #expect(copies.map(\.sentComment) == [meeting])
+    #expect(copies.allSatisfy { ![$0.topicKey, $0.issueKey, $0.scope, $0.sentLink ?? ""].contains(meeting) })
+}
+
 @MainActor
 @Test func `an own task renamed after its lost first copy has its time there once`() async throws {
     let desk = try MoveDesk()
