@@ -178,6 +178,7 @@ targets:
       - Apps/Mac/DefaultsWatch.swift
       - Apps/Mac/PlanStarts.swift
       - Apps/Mac/Presence.swift
+      - Apps/Mac/SleepWatch.swift
       - Apps/Mac/WorkingHoursSetting.swift
       - Apps/Mac/AlertCenter.swift
       - Apps/Mac/AlertCenter+Plan.swift

@@ -357,33 +357,13 @@ private extension DayListView {
     }
 }
 
-/// The sample day as a list, with every sample calendar counted.
-@MainActor
-private func dayListPreview() -> some View {
-    let now = Date(timeIntervalSince1970: 1_768_466_490)
-    let counted = CalendarChoices(SampleData.calendars.map {
-        CalendarChoice(calendarID: $0.id, isCounted: true, workspaceID: nil)
-    })
-    let meetings = MeetingDay(now, in: .current, events: SampleData.meetings(on: now, in: .current), choices: counted)
-    // A preview that cannot read the sample shows nothing, so failing is fine here.
-    return ModelContainer.sample.flatMap { container -> DayListView? in
-        let context = container.mainContext
-        guard let log = try? DayLog(day: now, in: context, now: now, calendar: .current),
-              let planning = try? PlanningDay(meetings, workingHours: .standard, in: context, now: now),
-              let timeline = try? DayTimeline(
-                  day: now, entries: log.items, meetings: meetings, choices: counted, in: context, now: now,
-                  calendar: .current, workingHours: .standard,
-              )
-        else { return nil }
-        return DayListView(
-            list: DayList(timeline, planning: planning), log: log, planning: planning, now: now, context: context,
-            fixedTime: now,
+#Preview {
+    if let day = SampleDay() {
+        DayListView(
+            list: DayList(day.timeline, planning: day.planning), log: day.log, planning: day.planning,
+            now: SampleDay.now, context: day.context, fixedTime: SampleDay.now,
             entries: EntryActions(edit: { _ in }, split: { _ in }, delete: { _ in }), onPlan: {},
         )
+        .frame(width: 760, height: 560)
     }
-    .frame(width: 760, height: 560)
-}
-
-#Preview {
-    dayListPreview()
 }

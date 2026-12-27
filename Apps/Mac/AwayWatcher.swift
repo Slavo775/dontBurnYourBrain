@@ -79,21 +79,16 @@ final class AwayWatcher {
     /// The last input before the time away under way, or `nil` while he is here.
     private var awayStart: Date?
     private var timer: Timer?
-    private var observers: [any NSObjectProtocol] = []
 
     /// A watcher reading `idleTime`, which counts as away from `threshold` seconds on.
     init(idleTime: any IdleTimeReading, threshold: TimeInterval) {
         self.idleTime = idleTime
         self.threshold = threshold
-        let center = NSWorkspace.shared.notificationCenter
-        observers = [
-            center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.macWillSleep() }
-            },
-            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.macDidWake() }
-            },
-        ]
+        SleepWatch.start { [weak self] in
+            self?.macWillSleep()
+        } didWake: { [weak self] in
+            self?.macDidWake()
+        }
     }
 
     private func macWillSleep() {

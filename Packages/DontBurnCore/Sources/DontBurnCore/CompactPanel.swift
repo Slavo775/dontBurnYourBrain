@@ -167,12 +167,8 @@ public struct CompactPanel: Equatable, Sendable {
     static func split(_ seconds: TimeInterval) -> (String, String) {
         let whole = MenuBarLabel.wholeSeconds(seconds)
         let hours = whole / 3600, minutes = whole % 3600 / 60
-        let large = hours > 0 ? "\(hours):" + twoDigits(minutes) : "\(minutes)"
-        return (large, ":" + twoDigits(whole % 60))
-    }
-
-    private static func twoDigits(_ value: Int) -> String {
-        value < 10 ? "0\(value)" : "\(value)"
+        let large = hours > 0 ? "\(hours):" + minutes.twoDigits : "\(minutes)"
+        return (large, ":" + (whole % 60).twoDigits)
     }
 }
 

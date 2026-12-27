@@ -254,33 +254,18 @@ private struct PlannedDot: View {
 /// The sample day's rows other than entries, with every sample calendar counted.
 @MainActor
 private func dayListRowPreview() -> some View {
-    let now = Date(timeIntervalSince1970: 1_768_466_490)
-    let counted = CalendarChoices(SampleData.calendars.map {
-        CalendarChoice(calendarID: $0.id, isCounted: true, workspaceID: nil)
-    })
-    let meetings = MeetingDay(now, in: .current, events: SampleData.meetings(on: now, in: .current), choices: counted)
-    // A preview that cannot read the sample shows nothing, so failing is fine here.
-    let rows = ModelContainer.sample.flatMap { container -> [DayList.Row]? in
-        let context = container.mainContext
-        guard let log = try? DayLog(day: now, in: context, now: now, calendar: .current),
-              let planning = try? PlanningDay(meetings, workingHours: .standard, in: context, now: now),
-              let timeline = try? DayTimeline(
-                  day: now, entries: log.items, meetings: meetings, choices: counted, in: context, now: now,
-                  calendar: .current, workingHours: .standard,
-              )
-        else { return nil }
-        return DayList(timeline, planning: planning).rows.filter {
-            if case let .item(item) = $0.kind, case .entry = item.kind {
-                return false
-            }
-            return true
+    let rows = SampleDay().map { DayList($0.timeline, planning: $0.planning).rows } ?? []
+    let others = rows.filter {
+        if case let .item(item) = $0.kind, case .entry = item.kind {
+            return false
         }
+        return true
     }
     // Wide, then as narrow as the smallest window draws it.
     return HStack(alignment: .top, spacing: 40) {
         ForEach([false, true], id: \.self) { isNarrow in
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(rows ?? []) { DayListRow(row: $0, now: now, adding: nil, isNarrow: isNarrow) }
+                ForEach(others) { DayListRow(row: $0, now: SampleDay.now, adding: nil, isNarrow: isNarrow) }
             }
             .frame(width: isNarrow ? 330 : 720)
         }

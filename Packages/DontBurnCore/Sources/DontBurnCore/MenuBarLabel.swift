@@ -170,13 +170,13 @@ public enum MenuBarLabel: Equatable, Sendable {
     /// `h:mm` for whole minutes in `seconds`, rounded down, such as `0:10`.
     public static func hoursAndMinutes(_ seconds: TimeInterval) -> String {
         let minutes = wholeSeconds(seconds) / 60
-        return "\(minutes / 60):" + twoDigits(minutes % 60)
+        return "\(minutes / 60):" + (minutes % 60).twoDigits
     }
 
     /// `m:ss` for whole seconds in `seconds`, rounded down.
     static func minutesAndSeconds(_ seconds: TimeInterval) -> String {
         let whole = wholeSeconds(seconds)
-        return "\(whole / 60):" + twoDigits(whole % 60)
+        return "\(whole / 60):" + (whole % 60).twoDigits
     }
 
     /// `seconds` rounded down to whole seconds, from zero to
@@ -185,10 +185,6 @@ public enum MenuBarLabel: Equatable, Sendable {
     static func wholeSeconds(_ seconds: TimeInterval) -> Int {
         guard seconds > 0 else { return 0 }
         return Int(min(seconds, maximumShownTime))
-    }
-
-    private static func twoDigits(_ value: Int) -> String {
-        value < 10 ? "0\(value)" : "\(value)"
     }
 
     /// Just after the instant when a countdown with `left` shown in whole

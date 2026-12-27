@@ -257,14 +257,7 @@ enum ProposalColumns {
                 Color.clear.frame(width: actions, height: 1)
             }
         }
-        .lineLimit(2)
-        .fixedSize(horizontal: false, vertical: true)
-        .font(.callout.weight(.semibold))
-        .foregroundStyle(Color.muted)
-        .padding(.bottom, 6)
-        .frame(minHeight: 30, alignment: .bottom)
-        // Each row names what its numbers are.
-        .accessibilityHidden(true)
+        .columnHeadStyle()
     }
 }
 

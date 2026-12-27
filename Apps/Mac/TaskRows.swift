@@ -90,14 +90,7 @@ enum TaskColumns {
             Text("Total").frame(width: time, alignment: .trailing)
             Text("Last worked").frame(width: lastWorked, alignment: .trailing)
         }
-        .lineLimit(2)
-        .fixedSize(horizontal: false, vertical: true)
-        .font(.callout.weight(.semibold))
-        .foregroundStyle(Color.muted)
-        .padding(.bottom, 6)
-        .frame(minHeight: 30, alignment: .bottom)
-        // Each row names its columns for VoiceOver.
-        .accessibilityHidden(true)
+        .columnHeadStyle()
     }
 }
 

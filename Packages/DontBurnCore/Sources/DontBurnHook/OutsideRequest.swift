@@ -141,25 +141,13 @@ public struct OutsideCommandLine: Sendable {
     /// usage, target, text. The text is checked here as the app checks it,
     /// so a text too long or with hidden characters never leaves the tool.
     public init(arguments: [String], environment: [String: String]) throws(OutsideCommandLineError) {
-        var words: [String] = []
-        var targetName: String?
-        var rest = arguments.dropFirst()
-        while let argument = rest.popFirst() {
-            guard argument == "--target" else {
-                guard !argument.hasPrefix("-") else { throw .usage }
-                words.append(argument)
-                continue
-            }
-            guard targetName == nil, let name = rest.popFirst() else { throw .usage }
-            targetName = name
-        }
+        guard let command = CommandWords(arguments.dropFirst()) else { throw .usage }
         switch arguments.first {
-        case "run" where !words.isEmpty: request = .run(words.joined(separator: " "))
-        case "status" where words.isEmpty: request = .status
+        case "run" where !command.words.isEmpty: request = .run(command.words.joined(separator: " "))
+        case "status" where command.words.isEmpty: request = .status
         default: throw .usage
         }
-        guard let target = HookTarget(arguments: targetName.map { ["--target", $0] } ?? [], environment: environment)
-        else { throw .target }
+        guard let target = HookTarget(arguments: command.target, environment: environment) else { throw .target }
         self.target = target
         if case let .run(text) = request {
             do {

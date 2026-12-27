@@ -98,11 +98,6 @@ public extension Attendance {
                 context.delete(mark)
             }
         }
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
-        }
+        try context.saveOrRollBack()
     }
 }

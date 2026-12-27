@@ -375,12 +375,7 @@ public final class CalendarConnection {
     /// Saves the local store, then reads ``choices`` again while the
     /// permission is allowed. When the save fails, nothing changes.
     func saveOrRollBack() throws {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
-        }
+        try context.saveOrRollBack()
         if access == .allowed {
             let kept = try context.fetch(FetchDescriptor<CalendarChoice>())
             choices = try CalendarChoices(kept, months: context.fetch(FetchDescriptor<MeetingsMonth>()))

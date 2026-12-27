@@ -150,25 +150,12 @@ public struct TopicCommand: Sendable {
     /// Throws the first ``TopicCommandError`` it finds, in the order usage,
     /// target, session, topic.
     public init(arguments: [String], environment: [String: String]) throws(TopicCommandError) {
-        var words: [String] = []
-        var targetName: String?
-        var rest = arguments[...]
-        while let argument = rest.popFirst() {
-            guard argument == "--target" else {
-                guard !argument.hasPrefix("-") else { throw .usage }
-                words.append(argument)
-                continue
-            }
-            guard targetName == nil, let name = rest.popFirst() else { throw .usage }
-            targetName = name
-        }
-        guard !words.isEmpty else { throw .usage }
-        guard let target = HookTarget(arguments: targetName.map { ["--target", $0] } ?? [], environment: environment)
-        else { throw .target }
+        guard let command = CommandWords(arguments), !command.words.isEmpty else { throw .usage }
+        guard let target = HookTarget(arguments: command.target, environment: environment) else { throw .target }
         guard let processID = environment["CLAUDE_PID"].flatMap(Int32.init), processID > 0,
               let sessionID = environment["CLAUDE_CODE_SESSION_ID"], !sessionID.isEmpty
         else { throw .noSession }
-        guard let topic = IssueReport.shownTitle(words.joined(separator: " ")) else { throw .topic }
+        guard let topic = IssueReport.shownTitle(command.words.joined(separator: " ")) else { throw .topic }
         self.target = target
         report = HookEvent(topic: topic, sessionID: sessionID, processID: processID)
     }

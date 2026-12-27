@@ -52,15 +52,7 @@ enum ReviewColumns {
                 }
             }
         }
-        // Two lines rather than cut, while the window is narrower than the prototype's.
-        .lineLimit(2)
-        .fixedSize(horizontal: false, vertical: true)
-        .font(.callout.weight(.semibold))
-        .foregroundStyle(Color.muted)
-        .padding(.bottom, 6)
-        .frame(minHeight: 30, alignment: .bottom)
-        // Each row's controls and numbers name what they are.
-        .accessibilityHidden(true)
+        .columnHeadStyle()
     }
 }
 

@@ -99,13 +99,7 @@ struct SkippedMeetingItem: View {
                         }
                     }
                 }
-                .font(.system(size: height < 14 ? 9 : 11))
-                .lineLimit(1)
-                .padding(.leading, 10)
-                .padding(.trailing, 8)
-                .padding(.top, isCentred ? 0 : 6)
-                .frame(width: TodayTimeline.pastStrip, alignment: .leading)
-                .padding(.trailing, CGFloat(stripsAfter) * TodayTimeline.pastStrip)
+                .pastStripWords(height: height, stripsAfter: stripsAfter)
             }
         }
         .help(item.spokenStatusLabel)

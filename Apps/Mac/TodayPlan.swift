@@ -143,18 +143,8 @@ struct TodayPlan: View {
                     }
                 }
             if let summary {
-                // Beside the timeline the prototype's 236 pt, clear of the timeline's scroll bar
-                // and level with its first hour. Below it, under a hairline, full width.
                 PlanSummaryRail(summary: summary, isDayOff: planning.isDayOff, isCompact: isNarrow)
-                    .padding(isNarrow ? EdgeInsets(top: 14, leading: 20, bottom: 16, trailing: 28)
-                        : EdgeInsets(top: 10, leading: 16, bottom: 20, trailing: 28))
-                    .frame(width: isNarrow ? nil : PlanSummaryRail.width + 16 + 28, alignment: .topLeading)
-                    .frame(maxWidth: isNarrow ? .infinity : nil, alignment: .leading)
-                    .overlay(alignment: .top) {
-                        if isNarrow {
-                            Color.line.frame(height: 1)
-                        }
-                    }
+                    .planRailPlacement(isNarrow: isNarrow)
             }
         }
         // Narrower than this, the timeline beside the rail would be too narrow for two lanes.
@@ -365,31 +355,12 @@ extension OutsideHours {
     }
 }
 
-/// The sample day planned on its timeline, with every sample calendar counted.
-@MainActor
-private func planPreview() -> some View {
-    let now = Date(timeIntervalSince1970: 1_768_466_490)
-    let counted = CalendarChoices(SampleData.calendars.map {
-        CalendarChoice(calendarID: $0.id, isCounted: true, workspaceID: nil)
-    })
-    let meetings = MeetingDay(now, in: .current, events: SampleData.meetings(on: now, in: .current), choices: counted)
-    // A preview that cannot read the sample shows nothing, so failing is fine here.
-    return ModelContainer.sample.flatMap { container -> TodayPlan? in
-        let context = container.mainContext
-        guard let log = try? DayLog(day: now, in: context, now: now, calendar: .current),
-              let planning = try? PlanningDay(meetings, workingHours: .standard, in: context, now: now),
-              let timeline = try? DayTimeline(
-                  day: now, entries: log.items, meetings: meetings, choices: counted, in: context, now: now,
-                  calendar: .current, workingHours: .standard,
-              )
-        else { return nil }
-        return TodayPlan(
-            timeline: timeline, planning: planning, now: now, context: context, fixedTime: now, onPlan: {},
-        )
-    }
-    .frame(width: 760, height: 560)
-}
-
 #Preview {
-    planPreview()
+    if let day = SampleDay() {
+        TodayPlan(
+            timeline: day.timeline, planning: day.planning, now: SampleDay.now, context: day.context,
+            fixedTime: SampleDay.now, onPlan: {},
+        )
+        .frame(width: 760, height: 560)
+    }
 }

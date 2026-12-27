@@ -54,12 +54,7 @@ public extension DayPlanner {
             let keys = roomKeys(block.roomUndoneKeys).union(adjustment.undone[block.id] ?? [])
             block.roomUndoneKeys = roomText(keys)
         }
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
-        }
+        try context.saveOrRollBack()
     }
 
     /// Whether ``undo(_:)`` finds what `adjustment` left as it left it, so

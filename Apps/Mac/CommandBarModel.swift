@@ -127,23 +127,16 @@ extension CommandBarModel {
     /// input method is still composing, every key is its own.
     func press(_ key: PressedKey, isComposing: Bool) -> KeyOutcome {
         guard !isComposing else { return .passOn }
-        switch key.keyCode {
-        case 53:
+        if key.isEscape {
             return .close
-        // ↑
-        case 126:
-            moveSelection(by: -1)
-            return .used
-        // ↓
-        case 125:
-            moveSelection(by: 1)
-            return .used
-        case 36, 76:
-            guard !key.isRepeat else { return .used }
-            return .take(key.modifiers.contains(.command) ? commandReturnSelection : selection)
-        default:
-            return pressQuickStart(key)
         }
+        if let step = key.listStep {
+            moveSelection(by: step)
+            return .used
+        }
+        guard key.isReturn else { return pressQuickStart(key) }
+        guard !key.isRepeat else { return .used }
+        return .take(key.modifiers.contains(.command) ? commandReturnSelection : selection)
     }
 
     /// 1 to 3 with the field empty and no ⌘, ⌃ or ⌥.
