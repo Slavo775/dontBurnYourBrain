@@ -698,7 +698,7 @@ Only ⌥ Space and ⌥ Tab are global. Both can be changed in Settings, in case 
 
 Opened with ⌘O. It is used a few times a week, so it can afford detail. A sidebar on the left, 210 pt wide. Tasks shows only while some project uses own tasks, see [Tasks](#tasks). In order: Today, History, Tasks, Time review and, since card #147, Proposed, with an amber count beside Time review of what is waiting today and a grey count beside Proposed of what is open, agent rows and waiting meetings. At the bottom of the sidebar, last week's totals per workspace, which double as the legend for the charts.
 
-The window opens at the size it was closed at, down to the smallest window of 601 × 400 pt, the sidebar's 210 pt plus a page's 391. The 391 pt sits once, on the window's detail column, not on each page, so every page gets the same floor (card #230). Never sized, it opens at 860 × 560, centered (card #229). Its own minimum is that 601 × 400, so a window saved at 601 pt does not widen to 680 pt on a fresh start. Known limit: once open, the 400 pt minimum height does not always hold. A request for 300 pt gave 317 pt.
+The window opens at the size it was closed at, down to the smallest window of 601 × 400 pt, the sidebar's 210 pt plus a page's 391. The 391 pt sits once, on the window's detail column, not on each page, so every page gets the same floor (card #230). Never sized, it opens at 860 × 560, centered (card #229). Its own minimum is that 601 × 400, so a window saved at 601 pt does not widen to 680 pt on a fresh start. The height holds while the window is open too: SwiftUI asks for none, so `FloorWindow` keeps it at 400 pt or more, and a page that needs more gets it (card #245).
 
 ### Today: plan the whole day
 
