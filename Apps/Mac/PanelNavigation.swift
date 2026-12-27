@@ -314,18 +314,16 @@ extension PanelNavigation {
     /// address, or the form that says something of it, takes the issue off,
     /// or takes the chosen or typed issue. A line that offers nothing is ignored.
     func takeIssueRow(_ row: IssuePicker.Row) {
-        switch row {
-        case let .open(_, address):
-            openAddress?(address)
-        case let .step(kind, _):
+        if case let .step(kind, _) = row {
             openStep?(kind)
-        case .takeOff:
-            takeIssue?(nil)
-            closeIssuePicker()
-        case let .use(issue), let .issue(issue):
+        }
+        switch row.choice {
+        case let .open(address):
+            openAddress?(address)
+        case let .take(issue):
             takeIssue?(issue)
             closeIssuePicker()
-        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask:
+        case nil:
             break
         }
     }

@@ -240,18 +240,16 @@ struct TimeReviewView: View {
         picking = nil
     }
 
-    /// Does what `choice` of the picker offers for `row`: opens the current
+    /// Does what `line` of the picker offers for `row`: opens the current
     /// issue's address, or links the row to the chosen issue or to none.
-    private func take(_ choice: IssuePicker.Row, for row: TimeReview.Row) {
-        switch choice {
-        case let .open(_, address):
+    private func take(_ line: IssuePicker.Row, for row: TimeReview.Row) {
+        switch line.choice {
+        case let .open(address):
             // Only an `https` address, and only because the owner asked.
             NSWorkspace.shared.open(address)
-        case .takeOff:
-            relink(row, to: nil)
-        case let .use(issue), let .issue(issue):
+        case let .take(issue):
             relink(row, to: issue)
-        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask, .step:
+        case nil:
             break
         }
     }

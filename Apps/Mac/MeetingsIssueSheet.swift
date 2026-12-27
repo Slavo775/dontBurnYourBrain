@@ -136,17 +136,14 @@ struct MeetingsIssueSheet: View {
     /// Does what `row` of the picker offers: opens the current issue's
     /// address, or takes the chosen issue or none, and closes.
     private func take(_ row: IssuePicker.Row) {
-        switch row {
-        case let .open(_, address):
+        switch row.choice {
+        case let .open(address):
             // Only an `https` address, and only because the owner asked.
             NSWorkspace.shared.open(address)
-        case .takeOff:
-            close()
-            picking.take(nil, project)
-        case let .use(issue), let .issue(issue):
+        case let .take(issue):
             close()
             picking.take(issue, project)
-        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask, .step:
+        case nil:
             break
         }
     }

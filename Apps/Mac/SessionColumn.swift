@@ -292,18 +292,18 @@ extension SessionColumn {
     /// is ignored.
     func take(_ row: IssuePicker.Row) {
         guard let id = pickerSessionID else { return }
-        switch row {
-        case let .open(_, address):
+        switch row.choice {
+        case let .open(address):
             open(address)
-        case .takeOff:
+        case .take(nil):
             takeIssueOff(of: id)
-        case let .use(issue), let .issue(issue):
+        case let .take(issue?):
             monitor?.choose(issue, for: id)
             lookedUpKeys[id] = nil
             closePicker()
             look()
             lookUpIssue(of: id)
-        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask, .step:
+        case nil:
             break
         }
     }

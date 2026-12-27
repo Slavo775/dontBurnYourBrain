@@ -201,17 +201,14 @@ struct PlannedBlockForm: View {
 
     /// Does what `row` of the picker offers, as the entry sheet does. Saving stores it.
     private func take(_ row: IssuePicker.Row) {
-        switch row {
-        case let .open(_, address):
+        switch row.choice {
+        case let .open(address):
             // Only an `https` address, and only because the owner asked.
             NSWorkspace.shared.open(address)
-        case .takeOff:
-            draft.issue = nil
-            picker = nil
-        case let .use(issue), let .issue(issue):
+        case let .take(issue):
             draft.issue = issue
             picker = nil
-        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask, .step:
+        case nil:
             break
         }
     }
