@@ -37,97 +37,7 @@ struct WorkspaceForm: View {
                         Button("Restore", action: restore)
                     }
                 }
-                // The prototype's form: a 130 pt column of muted, right-aligned
-                // labels and 16 pt between rows, with Round to, Breaks and
-                // Working hours between Rhythm and Quick start. Round to shows
-                // only for a workspace whose rows Time review can show, and
-                // Starts at and Ends at only while it has hours of its own.
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 16) {
-                    GridRow {
-                        label("Name")
-                        TextField("Name", text: $workspace.name)
-                            .labelsHidden()
-                            .accessibilityLabel("Name")
-                            .focused($isNameFocused)
-                    }
-                    GridRow {
-                        label("Color")
-                        ColorSwatches(selection: $workspace.color)
-                    }
-                    GridRow {
-                        label("Default block")
-                        Picker("Default block", selection: $workspace.defaultBlockMinutes) {
-                            ForEach(
-                                WorkspaceRoster.blockLengthChoices(including: workspace.defaultBlockMinutes),
-                                id: \.self,
-                            ) {
-                                Text(blockLength($0)).tag($0)
-                            }
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                    }
-                    GridRow {
-                        label("Rhythm")
-                        WorkspaceRhythmPicker(workspace: workspace)
-                    }
-                    if showsRounding {
-                        GridRow {
-                            label("Round to")
-                            Picker("Round to", selection: $workspace.roundingStepMinutes) {
-                                ForEach(
-                                    WorkspaceRoster.roundingStepChoices(including: workspace.roundingStepMinutes),
-                                    id: \.self,
-                                ) {
-                                    Text("\($0) min").tag($0)
-                                }
-                            }
-                            .labelsHidden()
-                            .fixedSize()
-                        }
-                    }
-                    GridRow {
-                        label("Breaks")
-                        labeledSwitch("Breaks count as working time", isOn: $workspace.breaksCount)
-                    }
-                    GridRow {
-                        label("Working hours")
-                        labeledSwitch("Own working hours", isOn: Binding(
-                            get: { workspace.workingHours != nil },
-                            // On, they start from the day's hours. Off, the workspace works the day's.
-                            set: { workspace.workingHours = $0 ? dayHours?.hours ?? .standard : nil },
-                        ))
-                    }
-                    if let own = workspace.workingHours {
-                        GridRow {
-                            label("Starts at")
-                            WorkingHoursStepper(.start, of: own, spoken: "Own working day starts at") {
-                                workspace.workingHours = $0
-                            }
-                        }
-                        GridRow {
-                            label("Ends at")
-                            WorkingHoursStepper(.end, of: own, spoken: "Own working day ends at") {
-                                workspace.workingHours = $0
-                            }
-                        }
-                    }
-                    if !workspace.isArchived {
-                        GridRow {
-                            label("Quick start")
-                            Group {
-                                if let quickStartKey {
-                                    Text("Shown on key \(quickStartKey)")
-                                } else {
-                                    Text("No number key")
-                                }
-                            }
-                            .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .controlSize(.large)
-                .disabled(workspace.isArchived)
+                settings
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 26)
@@ -148,6 +58,116 @@ struct WorkspaceForm: View {
             // outline. A turn later the field is in the window, takes focus
             // and selects its text, so typing replaces the name.
             Task { isNameFocused = true }
+        }
+    }
+
+    /// The prototype's form: a 130 pt column of muted, right-aligned
+    /// labels and 16 pt between rows, with Round to, Breaks and
+    /// Working hours between Rhythm and Quick start. Round to shows
+    /// only for a workspace whose rows Time review can show, and
+    /// Starts at and Ends at only while it has hours of its own.
+    private var settings: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 16) {
+            GridRow {
+                label("Name")
+                TextField("Name", text: $workspace.name)
+                    .labelsHidden()
+                    .accessibilityLabel("Name")
+                    .focused($isNameFocused)
+            }
+            GridRow {
+                label("Color")
+                ColorSwatches(selection: $workspace.color)
+            }
+            GridRow {
+                label("Default block")
+                Picker("Default block", selection: $workspace.defaultBlockMinutes) {
+                    ForEach(
+                        WorkspaceRoster.blockLengthChoices(including: workspace.defaultBlockMinutes),
+                        id: \.self,
+                    ) {
+                        Text(blockLength($0)).tag($0)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            GridRow {
+                label("Rhythm")
+                WorkspaceRhythmPicker(workspace: workspace)
+            }
+            if showsRounding {
+                roundingRow
+            }
+            GridRow {
+                label("Breaks")
+                labeledSwitch("Breaks count as working time", isOn: $workspace.breaksCount)
+            }
+            hoursRows
+            if !workspace.isArchived {
+                quickStartRow
+            }
+        }
+        .controlSize(.large)
+        .disabled(workspace.isArchived)
+    }
+
+    /// Round to, in Time review.
+    private var roundingRow: some View {
+        GridRow {
+            label("Round to")
+            Picker("Round to", selection: $workspace.roundingStepMinutes) {
+                ForEach(
+                    WorkspaceRoster.roundingStepChoices(including: workspace.roundingStepMinutes),
+                    id: \.self,
+                ) {
+                    Text("\($0) min").tag($0)
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+    }
+
+    /// Working hours, and while the workspace has its own, their start and end.
+    @ViewBuilder
+    private var hoursRows: some View {
+        GridRow {
+            label("Working hours")
+            labeledSwitch("Own working hours", isOn: Binding(
+                get: { workspace.workingHours != nil },
+                // On, they start from the day's hours. Off, the workspace works the day's.
+                set: { workspace.workingHours = $0 ? dayHours?.hours ?? .standard : nil },
+            ))
+        }
+        if let own = workspace.workingHours {
+            GridRow {
+                label("Starts at")
+                WorkingHoursStepper(.start, of: own, spoken: "Own working day starts at") {
+                    workspace.workingHours = $0
+                }
+            }
+            GridRow {
+                label("Ends at")
+                WorkingHoursStepper(.end, of: own, spoken: "Own working day ends at") {
+                    workspace.workingHours = $0
+                }
+            }
+        }
+    }
+
+    /// The number key that starts a block for it from the panel.
+    private var quickStartRow: some View {
+        GridRow {
+            label("Quick start")
+            Group {
+                if let quickStartKey {
+                    Text("Shown on key \(quickStartKey)")
+                } else {
+                    Text("No number key")
+                }
+            }
+            .foregroundStyle(.secondary)
         }
     }
 

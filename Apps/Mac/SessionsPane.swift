@@ -18,51 +18,14 @@ struct SessionsPane: View {
 
     var body: some View {
         Form {
-            Section {
-                if setup.profiles.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("No Claude Code profile found.")
-                        Text("Add one by its folder, such as .claude in your home folder.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                ForEach(setup.profiles) { profile in
-                    ProfileRow(
-                        profile: profile,
-                        status: setup.statuses[profile.id],
-                        sharers: setup.sharers(of: profile),
-                        install: { askToInstall(profile) },
-                        uninstall: { uninstall(profile) },
-                    )
-                }
-                Button("Add a profile folder…") { isPicking = true }
-            } header: {
-                Text("Claude Code profiles")
-            } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Sessions that are already running pick up the hook with their next prompt.")
-                    Text("After you move or rename the app, install the hook again.")
-                    if asksToNotify {
-                        Text("Allow notifications to hear when an agent needs you.")
-                    }
-                }
-                .foregroundStyle(.secondary)
-            }
+            profilesSection
             if let error = setup.installerError {
                 Section {
                     Label(error.message, systemImage: "exclamationmark.triangle")
                 }
             }
             if let lines = setup.scratchLines {
-                Section("Dev build") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("The Dev build installs only into profiles in its stand-in folder.")
-                        Text("To try the hook in a scratch project, add these lines to its .claude/settings.json.")
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    LinesView(text: lines)
-                }
+                devSection(lines: lines)
             }
             if let instruction = setup.issueInstruction {
                 IssueInstructionSection(instruction: instruction)
@@ -102,6 +65,53 @@ struct SessionsPane: View {
                 close: { self.sheet = nil },
                 install: install,
             )
+        }
+    }
+
+    /// The profiles, each with its hook, and the way to add one.
+    private var profilesSection: some View {
+        Section {
+            if setup.profiles.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("No Claude Code profile found.")
+                    Text("Add one by its folder, such as .claude in your home folder.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            ForEach(setup.profiles) { profile in
+                ProfileRow(
+                    profile: profile,
+                    status: setup.statuses[profile.id],
+                    sharers: setup.sharers(of: profile),
+                    install: { askToInstall(profile) },
+                    uninstall: { uninstall(profile) },
+                )
+            }
+            Button("Add a profile folder…") { isPicking = true }
+        } header: {
+            Text("Claude Code profiles")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Sessions that are already running pick up the hook with their next prompt.")
+                Text("After you move or rename the app, install the hook again.")
+                if asksToNotify {
+                    Text("Allow notifications to hear when an agent needs you.")
+                }
+            }
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    /// What the Dev build says instead of installing into a real profile.
+    private func devSection(lines: String) -> some View {
+        Section("Dev build") {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("The Dev build installs only into profiles in its stand-in folder.")
+                Text("To try the hook in a scratch project, add these lines to its .claude/settings.json.")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            LinesView(text: lines)
         }
     }
 

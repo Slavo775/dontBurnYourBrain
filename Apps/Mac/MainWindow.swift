@@ -115,6 +115,21 @@ private enum WindowPage: Hashable {
     case proposed
 }
 
+/// The pages the window offers besides Today and History, which it always has.
+private struct OfferedPages {
+    let hasReview: Bool
+    let hasTasks: Bool
+    /// The open proposals, or `nil` while there is no agent time to propose.
+    let agentCount: Int?
+    /// The meetings that wait in Proposed.
+    let meetingCount: Int
+
+    /// What waits in Proposed, or `nil` while it does not show.
+    var proposed: Int? {
+        agentCount == nil && meetingCount == 0 ? nil : (agentCount ?? 0) + meetingCount
+    }
+}
+
 /// Time review as a day opened it: on that day, narrowed to one row or
 /// whole, with "Back to" that day.
 private struct ReviewOpening: Hashable {
@@ -180,106 +195,14 @@ struct MainWindowView: View {
 
     /// The sidebar and the chosen page.
     private var split: some View {
-        let isReviewOffered = isReviewOffered(at: savedAt)
-        let isTasksOffered = isTasksOffered(at: savedAt)
-        let agentCount = proposedCount(at: savedAt)
-        let meetingCount = meetingCount(at: savedAt)
-        let proposed = agentCount == nil && meetingCount == 0 ? nil : (agentCount ?? 0) + meetingCount
+        let offered = OfferedPages(
+            hasReview: isReviewOffered(at: savedAt), hasTasks: isTasksOffered(at: savedAt),
+            agentCount: proposedCount(at: savedAt), meetingCount: meetingCount(at: savedAt),
+        )
         return NavigationSplitView {
-            List(selection: Binding(get: { page }, set: {
-                page = $0
-                openedDay = nil
-                reviewing = nil
-            })) {
-                // The prototype's icons: a clock for Today, bars for History, a check for Time review.
-                Label("Today", systemImage: "clock").tag(WindowPage.today)
-                Label("History", systemImage: "chart.bar").tag(WindowPage.history)
-                if isTasksOffered {
-                    Label("Tasks", systemImage: "checklist").tag(WindowPage.tasks)
-                }
-                if isReviewOffered, let context = container?.mainContext, let trackers {
-                    Label {
-                        HStack(spacing: 8) {
-                            Text("Time review")
-                            Spacer(minLength: 0)
-                            WaitingRowsBadge(context: context, trackers: trackers, fixedTime: fixedTime)
-                        }
-                    } icon: {
-                        Image(systemName: "checkmark")
-                    }
-                    .tag(WindowPage.review)
-                }
-                if let proposed {
-                    Label {
-                        HStack(spacing: 8) {
-                            Text("Proposed")
-                            Spacer(minLength: 0)
-                            if proposed > 0 {
-                                // Neutral: a proposal is no tracked time yet, and amber means only that.
-                                WaitingBadge(count: proposed, spoken: Text("\(proposed) proposed"), isUnsentTime: false)
-                            }
-                        }
-                    } icon: {
-                        Image(systemName: "sparkles")
-                    }
-                    .tag(WindowPage.proposed)
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                if let context = container?.mainContext {
-                    LastWeekTotals(context: context, fixedTime: fixedTime)
-                }
-            }
-            .navigationSplitViewColumnWidth(210)
-            .scrollContentBackground(.hidden)
-            .background(Color.sunken)
+            sidebar(offered)
         } detail: {
-            Group {
-                if let context = container?.mainContext {
-                    switch page {
-                    case .history:
-                        HistoryView(context: context, fixedTime: fixedTime) { day in
-                            openedDay = day
-                            page = .today
-                        }
-                    case .tasks where isTasksOffered:
-                        TasksView(context: context, fixedTime: fixedTime, onChange: onChange)
-                    case .review where isReviewOffered:
-                        TimeReviewView(
-                            context: context, fixedTime: fixedTime, day: reviewing?.day, narrowedTo: reviewing?.row,
-                            back: reviewing.map { opening in
-                                (opening.day, {
-                                    openedDay = opening.day
-                                    reviewing = nil
-                                    page = .today
-                                })
-                            },
-                            onChange: onChange,
-                        )
-                        // Another opening is another page, with its own day and row.
-                        .id(reviewing)
-                    case .proposed where proposed != nil:
-                        if let sessions {
-                            ProposedView(
-                                context: context, monitor: sessions, fixedTime: fixedTime,
-                                showsAgentTime: agentCount != nil, meetingDays: meetingDays, onChange: onChange,
-                            )
-                        }
-                    default:
-                        DayView(context: context, fixedTime: fixedTime, day: openedDay, onChange: onChange) {
-                            reviewing = ReviewOpening(day: $0, row: $1)
-                            page = .review
-                        }
-                    }
-                } else {
-                    StoreUnavailableView("Entries can't be shown or changed right now.")
-                }
-            }
-            .foregroundStyle(Color.ink)
-            // Keeps the smallest window at 601 pt with the 210 pt sidebar, on every page. It also holds a page
-            // whose own minimum is wider to 391 pt, so each page fits that width.
-            .frame(minWidth: 391, maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.surface)
+            detail(offered)
         }
         .environment(\.trackers, trackers)
         .environment(calendars)
@@ -287,7 +210,7 @@ struct MainWindowView: View {
         // How many rows wait follows every save by itself, see ``WaitingRowsBadge``.
         .onTimeSave(in: container?.mainContext) { savedAt = .now }
         // The last project with own tasks switched them off, so the page has nothing left to show.
-        .onChange(of: isTasksOffered) { _, isOffered in
+        .onChange(of: offered.hasTasks) { _, isOffered in
             if !isOffered, page == .tasks {
                 page = .today
             }
@@ -301,6 +224,107 @@ struct MainWindowView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
             savedAt = .now
         }
+    }
+
+    /// The pages to choose from, of those `offered`, over last week's totals.
+    private func sidebar(_ offered: OfferedPages) -> some View {
+        List(selection: Binding(get: { page }, set: {
+            page = $0
+            openedDay = nil
+            reviewing = nil
+        })) {
+            // The prototype's icons: a clock for Today, bars for History, a check for Time review.
+            Label("Today", systemImage: "clock").tag(WindowPage.today)
+            Label("History", systemImage: "chart.bar").tag(WindowPage.history)
+            if offered.hasTasks {
+                Label("Tasks", systemImage: "checklist").tag(WindowPage.tasks)
+            }
+            if offered.hasReview, let context = container?.mainContext, let trackers {
+                Label {
+                    HStack(spacing: 8) {
+                        Text("Time review")
+                        Spacer(minLength: 0)
+                        WaitingRowsBadge(context: context, trackers: trackers, fixedTime: fixedTime)
+                    }
+                } icon: {
+                    Image(systemName: "checkmark")
+                }
+                .tag(WindowPage.review)
+            }
+            if let proposed = offered.proposed {
+                Label {
+                    HStack(spacing: 8) {
+                        Text("Proposed")
+                        Spacer(minLength: 0)
+                        if proposed > 0 {
+                            // Neutral: a proposal is no tracked time yet, and amber means only that.
+                            WaitingBadge(count: proposed, spoken: Text("\(proposed) proposed"), isUnsentTime: false)
+                        }
+                    }
+                } icon: {
+                    Image(systemName: "sparkles")
+                }
+                .tag(WindowPage.proposed)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let context = container?.mainContext {
+                LastWeekTotals(context: context, fixedTime: fixedTime)
+            }
+        }
+        .navigationSplitViewColumnWidth(210)
+        .scrollContentBackground(.hidden)
+        .background(Color.sunken)
+    }
+
+    /// The chosen page, or Today while the chosen one is not `offered`.
+    private func detail(_ offered: OfferedPages) -> some View {
+        Group {
+            if let context = container?.mainContext {
+                switch page {
+                case .history:
+                    HistoryView(context: context, fixedTime: fixedTime) { day in
+                        openedDay = day
+                        page = .today
+                    }
+                case .tasks where offered.hasTasks:
+                    TasksView(context: context, fixedTime: fixedTime, onChange: onChange)
+                case .review where offered.hasReview:
+                    TimeReviewView(
+                        context: context, fixedTime: fixedTime, day: reviewing?.day, narrowedTo: reviewing?.row,
+                        back: reviewing.map { opening in
+                            (opening.day, {
+                                openedDay = opening.day
+                                reviewing = nil
+                                page = .today
+                            })
+                        },
+                        onChange: onChange,
+                    )
+                    // Another opening is another page, with its own day and row.
+                    .id(reviewing)
+                case .proposed where offered.proposed != nil:
+                    if let sessions {
+                        ProposedView(
+                            context: context, monitor: sessions, fixedTime: fixedTime,
+                            showsAgentTime: offered.agentCount != nil, meetingDays: meetingDays, onChange: onChange,
+                        )
+                    }
+                default:
+                    DayView(context: context, fixedTime: fixedTime, day: openedDay, onChange: onChange) {
+                        reviewing = ReviewOpening(day: $0, row: $1)
+                        page = .review
+                    }
+                }
+            } else {
+                StoreUnavailableView("Entries can't be shown or changed right now.")
+            }
+        }
+        .foregroundStyle(Color.ink)
+        // Keeps the smallest window at 601 pt with the 210 pt sidebar, on every page. It also holds a page
+        // whose own minimum is wider to 391 pt, so each page fits that width.
+        .frame(minWidth: 391, maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.surface)
     }
 
     /// How many proposals are open, as the store stood at `savedAt` and the

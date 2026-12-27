@@ -35,64 +35,7 @@ struct ProjectForm: View {
                         Button("Restore", action: restore)
                     }
                 }
-                // The workspace form's family: muted, right-aligned labels,
-                // 16 pt between columns and rows, large controls. The label
-                // column is as wide as its widest label, as 130 pt does not
-                // fit beside the project list.
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 16) {
-                    GridRow {
-                        label("Name")
-                        TextField("Name", text: $project.name)
-                            .labelsHidden()
-                            .accessibilityLabel("Name")
-                            .focused($isNameFocused)
-                    }
-                    GridRow {
-                        label("Track time")
-                        VStack(alignment: .leading, spacing: 6) {
-                            // The prototype's switch is small, as in General; large is too heavy here.
-                            Toggle("Track time", isOn: $project.isTimeTracked)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .controlSize(.small)
-                            Text("Its entries stay when this is off.")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    GridRow {
-                        label("Tracker")
-                        ProjectTrackerPicker(
-                            project: project, accounts: accounts, connections: connections,
-                            isMovingTasks: $isMovingTasks,
-                        )
-                    }
-                    if project.trackerAccount != nil {
-                        GridRow {
-                            label("Own tasks")
-                            OwnTasksSwitch(project: project, isMovingTasks: $isMovingTasks)
-                        }
-                    }
-                    if let connections, let account = TimeCopyRoster.account(for: project, among: accounts) {
-                        GridRow {
-                            label("Tasks app")
-                            TimeCopySwitch(project: project, account: account, connections: connections)
-                        }
-                    }
-                    GridRow {
-                        label("Folders")
-                        if let localContainer {
-                            ProjectFolderList(project: project, projects: projects)
-                                .modelContainer(localContainer)
-                        } else {
-                            Text("The folders could not be opened.")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .controlSize(.large)
-                .disabled(isWorkspaceArchived || project.isArchived)
+                settings
             }
             .padding(16)
         }
@@ -110,6 +53,67 @@ struct ProjectForm: View {
             // swapped in, and focus set now ends on the list.
             Task { isNameFocused = true }
         }
+    }
+
+    /// The workspace form's family: muted, right-aligned labels,
+    /// 16 pt between columns and rows, large controls. The label
+    /// column is as wide as its widest label, as 130 pt does not
+    /// fit beside the project list.
+    private var settings: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 16) {
+            GridRow {
+                label("Name")
+                TextField("Name", text: $project.name)
+                    .labelsHidden()
+                    .accessibilityLabel("Name")
+                    .focused($isNameFocused)
+            }
+            GridRow {
+                label("Track time")
+                VStack(alignment: .leading, spacing: 6) {
+                    // The prototype's switch is small, as in General; large is too heavy here.
+                    Toggle("Track time", isOn: $project.isTimeTracked)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    Text("Its entries stay when this is off.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            GridRow {
+                label("Tracker")
+                ProjectTrackerPicker(
+                    project: project, accounts: accounts, connections: connections,
+                    isMovingTasks: $isMovingTasks,
+                )
+            }
+            if project.trackerAccount != nil {
+                GridRow {
+                    label("Own tasks")
+                    OwnTasksSwitch(project: project, isMovingTasks: $isMovingTasks)
+                }
+            }
+            if let connections, let account = TimeCopyRoster.account(for: project, among: accounts) {
+                GridRow {
+                    label("Tasks app")
+                    TimeCopySwitch(project: project, account: account, connections: connections)
+                }
+            }
+            GridRow {
+                label("Folders")
+                if let localContainer {
+                    ProjectFolderList(project: project, projects: projects)
+                        .modelContainer(localContainer)
+                } else {
+                    Text("The folders could not be opened.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .controlSize(.large)
+        .disabled(isWorkspaceArchived || project.isArchived)
     }
 
     private func label(_ title: LocalizedStringKey) -> some View {

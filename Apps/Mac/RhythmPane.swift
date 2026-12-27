@@ -155,38 +155,7 @@ private struct PresetForm: View {
                 }
                 GridRow {
                     label("Long break")
-                    // The owner's drawing: a checkbox beside its minutes and the
-                    // rounds below, both gone while there is no long break.
-                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 8) {
-                        GridRow {
-                            Toggle("Long break", isOn: value(\.hasLongBreak))
-                                .labelsHidden()
-                                .toggleStyle(.checkbox)
-                            if preset.hasLongBreak {
-                                HStack {
-                                    NumberField(
-                                        "Long break minutes",
-                                        value: value(\.longBreakMinutes),
-                                        in: PresetRoster.minuteRange,
-                                    )
-                                    unit("min")
-                                }
-                            }
-                        }
-                        if preset.hasLongBreak {
-                            GridRow {
-                                unit("after")
-                                HStack {
-                                    NumberField(
-                                        "Rounds before the long break",
-                                        value: value(\.roundsBeforeLongBreak),
-                                        in: PresetRoster.roundRange,
-                                    )
-                                    unit("rounds")
-                                }
-                            }
-                        }
-                    }
+                    longBreak
                 }
                 GridRow {
                     label("After a break")
@@ -217,6 +186,41 @@ private struct PresetForm: View {
             nameFocusRequest = nil
             // A turn later, as for a new workspace: the form is being swapped in.
             Task { isNameFocused = true }
+        }
+    }
+
+    /// The owner's drawing: a checkbox beside its minutes and the rounds
+    /// below, both gone while there is no long break.
+    private var longBreak: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 8) {
+            GridRow {
+                Toggle("Long break", isOn: value(\.hasLongBreak))
+                    .labelsHidden()
+                    .toggleStyle(.checkbox)
+                if preset.hasLongBreak {
+                    HStack {
+                        NumberField(
+                            "Long break minutes",
+                            value: value(\.longBreakMinutes),
+                            in: PresetRoster.minuteRange,
+                        )
+                        unit("min")
+                    }
+                }
+            }
+            if preset.hasLongBreak {
+                GridRow {
+                    unit("after")
+                    HStack {
+                        NumberField(
+                            "Rounds before the long break",
+                            value: value(\.roundsBeforeLongBreak),
+                            in: PresetRoster.roundRange,
+                        )
+                        unit("rounds")
+                    }
+                }
+            }
         }
     }
 

@@ -46,6 +46,14 @@ struct RunningBlock: View {
     let sessions: SessionColumn
 
     var body: some View {
+        header
+        time
+        actions
+    }
+
+    /// Whose block runs, with its issue, or the cup of a break with no
+    /// block, and the button that widens the panel.
+    private var header: some View {
         HStack(spacing: 10) {
             if panel.state == .idleBreak {
                 // Muted, like the strip on a break: no workspace, so no strong colour.
@@ -82,7 +90,10 @@ struct RunningBlock: View {
             ExpandButton(navigation: navigation)
         }
         .frame(minHeight: 36)
+    }
 
+    /// The countdown, its line, and the strip that fills with the block.
+    private var time: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(panel.clock)
@@ -111,7 +122,10 @@ struct RunningBlock: View {
             .padding(.top, 6)
             .accessibilityHidden(true)
         }
+    }
 
+    /// The four quick actions, and End block under them.
+    private var actions: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 QuickButton(
