@@ -21,12 +21,14 @@ struct RangeView: View {
     @State private var savedAt = Date.distantPast
     /// Whose working hours say what is off all day, or `nil` for the standard ones.
     @Environment(Countdown.self) private var countdown: Countdown?
+    @Environment(\.isWindowVisible) private var isWindowVisible
 
     var body: some View {
-        // Every second while the range holds now, so today's bar and the
-        // totals count up, and once at its end for its last minute. A range
-        // that has ended is built once, and again after each save.
-        TimelineView(SteppedSchedule { range.nextRedraw(after: $0) }) { timeline in
+        // Each minute while the window shows and the range holds now, so today's
+        // bar and the totals count up, and once at its end for its last minute.
+        // A range that has ended is built once, and again after each save.
+        let ticks = isWindowVisible
+        TimelineView(SteppedSchedule { ticks ? range.nextRedraw(after: $0) : nil }) { timeline in
             // Read before `fixedTime`, so a save draws a fixed time again too.
             let latest = max(timeline.date, savedAt)
             content(now: fixedTime ?? latest)

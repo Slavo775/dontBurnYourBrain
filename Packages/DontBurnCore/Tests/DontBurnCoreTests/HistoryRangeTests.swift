@@ -190,16 +190,24 @@ func `last week stays the same up to the end of the week that holds now and beco
 
 // MARK: - Redrawing
 
-@Test func `a range is redrawn every second while it holds now, at its end in its last second, then never`() {
+@Test func `a range is redrawn at the next whole minute while it holds now, at its end, then never`() {
     let current = week(friday)
+    let nextMinute = local(11, 20, 16, 42)
 
-    #expect(current.nextRedraw(after: current.start) == current.start.addingTimeInterval(1))
-    #expect(current.nextRedraw(after: friday) == friday.addingTimeInterval(1))
-    #expect(current.nextRedraw(after: current.end.addingTimeInterval(-1)) == current.end)
+    // On a whole minute, the next one.
+    #expect(current.nextRedraw(after: current.start) == current.start.addingTimeInterval(60))
+    #expect(current.nextRedraw(after: local(11, 20, 16, 41)) == nextMinute)
+    // Partway through a minute, the start of the next one.
+    #expect(current.nextRedraw(after: friday) == nextMinute)
+    #expect(current.nextRedraw(after: friday.addingTimeInterval(0.25)) == nextMinute)
+    #expect(current.nextRedraw(after: local(11, 20, 16, 41, second: 59).addingTimeInterval(0.75)) == nextMinute)
+    #expect(month(friday).nextRedraw(after: friday) == nextMinute)
+    // In the last minute, the end.
+    #expect(current.nextRedraw(after: current.end.addingTimeInterval(-60)) == current.end)
+    #expect(current.nextRedraw(after: current.end.addingTimeInterval(-30.5)) == current.end)
     #expect(current.nextRedraw(after: current.end.addingTimeInterval(-0.25)) == current.end)
     #expect(current.nextRedraw(after: current.end) == nil)
     #expect(current.nextRedraw(after: current.end.addingTimeInterval(3600)) == nil)
-    #expect(month(friday).nextRedraw(after: friday) == friday.addingTimeInterval(1))
 }
 
 @Test func `an ended week or month is never redrawn by the clock`() {
