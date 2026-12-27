@@ -314,7 +314,14 @@ struct CommandBarOpenTaskTests {
         let countdown = Countdown(container: container, fixedTime: Sample.start)
         let model = CommandBarModel(countdown: countdown, trackers: trackers)
         model.text = "globex T-42"
-        #expect(model.results.isEmpty)
+        // Until they are read, the number is a Jira key that no project of Globex uses, so no row starts on it.
+        let globex = try #require(countdown.workspaces.first { $0.name == "Globex" })
+        let minutes = globex.defaultBlockMinutes
+        let refusal = BarRefusal.noProject(prefix: "T")
+        #expect(model.results == [
+            BarResult(.start(globex, minutes: minutes, issue: .refused(refusal)), refusal: refusal),
+            BarResult(.startWithoutIssue(globex, minutes: minutes)),
+        ])
 
         await model.readOpenIssues()
 
