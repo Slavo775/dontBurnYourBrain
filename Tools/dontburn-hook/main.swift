@@ -22,7 +22,8 @@ import Foundation
 // the app's answer, which they print as one line: on standard output with
 // exit 0 when the app took the request, on standard error with exit 1 when it
 // refused it, as while "Commands from outside" is off. Bad arguments exit 64,
-// and an app that is not running or does not answer exits 69, each with one
+// and an app that is not running, does not answer, or listens to nobody
+// because it has neither a hook nor that switch on, exits 69, each with one
 // line on standard error.
 
 let arguments = Array(CommandLine.arguments.dropFirst())
@@ -90,6 +91,14 @@ struct Unanswered: Error {
     let reason: String
 }
 
+/// Why a request could not be sent to `app`, from the `errno` code of the send.
+func unsent(to app: String, error: Int32) -> Unanswered {
+    // No socket file, or one a copy that crashed left behind. An app without a hook listens only
+    // while commands from outside are on, so both read the same from here.
+    guard error == ENOENT || error == ECONNREFUSED else { return Unanswered(reason: "\(app) cannot be reached") }
+    return Unanswered(reason: "\(app) is not running, or \"Commands from outside\" is off in its Settings, General")
+}
+
 /// Sends `request` to the app of `target` and waits up to two seconds for its
 /// answer, from a socket of the tool's own in a new folder that only this user
 /// can open, which it removes again.
@@ -135,9 +144,7 @@ func ask(_ request: OutsideRequest, of target: HookTarget) -> Result<OutsideAnsw
         address.withSocketAddress { sendto(socket, bytes.baseAddress, bytes.count, MSG_DONTWAIT, $0, $1) }
     }
     guard sent == message.count else {
-        // No socket file, or one a copy that crashed left behind.
-        let isGone = errno == ENOENT || errno == ECONNREFUSED
-        return .failure(Unanswered(reason: isGone ? "\(app) is not running" : "\(app) cannot be reached"))
+        return .failure(unsent(to: app, error: errno))
     }
     var buffer = [UInt8](repeating: 0, count: OutsideAnswer.maximumSize + 1)
     let count = recv(socket, &buffer, buffer.count, 0)

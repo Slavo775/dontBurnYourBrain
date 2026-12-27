@@ -4,10 +4,11 @@ import SwiftData
 import SwiftUI
 
 extension DontBurnApp {
-    /// Commands from outside over `countdown`, and the sessions, listening on
-    /// the hook channel in the folder named after the bundle identifier,
-    /// whose socket hands the commands the requests of the hook tool's `run`
-    /// and `status`. With the sample data the sessions are those of `sample`
+    /// Commands from outside over `countdown`, and the sessions, with the
+    /// hook channel in the folder named after the bundle identifier, whose
+    /// socket hands the commands the requests of the hook tool's `run` and
+    /// `status`. It opens with ``SessionMonitor/listen(whileNeededBy:or:)``.
+    /// With the sample data the sessions are those of `sample`
     /// at `now`, in memory, and the commands' switch stays in memory, off at
     /// every launch. The channel then opens only with
     /// `-DontBurnOutsideCommands YES`, as ``OutsideCommandsStandIn`` says, and
@@ -55,7 +56,9 @@ extension DontBurnApp {
             )
         }
         socket.onRequest = commands.answer
-        monitor.start()
+        if monitor.isSample {
+            monitor.start()
+        }
         return (monitor, commands)
     }
 

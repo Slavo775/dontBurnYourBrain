@@ -287,7 +287,7 @@ private struct NoSessionsNote: View {
                 Text("The hook is not installed, so no session shows here.")
                     .foregroundStyle(Color.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                OpenSettingsButton(sessionsTab: settings)
+                OpenSettingsButton(title: "Open Settings, Sessions", link: (.sessions, settings))
                     .buttonStyle(PanelButtonStyle())
             }
         }

@@ -148,14 +148,13 @@ final class AlertCenter {
         postNow(note, identifier: Self.awayIdentifier, failure: "Could not show the question about time away")
     }
 
-    /// Shows at once what a command from outside the app did, titled `title`.
+    /// Shows at once what a command from outside the app did, as `note` says.
     /// It has no switch of its own: commands from outside are on whenever one
     /// comes. Only when notifications are allowed: this never asks for the
     /// permission, which switching the commands on in Settings does.
-    func notifyCommand(_ title: String) {
+    func notifyCommand(_ note: AlertNote) {
         // An identifier of its own, so each command's notification stays in the list.
         let identifier = "\(Bundle.main.bundleIdentifier ?? "").command.\(UUID().uuidString)"
-        let note = AlertNote((title, String(localized: "A command from outside the app did this.")))
         postNow(note, identifier: identifier, failure: "Could not show what a command did")
     }
 

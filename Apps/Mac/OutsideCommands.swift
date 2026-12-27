@@ -1,17 +1,21 @@
 import DontBurnCore
 import Foundation
+import Observation
 import os
-import SwiftUI
 
 /// Commands from outside: the hook tool's `run` and `status` commands, which
 /// the app takes only while the owner has switched them on in Settings, General.
 ///
 /// The switch is kept in the app's own defaults as `outsideCommands.on`, off
 /// until he turns it on, or in memory only without them, as for the sample
-/// data. A command is taken as the command bar takes it, and shows a
-/// notification of what it did when notifications are allowed. Without the
-/// permission it still acts, and the terminal says what it did. The rules and
-/// the terminal's lines are ``DontBurnCore/OutsideCommand``'s.
+/// data. Another program of his can write the defaults too, so a switch that
+/// is on never goes unseen: the right-click menu says so while it is, and the
+/// first request taken after a launch shows a notification that says so.
+///
+/// A command is taken as the command bar takes it, and shows a notification
+/// of what it did when notifications are allowed. Without the permission it
+/// still acts, and the terminal says what it did. The rules and the
+/// terminal's lines are ``DontBurnCore/OutsideCommand``'s.
 @MainActor
 @Observable
 final class OutsideCommands {
@@ -19,19 +23,32 @@ final class OutsideCommands {
 
     /// Whether commands from outside are taken.
     var isOn: Bool {
-        didSet { defaults?.set(isOn, forKey: Self.isOnKey) }
+        didSet {
+            defaults?.set(isOn, forKey: Self.isOnKey)
+            onSwitch?()
+        }
     }
+
+    /// Called after the switch was turned, on or off.
+    @ObservationIgnored var onSwitch: (() -> Void)?
 
     @ObservationIgnored private let countdown: Countdown
     @ObservationIgnored private let defaults: UserDefaults?
+    /// Shows a notification, at once when notifications are allowed.
+    @ObservationIgnored private let notify: (AlertNote) -> Void
+    /// Whether a request was taken since the app started.
+    @ObservationIgnored private var hasTaken = false
     @ObservationIgnored private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "commands")
 
     /// Commands taken on `countdown`, with the switch kept in `defaults`, or
-    /// in memory when it is `nil`.
-    init(countdown: Countdown, defaults: UserDefaults?) {
+    /// in memory when it is `nil`. `notify` shows a notification, those of
+    /// `countdown` unless a test takes them.
+    init(countdown: Countdown, defaults: UserDefaults?, notify: ((AlertNote) -> Void)? = nil) {
         self.countdown = countdown
         self.defaults = defaults
-        isOn = defaults?.bool(forKey: Self.isOnKey) ?? false
+        self.notify = notify ?? { [alerts = countdown.alerts] in alerts?.notifyCommand($0) }
+        // Asked as an object, so a missing key is off and every other kind of value too.
+        isOn = defaults?.object(forKey: Self.isOnKey) as? Bool ?? false
     }
 
     /// The answer to the hook tool's `message`, once the command it holds was
@@ -54,6 +71,7 @@ final class OutsideCommands {
         countdown.reschedule()
         switch request {
         case .status:
+            tell(nil)
             return OutsideCommand.statusText(of: countdown.panel)
         case let .run(text):
             let action = try OutsideCommand.action(
@@ -63,52 +81,41 @@ final class OutsideCommands {
             )
             // Without a store the countdown takes nothing, and says nothing failed.
             guard countdown.hasStore, countdown.take(action) else { throw .failed }
-            countdown.alerts?.notifyCommand(action.doneTitle)
+            tell(action.doneTitle)
             return OutsideCommand.doneText(for: action)
         }
     }
-}
 
-extension OutsideCommands {
-    /// Commands over no store, switched off, kept in memory, for previews.
-    static var preview: OutsideCommands {
-        OutsideCommands(countdown: Countdown(container: nil, fixedTime: .now), defaults: nil)
+    /// Shows what a command did, titled `title`, or for the first request
+    /// since the app started, also one that only asked, that the switch is on.
+    private func tell(_ title: String?) {
+        if let note = AlertNote.outsideCommand(title, isFirst: !hasTaken) {
+            notify(note)
+        }
+        hasTaken = true
     }
 }
 
-/// The switch for commands from outside, why it asks to notify, and while it
-/// is on, the text for the owner's assistants to copy.
-struct OutsideCommandsSection: View {
-    @Bindable var commands: OutsideCommands
-    /// The text for the assistants, or `nil` when the hook tool cannot be named, as for a translocated copy.
-    let instruction: OutsideCommandInstruction?
-    let alerts: AlertCenter?
-
-    var body: some View {
-        Section {
-            Toggle("Commands from outside", isOn: $commands.isOn)
-                // Named by hand, as the other switches are, so VoiceOver reads it.
-                .accessibilityLabel("Commands from outside")
-                .onChange(of: commands.isOn) { _, isOn in
-                    // Each command shows a notification, so switching them on asks, while it was never answered.
-                    if isOn {
-                        alerts?.askPermissionIfUndetermined()
-                    }
-                }
-            Text("""
-            Lets an assistant start a block or a break with a terminal command. \
-            Each command shows a notification of what it did.
-            """)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            if commands.isOn, let instruction {
-                Text("""
-                Paste this into your assistant's instructions, so it knows which command to use for which \
-                request. It holds this Mac's path, so keep it out of shared files.
-                """)
-                .fixedSize(horizontal: false, vertical: true)
-                CopyableLines(text: instruction.text, copyLabel: "Copy the text for your assistant")
-            }
+extension AlertNote {
+    /// What a request from outside did, titled `title`, or, with `nil`, that
+    /// it asked what the timer shows, which only the first one since the app
+    /// started tells. The first one says that commands are on, and where the switch is.
+    static func outsideCommand(_ title: String?, isFirst: Bool) -> AlertNote? {
+        switch (title, isFirst) {
+        case let (title?, true):
+            AlertNote((title, String(localized: """
+            A command from outside the app did this, the first since the app started. \
+            The switch for these commands is in Settings, General.
+            """)))
+        case let (title?, false):
+            AlertNote((title, String(localized: "A command from outside the app did this.")))
+        case (nil, true):
+            AlertNote((String(localized: "Commands from outside are on"), String(localized: """
+            One asked what the timer shows, the first since the app started. \
+            The switch for these commands is in Settings, General.
+            """)))
+        case (nil, false):
+            nil
         }
     }
 }
@@ -129,21 +136,8 @@ private extension BarAction {
         case .extend: String(localized: "Added 15 minutes")
         case .endBlock: String(localized: "Ended the block")
         // Never taken from outside, see OutsideCommand.isAllowed(_:).
-        case .takeDayOff, .takeBackDayOff: dayOffTitle(self) ?? ""
+        case .takeDayOff, .takeBackDayOff: ""
         case .startPlanned: String(localized: "Started the planned block")
         }
     }
-}
-
-#Preview("Switched on") {
-    let commands = OutsideCommands.preview
-    commands.isOn = true
-    return Form {
-        OutsideCommandsSection(
-            commands: commands,
-            instruction: HookSetup.sample.commandInstruction,
-            alerts: nil,
-        )
-    }
-    .formStyle(.grouped)
 }

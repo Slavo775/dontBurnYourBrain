@@ -48,12 +48,12 @@ import Testing
         #expect(throws: HookInstallError.writeFailed) { try desk.installer.uninstall(settingsFile: file) }
 
         #expect(try desk.read(file) == installed)
-        #expect(desk.records.count == 2)
+        #expect(desk.records.count == 1)
         #expect(try FileManager.default.contentsOfDirectory(atPath: profile) == ["settings.json"])
     }
 }
 
-@Test func `an install whose backup cannot be written leaves the file as it was`() throws {
+@Test func `an install whose record cannot be written leaves the file as it was`() throws {
     try withTemporaryFolder { temporary in
         let desk = try HookDesk(temporary)
         let file = try desk.profile(".claude-acme", settings: SettingsSample.otherHook)
@@ -85,7 +85,7 @@ import Testing
     }
 }
 
-@Test func `the backup is never written back over a change made while installed`() throws {
+@Test func `a change made while installed is kept, and the result names its key`() throws {
     try withTemporaryFolder { temporary in
         let desk = try HookDesk(temporary)
         let file = try desk.profile(".claude-acme", settings: SettingsSample.otherHook)
@@ -101,9 +101,7 @@ import Testing
         #expect(!result.wasReplaced)
         #expect(try JSONValue(parsing: after).members?["model"] == .string("sonnet"))
         #expect(SettingsSample.hooks(running: desk.command, in: after) == 0)
-        let backup = try #require(result.keptBackup)
-        #expect(try desk.read(backup) == SettingsSample.otherHook)
-        #expect(desk.records == [(backup as NSString).lastPathComponent])
+        #expect(desk.records.isEmpty)
         #expect(desk.installer.status(ofSettingsFile: file) == .notInstalled)
     }
 }
@@ -125,7 +123,7 @@ import Testing
         #expect(result.wasReplaced)
         #expect(!result.isIdentical)
         #expect(result.differingKeys == ["model"])
-        #expect(result.keptBackup != nil)
+        #expect(desk.records.isEmpty)
         #expect(SettingsSample.hooks(running: desk.command, in: after) == 0)
         #expect(HookSettings.commands(in: after) == ["~/bin/acme-notify"])
     }
@@ -142,12 +140,11 @@ import Testing
 
         #expect(result.wasReplaced)
         #expect(result.isIdentical)
-        #expect(result.keptBackup == nil)
         #expect(try desk.read(file) == SettingsSample.otherHook)
     }
 }
 
-@Test func `a file whose groups were all taken out by hand is not written, and the backup is kept`() throws {
+@Test func `a file whose groups were all taken out by hand is not written, and the result names what differs`() throws {
     try withTemporaryFolder { temporary in
         let desk = try HookDesk(temporary)
         let file = try desk.profile(".claude-acme", settings: SettingsSample.otherHook)
@@ -163,7 +160,7 @@ import Testing
         #expect(result.removedNothing)
         #expect(!result.isIdentical)
         #expect(result.differingKeys == ["theme"])
-        #expect(result.keptBackup != nil)
+        #expect(desk.records.isEmpty)
     }
 }
 
@@ -179,7 +176,6 @@ import Testing
 
         #expect(result.removedNothing)
         #expect(result.isIdentical)
-        #expect(result.keptBackup == nil)
         #expect(try desk.read(file) == SettingsSample.otherHook)
         #expect(try desk.inode(file) == inode)
         #expect(desk.records.isEmpty)

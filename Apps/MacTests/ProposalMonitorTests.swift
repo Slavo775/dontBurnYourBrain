@@ -12,22 +12,6 @@ import Testing
 // channel is a fake that the test feeds with fixed times, the stores are the
 // sample set in memory, and the files live in a temporary folder.
 
-/// A hook channel that opens nothing: the test hands the monitor each message with the time it came.
-final class ClockedChannel: HookMessageReceiving {
-    private var receive: (@MainActor (Data, Date) -> Void)?
-
-    func start(receiving receive: @escaping @MainActor (Data, Date) -> Void) throws {
-        self.receive = receive
-    }
-
-    func stop() {}
-
-    @MainActor
-    func send(_ message: Data, at time: Date) {
-        receive?(message, time)
-    }
-}
-
 /// Defaults that live only in memory, so a test neither reads the host's choices nor writes any.
 final class MemoryDefaults: UserDefaults {
     private var values: [String: Any] = [:]
@@ -61,7 +45,7 @@ func second(_ seconds: TimeInterval) -> Date {
     Sample.start.addingTimeInterval(seconds)
 }
 
-/// A monitor over a temporary folder, fed through a ``ClockedChannel``, with
+/// A monitor over a temporary folder, fed through a ``FakeChannel``, with
 /// the sample projects in memory: Web shop, on Acme's Jira, holds
 /// `/code/acme-web`, and Mobile app, with no tracker, `/code/acme-mobile`.
 /// Each session's project comes from those folders, as the app's own wiring
@@ -70,7 +54,7 @@ func second(_ seconds: TimeInterval) -> Date {
 @MainActor
 struct AgentDesk {
     let monitor: SessionMonitor
-    let channel = ClockedChannel()
+    let channel = FakeChannel()
     let folder: URL
     let synced: ModelContainer
     let local: ModelContainer
@@ -182,7 +166,7 @@ struct ProposalMonitorTests {
         desk.monitor.close(id)
         #expect(try desk.proposed().days.isEmpty)
 
-        let restarted = SessionMonitor(directory: desk.folder, receiver: ClockedChannel(), now: second(3600))
+        let restarted = SessionMonitor(directory: desk.folder, receiver: FakeChannel(), now: second(3600))
         #expect(restarted.agentTime.closed == [id])
         #expect(AgentDesk.lines(restarted.agentTime) == ["ACM-412 20–620"])
         let proposed = try ProposedTime(
@@ -301,7 +285,7 @@ struct ProposalMonitorTests {
         desk.monitor.close(id)
         let fourteenDays = TimeInterval(AgentTimeLog.keepingDays * 24 * 60 * 60)
         let loaded = { (now: Date) in
-            SessionMonitor(directory: desk.folder, receiver: ClockedChannel(), defaults: MemoryDefaults(), now: now)
+            SessionMonitor(directory: desk.folder, receiver: FakeChannel(), defaults: MemoryDefaults(), now: now)
         }
 
         #expect(AgentDesk.lines(loaded(second(620 + fourteenDays - 1)).agentTime) == ["ACM-412 20–620"])
@@ -340,7 +324,7 @@ struct ProposalMonitorTests {
         defer { desk.remove() }
         let projects = try desk.synced.mainContext.fetch(FetchDescriptor<Project>())
         let sampleTime = SessionScenario.list.agentTime(projects: projects, now: Sample.start)
-        let channel = ClockedChannel()
+        let channel = FakeChannel()
         let sample = try SessionMonitor(sample: Sample.store(), receiver: channel)
         sample.start()
         #expect(sample.agentTime == AgentTimeLog())

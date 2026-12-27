@@ -12,6 +12,10 @@ struct StatusItemMenu: View {
     let needsYou: NeedsYou
     /// The command bar, or `nil` without a store, which leaves its item out.
     let commandBar: CommandBarController?
+    /// Commands from outside, which the menu names while they are on.
+    let outsideCommands: OutsideCommands
+    /// The Settings window's navigation, to open it where their switch is.
+    let settings: SettingsNavigation
     let openWindow: () -> Void
 
     var body: some View {
@@ -76,6 +80,10 @@ struct StatusItemMenu: View {
         }
         Button("Open the window", action: openWindow)
             .keyboardShortcut("o")
+        if outsideCommands.isOn {
+            // Another program of his can turn the switch on, so it is seen here as long as it is.
+            OpenSettingsButton(title: "Commands from outside are on", link: (.general, settings))
+        }
         OpenSettingsButton()
         Divider()
         Button("Quit \(Bundle.main.displayName)") {

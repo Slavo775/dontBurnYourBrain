@@ -35,8 +35,8 @@ final class SessionColumn {
     @ObservationIgnored var onFocusStart: (() -> Void)?
     /// Called after Focus brought a tab forward.
     @ObservationIgnored var onFocused: (() -> Void)?
-    /// Called after each hook event and each Focus, once the column has
-    /// followed it, shown or not: the sessions may have changed.
+    /// Called after each hook event, each Focus and the channel's closing, once
+    /// the column has followed it, shown or not: the sessions may have changed.
     @ObservationIgnored var onChange: (() -> Void)?
 
     /// How long a row whose tab is gone says so before it leaves.
@@ -109,6 +109,10 @@ final class SessionColumn {
         trackers = projects.flatMap { context in tracker.map { SessionTrackers(make: $0, context: context) } }
         self.fixedTime = fixedTime
         self.readHooks = readHooks
+        monitor?.onClose = { [weak self] in
+            self?.look()
+            self?.onChange?()
+        }
         monitor?.onEvent = { [weak self] event, isChange in
             // An event that changes no session comes with every tool of a working one, and nothing is read or
             // drawn again for it. The column's own timer follows what only time changes.

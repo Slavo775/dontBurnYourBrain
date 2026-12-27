@@ -125,10 +125,6 @@ struct SessionsSheetView: View {
             if result.wasReplaced {
                 Text("Another file stands at this path since the install, so another app may have written it.")
             }
-            if let backup = result.keptBackup {
-                Text("The backup from before the install is kept at \(displayPath(backup)).")
-                    .textSelection(.enabled)
-            }
         }
         HStack {
             Spacer()

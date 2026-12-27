@@ -23,6 +23,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     let calendars: CalendarConnection?
     /// The issue trackers, which the panel's meetings ask whether time goes by itself.
     private let trackers: TrackerConnections?
+    /// Commands from outside, which the right-click menu names while they are on.
+    private let outsideCommands: OutsideCommands
     private let navigation = PanelNavigation()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     /// What the item's image shows: the label and the number of waiting sessions.
@@ -49,15 +51,17 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         return panel
     }()
 
-    private lazy var menu = NSHostingMenu(
-        rootView: StatusItemMenu(countdown: countdown, needsYou: needsYou, commandBar: commandBar) { [weak self] in
-            self?.mainWindow.show()
-        },
-    )
+    private lazy var menu = NSHostingMenu(rootView: StatusItemMenu(
+        countdown: countdown, needsYou: needsYou, commandBar: commandBar, outsideCommands: outsideCommands,
+        settings: settings,
+    ) { [weak self] in
+        self?.mainWindow.show()
+    })
 
     init(
         countdown: Countdown, sessions: SessionColumn, mainWindow: MainWindowController, settings: SettingsNavigation,
         commandBar: CommandBarController?, calendars: CalendarConnection?, trackers: TrackerConnections?,
+        outsideCommands: OutsideCommands,
     ) {
         self.countdown = countdown
         self.sessions = sessions
@@ -67,6 +71,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         self.commandBar = commandBar
         self.calendars = calendars
         self.trackers = trackers
+        self.outsideCommands = outsideCommands
         super.init()
         navigation.onExpandedChange = { [weak self] in
             self?.updateSessions()

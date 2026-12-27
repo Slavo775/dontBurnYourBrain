@@ -58,7 +58,7 @@ struct AgentTimeWithoutIssueTests {
         let webShop = try desk.webShop()
         let folder = desk.folder.appending(path: "sample", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let channel = ClockedChannel()
+        let channel = FakeChannel()
         let sample = try SessionMonitor(sample: Sample.store(), receiver: channel, agentTimeFolder: folder)
         sample.project = { $0.id == Sample.acme ? webShop : nil }
         sample.keepsTimeWithoutIssue = { _ in true }

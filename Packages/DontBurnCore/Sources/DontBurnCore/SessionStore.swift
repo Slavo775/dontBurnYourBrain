@@ -339,6 +339,12 @@ public struct SessionStore: Codable, Equatable, Sendable {
         sessions.removeAll(where: isDropped)
     }
 
+    /// Whether sessions were ever saved in `directory`, which only a hook's events bring about.
+    public static func isSaved(in directory: URL) -> Bool {
+        let url = directory.appending(path: fileName, directoryHint: .notDirectory)
+        return FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+    }
+
     /// The sessions saved in ``fileName`` inside `directory`, or none when
     /// the file is missing, larger than ``maximumFileSize`` or cannot be decoded.
     ///

@@ -9,15 +9,19 @@ import SwiftUI
 /// closes as the app's last window to work in, ``FrontHandBackWatcher`` gives
 /// the front back.
 struct OpenSettingsButton: View {
-    /// The window's navigation, to open it on the Sessions tab, or `nil` to
-    /// open it as it was left.
-    var sessionsTab: SettingsNavigation?
+    /// What the button says.
+    var title: LocalizedStringKey = "Settings…"
+    /// The tab to open the window on, with the window's navigation, or `nil`
+    /// to open it as it was left.
+    var link: (tab: SettingsTab, navigation: SettingsNavigation)?
 
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Button(sessionsTab == nil ? "Settings…" : "Open Settings, Sessions") {
-            sessionsTab?.tab = .sessions
+        Button(title) {
+            if let link {
+                link.navigation.tab = link.tab
+            }
             let previous = FrontRequest.otherFrontApp
             openSettings()
             let window = Self.window
@@ -34,7 +38,7 @@ struct OpenSettingsButton: View {
             FrontRequest.shared.bringForward(window, from: previous)
         }
         // A link to one tab takes no key, so ⌘ and comma keep their one meaning.
-        .keyboardShortcut(sessionsTab == nil ? KeyboardShortcut(",") : nil)
+        .keyboardShortcut(link == nil ? KeyboardShortcut(",") : nil)
     }
 
     private static var window: NSWindow? {

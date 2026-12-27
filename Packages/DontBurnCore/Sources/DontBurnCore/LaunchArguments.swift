@@ -133,7 +133,7 @@ func wholeNumber(from raw: String, in range: ClosedRange<Int>) -> Int? {
     return value
 }
 
-/// Whether the Dev build opens the hook channel, which a launch with the
+/// Whether the Dev build may open the hook channel, which a launch with the
 /// sample data opens only to try commands from outside on it.
 ///
 /// A sample-data launch that held the Dev build's socket would take the
@@ -142,8 +142,9 @@ func wholeNumber(from raw: String, in range: ClosedRange<Int>) -> Int? {
 /// comes with `-DontBurnSampleData YES`. The value is input from outside the
 /// app, read as ``SampleData/isRequested(by:)`` reads it.
 public enum OutsideCommandsStandIn {
-    /// Whether the channel opens: always without the sample data, and with
-    /// it only when `raw`, the value of `-DontBurnOutsideCommands`, turns it on.
+    /// Whether the channel may open: without the sample data it does while a
+    /// hook or the switch for the commands needs it, and with it only when
+    /// `raw`, the value of `-DontBurnOutsideCommands`, turns it on.
     public static func opensChannel(sampleData: Bool, outsideCommands raw: String?) -> Bool {
         !sampleData || SampleData.isRequested(by: raw)
     }

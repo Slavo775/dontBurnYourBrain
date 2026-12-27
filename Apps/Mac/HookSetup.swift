@@ -17,6 +17,8 @@ final class HookSetup {
     /// The defaults key of the profile folders added by hand. The defaults
     /// belong to this Mac and are never synced.
     static let addedFoldersKey = "ClaudeProfileFolders"
+    /// The defaults key of what the last look found, see ``mayHaveHook``.
+    static let foundHookKey = "hook.found"
 
     /// Whether this is the Dev build.
     let isDev: Bool
@@ -35,21 +37,28 @@ final class HookSetup {
     /// ``HookInstaller/init(command:directory:allowedFolder:)`` takes it.
     private let allowedFolder: String?
     private let defaults: UserDefaults
+    /// Whether the last look, of this launch or an earlier one, found a hook in a profile.
+    private var foundHook: Bool
+    /// Called after each look at the profiles, when ``mayHaveHook`` may have changed.
+    @ObservationIgnored var onLook: (() -> Void)?
     /// Whether the profiles are a fixed sample, which ``refresh()`` keeps.
     private var isSample = false
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "hook")
 
+    /// With `hadSessions`, sessions were saved before, so until the first look a hook counts as found.
     init(
         isDev: Bool,
         home: String?,
         allowedFolder: String?,
         installer: Result<HookInstaller, HookInstallError>,
         defaults: UserDefaults,
+        hadSessions: Bool = false,
     ) {
         self.isDev = isDev
         self.home = home
         self.allowedFolder = allowedFolder
         self.defaults = defaults
+        foundHook = defaults.object(forKey: Self.foundHookKey) as? Bool ?? hadSessions
         switch installer {
         case let .success(installer):
             self.installer = installer
@@ -69,26 +78,27 @@ final class HookSetup {
             standIn: standIn,
             home: FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false),
         )
+        // The app's own folder, or none without a bundle identifier.
+        let directory = Bundle.main.bundleIdentifier.map {
+            StoreLocation.directory(bundleIdentifier: $0, applicationSupport: .applicationSupportDirectory)
+        }
         return HookSetup(
             isDev: isDev,
             home: reach.home,
             allowedFolder: reach.allowedFolder,
-            installer: makeInstaller(isDev: isDev, allowedFolder: reach.allowedFolder),
+            installer: makeInstaller(in: directory, isDev: isDev, allowedFolder: reach.allowedFolder),
             defaults: .standard,
+            hadSessions: directory.map(SessionStore.isSaved(in:)) == true,
         )
     }
 
-    private static func makeInstaller(isDev: Bool, allowedFolder: String?) -> Result<HookInstaller, HookInstallError> {
+    private static func makeInstaller(
+        in directory: URL?, isDev: Bool, allowedFolder: String?,
+    ) -> Result<HookInstaller, HookInstallError> {
         let tool = Bundle.main.bundleURL.appending(path: "Contents/Helpers/dontburn-hook").path(percentEncoded: false)
-        guard let bundleIdentifier = Bundle.main.bundleIdentifier,
-              FileManager.default.isExecutableFile(atPath: tool)
-        else { return .failure(.toolMissing) }
+        guard let directory, FileManager.default.isExecutableFile(atPath: tool) else { return .failure(.toolMissing) }
         do {
             let command = try HookCommand(toolPath: tool, target: isDev ? .dev : .release)
-            let directory = StoreLocation.directory(
-                bundleIdentifier: bundleIdentifier,
-                applicationSupport: .applicationSupportDirectory,
-            )
             return .success(HookInstaller(command: command, directory: directory, allowedFolder: allowedFolder))
         } catch {
             return .failure(error as? HookInstallError ?? .unsafeToolPath)
@@ -141,6 +151,18 @@ final class HookSetup {
             ?? FileManager.default.temporaryDirectory
     }
 
+    /// Whether a hook can be sending events, so the hook channel has to be
+    /// open. Reads no profile, so it can be asked at launch: an install is on
+    /// record, or the last look found a hook.
+    ///
+    /// A copy that cannot tell says yes: one without an installer, and a Dev
+    /// build while it offers ``scratchLines``, because the hook can be in a
+    /// scratch project it never looks into.
+    var mayHaveHook: Bool {
+        guard let installer, scratchLines == nil else { return true }
+        return installer.hasInstall || foundHook
+    }
+
     /// Looks for the profiles again, and reads each one's hook.
     func refresh() {
         guard !isSample else { return }
@@ -153,6 +175,9 @@ final class HookSetup {
         statuses = Dictionary(uniqueKeysWithValues: profiles.map { profile in
             (profile.id, profile.settingsFile.map(installer.status(ofSettingsFile:)) ?? .outOfReach)
         })
+        foundHook = statuses.values.contains(where: \.isFound)
+        defaults.set(foundHook, forKey: Self.foundHookKey)
+        onLook?()
     }
 
     /// Each profile's hook, read again.

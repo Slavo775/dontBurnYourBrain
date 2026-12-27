@@ -5,7 +5,9 @@ import Testing
 
 /// Card #139: the hook socket answers a request from the hook tool's `run`
 /// and `status` to the sender that bound a path, and each build's socket is
-/// its own. Real sockets for two made-up builds, in a temporary folder.
+/// its own. Card #259: only events that hold reach the main actor, and no
+/// more than so many in a second. Real sockets for two made-up builds, in a
+/// temporary folder.
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
 struct HookSocketRequestTests {
@@ -34,8 +36,8 @@ struct HookSocketRequestTests {
                 arrivals.yield("\(name) request \(request)")
                 return OutsideAnswer(text: "\(name) took it").message
             }
-            try socket.start { message, _ in
-                arrivals.yield("\(name) event \(String(bytes: message, encoding: .utf8) ?? "unreadable")")
+            try socket.start { event, _ in
+                arrivals.yield("\(name) event \(event.name) \(event.sessionID)")
             }
         }
     }
@@ -65,6 +67,11 @@ struct HookSocketRequestTests {
         #expect(sent == message.count)
     }
 
+    /// A `Stop` of the made-up session `id`, as the hook tool sends it.
+    private func stopEvent(of id: String) -> Data {
+        Data(#"{"hook_event_name":"Stop","session_id":"\#(id)"}"#.utf8)
+    }
+
     /// The answer waiting for `client`, or `nil` when none came.
     private func answer(for client: Int32) -> OutsideAnswer? {
         var buffer = [UInt8](repeating: 0, count: OutsideAnswer.maximumSize + 1)
@@ -88,28 +95,58 @@ struct HookSocketRequestTests {
         // The answer went out before the test went on.
         #expect(answer(for: client) == OutsideAnswer(text: "dev took it"))
         // A marker after it: had the request reached Release too, Release would have handed it on first.
-        send(Data("marker".utf8), from: unbound, to: releaseAddress)
-        #expect(await next.next() == "release event marker")
+        send(stopEvent(of: "marker"), from: unbound, to: releaseAddress)
+        #expect(await next.next() == "release event Stop marker")
 
         send(OutsideRequest.status.message, from: client, to: releaseAddress)
         #expect(await next.next() == "release request status")
         #expect(answer(for: client) == OutsideAnswer(text: "release took it"))
-        send(Data("marker".utf8), from: unbound, to: devAddress)
-        #expect(await next.next() == "dev event marker")
+        send(stopEvent(of: "marker"), from: unbound, to: devAddress)
+        #expect(await next.next() == "dev event Stop marker")
         // Each request was answered once.
         #expect(answer(for: client) == nil)
     }
 
-    @Test func `an event from a sender that bound no path goes to the sessions and gets no answer`() async {
+    @Test func `an event from a sender that bound no path goes to the sessions, and what is no event nowhere`() async {
         defer { close() }
         let unbound = socket(AF_UNIX, SOCK_DGRAM, 0)
         defer { Darwin.close(unbound) }
         var next = arrivals.stream.makeAsyncIterator()
 
-        // Even a request's shape is only an event without a path to answer.
+        // Even a request is only an event without a path to answer, and it is none that holds.
         send(OutsideRequest.status.message, from: unbound, to: devAddress)
-        #expect(await next.next() == #"dev event {"dontburn_request":"status"}"#)
         send(Data(#"{"hook_event_name":"Stop"}"#.utf8), from: unbound, to: devAddress)
-        #expect(await next.next() == #"dev event {"hook_event_name":"Stop"}"#)
+        send(Data("not json".utf8), from: unbound, to: devAddress)
+        send(stopEvent(of: "acme"), from: unbound, to: devAddress)
+        // Had one of the three before it been handed on, it would have come first.
+        #expect(await next.next() == "dev event Stop acme")
+    }
+
+    @Test func `a flood brings no more events than a second takes, and a later one still comes`() async throws {
+        defer { close() }
+        let unbound = socket(AF_UNIX, SOCK_DGRAM, 0)
+        defer { Darwin.close(unbound) }
+        let flood = stopEvent(of: "flood")
+        let sentAt = ContinuousClock.now
+
+        for _ in 0 ..< 5 * HookSocket.mostPerSecond {
+            // One the socket has no room for is lost, as the hook tool's would be.
+            _ = flood.withUnsafeBytes { bytes in
+                devAddress.withSocketAddress { sendto(unbound, bytes.baseAddress, bytes.count, MSG_DONTWAIT, $0, $1) }
+            }
+        }
+        // Past the second the last of them came in, however long the sending took.
+        try await Task.sleep(for: .milliseconds(1100))
+        send(stopEvent(of: "later"), from: unbound, to: devAddress)
+        var next = arrivals.stream.makeAsyncIterator()
+        var flooded = 0
+        while let arrival = await next.next(), arrival != "dev event Stop later" {
+            flooded += 1
+        }
+
+        // The seconds that began while they were sent and read, each with its own limit.
+        let seconds = Int((ContinuousClock.now - sentAt).components.seconds) + 1
+        #expect(flooded > 0)
+        #expect(flooded <= seconds * HookSocket.mostPerSecond)
     }
 }

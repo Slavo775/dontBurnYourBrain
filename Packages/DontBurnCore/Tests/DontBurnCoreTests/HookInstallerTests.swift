@@ -20,7 +20,6 @@ func `install then uninstall gives back the settings file byte for byte`(origina
         #expect(!result.removedNothing)
         #expect(result.differingKeys.isEmpty)
         #expect(!result.wasReplaced)
-        #expect(result.keptBackup == nil)
         #expect(desk.records.isEmpty)
         #expect(desk.installer.status(ofSettingsFile: file) == .notInstalled)
     }
@@ -97,8 +96,7 @@ func `install then uninstall gives back the settings file byte for byte`(origina
 
         #expect(try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? Int == 0o600)
         #expect(try desk.files(in: ".claude-acme") == ["settings.json"])
-        #expect(desk.records.count == 2)
-        #expect(desk.records.contains { $0.hasSuffix(".backup") })
+        #expect(desk.records.count == 1)
         #expect(desk.records.contains { $0.hasSuffix(".json") })
 
         _ = try desk.installer.uninstall(settingsFile: file)
@@ -182,22 +180,19 @@ func `the changed lines take the old text to the new one`(original: Data) throws
 
 // MARK: - Installing twice
 
-@Test func `installing twice changes nothing the second time, and the first backup is kept`() throws {
+@Test func `installing twice changes nothing the second time`() throws {
     try withTemporaryFolder { temporary in
         let desk = try HookDesk(temporary)
         let file = try desk.profile(".claude-acme", settings: SettingsSample.otherHook)
         let plan = try desk.install(file)
         let installed = try desk.read(file)
         let records = desk.records
-        let backupName = try #require(records.first { $0.hasSuffix(".backup") })
-        let backup = try desk.read(temporary.path("support/HookInstalls/\(backupName)"))
 
         #expect(throws: HookInstallError.alreadyInstalled) { try desk.installer.plan(forSettingsFile: file) }
         #expect(throws: HookInstallError.alreadyInstalled) { try desk.installer.install(plan) }
 
         #expect(try desk.read(file) == installed)
         #expect(desk.records == records)
-        #expect(backup == SettingsSample.otherHook)
         #expect(try desk.installer.uninstall(settingsFile: file).isIdentical)
         #expect(try desk.read(file) == SettingsSample.otherHook)
     }

@@ -8,18 +8,28 @@ import Testing
 
 /// A hook channel that opens nothing: the test hands the monitor each message.
 final class FakeChannel: HookMessageReceiving {
-    private var receive: (@MainActor (Data, Date) -> Void)?
+    private var receive: (@MainActor (HookEvent, Date) -> Void)?
+    /// Whether the monitor holds it open.
+    private(set) var isOpen = false
+    /// How often it was opened.
+    private(set) var openings = 0
 
-    func start(receiving receive: @escaping @MainActor (Data, Date) -> Void) throws {
+    func start(receiving receive: @escaping @MainActor (HookEvent, Date) -> Void) throws {
         self.receive = receive
+        isOpen = true
+        openings += 1
     }
 
-    func stop() {}
+    func stop() {
+        isOpen = false
+    }
 
-    /// Hands `message` to the monitor, as the hook tool's message arrives.
+    /// Hands `message` to the monitor at `time`, as the hook tool's message
+    /// arrives: one the app refuses gets no further than the channel.
     @MainActor
-    func send(_ message: Data) {
-        receive?(message, Sample.start)
+    func send(_ message: Data, at time: Date = Sample.start) {
+        guard let event = try? HookEvent.decode(message) else { return }
+        receive?(event, time)
     }
 }
 

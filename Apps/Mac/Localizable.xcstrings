@@ -903,6 +903,9 @@
     "A break is already running." : {
 
     },
+    "A command from outside the app did this, the first since the app started. The switch for these commands is in Settings, General." : {
+
+    },
     "A command from outside the app did this." : {
 
     },
@@ -1433,6 +1436,9 @@
 
     },
     "Commands from outside" : {
+
+    },
+    "Commands from outside are on" : {
 
     },
     "Comment" : {
@@ -2341,6 +2347,9 @@
 
     },
     "On this Mac. It has no address and no sign-in." : {
+
+    },
+    "One asked what the timer shows, the first since the app started. The switch for these commands is in Settings, General." : {
 
     },
     "One issue" : {
@@ -3262,9 +3271,6 @@
 
     },
     "The app's path can't go into a hook command safely. Move the app to another folder." : {
-
-    },
-    "The backup from before the install is kept at %@." : {
 
     },
     "The block ends soon." : {

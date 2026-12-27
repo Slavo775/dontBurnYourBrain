@@ -81,10 +81,12 @@ struct DontBurnApp: App {
         let commandBar = Self.commandBar(
             countdown: countdown, trackers: trackers, container: container, sampleData: sampleData,
         )
+        // Once the column follows the sessions, so it hears of the first event too.
+        sessions?.listen(whileNeededBy: hookSetup, or: outsideCommands)
         _sessionSwitcher = State(initialValue: Self.switcher(sessionColumn, after: commandBar, sampleData: sampleData))
         _statusItem = State(initialValue: StatusItemController(
             countdown: countdown, sessions: sessionColumn, mainWindow: mainWindow, settings: settings,
-            commandBar: commandBar, calendars: calendars, trackers: trackers,
+            commandBar: commandBar, calendars: calendars, trackers: trackers, outsideCommands: outsideCommands,
         ))
         _sessions = State(initialValue: sessions)
         _hookSetup = State(initialValue: hookSetup)

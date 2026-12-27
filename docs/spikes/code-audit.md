@@ -17,9 +17,9 @@ Severity, then the fix card. 6 security findings, 9 performance findings and 16 
 | S1 | HIGH | The hardened runtime is off, so code loaded into the app reads the tracker tokens with no prompt. **Fixed by #254** | #254 |
 | S2 | HIGH | A tracker account's address comes from the database and is not tied to its token. **Fixed by #255** | #255 |
 | S3 | MEDIUM | The Keychain items trust an ad-hoc signature that changes with every build | #263 |
-| S4 | LOW | "Commands from outside" is a defaults key any program running as the user can turn on | #259 |
-| S5 | LOW | The hook channel is always open, with no rate limit, and queues every datagram on the main thread | #259 |
-| S6 | LOW | A hook install keeps a full copy of the profile's settings file until uninstall | #259 |
+| S4 | LOW | "Commands from outside" is a defaults key any program running as the user can turn on. **Fixed by #259** | #259 |
+| S5 | LOW | The hook channel is always open, with no rate limit, and queues every datagram on the main thread. **Fixed by #259** | #259 |
+| S6 | LOW | A hook install keeps a full copy of the profile's settings file until uninstall. **Fixed by #259** | #259 |
 | P1 | HIGH | Today, Time review and History redraw every second, and keep doing so after the window closes | #253 |
 | P2 | MEDIUM | Every key typed in a Time review comment saves, and every save re-reads the window's sidebar | #256 |
 | P3 | MEDIUM | Each issue picker reads every entry its project ever had | #257 |
@@ -143,6 +143,7 @@ An earlier 40-minute idle run, with the screen locked before its first cycle, sh
 - **What it means:** the door starts, pauses and ends blocks and answers `status`. It touches no secret, sends nothing to a tracker and removes no data. But the switch that makes a command "the owner's own click" can be flipped outside Settings. The change applies from the next launch.
 - **When the part is not set up:** the switch is off by default, and while it is off every request is refused. With the hook tool not installed, a program can still reach the socket directly.
 - **Fix, card #259:** keep the switch in the app's Keychain item once S1 and S3 are fixed, or show "Commands from outside are on" in a notification at the first command of each launch.
+- **Fixed by card #259,** in the second way. The switch stays a defaults key, so a program can still turn it on, but not unseen: the right-click menu says "Commands from outside are on" while they are, and the first request after a launch says so in its notification, when notifications are allowed. The Keychain was left for the day a team signs the app: with an ad-hoc signature it brings up the password prompt of S3 after each update, and a program from outside would decide when.
 
 ### S5. LOW: the hook channel is always open, has no rate limit, and queues every datagram on the main thread
 
@@ -151,6 +152,7 @@ An earlier 40-minute idle run, with the screen locked before its first cycle, sh
 - **What it means:** a program running as the user can slow the app and grow its memory without limit. It reads nothing this way. The socket is mode 0600 inside a folder only the user can enter, so other users cannot send.
 - **When the part is not set up:** without the hook no real events come, but the socket is still open at every launch with real data.
 - **Fix, card #259:** decode on the socket's queue, drop messages above a fixed rate and log the count, and open the channel only while a hook is installed or "Commands from outside" is on.
+- **Fixed by card #259,** as said, with 200 messages a second for events and requests together. Two limits stay. A profile's hook added by hand, which no record tells of, is only found when the app next looks at the profiles, in Settings, Sessions or in the wide panel with no session. And a Dev build without a stand-in home always listens, because its hook can be in a scratch project it never looks into.
 
 ### S6. LOW: a hook install keeps a full copy of the profile's settings file
 
@@ -159,6 +161,7 @@ An earlier 40-minute idle run, with the screen locked before its first cycle, sh
 - **What it means:** a token the user removes or rotates in `settings.json` stays on disk, and in Time Machine, until the hook is uninstalled, and for good if the file differs. This goes against "Secrets … never in … a file" in `rules/safety-and-privacy.md`. The exposure equals the original file's: same user, same mode.
 - **When the part is not set up:** with no hook installed there is no copy. Dev writes only inside a stand-in home.
 - **Fix, card #259:** keep a SHA-256 of the original bytes for the "identical" check and the original `hooks` value only, and migrate existing copies at the next install or uninstall.
+- **Fixed by card #259,** as said, with a SHA-256 of each top-level value too, so an uninstall can still name the keys that differ. A digest of a short value can be guessed by trying values, which a token is too long for. A copy an earlier version kept stays until the next install or uninstall in any profile.
 
 ### Checked and found sound
 

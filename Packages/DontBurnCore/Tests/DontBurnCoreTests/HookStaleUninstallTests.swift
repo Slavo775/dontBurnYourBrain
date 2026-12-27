@@ -19,14 +19,13 @@ func `uninstalling a stale install gives back the file from before the install`(
         #expect(result.isIdentical)
         #expect(!result.removedNothing)
         #expect(!result.wasReplaced)
-        #expect(result.keptBackup == nil)
         #expect(desk.records.isEmpty)
         #expect(moved.status(ofSettingsFile: file) == .notInstalled)
         #expect(desk.installer.status(ofSettingsFile: file) == .notInstalled)
     }
 }
 
-@Test func `uninstalling a stale install pointed at this copy by hand leaves the file and keeps the backup`() throws {
+@Test func `uninstalling a stale install pointed at this copy by hand leaves the file as it is`() throws {
     try withTemporaryFolder { temporary in
         let desk = try HookDesk(temporary)
         let file = try desk.profile(".claude-acme", settings: SettingsSample.otherHook)
@@ -49,9 +48,7 @@ func `uninstalling a stale install gives back the file from before the install`(
         #expect(!result.isIdentical)
         #expect(result.differingKeys == ["hooks"])
         #expect(!result.wasReplaced)
-        #expect(result.keptBackup != nil)
-        #expect(desk.records.count == 1)
-        #expect(desk.records.allSatisfy { $0.hasSuffix(".backup") })
+        #expect(desk.records.isEmpty)
         #expect(moved.status(ofSettingsFile: file) == .foundWithoutRecord)
         #expect(desk.installer.status(ofSettingsFile: file) == .foundWithoutRecord)
     }

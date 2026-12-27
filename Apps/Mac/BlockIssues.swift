@@ -3,7 +3,7 @@ import Foundation
 import SwiftUI
 
 // A block's issue: where the panel's picker gets its issues and trackers, how
-// the countdown starts and changes it, and how the panel shows it.
+// the countdown changes it, and how the panel shows it.
 
 extension SessionColumn {
     /// An issue picker for a block naming `project`, titled `title`, on
@@ -50,22 +50,6 @@ extension SessionColumn {
 }
 
 extension Countdown {
-    /// Starts a block for `workspace` now, of `minutes`, following the preset with `presetID`,
-    /// or no rhythm for `nil`, naming `project` and `issue`, or none for `nil`, with `note`,
-    /// which each of its work entries takes. Otherwise as ``start(_:)``.
-    func start(
-        _ workspace: Workspace, minutes: Int, presetID: FocusPreset.ID?, project: Project? = nil, issue: Issue? = nil,
-        note: String = "",
-    ) {
-        guard let context else { return }
-        startBlock { engine, now in
-            let rhythm = try PresetRoster(context: context).rhythm(ofPreset: presetID)
-            try engine.start(
-                workspace, minutes: minutes, project: project, issue: issue, rhythm: rhythm, note: note, at: now,
-            )
-        }
-    }
-
     /// Names `issue` for the running block now, or takes its issue off with
     /// `nil`, as ``TimerEngine/changeIssue(to:at:)`` says. A question about
     /// time away keeps waiting, as after an edit in the window.
