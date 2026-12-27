@@ -18,6 +18,7 @@ final class MainWindowController {
     private let trackers: TrackerConnections?
     private let countdown: Countdown
     private let sessions: SessionMonitor?
+    private let tools: OtherTools
     private let storeProblem: StoreProblem
     private let opening = WindowOpening()
     private var occlusion: (any NSObjectProtocol)?
@@ -39,7 +40,8 @@ final class MainWindowController {
                 trackers: trackers, calendars: countdown.calendars, countdown: countdown,
                 sessions: sessions, opening: opening,
             )
-            .environment(\.storeProblem, storeProblem),
+            .environment(\.storeProblem, storeProblem)
+            .environment(tools),
         )
         window.setContentSize(NSSize(width: 860, height: 560))
         // The 210 pt sidebar and a page's 391. The saved frame below is restored within this minimum, before
@@ -66,9 +68,10 @@ final class MainWindowController {
     /// meetings of the countdown's calendars, and marks time off worked anyway
     /// through it. Proposed lists what the sessions of `agents` worked on, and
     /// the meetings that are over and not added, which `agents` keeps dismissed.
+    /// The sidebar offers `tools`.
     init(
         container: ModelContainer?, fixedTime: Date?, trackers: TrackerConnections?, countdown: Countdown,
-        agents: SessionMonitor?, storeProblem: StoreProblem,
+        agents: SessionMonitor?, tools: OtherTools, storeProblem: StoreProblem,
     ) {
         self.container = container
         self.storeProblem = storeProblem
@@ -76,6 +79,7 @@ final class MainWindowController {
         self.trackers = trackers
         self.countdown = countdown
         sessions = agents
+        self.tools = tools
     }
 
     /// Opens the window, or brings it forward, in front of the active app and
@@ -85,6 +89,7 @@ final class MainWindowController {
         if onToday {
             opening.todayCount += 1
         }
+        tools.look()
         FrontRequest.shared.bringForward(window)
     }
 }
@@ -153,7 +158,8 @@ private struct ReviewOpening: Hashable {
 /// sessions' log, which keeps a dismissed meeting, it has no group. A day's
 /// review line and its entries' "Log to KEY…" open Time review on that
 /// day, whole or narrowed to one row, with "Back to" the day, see
-/// ``DayReview``.
+/// ``DayReview``. Under the pages, the owner's other tools that are on this
+/// Mac, see ``OtherToolRows``.
 struct MainWindowView: View {
     let container: ModelContainer?
     let fixedTime: Date?
@@ -182,6 +188,8 @@ struct MainWindowView: View {
     @State private var savedAt = Date.now
     /// The days whose meetings Proposed offers, see ``ProposedMeetingDays``.
     @State private var meetingDays: [MeetingDay] = []
+    /// The owner's other tools, which the sidebar opens, or `nil` for none.
+    @Environment(OtherTools.self) private var tools: OtherTools?
 
     var body: some View {
         // Drawn again as each meeting ends, so it waits in Proposed without a save first. A fixed time never moves.
@@ -265,6 +273,9 @@ struct MainWindowView: View {
                     Image(systemName: "sparkles")
                 }
                 .tag(WindowPage.proposed)
+            }
+            if let tools, !tools.here.isEmpty {
+                OtherToolRows(tools: tools)
             }
         }
         .safeAreaInset(edge: .bottom) {

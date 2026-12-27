@@ -85,6 +85,8 @@ public struct SessionList: Equatable, Sendable {
         public let openAddress: URL?
         /// The issues the session worked on before, newest first.
         public let earlierIssues: [SessionIssue]
+        /// The working folder the session started in, or empty when no event named one.
+        public let folder: String
 
         /// ``idleMinutes`` in the largest unit that fits.
         public var idleTime: IdleTime? {
@@ -285,6 +287,7 @@ public struct SessionList: Equatable, Sendable {
                 issue: session.issues?.current,
                 openAddress: session.issues?.current?.issue(in: project).openAddress,
                 earlierIssues: session.issues?.earlier ?? [],
+                folder: session.folder,
             )
         }
 

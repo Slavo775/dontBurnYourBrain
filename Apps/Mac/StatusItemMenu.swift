@@ -5,7 +5,7 @@ import SwiftUI
 /// The right-click menu: the timer's actions while a block or a break runs,
 /// or "Take a break" while nothing runs, then the first three workspaces to
 /// start and "Day off", then Focus for a waiting session, the command bar,
-/// the window, Settings and Quit. A start for a workspace that is off is a
+/// the window, Settings, the owner's other tools and Quit. A start for a workspace that is off is a
 /// submenu that says how, with "Start anyway", so it asks once.
 struct StatusItemMenu: View {
     let countdown: Countdown
@@ -16,6 +16,8 @@ struct StatusItemMenu: View {
     let outsideCommands: OutsideCommands
     /// The Settings window's navigation, to open it where their switch is.
     let settings: SettingsNavigation
+    /// The owner's other tools, of which only those on this Mac show.
+    let tools: OtherTools
     let openWindow: () -> Void
 
     var body: some View {
@@ -85,6 +87,10 @@ struct StatusItemMenu: View {
             OpenSettingsButton(title: "Commands from outside are on", link: (.general, settings))
         }
         OpenSettingsButton()
+        if !tools.here.isEmpty {
+            Divider()
+            OtherToolButtons(tools: tools)
+        }
         Divider()
         Button("Quit \(Bundle.main.displayName)") {
             // AppKit refuses to quit while a sheet is open, such as a block's or an entry's form.

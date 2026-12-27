@@ -63,18 +63,24 @@ build() {
         -derivedDataPath DerivedData "${local_signing[@]}" build 2>&1 | xcbeautify --quiet
 }
 
-# The built Dev app must carry its variant and this commit. BuildInfo reads a
-# missing variant as Release, so nothing else would fail when the keys are lost.
+# The built Dev app must carry its variant, this commit and its own address.
+# BuildInfo reads a missing variant as Release, so nothing else would fail when
+# the keys are lost. With Release's scheme, Dev would answer for the daily copy.
 variant() {
-    local plist=DerivedData/Build/Products/Debug/DontBurn.app/Contents/Info.plist found commit
+    local plist=DerivedData/Build/Products/Debug/DontBurn.app/Contents/Info.plist found commit scheme
     found=$(plutil -extract DontBurnVariant raw -o - "$plist" 2>/dev/null)
     commit=$(plutil -extract DontBurnCommit raw -o - "$plist" 2>/dev/null)
+    scheme=$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw -o - "$plist" 2>/dev/null)
     if [ "$found" != Dev ]; then
         echo "The Dev build's Info.plist has DontBurnVariant '${found:-none}', not Dev."
         return 1
     fi
     if [ "$commit" != "$(git rev-parse --short HEAD)" ]; then
         echo "The Dev build's Info.plist has DontBurnCommit '${commit:-none}', not $(git rev-parse --short HEAD)."
+        return 1
+    fi
+    if [ "$scheme" != dontburn-dev ]; then
+        echo "The Dev build's Info.plist has the address scheme '${scheme:-none}', not dontburn-dev."
         return 1
     fi
 }
