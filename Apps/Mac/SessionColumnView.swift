@@ -126,6 +126,8 @@ private struct SessionGroupView: View {
     let isFirst: Bool
     let sessions: SessionColumn
 
+    @Environment(OtherTools.self) private var tools: OtherTools?
+
     var body: some View {
         Text(section.group.title)
             .font(.system(size: 12, weight: .semibold))
@@ -139,7 +141,7 @@ private struct SessionGroupView: View {
                 isFocusRunning: sessions.focusing != nil, focus: { sessions.focus(row.id) },
                 chooseIssue: { sessions.openPicker(for: row.id) },
                 openIssue: { sessions.openIssueAddress(of: row.id) },
-                takeIssueOff: { sessions.takeIssueOff(of: row.id) },
+                takeIssueOff: { sessions.takeIssueOff(of: row.id) }, tools: tools,
             )
             .overlay(alignment: .top) {
                 if row != section.rows.first {
@@ -167,8 +169,12 @@ extension SessionGroup {
 /// the time since its last event, and the ⌘1 to ⌘9 that focuses it. A click
 /// on the name or the lines under it opens the issue picker.
 ///
+/// A right-click opens the session in the owner's other tools, see
+/// ``OpenSessionButtons``, and does nothing while there is none.
+///
 /// VoiceOver reads the row as one element, its issue too. Focus, choosing an
-/// issue, opening the issue in the browser and taking it off are its actions.
+/// issue, opening the issue in the browser, taking it off and the right-click
+/// menu's items are its actions.
 private struct SessionRow: View {
     let row: SessionList.Row
     /// The n of the row's ⌘n, or `nil` past the ninth row.
@@ -184,6 +190,8 @@ private struct SessionRow: View {
     let openIssue: () -> Void
     /// Takes the row's issue off.
     let takeIssueOff: () -> Void
+    /// The owner's other tools, or `nil` for none.
+    let tools: OtherTools?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -232,6 +240,7 @@ private struct SessionRow: View {
         }
         .padding(.vertical, 6)
         .frame(minHeight: 52)
+        .modifier(OpenSessionMenu(row: row, tools: tools))
         .accessibilityElement(children: .combine)
         .accessibilityActions {
             // Offered only while the button works, since the column ignores a
@@ -245,6 +254,9 @@ private struct SessionRow: View {
                     Button(action: openIssue) { OpenIssueText(name: issue.key, address: address) }
                 }
                 Button("Take \(issue.key) off", action: takeIssueOff)
+            }
+            if let tools {
+                OpenSessionButtons(row: row, tools: tools)
             }
         }
     }

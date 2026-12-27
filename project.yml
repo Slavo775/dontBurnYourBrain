@@ -57,7 +57,10 @@ targets:
     settings:
       base:
         PRODUCT_NAME: DontBurn
+        # The file adds what no build setting can: the scheme of the app's own
+        # address, APP_ADDRESS_SCHEME below. Xcode generates the rest.
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Apps/Mac/Info.plist
         # Menu bar only, no Dock icon.
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_CFBundleDisplayName: $(APP_DISPLAY_NAME)
@@ -96,6 +99,9 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: $(DONTBURN_DEV_BUNDLE_IDENTIFIER)
           APP_DISPLAY_NAME: "Don't Burn Your Brain Dev"
           APP_VARIANT: Dev
+          # The end of the bundle identifier, as AppAddress reads it, so
+          # dontburn-dev://open never reaches the daily copy.
+          APP_ADDRESS_SCHEME: dontburn-dev
           # A tinted placeholder, so Dev is never taken for the daily copy.
           ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon-Dev
           # Under the hardened runtime, library validation rejects the ad-hoc
@@ -105,6 +111,7 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: $(DONTBURN_RELEASE_BUNDLE_IDENTIFIER)
           APP_DISPLAY_NAME: "Don't Burn Your Brain"
           APP_VARIANT: Release
+          APP_ADDRESS_SCHEME: dontburn
     postBuildScripts:
       # The variant comes from APP_VARIANT. Dev also carries the short commit
       # hash, read at build time; without git it carries none.
@@ -165,6 +172,7 @@ targets:
       - Apps/Mac/SessionProjects.swift
       - Apps/Mac/HookSetup.swift
       - Apps/Mac/OutsideCommands.swift
+      - Apps/Mac/OtherTools.swift
       - Apps/Mac/SaveWatch.swift
       - Apps/Mac/HookSocket.swift
       - Apps/Mac/TerminalFocus.swift

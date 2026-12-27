@@ -2364,6 +2364,9 @@
     "Open" : {
 
     },
+    "Open %@" : {
+
+    },
     "Open %@ in Tasks" : {
 
     },
@@ -2386,6 +2389,12 @@
 
     },
     "Open the command bar with a shortcut" : {
+
+    },
+    "Open the project in %@" : {
+
+    },
+    "Open the session in %@" : {
 
     },
     "Open the window" : {
@@ -2413,6 +2422,9 @@
 
     },
     "Other task…" : {
+
+    },
+    "Other tools" : {
 
     },
     "Out of office all day" : {

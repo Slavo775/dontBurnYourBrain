@@ -25,6 +25,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     private let trackers: TrackerConnections?
     /// Commands from outside, which the right-click menu names while they are on.
     private let outsideCommands: OutsideCommands
+    /// The owner's other tools, which the menu and the sessions' rows open.
+    private let tools: OtherTools
     private let navigation = PanelNavigation()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     /// What the item's image shows: the label and the number of waiting sessions.
@@ -38,7 +40,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         let panel = KeyPanel.floating()
         panel.contentView = NSHostingView(rootView: PanelView(
             countdown: countdown, sessions: sessions, needsYou: needsYou, navigation: navigation, settings: settings,
-            calendars: calendars, trackers: trackers, openWindow: { [weak self] in self?.openWindow() },
+            calendars: calendars, trackers: trackers, tools: tools, openWindow: { [weak self] in self?.openWindow() },
             openToday: { [weak self] in self?.openWindow(onToday: true) },
         ))
         panel.delegate = self
@@ -53,7 +55,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
 
     private lazy var menu = NSHostingMenu(rootView: StatusItemMenu(
         countdown: countdown, needsYou: needsYou, commandBar: commandBar, outsideCommands: outsideCommands,
-        settings: settings,
+        settings: settings, tools: tools,
     ) { [weak self] in
         self?.mainWindow.show()
     })
@@ -61,7 +63,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
     init(
         countdown: Countdown, sessions: SessionColumn, mainWindow: MainWindowController, settings: SettingsNavigation,
         commandBar: CommandBarController?, calendars: CalendarConnection?, trackers: TrackerConnections?,
-        outsideCommands: OutsideCommands,
+        outsideCommands: OutsideCommands, tools: OtherTools,
     ) {
         self.countdown = countdown
         self.sessions = sessions
@@ -72,6 +74,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         self.calendars = calendars
         self.trackers = trackers
         self.outsideCommands = outsideCommands
+        self.tools = tools
         super.init()
         navigation.onExpandedChange = { [weak self] in
             self?.updateSessions()
@@ -92,8 +95,9 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         // At once, not on the item's next tick.
         needsYou.onCountChange = { [weak self] in self?.show() }
         countdown.onTick = { [weak self] in self?.needsYou.lookWhileWaiting() }
-        // The browser is in front now, and the panel would cover it.
+        // The browser is in front now, or another tool, and the panel would cover it.
         sessions.onOpenedAddress = { [weak self] in self?.closePanel() }
+        tools.onOpen = { [weak self] in self?.closePanel() }
     }
 
     @objc private func clicked() {
@@ -129,6 +133,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         // Settle first, so the menu offers what fits the timer and the sessions now.
         countdown.reschedule()
         needsYou.look()
+        tools.look()
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         // A menu left on the item would open on every left click too.
@@ -141,6 +146,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         countdown.isPanelOpen = true
         // The strip names the projects as Settings has them now.
         needsYou.look(lookingUp: true)
+        tools.look()
         updateSessions()
         fitPanel()
         placePanel()

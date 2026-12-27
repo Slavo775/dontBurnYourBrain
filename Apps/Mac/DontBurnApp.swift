@@ -42,6 +42,9 @@ struct DontBurnApp: App {
     @State private var timeWriting: TimeWriting?
     /// Commands from outside, whose switch Settings shows. Kept for the life of the app.
     @State private var outsideCommands: OutsideCommands
+    /// What shows the main window when another program opens the app's own
+    /// address, or `nil` without a bundle identifier. Kept for the life of the app.
+    @State private var addressListener: AppAddressListener?
     /// The working day's hours, the countdown's, which Today and Settings share.
     @State private var workingHours: WorkingHoursSetting
     /// The setting "Start planned blocks", the countdown's, which Settings shows.
@@ -76,10 +79,14 @@ struct DontBurnApp: App {
         _timeWriting = State(initialValue: Self.timeWriting(container: container, trackers: trackers))
         let (sessions, outsideCommands) = Self.startSessions(sample: sample, now: now, countdown: countdown)
         _outsideCommands = State(initialValue: outsideCommands)
+        let tools = OtherTools(
+            notInstalled: Self.launchArgument("DontBurnNotInstalled").map(OtherTool.notInstalled(from:)) ?? [],
+        )
         let mainWindow = MainWindowController(
             container: container, fixedTime: Self.fixedTime, trackers: trackers, countdown: countdown, agents: sessions,
-            storeProblem: storeProblem ?? .unreadable,
+            tools: tools, storeProblem: storeProblem ?? .unreadable,
         )
+        _addressListener = State(initialValue: AppAddressListener { mainWindow.show() })
         let hookSetup = HookSetup.current(standIn: Self.launchArgument("DontBurnStandInHome"))
         let settings = SettingsNavigation()
         // The sample sessions' tabs are made up, so with them no Apple event is ever sent.
@@ -97,6 +104,7 @@ struct DontBurnApp: App {
         _statusItem = State(initialValue: StatusItemController(
             countdown: countdown, sessions: sessionColumn, mainWindow: mainWindow, settings: settings,
             commandBar: commandBar, calendars: calendars, trackers: trackers, outsideCommands: outsideCommands,
+            tools: tools,
         ))
         _sessions = State(initialValue: sessions)
         _hookSetup = State(initialValue: hookSetup)

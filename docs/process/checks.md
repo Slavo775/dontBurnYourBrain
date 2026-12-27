@@ -44,7 +44,7 @@ The coverage has two numbers. `core` is the share of lines in the package's sour
 
 ### The variant and commit
 
-The step reads `DontBurnVariant` and `DontBurnCommit` from the Info.plist of the Dev app the check just built, and writes nothing. It fails with one line, such as `The Dev build's Info.plist has DontBurnVariant 'none', not Dev.`, when the variant is not `Dev` or the commit is not the short hash of the checked-out commit. Without it, a build that lost the keys would pass, because the app reads a missing variant as Release. How the keys get there is in [releases.md](releases.md#how-the-build-knows-its-variant).
+The step reads `DontBurnVariant`, `DontBurnCommit` and the scheme of the app's own address from the Info.plist of the Dev app the check just built, and writes nothing. It fails with one line, such as `The Dev build's Info.plist has DontBurnVariant 'none', not Dev.`, when the variant is not `Dev`, the commit is not the short hash of the checked-out commit, or the scheme is not `dontburn-dev`. Without it, a build that lost the keys would pass, because the app reads a missing variant as Release. With Release's scheme, the Dev build could answer an address that is meant for the daily copy. How the keys get there is in [releases.md](releases.md#how-the-build-knows-its-variant).
 
 ### The signature
 

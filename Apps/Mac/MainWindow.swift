@@ -18,6 +18,7 @@ final class MainWindowController {
     private let trackers: TrackerConnections?
     private let countdown: Countdown
     private let sessions: SessionMonitor?
+    private let tools: OtherTools
     private let storeProblem: StoreProblem
     private let opening = WindowOpening()
     private var occlusion: (any NSObjectProtocol)?
@@ -37,7 +38,7 @@ final class MainWindowController {
             rootView: MainWindowView(
                 container: container, fixedTime: fixedTime, onChange: { [countdown] in countdown.reschedule() },
                 trackers: trackers, calendars: countdown.calendars, countdown: countdown,
-                sessions: sessions, opening: opening, storeProblem: storeProblem,
+                sessions: sessions, opening: opening, storeProblem: storeProblem, tools: tools,
             ),
         )
         window.setContentSize(NSSize(width: 860, height: 560))
@@ -65,9 +66,10 @@ final class MainWindowController {
     /// meetings of the countdown's calendars, and marks time off worked anyway
     /// through it. Proposed lists what the sessions of `agents` worked on, and
     /// the meetings that are over and not added, which `agents` keeps dismissed.
+    /// The sidebar offers `tools`.
     init(
         container: ModelContainer?, fixedTime: Date?, trackers: TrackerConnections?, countdown: Countdown,
-        agents: SessionMonitor?, storeProblem: StoreProblem,
+        agents: SessionMonitor?, tools: OtherTools, storeProblem: StoreProblem,
     ) {
         self.container = container
         self.storeProblem = storeProblem
@@ -75,6 +77,7 @@ final class MainWindowController {
         self.trackers = trackers
         self.countdown = countdown
         sessions = agents
+        self.tools = tools
     }
 
     /// Opens the window, or brings it forward, in front of the active app and
@@ -84,6 +87,7 @@ final class MainWindowController {
         if onToday {
             opening.todayCount += 1
         }
+        tools.look()
         FrontRequest.shared.bringForward(window)
     }
 }
@@ -152,7 +156,8 @@ private struct ReviewOpening: Hashable {
 /// sessions' log, which keeps a dismissed meeting, it has no group. A day's
 /// review line and its entries' "Log to KEY…" open Time review on that
 /// day, whole or narrowed to one row, with "Back to" the day, see
-/// ``DayReview``.
+/// ``DayReview``. Under the pages, the owner's other tools that are on this
+/// Mac, see ``OtherToolRows``.
 struct MainWindowView: View {
     let container: ModelContainer?
     let fixedTime: Date?
@@ -169,6 +174,8 @@ struct MainWindowView: View {
     var opening: WindowOpening?
     /// What the window says while there is no `container`.
     var storeProblem = StoreProblem.unreadable
+    /// The owner's other tools, which the sidebar opens, or `nil` for none.
+    var tools: OtherTools?
 
     @State private var page: WindowPage? = .today
     /// The day a bar in History opened Today on, or `nil` for today. A choice
@@ -267,6 +274,9 @@ struct MainWindowView: View {
                     Image(systemName: "sparkles")
                 }
                 .tag(WindowPage.proposed)
+            }
+            if let tools, !tools.here.isEmpty {
+                OtherToolRows(tools: tools)
             }
         }
         .safeAreaInset(edge: .bottom) {

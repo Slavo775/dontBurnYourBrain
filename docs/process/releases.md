@@ -56,7 +56,7 @@ So that Dev and Release never answer each other's messages:
 
 - the data folder (already in `StoreLocation`)
 - the channel the hook tool talks to: `Hook.socket` in the data folder, such as `~/Library/Application Support/io.github.slavo775.dontburn.dev/Hook.socket` for Dev
-- the URL scheme: `dontburn://` for Release, `dontburn-dev://` for Dev
+- the URL scheme: `dontburn://` for Release, `dontburn-dev://` for Dev, since card #282. It is `APP_ADDRESS_SCHEME` in `project.yml`, and `AppAddress` in `DontBurnCore` reads it from the bundle identifier
 - Keychain service names, defaults suites and the logging subsystem
 - notification names and anything registered with launchd, such as the login item, which `SMAppService.mainApp` registers for the app itself, by its bundle identifier
 
