@@ -41,12 +41,12 @@ final class CommandBarController: NSObject, NSWindowDelegate {
         return panel
     }()
 
-    /// A bar over `countdown`, opened by `shortcut`, which it registers now
-    /// when it is on.
-    init(countdown: Countdown, shortcut: ShortcutSetting) {
+    /// A bar over `countdown`, with the open tasks of `trackers`, opened by
+    /// `shortcut`, which it registers now when it is on.
+    init(countdown: Countdown, trackers: TrackerConnections?, shortcut: ShortcutSetting) {
         self.countdown = countdown
         self.shortcut = shortcut
-        model = CommandBarModel(countdown: countdown)
+        model = CommandBarModel(countdown: countdown, trackers: trackers)
         super.init()
         shortcut.onPress = { [weak self] in self?.toggle() }
         shortcut.apply()
@@ -77,6 +77,8 @@ final class CommandBarController: NSObject, NSWindowDelegate {
         // Settle first, so the results fit the timer now.
         countdown.reschedule()
         model.clear()
+        // The bar never waits for it: the tasks it has show at once, and new ones as they come.
+        Task { await model.readOpenIssues() }
         panel.setContentSize(content.fittingSize)
         place()
         panel.makeKeyAndOrderFront(nil)

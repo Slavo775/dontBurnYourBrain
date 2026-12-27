@@ -9,14 +9,14 @@ import Synchronization
 struct TasksAppClient: Sendable {
     /// A call of the program, by the name it has there.
     enum Operation: String, Encodable {
-        case hello, projects, list, search, get, logTime, editTime
+        case hello, projects, list, search, get, stamp, logTime, editTime, create, update
 
         /// Whether the call changes something there, so one without an
         /// answer may have been done.
         var isWrite: Bool {
             switch self {
-            case .hello, .projects, .list, .search, .get: false
-            case .logTime, .editTime: true
+            case .hello, .projects, .list, .search, .get, .stamp: false
+            case .logTime, .editTime, .create, .update: true
             }
         }
     }

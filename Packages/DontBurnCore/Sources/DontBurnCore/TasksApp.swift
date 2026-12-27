@@ -40,6 +40,16 @@ public enum TasksApp {
         address.scheme == scheme
     }
 
+    /// Whether the app takes `reference` as a task's link: an `https` address,
+    /// or a ticket's key such as `ACM-412`. Not a number such as `#31`, which
+    /// names a card only on its board, nor the number of another task there.
+    static func isLink(_ reference: String) -> Bool {
+        if let address = IssueReport.address(from: reference) {
+            return IssueReport.isBrowserAddress(address) && !reference.contains(/["'<>\\\s]/)
+        }
+        return reference.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*-[0-9]+/) != nil && key(in: reference) == nil
+    }
+
     /// `text` as the app keeps the note of an entry of time: on one line,
     /// every line break and run of spaces as one space, without control
     /// characters and direction marks, cut to ``noteLimit``. So what the

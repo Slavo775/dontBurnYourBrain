@@ -78,7 +78,9 @@ struct DontBurnApp: App {
             sessions, focus: terminalFocus, stores: (container, localContainer), trackers: trackers,
             hooks: (sampleSessions, hookSetup),
         )
-        let commandBar = Self.commandBar(countdown: countdown, container: container, sampleData: sampleData)
+        let commandBar = Self.commandBar(
+            countdown: countdown, trackers: trackers, container: container, sampleData: sampleData,
+        )
         _sessionSwitcher = State(initialValue: Self.switcher(sessionColumn, after: commandBar, sampleData: sampleData))
         _statusItem = State(initialValue: StatusItemController(
             countdown: countdown, sessions: sessionColumn, mainWindow: mainWindow, settings: settings,
@@ -130,14 +132,14 @@ struct DontBurnApp: App {
         return (countdown, awaySettings)
     }
 
-    /// The command bar over `countdown`, or `nil` without a store: with
-    /// nothing to act on there is no bar and no shortcut. The sample data
-    /// keeps the shortcut's settings in memory.
+    /// The command bar over `countdown` and `trackers`, or `nil` without a
+    /// store: with nothing to act on there is no bar and no shortcut. The
+    /// sample data keeps the shortcut's settings in memory.
     private static func commandBar(
-        countdown: Countdown, container: ModelContainer?, sampleData: Bool,
+        countdown: Countdown, trackers: TrackerConnections?, container: ModelContainer?, sampleData: Bool,
     ) -> CommandBarController? {
         container.map { _ in
-            CommandBarController(countdown: countdown, shortcut: ShortcutSetting(
+            CommandBarController(countdown: countdown, trackers: trackers, shortcut: ShortcutSetting(
                 kind: .commandBar, defaults: sampleData ? nil : .standard, isOnByDefault: isShortcutOnByDefault,
             ))
         }

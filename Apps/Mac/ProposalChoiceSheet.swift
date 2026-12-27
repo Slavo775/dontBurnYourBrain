@@ -27,6 +27,11 @@ struct ProposalChoiceSheet: View {
     @State private var title: String
     @State private var reference: String
     @State private var refusal: String?
+    /// Names the new task, so the tracker makes it once however often Add is pressed.
+    @State private var newTaskID = UUID()
+    /// The tracker's creation of the new task, while it runs. Cancelled by
+    /// anything else he does here, so a task that comes after that takes no time.
+    @State private var adding: Task<Void, Never>?
     /// The open picker, of the project's own tasks or of its issues, or `nil`.
     @State private var picking: IssuePicker?
     /// Whether ``picking`` lists the project's own tasks.
@@ -112,14 +117,19 @@ struct ProposalChoiceSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel, action: cancel)
-                    .buttonStyle(PanelButtonStyle())
-                    .keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) {
+                    adding?.cancel()
+                    cancel()
+                }
+                .buttonStyle(PanelButtonStyle())
+                .keyboardShortcut(.cancelAction)
             }
             .padding(.top, 8)
         }
         .padding(22)
         .frame(width: 440)
+        // Closed, or left for the picker.
+        .onDisappear { adding?.cancel() }
     }
 
     /// The new task: its title and reference, each in a sunken field as the
@@ -134,6 +144,7 @@ struct ProposalChoiceSheet: View {
                 field("Reference", text: $reference, prompt: "A number or an https address")
                 Button("Add", action: addNewTask)
                     .buttonStyle(PanelButtonStyle(isOnSurface: true))
+                    .disabled(adding != nil)
                     .accessibilityLabel(Text("Add the time to a new task"))
             }
         }
@@ -152,12 +163,37 @@ struct ProposalChoiceSheet: View {
             .background(Color.sunken, in: .rect(cornerRadius: 8))
     }
 
+    /// Accepts onto a new own task, or, in a project without own tasks, onto
+    /// a task its tracker creates first. When that fails, what he typed stays.
     private func addNewTask() {
-        accept { try proposal.acceptIntoNewTask(title: title, reference: reference, in: context) }
+        guard !proposal.project.usesOwnTasks, let account = proposal.project.trackerAccount else {
+            accept { try proposal.acceptIntoNewTask(title: title, reference: reference, in: context) }
+            return
+        }
+        let draft = IssueDraft(id: newTaskID, title: title, reference: reference)
+        guard !draft.title.isEmpty else {
+            refusal = String(localized: "A task needs a title.")
+            return
+        }
+        refusal = nil
+        adding = Task {
+            defer { adding = nil }
+            do {
+                guard let tracker = try trackers?.tracker(
+                    for: account, scope: proposal.project.trackerScope, in: context,
+                ) else { return }
+                let issue = try await tracker.createIssue(draft)
+                guard !Task.isCancelled else { return }
+                accept { try proposal.accept(onto: issue.key, in: context) }
+            } catch {
+                refusal = Task.isCancelled ? nil : error.newTaskMessage(for: account.kind)
+            }
+        }
     }
 
     /// Stores the time as `store` does, then closes the row, or says why not.
     private func accept(_ store: () throws -> Void) {
+        adding?.cancel()
         do {
             try store()
             accepted()

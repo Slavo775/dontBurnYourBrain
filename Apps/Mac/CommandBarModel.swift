@@ -29,16 +29,26 @@ final class CommandBarModel {
     var failedSelection: Int?
 
     let countdown: Countdown
+    /// The trackers, whose open tasks the bar offers, or `nil` for none.
+    private let trackers: TrackerConnections?
 
-    init(countdown: Countdown) {
+    init(countdown: Countdown, trackers: TrackerConnections? = nil) {
         self.countdown = countdown
+        self.trackers = trackers
+    }
+
+    /// Reads the open tasks of the trackers again, when something changed
+    /// there. Once for each opening, never while he types.
+    func readOpenIssues() async {
+        guard let context = countdown.context else { return }
+        await trackers?.readOpenIssues(in: context)
     }
 
     /// The rows for the typed text, with the timer, today's time off and the
     /// plan as they are now: a day off first, then the planned block, which
     /// shows with the field empty while one is due, then the commands, with
-    /// the starts on own tasks put in, see
-    /// ``DontBurnCore/BarCommand/addingTaskStarts(for:in:to:dayOff:)``.
+    /// the starts on tasks put in, see
+    /// ``DontBurnCore/BarCommand/addingTaskStarts(for:in:open:to:dayOff:)``.
     var results: [BarResult] {
         let commands = BarCommand.commands(for: text, in: countdown.workspaces).flatMap {
             $0.results(
@@ -51,7 +61,8 @@ final class CommandBarModel {
         return BarCommand.dayOffResults(for: text, in: countdown.workspaces, dayOff: countdown.dayOff)
             + BarCommand.planResults(for: text, plan: countdown.plan, dayOff: countdown.dayOff)
             + BarCommand.addingTaskStarts(
-                for: text, in: countdown.workspaces, to: commands, dayOff: countdown.dayOff,
+                for: text, in: countdown.workspaces, open: trackers?.openIssues.entries ?? [], to: commands,
+                dayOff: countdown.dayOff,
             )
     }
 

@@ -74,9 +74,13 @@ struct StandInArguments: Decodable, Equatable {
     var isAgents: Bool?
     var entry: String?
     var remove: Bool?
+    var title: String?
+    var links: [String]?
+    var brief: String?
+    var source: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, project, open, limit, query, minutes, day, start, note, entry, remove
+        case id, project, open, limit, query, minutes, day, start, note, entry, remove, title, links, brief, source
         case isAgents = "ai"
     }
 }
@@ -97,6 +101,9 @@ struct StandInTask: Encodable, Equatable {
     var title: String
     var project = "acme-web"
     var status = "todo"
+    var links: [String] = []
+    var brief = ""
+    var source = ""
     var time: [StandInEntry] = []
 }
 
@@ -205,6 +212,12 @@ private struct StandInLogged: Encodable {
     let existed: Bool
 }
 
+/// What a creation gives: the task, and whether it was there already.
+private struct Creation: Encodable {
+    let task: StandInTask
+    let existed: Bool
+}
+
 private struct Answer<Result: Encodable>: Encodable {
     let id: Int
     let isDone = true
@@ -226,12 +239,22 @@ extension StandInTasksApp.State {
             case "list": try encoded(call, ["tasks": listed(call.arguments)])
             case "search": try encoded(call, ["hits": found(call.arguments)])
             case "get": try encoded(call, ["task": task(call.arguments.id)])
-            case "logTime": try encoded(call, logged(call.arguments))
-            case "editTime": try encoded(call, ["entry": edited(call.arguments)])
-            default: throw StandInRefusal(code: "refused")
+            case "stamp": try encoded(call, ["stamp": stamp])
+            default: try write(call)
             }
         } catch let refusal as StandInRefusal {
             return Data(#"{"id":\#(call.id),"ok":false,"code":"\#(refusal.code)","error":"why"}"#.utf8)
+        }
+    }
+
+    /// Does a call that changes something.
+    private mutating func write(_ call: StandInCall) throws -> Data {
+        switch call.operation {
+        case "create": try encoded(call, creation(of: call.arguments))
+        case "update": try encoded(call, ["task": updated(call.arguments)])
+        case "logTime": try encoded(call, logged(call.arguments))
+        case "editTime": try encoded(call, ["entry": edited(call.arguments)])
+        default: throw StandInRefusal(code: "refused")
         }
     }
 
@@ -241,6 +264,40 @@ extension StandInTasksApp.State {
 
     private func task(_ id: String?) throws -> StandInTask {
         guard let task = tasks.first(where: { $0.id == id }) else { throw StandInRefusal(code: "missing") }
+        return task
+    }
+
+    /// What changes when any task does.
+    private var stamp: String {
+        tasks.map { "\($0.id) \($0.title) \($0.project) \($0.status) \($0.time.count)" }.joined(separator: "\n")
+    }
+
+    private mutating func creation(of arguments: StandInArguments) throws -> Creation {
+        let count = tasks.count
+        let task = try created(arguments)
+        return Creation(task: task, existed: tasks.count == count)
+    }
+
+    /// Sets a task's title.
+    private mutating func updated(_ arguments: StandInArguments) throws -> StandInTask {
+        guard let index = tasks.firstIndex(where: { $0.id == arguments.id }) else {
+            throw StandInRefusal(code: "missing")
+        }
+        tasks[index].title = arguments.title ?? tasks[index].title
+        return tasks[index]
+    }
+
+    /// Creates a task to do, or finds the one that was created for the same source.
+    private mutating func created(_ arguments: StandInArguments) throws -> StandInTask {
+        guard let title = arguments.title, !title.isEmpty else { throw StandInRefusal(code: "invalid") }
+        if let source = arguments.source, let same = tasks.first(where: { $0.source == source }) {
+            return same
+        }
+        let task = StandInTask(
+            id: "T-\(tasks.count + 1)", title: title, project: arguments.project ?? "", links: arguments.links ?? [],
+            brief: arguments.brief ?? "", source: arguments.source ?? "",
+        )
+        tasks.append(task)
         return task
     }
 

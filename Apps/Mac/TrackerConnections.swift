@@ -36,6 +36,8 @@ final class TrackerConnections {
     @ObservationIgnored private let fetcher = URLSessionFetcher()
     /// Whether time goes to the Tasks app by itself, and since when.
     @ObservationIgnored let writesTime: WritesTimeSetting
+    /// The open tasks the command bar starts blocks on, see ``readOpenIssues(in:)``.
+    @ObservationIgnored let openIssues = OpenIssueList()
     /// The time review's sender of worklogs for each store, see ``worklogSender(in:)``.
     @ObservationIgnored private var worklogSenders: [ObjectIdentifier: WorklogSender] = [:]
     /// The issue titles Proposed and Time review look up, for each store, see ``issueTitles(in:)``.
@@ -185,6 +187,18 @@ final class TrackerConnections {
         }
         self.titles[ObjectIdentifier(context)] = titles
         return titles
+    }
+
+    /// Reads the open tasks that the command bar offers, from the accounts
+    /// in `context` whose tracker gives them all at once, when something
+    /// changed there. That is the Tasks app alone, so no sign-in is read.
+    func readOpenIssues(in context: ModelContext) async {
+        // With accounts that can't be read, or a tracker that can't be made, the bar offers no such task.
+        let accounts = (try? context.fetch(FetchDescriptor<TrackerAccount>())) ?? []
+        let able = accounts.filter { $0.kind.capabilities.contains(.listOpenIssues) }
+        await openIssues.read(able.compactMap { account in
+            (try? tracker(for: account, in: context)).map { (account.id, $0) }
+        })
     }
 
     /// Whether `account`'s tracker keeps time, so its projects' time shows in

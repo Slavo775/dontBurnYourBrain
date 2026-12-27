@@ -6,7 +6,8 @@ import Synchronization
 /// by default.
 ///
 /// Its capabilities are set per instance, so one can keep time and another
-/// not. One that keeps time keeps its worklogs in memory, shared by its copies.
+/// not. One that keeps time keeps its worklogs in memory, shared by its
+/// copies, and so does one that creates issues.
 public struct SampleIssueTracker: IssueTracking {
     /// What this tracker can do.
     public let capabilities: Set<TrackerCapability>
@@ -17,13 +18,15 @@ public struct SampleIssueTracker: IssueTracking {
     /// The scopes it lists.
     public let listedScopes: [TrackerScope]
     private let worklogs: SampleWorklogs
+    private let created = CreatedIssues()
 
     /// A sample tracker that can do what `capabilities` holds, by default
     /// everything but creating and editing, since its issues are fixed, and
     /// serves `issues`, `others` and `scopes`. It starts with `worklogs`, by
     /// issue key.
     public init(
-        capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases).subtracting([.createAndEdit]),
+        capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases)
+            .subtracting([.createAndEdit, .createIssue, .listOpenIssues]),
         issues: [Issue] = SampleData.issues,
         others: [Issue] = [],
         scopes: [TrackerScope] = SampleData.trackerScopes,
@@ -45,10 +48,25 @@ public struct SampleIssueTracker: IssueTracking {
         return listedScopes
     }
 
-    /// Every sample issue.
+    /// Every sample issue, then those created here.
     public func myIssues() async throws -> [Issue] {
         try require(.listMyIssues)
-        return issues
+        return issues + created.issues
+    }
+
+    /// Every sample issue, then those created here, each in the first scope.
+    public func openIssues(since mark: String?) async throws -> OpenIssues? {
+        try require(.listOpenIssues)
+        let open = issues + created.issues
+        guard mark != String(open.count) else { return nil }
+        let entries = open.map { OpenIssues.Entry(issue: $0, scope: listedScopes.first?.id) }
+        return OpenIssues(entries: entries, mark: String(open.count))
+    }
+
+    /// Creates `draft` as the next number after the ones it serves.
+    public func createIssue(_ draft: IssueDraft) async throws -> Issue {
+        try require(.createIssue)
+        return created.make(draft, after: issues + others)
     }
 
     /// The sample issues, its own then the others, whose key or title holds
@@ -57,7 +75,7 @@ public struct SampleIssueTracker: IssueTracking {
         try require(.search)
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return [] }
-        return (issues + others).filter {
+        return (issues + others + created.issues).filter {
             $0.key.localizedStandardContains(text) || $0.title.localizedStandardContains(text)
         }
     }
@@ -66,19 +84,14 @@ public struct SampleIssueTracker: IssueTracking {
     /// address is `reference`.
     public func issue(for reference: String) async throws -> Issue? {
         try require(.lookUp)
-        let reference = reference.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (issues + others).first {
-            $0.key.caseInsensitiveCompare(reference) == .orderedSame || $0.webAddress?.absoluteString == reference
-        }
+        return served(reference)
     }
 
     /// Keeps `draft` as a worklog of the sample issue `issueKey`. Throws
     /// ``IssueTrackerError/notFound`` for a key it does not serve.
     public func addWorklog(_ draft: WorklogDraft, to issueKey: String) async throws -> Worklog {
         try require(.keepTime)
-        guard (issues + others).contains(where: { $0.key.caseInsensitiveCompare(issueKey) == .orderedSame }) else {
-            throw IssueTrackerError.notFound
-        }
+        guard served(issueKey) != nil else { throw IssueTrackerError.notFound }
         return worklogs.add(draft, to: issueKey.uppercased())
     }
 
@@ -117,8 +130,43 @@ public struct SampleIssueTracker: IssueTracking {
         }
     }
 
+    /// The issue it serves whose key, in any case, or web address is `reference`, or `nil`.
+    private func served(_ reference: String) -> Issue? {
+        let reference = reference.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (issues + others + created.issues).first {
+            $0.key.caseInsensitiveCompare(reference) == .orderedSame || $0.webAddress?.absoluteString == reference
+        }
+    }
+
     private func require(_ capability: TrackerCapability) throws(IssueTrackerError) {
         guard capabilities.contains(capability) else { throw .unsupported(capability) }
+    }
+}
+
+/// The issues created in a ``SampleIssueTracker``, in memory, one for each draft.
+private final class CreatedIssues: Sendable {
+    private let state = Mutex<[(draft: UUID, issue: Issue)]>([])
+
+    var issues: [Issue] {
+        state.withLock { $0.map(\.issue) }
+    }
+
+    /// The issue of `draft`, made now with the number after those of
+    /// `others` and the ones made before, or the one made for it already.
+    func make(_ draft: IssueDraft, after others: [Issue]) -> Issue {
+        state.withLock { made in
+            if let same = made.first(where: { $0.draft == draft.id }) {
+                return same.issue
+            }
+            let issues = others + made.map(\.issue)
+            let last = issues.compactMap { $0.key.split(separator: "-").last.flatMap { Int($0) } }.max() ?? 0
+            let letters = issues.first?.key.split(separator: "-").first.map(String.init) ?? "T"
+            let issue = Issue(
+                trackerKind: issues.first?.trackerKind, key: "\(letters)-\(last + 1)", title: draft.title,
+            )
+            made.append((draft.id, issue))
+            return issue
+        }
     }
 }
 

@@ -282,7 +282,7 @@ extension IssuePicker {
     /// says: `close` closes the picker, `take` takes a line, and the New task
     /// page's task is added with ``addNewTask(take:)``. Returns whether the
     /// key was used, or `nil` for a key with ⌘ or ⌃, which keeps its meaning.
-    func handle(_ event: NSEvent, close: () -> Void, take: (Row) -> Void) -> Bool? {
+    func handle(_ event: NSEvent, close: () -> Void, take: @escaping (Row) -> Void) -> Bool? {
         let isComposing = (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true
         switch press(PressedKey(event), isComposing: isComposing) {
         case .used: break

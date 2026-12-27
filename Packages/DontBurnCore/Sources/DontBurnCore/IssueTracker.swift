@@ -107,7 +107,10 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     public var capabilities: Set<TrackerCapability> {
         switch self {
         case .jira: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes]
-        case .tasksApp: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .keepAgentTime, .listScopes]
+        case .tasksApp: [
+                .listMyIssues, .search, .lookUp, .linkTime, .keepTime, .keepAgentTime, .listScopes, .listOpenIssues,
+                .createIssue,
+            ]
         case .trello: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
         case .ownTasks: [.listMyIssues, .search, .lookUp, .linkTime, .createAndEdit]
         }
@@ -182,6 +185,13 @@ public enum TrackerCapability: CaseIterable, Sendable {
     /// Create its issues in the app and edit them, as own tasks, through
     /// ``OwnTaskRoster``.
     case createAndEdit
+    /// Give all its open issues at once, on this Mac and at no cost, and say
+    /// when one changed, so the command bar keeps them at hand and starts a
+    /// block on one.
+    case listOpenIssues
+    /// Create an issue from a title and a reference, as "New task…" in a
+    /// picker asks.
+    case createIssue
 }
 
 /// One place in a tracker that a project's issues can come from, such as a
@@ -331,6 +341,16 @@ public protocol IssueTracking: Sendable {
     /// for none, for an add whose answer was lost. Never one of `ids`, which
     /// others hold. Needs ``TrackerCapability/keepTime``.
     func worklog(matching draft: WorklogDraft, on issueKey: String, besides ids: Set<String>) async throws -> Worklog?
+
+    /// All the open issues, in every scope, or `nil` when nothing changed
+    /// there since `mark`, that of an earlier answer. Needs
+    /// ``TrackerCapability/listOpenIssues``.
+    func openIssues(since mark: String?) async throws -> OpenIssues?
+
+    /// Creates `draft` in the scope this adapter was made for, and returns
+    /// the issue. The same draft again gives the issue it made before. Needs
+    /// ``TrackerCapability/createIssue``.
+    func createIssue(_ draft: IssueDraft) async throws -> Issue
 }
 
 public extension IssueTracking {
@@ -363,5 +383,15 @@ public extension IssueTracking {
     /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
     func worklog(matching _: WorklogDraft, on _: String, besides _: Set<String>) async throws -> Worklog? {
         throw IssueTrackerError.unsupported(.keepTime)
+    }
+
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker lists no open issues at once.
+    func openIssues(since _: String?) async throws -> OpenIssues? {
+        throw IssueTrackerError.unsupported(.listOpenIssues)
+    }
+
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker creates no issues.
+    func createIssue(_: IssueDraft) async throws -> Issue {
+        throw IssueTrackerError.unsupported(.createIssue)
     }
 }

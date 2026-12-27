@@ -54,7 +54,10 @@ private let withoutKeepTime = Set(TrackerCapability.allCases).subtracting([.keep
     ]
 
     #expect(trackers.map(keepsTime) == [true, false, false])
-    #expect(SampleIssueTracker().capabilities == Set(TrackerCapability.allCases).subtracting([.createAndEdit]))
+    // Its issues are fixed, so it changes none.
+    #expect(SampleIssueTracker().capabilities == Set(TrackerCapability.allCases).subtracting([
+        .createAndEdit, .createIssue, .listOpenIssues,
+    ]))
 }
 
 @Test(arguments: [Set(TrackerCapability.allCases), withoutKeepTime])

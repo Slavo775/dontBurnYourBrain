@@ -8,7 +8,8 @@ import SwiftUI
 /// Proposed's Accept sheet, with Title, which opens as the typed text and
 /// takes typing at once, Reference, and Add. Add, or Return, adds the task to
 /// the picker's project and takes it, see
-/// ``DontBurnCore/IssuePicker/addNewTask()``. Back, or Escape, goes back to the
+/// ``DontBurnCore/IssuePicker/addNewTask()`` and
+/// ``DontBurnCore/IssuePicker/createNewTask()``. Back, or Escape, goes back to the
 /// list. A refusal shows under the fields.
 ///
 /// It reads the task through the picker, because the page updates once more
@@ -37,9 +38,10 @@ struct NewTaskPage: View {
                     field("Reference", text: text(\.reference), prompt: "A number or an https address")
                     Button("Add", action: add)
                         .buttonStyle(PanelButtonStyle(isOnSurface: true))
+                        .disabled(picker.newTask?.isBeingAdded == true)
                 }
-                if let refusal = picker.newTask?.refusal {
-                    Text(refusal == .emptyTitle ? "A task needs a title." : "The task could not be added.")
+                if let refusal {
+                    Text(verbatim: refusal)
                         .font(.system(size: 12))
                         .foregroundStyle(Color.bad)
                         .fixedSize(horizontal: false, vertical: true)
@@ -52,6 +54,16 @@ struct NewTaskPage: View {
         .onAppear {
             // A turn later, once the field is in the window, as the picker's own field.
             Task { isTitleFocused = true }
+        }
+    }
+
+    /// Why the latest Add made no task, or `nil`.
+    private var refusal: String? {
+        switch picker.newTask?.refusal {
+        case nil: nil
+        case .emptyTitle: String(localized: "A task needs a title.")
+        case .notSaved: String(localized: "The task could not be added.")
+        case .notCreated: picker.newTaskError?.newTaskMessage(for: picker.tracker?.kind)
         }
     }
 
@@ -74,9 +86,19 @@ struct NewTaskPage: View {
 
 extension IssuePicker {
     /// Adds the New task page's task and takes its line with `take`, as
-    /// ``DontBurnCore/IssuePicker/addNewTask()`` says. A refusal stays on
-    /// the page, which says why.
-    func addNewTask(take: (Row) -> Void) {
+    /// ``DontBurnCore/IssuePicker/addNewTask()`` says, or, for a project
+    /// without own tasks, ``DontBurnCore/IssuePicker/createNewTask()``. A
+    /// refusal stays on the page, which says why.
+    func addNewTask(take: @escaping (Row) -> Void) {
+        guard taskProject != nil else {
+            // Not the view's task: once asked for, the task is made, also when the picker closes.
+            Task {
+                if let row = await createNewTask() {
+                    take(row)
+                }
+            }
+            return
+        }
         do {
             if let row = try addNewTask() {
                 take(row)
@@ -87,6 +109,18 @@ extension IssuePicker {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
                 .error("Could not add a task: \(error.localizedDescription)")
         }
+    }
+}
+
+extension Error {
+    /// What the user reads when a tracker of `kind` created no task for this
+    /// reason. Asked again, it makes the task once, so an answer that was
+    /// lost needs no look.
+    func newTaskMessage(for kind: TrackerKind?) -> String {
+        if case IssueTrackerError.noAnswer = self as any Error {
+            return String(localized: "No answer came. Add it again, and the task is there once.")
+        }
+        return kind.map { trackerMessage(for: $0) } ?? trackerMessage
     }
 }
 

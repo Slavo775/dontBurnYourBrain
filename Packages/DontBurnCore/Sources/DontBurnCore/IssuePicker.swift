@@ -74,7 +74,7 @@ public final class IssuePicker {
         /// Nothing is typed, and there is no issue at all to choose.
         case noIssues
         /// Opens the New task page, see ``IssuePicker/choose(_:)``. The last
-        /// line while the picker has a ``IssuePicker/taskProject``.
+        /// line while the picker ``IssuePicker/addsTasks``.
         case newTask
 
         /// Whether the line does something when it is taken, so the arrow
@@ -125,9 +125,18 @@ public final class IssuePicker {
     /// lists no task: for a project that does not use own tasks, and when it
     /// offers no issues.
     public let taskProject: Project?
+    /// Whether it ends with "New task…": it has a ``taskProject``, or was
+    /// made for a project whose tracker creates issues itself, see
+    /// ``TrackerCapability/createIssue``.
+    public let addsTasks: Bool
     /// The New task page, which shows in place of the list while it is not
     /// `nil`, see ``choose(_:)``.
     public var newTask: NewTask?
+    /// Why the tracker created no issue for the New task page, or `nil`.
+    public internal(set) var newTaskError: (any Error)?
+    /// Names the issue the New task page is for, so the tracker makes it
+    /// once however often Add is pressed, see ``IssueDraft/id``.
+    @ObservationIgnored var newTaskID = UUID()
 
     /// The typed text. A change selects the first line again.
     public var text = "" {
@@ -156,7 +165,8 @@ public final class IssuePicker {
     /// it asks the tracker about typed text. Unless it `offersIssues`, it
     /// keeps neither the earlier issues nor the tracker. It lists the open
     /// own tasks of `taskProject` while that project uses own tasks, see
-    /// ``Project/openTasks``, and it offers issues.
+    /// ``Project/openTasks``, and it offers issues. For another `taskProject`
+    /// "New task…" creates an issue in its `tracker`, when that can.
     ///
     /// A tracker whose adapter could not be made shows its error where the
     /// issues assigned to the user would be.
@@ -172,6 +182,8 @@ public final class IssuePicker {
         self.offersIssues = offersIssues
         self.taskProject = offersIssues && taskProject?.usesOwnTasks == true ? taskProject : nil
         tasks = self.taskProject?.openTasks ?? []
+        let creates = (try? self.tracker?.adapter.get())?.capabilities.contains(.createIssue) == true
+        addsTasks = self.taskProject != nil || taskProject != nil && creates
         self.clock = clock
         self.searchPause = searchPause
         if case let .failure(error)? = self.tracker?.adapter {
@@ -230,7 +242,7 @@ public final class IssuePicker {
         if rows.isEmpty {
             rows.append(typed.isEmpty ? .noIssues : .noMatch)
         }
-        if taskProject != nil {
+        if addsTasks {
             rows.append(.newTask)
         }
         return rows
@@ -307,23 +319,6 @@ public final class IssuePicker {
         found = answer
     }
 
-    /// The issue `text` names by its key: a key such as `ACM-412`, taken in
-    /// capitals, or `#31`, or an `https` address whose path holds such a
-    /// key, which goes with it. `nil` for any other text, which the tracker
-    /// searches for.
-    public static func typedIssue(_ text: String) -> Issue? {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let key = key(in: text) {
-            return Issue(trackerKind: nil, key: key, title: "")
-        }
-        guard let address = IssueReport.address(from: text) else { return nil }
-        // ponytail: the last part of the path that reads as a key, as Jira's
-        // `/browse/ACM-412`. An address that holds its key otherwise, as
-        // Trello's card addresses do, offers none, and its tracker finds it.
-        let key = address.pathComponents.reversed().lazy.compactMap(Self.key(in:)).first
-        return key.map { Issue(trackerKind: nil, key: $0, title: "", webAddress: address) }
-    }
-
     // MARK: - Private
 
     /// The issue with `key` that the picker has, so a typed key keeps its
@@ -341,7 +336,7 @@ public final class IssuePicker {
     }
 
     /// The adapter, when it could be made.
-    private var adapter: (any IssueTracking)? {
+    var adapter: (any IssueTracking)? {
         guard case let .success(adapter)? = tracker?.adapter else { return nil }
         return adapter
     }
@@ -369,23 +364,6 @@ public final class IssuePicker {
     /// typed keys, and one of its own, see ``TrackerKind/canBeNamed(by:)``.
     private func names(_ text: String) -> Bool {
         hasTypedKeys && Self.isReference(text) && tracker?.kind.canBeNamed(by: text) != false
-    }
-
-    /// Whether `text` names an issue, by its key or by an address, rather
-    /// than words to search for.
-    private static func isReference(_ text: String) -> Bool {
-        typedIssue(text) != nil || IssueReport.address(from: text) != nil
-    }
-
-    /// `text` as a key: `ACM-412` in capitals, or `#31`, no longer than a
-    /// report's key may be. `nil` for anything else. The command bar reads
-    /// its keys with it too.
-    nonisolated static func key(in text: String) -> String? {
-        guard text.utf8.count <= IssueReport.maximumKeyLength else { return nil }
-        if text.wholeMatch(of: /#[0-9]+/) != nil {
-            return text
-        }
-        return text.wholeMatch(of: /[A-Za-z][A-Za-z0-9_]*-[0-9]+/) == nil ? nil : text.uppercased()
     }
 
     /// Whether `issue`'s title or key holds `text`, in any case. Every issue

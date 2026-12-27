@@ -2,9 +2,10 @@ import Foundation
 
 /// The Tasks app, reached through its program for other apps.
 ///
-/// It lists the open tasks of one of its projects, searches its tasks, looks
-/// one up by its number, and lists its projects as its scopes. Without a
-/// project, listing and search span all of them. It keeps the owner's hours.
+/// It lists the open tasks of one of its projects, or of all of them for the
+/// command bar, searches its tasks, looks one up by its number, creates one,
+/// and lists its projects as its scopes. Without a project, listing and
+/// search span all of them. It keeps the owner's hours.
 ///
 /// Before each call the program says whose tasks it works with. When they are
 /// not the ones the account was connected to, as on another Mac, where `T-42`
@@ -64,9 +65,44 @@ public struct TasksAppTracker: IssueTracking {
         let found: TaskList = try await connected().call(
             .list, ListArguments(project: project, open: true, limit: Self.readLimit),
         )
-        let tasks = found.tasks.compactMap(\.value)
-        let ordered = Self.openStates.flatMap { state in tasks.filter { $0.status == state } }
-        return Array(ordered.compactMap(\.issue).prefix(Self.listLimit))
+        return Array(found.inOrder.compactMap(\.issue).prefix(Self.listLimit))
+    }
+
+    /// The open tasks of every project, in the order of ``myIssues()``, or
+    /// `nil` when nothing changed there since `mark`.
+    public func openIssues(since mark: String?) async throws -> OpenIssues? {
+        let client = try await connected()
+        // First, so what changes while the tasks are read is read again the next time.
+        let now: Stamp = try await client.call(.stamp)
+        guard now.stamp != mark else { return nil }
+        let found: TaskList = try await client.call(
+            .list, ListArguments(project: nil, open: true, limit: Self.readLimit),
+        )
+        let entries = found.inOrder.compactMap { task in
+            task.issue.map { OpenIssues.Entry(issue: $0.withCheckedTitle, scope: task.project) }
+        }
+        return OpenIssues(entries: entries, mark: now.stamp)
+    }
+
+    /// Creates `draft` as a task to do in the project, or in none, and
+    /// returns it as the app keeps it. A reference that is a ticket's key or
+    /// an `https` address goes there as the task's link, any other as its text.
+    ///
+    /// The same draft makes one task, however often it goes there. One that
+    /// an earlier try made, whose answer was lost, takes the title he has
+    /// typed since.
+    public func createIssue(_ draft: IssueDraft) async throws -> Issue {
+        let isLink = TasksApp.isLink(draft.reference)
+        let client = try await connected()
+        var made: TaskAnswer = try await client.call(.create, CreateArguments(
+            title: draft.title, project: project, links: isLink ? [draft.reference] : nil,
+            brief: isLink || draft.reference.isEmpty ? nil : draft.reference, source: draft.id.uuidString,
+        ))
+        if made.existed == true, made.task.title != draft.title {
+            made = try await client.call(.update, TitleArguments(id: made.task.id, title: draft.title))
+        }
+        guard let issue = made.task.issue else { throw IssueTrackerError.unexpectedResponse }
+        return issue
     }
 
     /// The tasks of the project that match `text` as the app searches, open
@@ -113,6 +149,19 @@ private struct ListArguments: Encodable {
     let limit: Int
 }
 
+private struct CreateArguments: Encodable {
+    let title: String
+    let project: String?
+    let links: [String]?
+    let brief: String?
+    let source: String
+}
+
+private struct TitleArguments: Encodable {
+    let id: String
+    let title: String
+}
+
 private struct SearchArguments: Encodable {
     let query: String
     let project: String?
@@ -135,6 +184,16 @@ private struct ProjectRecord: Decodable {
 
 private struct TaskList: Decodable {
     let tasks: [Lossy<TaskRecord>]
+
+    /// Those in progress, then in review, then to do, each as the app orders them.
+    var inOrder: [TaskRecord] {
+        let tasks = tasks.compactMap(\.value)
+        return TasksAppTracker.openStates.flatMap { state in tasks.filter { $0.status == state } }
+    }
+}
+
+private struct Stamp: Decodable {
+    let stamp: String
 }
 
 private struct SearchResult: Decodable {
@@ -143,6 +202,8 @@ private struct SearchResult: Decodable {
 
 private struct TaskAnswer: Decodable {
     let task: TaskRecord
+    /// Whether a creation found the task of an earlier one. Only a creation says so.
+    let existed: Bool?
 }
 
 /// One task.
@@ -150,6 +211,7 @@ private struct TaskRecord: Decodable {
     let id: String
     let title: String
     let status: String?
+    let project: String?
 
     /// The task as an issue, or `nil` when its number is not one. It has no
     /// web address: ``Issue/openAddress`` follows from its number.

@@ -359,6 +359,12 @@ public enum BarRefusal: Equatable, Sendable {
     /// A number was typed as the key, and the workspace's one tracked Jira
     /// project, named `project`, has no scope to put before it.
     case noScope(project: String)
+    /// The number of an open issue was typed, `key`, and no tracked project
+    /// of the workspace takes its issues from where it is.
+    case noProjectForIssue(key: String)
+    /// Two or more tracked projects of the workspace take their issues from
+    /// where the open issue `key` is.
+    case severalProjectsForIssue(key: String)
     /// The workspace is off all day by an Out of office entry, which only
     /// the calendar takes back.
     case offInCalendar
