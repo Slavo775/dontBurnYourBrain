@@ -95,6 +95,12 @@ final class PanelNavigation {
     @ObservationIgnored private var takeIssue: ((Issue?) -> Void)?
     /// Opens the current issue's address, an `https` one, in the browser.
     @ObservationIgnored private var openAddress: ((URL) -> Void)?
+    /// Opens the form the running block's picker offers for its issue.
+    @ObservationIgnored private var openStep: ((IssueStep.Kind) -> Void)?
+    /// What is said of a block's issue from the panel, whose form the ``Page/issueStep`` page shows.
+    let issueSteps = IssueSteps()
+    /// The page that form goes back to.
+    @ObservationIgnored var pageBeforeStep = Page.main
     /// The meetings issue the open picker chooses, or `nil`.
     private var meetingsPicking: MeetingsPicking?
     /// The project whose issues the meetings issue's picker lists.
@@ -241,8 +247,11 @@ extension PanelNavigation {
     func openBlockIssuePicker(countdown: Countdown, sessions: SessionColumn) {
         guard let block = countdown.runningBlock else { return }
         let title = block.project?.name.shownName ?? block.workspace?.name.shownName ?? ""
-        let picker = sessions.blockIssuePicker(title: title, current: block.issueLink?.issue, project: block.project)
+        let picker = sessions.blockIssuePicker(
+            title: title, current: block.issueLink?.issue, project: block.project, steps: issueSteps.offers(for: block),
+        )
         openIssuePicker(picker, open: sessions.open) { countdown.changeIssue(to: $0) }
+        openStep = { [weak self] in self?.openIssueStep($0, for: block, sessions: sessions) }
     }
 
     /// Opens the picker of a meetings issue in place of the page shown, with
@@ -280,6 +289,7 @@ extension PanelNavigation {
         issuePicker = picker
         takeIssue = take
         openAddress = open
+        openStep = nil
         pageBeforePicker = page
         page = .issue
     }
@@ -289,6 +299,7 @@ extension PanelNavigation {
         issuePicker = nil
         takeIssue = nil
         openAddress = nil
+        openStep = nil
         closeMeetingsPicking()
         page = pageBeforePicker
     }
@@ -300,12 +311,14 @@ extension PanelNavigation {
     }
 
     /// Does what `row` of the open picker offers: opens the current issue's
-    /// address, takes the issue off, or takes the chosen or typed issue. A
-    /// line that offers nothing is ignored.
+    /// address, or the form that says something of it, takes the issue off,
+    /// or takes the chosen or typed issue. A line that offers nothing is ignored.
     func takeIssueRow(_ row: IssuePicker.Row) {
         switch row {
         case let .open(_, address):
             openAddress?(address)
+        case let .step(kind, _):
+            openStep?(kind)
         case .takeOff:
             takeIssue?(nil)
             closeIssuePicker()
@@ -318,9 +331,10 @@ extension PanelNavigation {
     }
 
     /// A key while the issue picker shows, as ``IssuePicker/handle(_:close:take:)``
-    /// says, or `nil` when it does not show or the key keeps its meaning.
+    /// says, or the form for an issue, as ``handleStepKey(_:)`` does, or
+    /// `nil` when neither shows or the key keeps its meaning.
     func handleIssueKey(_ event: NSEvent) -> Bool? {
-        guard page == .issue, let issuePicker else { return nil }
+        guard page == .issue, let issuePicker else { return handleStepKey(event) }
         return issuePicker.handle(event, close: closeIssuePicker, take: takeIssueRow)
     }
 }

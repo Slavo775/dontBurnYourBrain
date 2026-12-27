@@ -350,7 +350,7 @@ struct NoWorkspaces: View {
 
 /// The prototype's wide dark button (`m-btn go wide`): ink on the surface,
 /// so the panel keeps the workspace colour as its only strong one.
-private struct PanelWideButtonStyle: ButtonStyle {
+struct PanelWideButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {

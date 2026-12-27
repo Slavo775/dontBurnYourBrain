@@ -15,7 +15,8 @@ public enum IssueLoad: Sendable {
 /// an entry.
 ///
 /// With nothing typed it lists the current issue's actions: opening its
-/// address, only when it is `https` or a task's in the Tasks app, and taking it off. Then the earlier
+/// address, only when it is `https` or a task's in the Tasks app, what can be said of it, for the panel's
+/// block, see ``IssueSteps``, and taking it off. Then the earlier
 /// issues, then the tracker's issues assigned to the user. With text typed,
 /// it first offers to use the key the text names, then the earlier and the
 /// assigned issues whose key or title holds the text, then what the tracker
@@ -57,6 +58,9 @@ public final class IssuePicker {
         /// Opens the current issue, `key`, at `address`, in the browser or in
         /// the Tasks app, see ``Issue/openAddress``.
         case open(key: String, address: URL)
+        /// Opens the form that says something of the current issue, `key`:
+        /// that it is done, or a note, see ``IssueStep``.
+        case step(IssueStep.Kind, key: String)
         /// Takes the current issue, `key`, off.
         case takeOff(key: String)
         /// Uses the issue the typed text names by its key: the one the
@@ -81,7 +85,7 @@ public final class IssuePicker {
         /// keys stop on it. Headings and status lines do nothing.
         public var isChoosable: Bool {
             switch self {
-            case .open, .takeOff, .use, .issue, .newTask: true
+            case .open, .step, .takeOff, .use, .issue, .newTask: true
             case .heading, .loading, .failed, .noMatch, .noIssues: false
             }
         }
@@ -112,6 +116,8 @@ public final class IssuePicker {
     public let title: String
     /// The current issue, or `nil` for none.
     public let current: Issue?
+    /// What can be said of the current issue, in order, see ``IssueSteps/offers(for:)``.
+    public let steps: [IssueStep.Kind]
     /// The issues there were before, newest first.
     public let earlier: [Issue]
     /// The tracker of the project, or `nil` for none.
@@ -166,17 +172,19 @@ public final class IssuePicker {
     /// keeps neither the earlier issues nor the tracker. It lists the open
     /// own tasks of `taskProject` while that project uses own tasks, see
     /// ``Project/openTasks``, and it offers issues. For another `taskProject`
-    /// "New task…" creates an issue in its `tracker`, when that can.
+    /// "New task…" creates an issue in its `tracker`, when that can. It
+    /// offers `steps` on the `current` issue.
     ///
     /// A tracker whose adapter could not be made shows its error where the
     /// issues assigned to the user would be.
     public init(
         title: String, current: Issue?, earlier: [Issue], tracker: Tracker?, clock: any Clock<Duration>,
         searchPause: Duration = defaultSearchPause, offersIssues: Bool = true,
-        taskProject: Project? = nil,
+        taskProject: Project? = nil, steps: [IssueStep.Kind] = [],
     ) {
         self.title = title
         self.current = current
+        self.steps = steps
         self.earlier = offersIssues ? earlier : []
         self.tracker = offersIssues ? tracker : nil
         self.offersIssues = offersIssues
@@ -223,6 +231,7 @@ public final class IssuePicker {
             if let address = current.openAddress {
                 rows.append(.open(key: current.key, address: address))
             }
+            rows += steps.map { .step($0, key: current.key) }
             rows.append(.takeOff(key: current.key))
         } else if names(typed), let issue = Self.typedIssue(typed) {
             shown.insert(issue.key)

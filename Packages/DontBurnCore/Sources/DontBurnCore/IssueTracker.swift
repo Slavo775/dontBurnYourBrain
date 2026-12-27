@@ -109,7 +109,7 @@ public enum TrackerKind: String, CaseIterable, Sendable {
         case .jira: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes]
         case .tasksApp: [
                 .listMyIssues, .search, .lookUp, .linkTime, .keepTime, .keepAgentTime, .listScopes, .listOpenIssues,
-                .createIssue,
+                .createIssue, .finishIssue, .addNote,
             ]
         case .trello: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
         case .ownTasks: [.listMyIssues, .search, .lookUp, .linkTime, .createAndEdit]
@@ -192,6 +192,12 @@ public enum TrackerCapability: CaseIterable, Sendable {
     /// Create an issue from a title and a reference, as "New task…" in a
     /// picker asks.
     case createIssue
+    /// Set an issue to done, with how it was solved, and put it back in
+    /// progress, as the panel offers for the issue of a block.
+    case finishIssue
+    /// Add a note to an issue, which may say that something went wrong, as
+    /// the panel offers for the issue of a block.
+    case addNote
 }
 
 /// One place in a tracker that a project's issues can come from, such as a
@@ -351,47 +357,25 @@ public protocol IssueTracking: Sendable {
     /// the issue. The same draft again gives the issue it made before. Needs
     /// ``TrackerCapability/createIssue``.
     func createIssue(_ draft: IssueDraft) async throws -> Issue
-}
 
-public extension IssueTracking {
-    /// Whether ``issue(for:)`` can tell about `reference`: always, unless the
-    /// adapter says otherwise.
-    func canLookUp(_: String) -> Bool {
-        true
-    }
+    /// Sets the issue `issueKey` to done, and adds `solution`, how it was
+    /// solved, to what the issue says of that already, unless `solution` is
+    /// empty or there. It takes the place of one of `lost`, what earlier
+    /// tries sent with no answer, when that is there. Needs
+    /// ``TrackerCapability/finishIssue``.
+    func finishIssue(_ issueKey: String, solution: String, insteadOf lost: [String]) async throws
 
-    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
-    func addWorklog(_: WorklogDraft, to _: String) async throws -> Worklog {
-        throw IssueTrackerError.unsupported(.keepTime)
-    }
+    /// Puts the issue `issueKey` back in progress. What it says of its
+    /// solution stays. Needs ``TrackerCapability/finishIssue``.
+    func reopenIssue(_ issueKey: String) async throws
 
-    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
-    func updateWorklog(_: String, on _: String, seconds _: Int, comment _: String) async throws -> Worklog {
-        throw IssueTrackerError.unsupported(.keepTime)
-    }
+    /// Adds `note` to the issue `issueKey`. Needs ``TrackerCapability/addNote``.
+    ///
+    /// Throws ``IssueTrackerError/noAnswer`` when it went out and no answer
+    /// came: look for it with ``holdsNote(_:on:)`` before adding it again.
+    func addNote(_ note: IssueNote, to issueKey: String) async throws
 
-    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
-    func removeWorklog(_: String, from _: String) async throws {
-        throw IssueTrackerError.unsupported(.keepTime)
-    }
-
-    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
-    func worklog(_: String, on _: String) async throws -> Worklog? {
-        throw IssueTrackerError.unsupported(.keepTime)
-    }
-
-    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
-    func worklog(matching _: WorklogDraft, on _: String, besides _: Set<String>) async throws -> Worklog? {
-        throw IssueTrackerError.unsupported(.keepTime)
-    }
-
-    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker lists no open issues at once.
-    func openIssues(since _: String?) async throws -> OpenIssues? {
-        throw IssueTrackerError.unsupported(.listOpenIssues)
-    }
-
-    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker creates no issues.
-    func createIssue(_: IssueDraft) async throws -> Issue {
-        throw IssueTrackerError.unsupported(.createIssue)
-    }
+    /// Whether his last note on the issue `issueKey` is `note`, for one whose
+    /// answer was lost. Needs ``TrackerCapability/addNote``.
+    func holdsNote(_ note: IssueNote, on issueKey: String) async throws -> Bool
 }

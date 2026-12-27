@@ -71,6 +71,17 @@ public enum TasksApp {
         return TimeReview.capped(String(kept), to: noteLimit).trimmingCharacters(in: .whitespaces)
     }
 
+    /// `text` as the app keeps one of several lines, such as a comment: no
+    /// blanks at a line's end or around the whole, and no control characters
+    /// or direction marks. So what went there is found there again, word for word.
+    static func text(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.filter { !isDropped($0) }))
+            .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            .joined(separator: "\n")
+            .replacing(/[ \t]+\n/, with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Whether the app takes `scalar` out of a text: a control character
     /// other than a tab and a line's end, or a mark that turns the direction
     /// of the text around it.

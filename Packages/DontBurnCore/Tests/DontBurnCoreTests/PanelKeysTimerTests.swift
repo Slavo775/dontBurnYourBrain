@@ -19,7 +19,7 @@ func `command N opens the custom block form with nothing running, as Start a blo
 }
 
 @Test func `command N passes on on the form, Break for and the picker, while anything runs, or with no workspace`() {
-    for page in [PanelPage.customBlock, .breakLength, .issue] {
+    for page in [PanelPage.customBlock, .breakLength, .issue, .issueStep] {
         #expect(PanelKeys.idle(page).intent(of: .typed("n", .command)) == .passOn, "\(page)")
         #expect(PanelKeys.idle(page).intent(of: .typed("n", .command, repeat: true)) == .passOn, "\(page)")
     }

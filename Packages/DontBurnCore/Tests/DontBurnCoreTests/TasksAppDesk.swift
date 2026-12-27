@@ -1,6 +1,7 @@
 @testable import DontBurnCore
 import Foundation
 import SwiftData
+import Synchronization
 import Testing
 
 /// Midnight at the start of nine's day in Prague.
@@ -115,5 +116,30 @@ struct TasksAppDesk {
         let steps = try await sender().prepare(review(day: day))
         try await sender().send(steps) { sentTime }
         return steps
+    }
+}
+
+/// The stand-in, whose answer to one call of an operation is lost.
+final class LosingTasksApp: TasksAppCalling {
+    private let app: StandInTasksApp
+    private let operation: String
+    private let left: Mutex<Int>
+
+    /// Loses the answer to the call number `call` of `operation`, once it took effect.
+    init(_ app: StandInTasksApp, call: Int, of operation: String) {
+        self.app = app
+        self.operation = operation
+        left = Mutex(call)
+    }
+
+    func answer(to call: Data) async throws -> Data {
+        let answer = try await app.answer(to: call)
+        guard try JSONDecoder().decode(StandInCall.self, from: call).operation == operation else { return answer }
+        let isLost = left.withLock { left in
+            left -= 1
+            return left == 0
+        }
+        guard !isLost else { throw IssueTrackerError.noAnswer }
+        return answer
     }
 }

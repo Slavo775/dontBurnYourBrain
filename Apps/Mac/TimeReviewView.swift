@@ -270,7 +270,7 @@ struct TimeReviewView: View {
             relink(row, to: nil)
         case let .use(issue), let .issue(issue):
             relink(row, to: issue)
-        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask:
+        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask, .step:
             break
         }
     }

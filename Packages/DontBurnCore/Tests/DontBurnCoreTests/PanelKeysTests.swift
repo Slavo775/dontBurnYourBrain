@@ -165,7 +165,7 @@ func `on Break for every key without command, control or option is the page's, h
 
 // MARK: - Escape
 
-@Test(arguments: [PanelPage.main, .switching, .issue])
+@Test(arguments: [PanelPage.main, .switching, .issue, .issueStep])
 func `the Escape key closes the panel on every other page, with any modifier and when held`(page: PanelPage) {
     for state in PanelKeys.timerStates {
         let keys = PanelKeys(page: page, timerState: state, workspaceCount: 3, offersPlan: true)

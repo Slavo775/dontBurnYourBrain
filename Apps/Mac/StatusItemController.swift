@@ -41,7 +41,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         ).environment(\.trackers, trackers))
         panel.delegate = self
         // The sessions' issue keys first: ⌥⌘1 to ⌥⌘9, and every key while a picker is open. Then every key while
-        // the block's or the custom block's issue picker shows, then the panel's own keys.
+        // the block's or the custom block's issue picker shows, or the form for an issue, then the panel's own keys.
         panel.onKey = { [weak self] event in
             guard let self else { return false }
             return sessions.handleIssueKey(event) ?? navigation.handleIssueKey(event) ?? handleKey(event)
@@ -132,7 +132,7 @@ final class StatusItemController: NSObject, NSWindowDelegate {
 
     private func openPanel() {
         openedSinceFocusStart = true
-        navigation.page = .main
+        navigation.opened()
         countdown.isPanelOpen = true
         // The strip names the projects as Settings has them now.
         needsYou.look(lookingUp: true)

@@ -12,8 +12,10 @@ extension SessionColumn {
     /// ``DontBurnCore/Project/earlierIssues(of:at:project:)``, then the
     /// project's open own tasks and "New task…" when it uses them. Without a
     /// project it offers a typed key alone, and for a project whose time is
-    /// not tracked only the current issue's actions.
-    func blockIssuePicker(title: String, current: Issue?, project: Project?) -> IssuePicker {
+    /// not tracked only the current issue's actions, `steps` among them.
+    func blockIssuePicker(
+        title: String, current: Issue?, project: Project?, steps: [IssueStep.Kind] = [],
+    ) -> IssuePicker {
         let offers = Issue.isOffered(for: project)
         let tracker = offers ? project?.trackerAccount.flatMap { account in
             trackers?.pickerTracker(for: account, scope: project?.trackerScope)
@@ -26,8 +28,14 @@ extension SessionColumn {
         }
         return IssuePicker(
             title: title, current: current, earlier: earlier, tracker: tracker, clock: ContinuousClock(),
-            offersIssues: offers, taskProject: project,
+            offersIssues: offers, taskProject: project, steps: steps,
         )
+    }
+
+    /// What reaches the tracker of `account` for a form about an issue, made
+    /// afresh because the owner asked, or why it could not be made.
+    func stepTracker(for account: TrackerAccount) -> Result<any IssueTracking, any Error> {
+        trackers?.pickerTracker(for: account, scope: nil).adapter ?? .failure(IssueTrackerError.unreachable)
     }
 
     /// The issue the custom block form opens on for `project`, as
@@ -71,6 +79,13 @@ extension Countdown {
         guard let context else { return nil }
         // A store that cannot be read has no block to name an issue for, and the refresh logs why.
         return try? TimerEngine(context: context).runningBlock()
+    }
+
+    /// The running block, or, when none runs, the one that ended last, as
+    /// ``runningBlock`` reads it.
+    var latestBlock: TimeBlock? {
+        guard let context else { return nil }
+        return try? TimerEngine(context: context).latestBlock()
     }
 }
 

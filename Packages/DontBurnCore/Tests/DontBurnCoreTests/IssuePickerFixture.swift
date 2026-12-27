@@ -154,6 +154,8 @@ extension IssuePicker {
             switch row {
             case let .heading(section): "#\(section)"
             case let .open(key, _): "open \(key)"
+            case let .step(.finish, key): "finish \(key)"
+            case let .step(.note, key): "note on \(key)"
             case let .takeOff(key): "take \(key) off"
             case let .use(issue): "use \(issue.key)"
             case let .issue(issue): issue.key

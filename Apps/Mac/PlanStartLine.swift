@@ -8,13 +8,16 @@ import SwiftUI
 /// lines inside it, so both times stay whole in a 12-hour clock too. It takes
 /// clicks only and no key, so every key of the panel keeps its meaning, and
 /// VoiceOver reads it as one button. ``PlanUndoLines`` draws the line under it.
+/// It also says that an issue was finished, with "Reopen", or was not, with "Open", see ``IssueStepLines``.
 struct PlanStartLine: View {
     /// What the plan did.
     let title: Text
     /// When, or `nil` for no second line.
     let times: Text?
-    /// What VoiceOver reads, ending in Undo.
+    /// What VoiceOver reads, ending in Undo, or in ``action``.
     let label: Text
+    /// What a click does, in one word.
+    var action: LocalizedStringKey = "Undo"
     /// Undoes it.
     let undo: () -> Void
 
@@ -34,7 +37,7 @@ struct PlanStartLine: View {
                 .lineLimit(1)
                 Spacer(minLength: 8)
                 // Where a page shows a key, as an answer's effect stands.
-                Text("Undo")
+                Text(action)
                     .fontWeight(.semibold)
             }
         }

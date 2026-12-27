@@ -78,9 +78,14 @@ struct StandInArguments: Decodable, Equatable {
     var links: [String]?
     var brief: String?
     var source: String?
+    var status: String?
+    var solution: String?
+    var text: String?
+    var problem: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id, project, open, limit, query, minutes, day, start, note, entry, remove, title, links, brief, source
+        case status, solution, text, problem
         case isAgents = "ai"
     }
 }
@@ -95,6 +100,13 @@ struct StandInEntry: Encodable, Equatable {
     var note = ""
 }
 
+/// One comment on a task of the stand-in.
+struct StandInComment: Encodable, Equatable {
+    var id: String
+    var text: String
+    var kind = "owner"
+}
+
 /// One task of the stand-in.
 struct StandInTask: Encodable, Equatable {
     var id: String
@@ -103,8 +115,10 @@ struct StandInTask: Encodable, Equatable {
     var status = "todo"
     var links: [String] = []
     var brief = ""
+    var solution = ""
     var source = ""
     var time: [StandInEntry] = []
+    var comments: [StandInComment] = []
 }
 
 /// One project of the stand-in.
@@ -251,9 +265,10 @@ extension StandInTasksApp.State {
     private mutating func write(_ call: StandInCall) throws -> Data {
         switch call.operation {
         case "create": try encoded(call, creation(of: call.arguments))
-        case "update": try encoded(call, ["task": updated(call.arguments)])
         case "logTime": try encoded(call, logged(call.arguments))
         case "editTime": try encoded(call, ["entry": edited(call.arguments)])
+        case "update": try encoded(call, ["task": updated(call.arguments)])
+        case "comment": try encoded(call, ["task": commented(call.arguments)])
         default: throw StandInRefusal(code: "refused")
         }
     }
@@ -278,15 +293,6 @@ extension StandInTasksApp.State {
         return Creation(task: task, existed: tasks.count == count)
     }
 
-    /// Sets a task's title.
-    private mutating func updated(_ arguments: StandInArguments) throws -> StandInTask {
-        guard let index = tasks.firstIndex(where: { $0.id == arguments.id }) else {
-            throw StandInRefusal(code: "missing")
-        }
-        tasks[index].title = arguments.title ?? tasks[index].title
-        return tasks[index]
-    }
-
     /// Creates a task to do, or finds the one that was created for the same source.
     private mutating func created(_ arguments: StandInArguments) throws -> StandInTask {
         guard let title = arguments.title, !title.isEmpty else { throw StandInRefusal(code: "invalid") }
@@ -299,6 +305,34 @@ extension StandInTasksApp.State {
         )
         tasks.append(task)
         return task
+    }
+
+    /// Sets the title, the status and the solution, each only when it is given.
+    private mutating func updated(_ arguments: StandInArguments) throws -> StandInTask {
+        guard let index = tasks.firstIndex(where: { $0.id == arguments.id }) else {
+            throw StandInRefusal(code: "missing")
+        }
+        tasks[index].title = arguments.title ?? tasks[index].title
+        tasks[index].status = arguments.status ?? tasks[index].status
+        tasks[index].solution = arguments.solution.map(tidied) ?? tasks[index].solution
+        return tasks[index]
+    }
+
+    /// `text` as the program keeps it: no blanks at a line's end or around the whole.
+    private func tidied(_ text: String) -> String {
+        text.replacing(/[ \t]+\n/, with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Adds a comment, marked when it is about a problem.
+    private mutating func commented(_ arguments: StandInArguments) throws -> StandInTask {
+        guard let index = tasks.firstIndex(where: { $0.id == arguments.id }) else {
+            throw StandInRefusal(code: "missing")
+        }
+        guard let text = arguments.text.map(tidied), !text.isEmpty else { throw StandInRefusal(code: "invalid") }
+        tasks[index].comments.append(StandInComment(
+            id: "c\(tasks[index].comments.count + 1)", text: arguments.problem == true ? "Problem: \(text)" : text,
+        ))
+        return tasks[index]
     }
 
     /// Writes a stretch of time, or finds the one that is there already.
@@ -350,30 +384,5 @@ extension StandInTasksApp.State {
             (arguments.project == nil || task.project == arguments.project)
                 && (task.title.localizedCaseInsensitiveContains(text) || task.id == text.uppercased())
         }
-    }
-}
-
-/// The stand-in, whose answer to one call of an operation is lost.
-final class LosingTasksApp: TasksAppCalling {
-    private let app: StandInTasksApp
-    private let operation: String
-    private let left: Mutex<Int>
-
-    /// Loses the answer to the call number `call` of `operation`, once it took effect.
-    init(_ app: StandInTasksApp, call: Int, of operation: String) {
-        self.app = app
-        self.operation = operation
-        left = Mutex(call)
-    }
-
-    func answer(to call: Data) async throws -> Data {
-        let answer = try await app.answer(to: call)
-        guard try JSONDecoder().decode(StandInCall.self, from: call).operation == operation else { return answer }
-        let isLost = left.withLock { left in
-            left -= 1
-            return left == 0
-        }
-        guard !isLost else { throw IssueTrackerError.noAnswer }
-        return answer
     }
 }

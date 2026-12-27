@@ -130,6 +130,12 @@
     "%@ in breaks" : {
 
     },
+    "%@ is done" : {
+
+    },
+    "%@ is in progress again" : {
+
+    },
     "%@ is not running." : {
 
     },
@@ -227,6 +233,9 @@
 
     },
     "%@ was in your calendar" : {
+
+    },
+    "%@ was not finished" : {
 
     },
     "%@ · %@" : {
@@ -552,7 +561,13 @@
     "%@. Nothing tracked." : {
 
     },
+    "%@. Open" : {
+
+    },
     "%@. Press Return again to start anyway." : {
+
+    },
+    "%@. Reopen" : {
 
     },
     "%@. Undo" : {
@@ -1017,6 +1032,12 @@
 
     },
     "Add interval" : {
+
+    },
+    "Add note" : {
+
+    },
+    "Add note ⌘↵" : {
 
     },
     "Add one by its folder, such as .claude in your home folder." : {
@@ -1577,6 +1598,28 @@
     "File" : {
 
     },
+    "Finish" : {
+
+    },
+    "Finish %@" : {
+
+    },
+    "Finish %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Finish %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Finish %@…" : {
+
+    },
+    "Finish ⌘↵" : {
+
+    },
     "First part" : {
 
     },
@@ -1648,6 +1691,9 @@
 
     },
     "Hours for %@" : {
+
+    },
+    "How it was solved, if you like" : {
 
     },
     "Idle" : {
@@ -1982,6 +2028,9 @@
     "No answer came. Add it again, and the task is there once." : {
 
     },
+    "No answer came. Try again, and it is there once." : {
+
+    },
     "No block is running." : {
 
     },
@@ -2093,6 +2142,21 @@
 
     },
     "Note" : {
+
+    },
+    "Note added to %@" : {
+
+    },
+    "Note not added to %@" : {
+
+    },
+    "Note on %@" : {
+
+    },
+    "Note on %@…" : {
+
+    },
+    "Note…" : {
 
     },
     "Nothing else is planned, so untracked time is not counted." : {
@@ -2455,6 +2519,9 @@
 
     },
     "Previous week" : {
+
+    },
+    "Problem noted on %@" : {
 
     },
     "Profiles" : {
@@ -3356,6 +3423,9 @@
     "This entry's task belongs to its project. Take the task off to move the entry." : {
 
     },
+    "This is a problem" : {
+
+    },
     "This issue doesn't fit the block's project." : {
 
     },
@@ -3629,6 +3699,9 @@
     "What is to be done" : {
 
     },
+    "What to keep" : {
+
+    },
     "When a block ends" : {
 
     },
@@ -3732,6 +3805,9 @@
 
     },
     "You took the day off" : {
+
+    },
+    "Your earlier text is there after all. Press again to add this one too." : {
 
     },
     "Your own time per proposal, in minutes" : {

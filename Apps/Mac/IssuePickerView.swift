@@ -153,7 +153,7 @@ struct IssuePickerView: View {
         case .noIssues:
             Text(isForTasks ? "No open tasks." : isForSession ? "No issues in this session yet." : "No issues yet.")
                 .modifier(StatusLine())
-        case .open, .takeOff, .use, .issue, .newTask:
+        case .open, .step, .takeOff, .use, .issue, .newTask:
             Button {
                 if let row = picker.choose(row) {
                     take(row)
@@ -196,8 +196,8 @@ private struct StatusLine: ViewModifier {
     }
 }
 
-/// A line that does something: open the issue, take it off, use the typed
-/// key, or choose an issue by its key and title, an own task by its
+/// A line that does something: open the issue, say something of it, take it
+/// off, use the typed key, or choose an issue by its key and title, an own task by its
 /// reference, if any, and title, as ``DontBurnCore/Issue/words(in:)`` reads
 /// them. The selected one has the sunken background and the Return key.
 private struct ChoosableLine: View {
@@ -217,6 +217,12 @@ private struct ChoosableLine: View {
             case let .open(key, address):
                 icon("arrow.up.forward.square")
                 OpenIssueText(name: current?.name ?? key, address: address)
+            case let .step(.finish, key):
+                icon("checkmark.circle")
+                Text("Finish \(current?.name ?? key)…")
+            case let .step(.note, key):
+                icon("text.bubble")
+                Text("Note on \(current?.name ?? key)…")
             case let .takeOff(key):
                 icon("xmark.circle")
                 Text("Take \(current?.name ?? key) off")
