@@ -30,6 +30,11 @@ settings:
     # reaches either build whichever configuration built it.
     DONTBURN_RELEASE_BUNDLE_IDENTIFIER: io.github.slavo775.dontburn
     DONTBURN_DEV_BUNDLE_IDENTIFIER: $(DONTBURN_RELEASE_BUNDLE_IDENTIFIER).dev
+  configs:
+    # Xcode adds get-task-allow to every build while this is YES. Release
+    # leaves it out, so no debugger can attach to the daily copy.
+    Release:
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 
 targets:
   DontBurn:
@@ -57,14 +62,24 @@ targets:
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_CFBundleDisplayName: $(APP_DISPLAY_NAME)
         # The reason macOS shows when it asks for Automation, the first time
-        # Focus is used for Terminal or iTerm2.
+        # Focus is used for Terminal or iTerm2. Under the hardened runtime the
+        # apple-events entitlement in DontBurn.entitlements is needed too.
         INFOPLIST_KEY_NSAppleEventsUsageDescription: "Focus brings the tab that holds an agent session to the front."
         # The reason macOS shows when it asks for full access to events, only
-        # when "Connect calendars" in Settings, Calendars is pressed. The
-        # hardened runtime is off, so no calendars entitlement is needed yet.
+        # when "Connect calendars" in Settings, Calendars is pressed. Under the
+        # hardened runtime the calendars entitlement in DontBurn.entitlements
+        # is needed too.
         INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Shows the meetings of the calendars you choose in Settings, and how long you are free between them. Nothing is ever written to a calendar."
         # The app reads other tools' session files and scripts terminals.
         ENABLE_APP_SANDBOX: NO
+        # The hardened runtime, so no other program can load code into the app.
+        # swift-build turns ENABLE_HARDENED_RUNTIME off for every ad-hoc build,
+        # Release too, so the flag forces it. scripts/check fails without it.
+        ENABLE_HARDENED_RUNTIME: YES
+        OTHER_CODE_SIGN_FLAGS: --options=runtime
+        # Only the two entitlements Focus and Calendars need. Xcode adds
+        # get-task-allow, in Debug only.
+        CODE_SIGN_ENTITLEMENTS: Apps/Mac/DontBurn.entitlements
         # The compiler reports every interface string the code uses. Without
         # it, a build in the Xcode app sees no strings and deletes every key
         # from Localizable.xcstrings as unused.
@@ -81,6 +96,9 @@ targets:
           APP_VARIANT: Dev
           # A tinted placeholder, so Dev is never taken for the daily copy.
           ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon-Dev
+          # Under the hardened runtime, library validation rejects the ad-hoc
+          # DontBurn.debug.dylib (no team ID), and the app dies at launch.
+          ENABLE_DEBUG_DYLIB: NO
         Release:
           PRODUCT_BUNDLE_IDENTIFIER: $(DONTBURN_RELEASE_BUNDLE_IDENTIFIER)
           APP_DISPLAY_NAME: "Don't Burn Your Brain"
@@ -123,6 +141,9 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Tools/dontburn-hook/Info.plist
         CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        # The hardened runtime, forced as for the app.
+        ENABLE_HARDENED_RUNTIME: YES
+        OTHER_CODE_SIGN_FLAGS: --options=runtime
 
   # Tests of what stays in Apps/Mac. No host app: the bundle compiles the
   # files under test itself, so the app never starts during a test.

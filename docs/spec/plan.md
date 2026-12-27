@@ -117,7 +117,7 @@ The owner's decisions are in [decisions.md](decisions.md#phase-6-sync-the-iphone
 - Join the Apple Developer Program and sign the Dev builds with the new team
 - One repository: the iPhone app lives in `Apps/iOS`, and both apps use the model and rules in `DontBurnCore`
 - Sync through SwiftData and CloudKit's private database, one container for Mac and iPhone. Each device reads and writes only its local store, so the app works offline. Plan B is `CKSyncEngine`, chosen by the first measuring card
-- Test sync early in signed builds, because it can work from Xcode and still fail in a distributed build. The same for the Focus button's Apple events, which phase 0 never sent from a signed, hardened build
+- Test sync early in signed builds, because it can work from Xcode and still fail in a distributed build. The same for the Focus button's Apple events, which phase 0 never sent from a signed, hardened build. Card #254 turned the hardened runtime on and proved the focus from the ad-hoc hardened Dev build, in Terminal, iTerm2, VS Code and Cursor. Developer ID signing and notarization stay in phase 8
 - Conflicts: iCloud's last writer wins per field, plus the app's rules: of two running blocks the later start wins, an end wins over a resume, and the open entry closes at the block's end; records created twice are merged when read
 - The day's working hours move from the Mac's defaults into synced data
 - "Start planned blocks" (card #187) is per device, and the iPhone keeps Ask. Two devices that start the same block before they sync are settled by the conflict rule above, and only the device that started a running block starts the next one when it runs out. See [decisions.md](decisions.md#conflicts-between-devices)

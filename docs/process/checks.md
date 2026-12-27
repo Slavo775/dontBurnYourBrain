@@ -22,18 +22,19 @@ One command, `./scripts/check`, runs everything in this order and stops at the f
 2. SwiftFormat in lint mode, with the rules in `.swiftformat`
 3. SwiftLint, strict, with the rules in `.swiftlint.yml`
 4. `xcodegen generate`
-5. Build of the Mac app and the hook tool in Swift 6 mode, with warnings treated as errors. It always signs to run locally, whatever `Local.xcconfig` says, so it never needs a team, a provisioning profile or Apple. The app tests (step 9) do the same
+5. Build of the Mac app and the hook tool in Swift 6 mode, with warnings treated as errors. It always signs to run locally, whatever `Local.xcconfig` says, so it never needs a team, a provisioning profile or Apple. The app tests (step 10) do the same
 6. The variant and commit of the built Dev app, described below
-7. The string catalog against the strings the build extracted, described below
-8. Unit tests of `DontBurnCore`, with code coverage
-9. Unit tests of the Mac app, with code coverage, described below
-10. The privacy scan, described below
+7. The signature of the built Dev app and hook tool, described below
+8. The string catalog against the strings the build extracted, described below
+9. Unit tests of `DontBurnCore`, with code coverage
+10. Unit tests of the Mac app, with code coverage, described below
+11. The privacy scan, described below
 
 It ends with one summary line:
 
 ```
-check: PASS | markers 0s · format 0s · lint 0s · generate 0s · build 1s · variant 0s · catalog 0s · tests 4s · app tests 3s · privacy 0s | coverage core 98% · app 33% (16 tests) | total 9s
-check: FAIL at app tests | markers 0s · format 0s · lint 0s · generate 0s · build 18s · variant 0s · catalog 1s · tests 23s · app tests failed
+check: PASS | markers 0s · format 0s · lint 0s · generate 0s · build 1s · variant 0s · signature 0s · catalog 0s · tests 4s · app tests 3s · privacy 0s | coverage core 98% · app 33% (16 tests) | total 9s
+check: FAIL at app tests | markers 0s · format 0s · lint 0s · generate 0s · build 18s · variant 0s · signature 0s · catalog 1s · tests 23s · app tests failed
 ```
 
 The coverage has two numbers. `core` is the share of lines in `DontBurnCore`'s sources that its tests run. The target is 80%. It is printed but does not fail the check yet. `app` is the share of lines in the `Apps/Mac` files the app tests compile, without the test files. It has no target. The brackets hold the number of app tests that passed, and the number skipped when any were.
@@ -43,6 +44,15 @@ The coverage has two numbers. `core` is the share of lines in `DontBurnCore`'s s
 ### The variant and commit
 
 The step reads `DontBurnVariant` and `DontBurnCommit` from the Info.plist of the Dev app the check just built, and writes nothing. It fails with one line, such as `The Dev build's Info.plist has DontBurnVariant 'none', not Dev.`, when the variant is not `Dev` or the commit is not the short hash of the checked-out commit. Without it, a build that lost the keys would pass, because the app reads a missing variant as Release. How the keys get there is in [releases.md](releases.md#how-the-build-knows-its-variant).
+
+### The signature
+
+The step reads the code signature of the Dev app, of the hook tool inside it (`Contents/Helpers/dontburn-hook`) and of the stand-alone hook tool in `DerivedData/Build/Products/Debug`, with `codesign`, and writes nothing. Each must carry `runtime` in its CodeDirectory flags, which means the hardened runtime is on. The entitlement keys must be exactly these, no more and no fewer:
+
+- The app: `com.apple.security.automation.apple-events`, `com.apple.security.get-task-allow` and `com.apple.security.personal-information.calendars`.
+- Each hook tool: `com.apple.application-identifier` and `com.apple.security.get-task-allow`.
+
+It fails with one line naming the file and what is wrong, such as a missing `runtime` flag or an extra key. It fails closed: a binary it cannot read fails the step. It needs no team, because ad-hoc signing carries the runtime too. `get-task-allow` is only in Debug. The Release build drops it, which this step does not check. Without the runtime, any program running as the user could load code into the app and read what it holds. Why the project turns it on, and what that costs, is in [dev-setup.md](../spec/dev-setup.md#the-hardened-runtime).
 
 ### The string catalog
 

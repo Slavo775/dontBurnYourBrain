@@ -14,8 +14,8 @@ Severity, then the fix card. 6 security findings, 9 performance findings and 16 
 
 | # | Severity | Finding | Fix card |
 |---|---|---|---|
-| S1 | HIGH | The hardened runtime is off, so code loaded into the app reads the tracker tokens with no prompt | #254 |
-| S2 | HIGH | A tracker account's address comes from the database and is not tied to its token. Fixed by #255 | #255 |
+| S1 | HIGH | The hardened runtime is off, so code loaded into the app reads the tracker tokens with no prompt. **Fixed by #254** | #254 |
+| S2 | HIGH | A tracker account's address comes from the database and is not tied to its token. **Fixed by #255** | #255 |
 | S3 | MEDIUM | The Keychain items trust an ad-hoc signature that changes with every build | #263 |
 | S4 | LOW | "Commands from outside" is a defaults key any program running as the user can turn on | #259 |
 | S5 | LOW | The hook channel is always open, with no rate limit, and queues every datagram on the main thread | #259 |
@@ -105,6 +105,7 @@ An earlier 40-minute idle run, with the screen locked before its first cycle, sh
 - **What it means:** without the runtime flag, macOS honours code-injection settings for the app, loads a library of any signature into it and lets a debugger attach. Code inside the app counts as the app: the Keychain item trusts the app's identity (S3), so it answers with no prompt, and the app's Automation (Terminal, iTerm2) and Calendars permissions apply. The tokens are also in memory for the whole run (`SecretStore.swift:120-151`).
 - **Precondition:** a program already running as the user that can start or attach to the app. The Release build's own signature was not read, by the rules. It uses the same settings, without `get-task-allow`.
 - **When the part is not set up:** with no tracker account there is no token to take. With Automation not given, or no terminal installed, there is nothing to drive. With calendars not connected there is nothing to read. The weakness itself is always there.
+- **Fixed by card #254:** the app and the hook tool now run with the hardened runtime and the entitlements file, and `./scripts/check` verifies it ([checks.md](../process/checks.md#the-signature)). The text below is the plan the card followed.
 - **Fix, card #254:** turn on the hardened runtime for the app and the hook tool, with an entitlements file holding only Apple events (Focus) and calendars. Never add the entitlements that switch library validation or dyld environment variables off. `get-task-allow` stays in Debug. It works with ad-hoc signing, so a clone with no team still builds. Notarization in phase 8 needs it anyway.
 
 ### S2. HIGH: a tracker account's address is not tied to its token
@@ -203,7 +204,7 @@ All LOW, all read in the code, none measured in the run. The fix card is #264, e
 - **P6.** `MenuBarItem.swift:342-386`: while the panel is open, each second replaces the workspace and preset lists, so the panel redraws them. Fix: assign only when they differ.
 - **P7.** `DayLog.swift:73-82`: a day's entries are found by scanning every entry, because no model has an index. A day's log went from 0.56 to 1.22 ms between 0 and 2,080 entries. Fix: one fetch per range, split by day. An index is a schema change and must be checked against CloudKit's rules first.
 - **P8.** `IssueTitles.swift:45-47`: looked-up titles are kept for the run, a few bytes each, the one cache found that only grows. Fix only if a profile ever shows it.
-- **P9.** `project.yml:108-114`: the hook tool links all of `DontBurnCore`. The Debug app is 50 MB, of which the hook tool is 13 MB and the debug dylib 37M. Release was not measured, and it is much smaller. **LOW until the Release tool is measured. Card #260 decides after that.** Without the hook installed the tool still ships inside the app.
+- **P9.** `project.yml:108-114`: the hook tool links all of `DontBurnCore`. The Debug app is 50 MB, of which the hook tool is 13 MB and the debug dylib 37M. *Card #254 turned the debug dylib off in Debug, so a Debug build no longer makes it. The figure is history.* Release was not measured, and it is much smaller. **LOW until the Release tool is measured. Card #260 decides after that.** Without the hook installed the tool still ships inside the app.
 
 ## Cleanup findings
 
