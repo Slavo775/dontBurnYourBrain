@@ -24,16 +24,34 @@ public protocol SecretStoring: Sendable {
 
 /// The secrets in the Keychain, as generic passwords of one service.
 ///
-/// The items are in the login keychain, not the data protection keychain,
-/// because that one needs an app signed with a team, which a clone may not have.
+/// macOS has two keychains. An item in the login keychain trusts the copy of
+/// the app that wrote it, so one signed for this Mac only asks for the login
+/// password after every update. An item in the data protection keychain
+/// belongs to the app whatever its version, is readable only on this Mac
+/// while it is unlocked, and never asks. That one needs a signature that
+/// names a keychain group, which a clone without a team cannot have, see
+/// ``canProtect(service:)``.
 public struct KeychainSecrets: SecretStoring {
     /// The Keychain service the items belong to, derived from the bundle
     /// identifier by the caller.
     public let service: String
+    /// Whether the items are in the data protection keychain, not the login keychain.
+    public let isProtected: Bool
 
-    /// The secrets of `service`.
-    public init(service: String) {
+    /// The secrets of `service`, in the data protection keychain when `isProtected`.
+    public init(service: String, isProtected: Bool = false) {
         self.service = service
+        self.isProtected = isProtected
+    }
+
+    /// Whether this app may use the data protection keychain for `service`.
+    ///
+    /// Asks for an item that never exists, so nothing is read and nothing
+    /// prompts. Only the answer that the signature lacks the keychain group
+    /// says no. Any other, also a failure, comes from a keychain the app may use.
+    public static func canProtect(service: String) -> Bool {
+        let query = KeychainSecrets(service: service, isProtected: true).query(for: "none")
+        return SecItemCopyMatching(query as CFDictionary, nil) != errSecMissingEntitlement
     }
 
     /// The secret kept under `reference`, or `nil` when there is none.
@@ -63,6 +81,9 @@ public struct KeychainSecrets: SecretStoring {
         }
         var item = query(for: reference)
         item[kSecValueData as String] = data
+        if isProtected {
+            item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        }
         try check(SecItemAdd(item as CFDictionary, nil))
     }
 
@@ -74,11 +95,16 @@ public struct KeychainSecrets: SecretStoring {
     }
 
     private func query(for reference: String) -> [String: Any] {
-        [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: reference,
         ]
+        // Without it the login keychain is meant.
+        if isProtected {
+            query[kSecUseDataProtectionKeychain as String] = true
+        }
+        return query
     }
 
     private func check(_ status: OSStatus) throws(SecretStoreError) {

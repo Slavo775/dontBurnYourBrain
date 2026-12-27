@@ -16,7 +16,7 @@ Severity, then the fix card. 6 security findings, 9 performance findings and 16 
 |---|---|---|---|
 | S1 | HIGH | The hardened runtime is off, so code loaded into the app reads the tracker tokens with no prompt. **Fixed by #254** | #254 |
 | S2 | HIGH | A tracker account's address comes from the database and is not tied to its token. **Fixed by #255** | #255 |
-| S3 | MEDIUM | The Keychain items trust an ad-hoc signature that changes with every build | #263 |
+| S3 | MEDIUM | The Keychain items trust an ad-hoc signature that changes with every build. **Fixed by #263 with a team**, open without one | #263 |
 | S4 | LOW | "Commands from outside" is a defaults key any program running as the user can turn on. **Fixed by #259** | #259 |
 | S5 | LOW | The hook channel is always open, with no rate limit, and queues every datagram on the main thread. **Fixed by #259** | #259 |
 | S6 | LOW | A hook install keeps a full copy of the profile's settings file until uninstall. **Fixed by #259** | #259 |
@@ -135,6 +135,7 @@ An earlier 40-minute idle run, with the screen locked before its first cycle, sh
 - **Precondition:** a program running as the user that shows its own Keychain prompt.
 - **When the part is not set up:** with no tracker account no item exists and nothing prompts. With the sample data the secrets stay in memory.
 - **Fix, card #263:** when a team signs the app, save items in the data protection keychain, readable only when unlocked and never moved to another device, and move existing items once. A clone without a team keeps the login keychain. Once reads no longer prompt, drop or shorten the run-long cache.
+- **Fixed by card #263 for a build signed with a paid team** whose `Local.xcconfig` asks for the keychain group: `AppSecrets` keeps the sign-ins in the data protection keychain, moves the old ones there once and holds none in memory. The maintainer's builds have no team today, so for them the finding stays as it was until they do. Any team, a free one too, should already end the prompts after updates, because the signature then names the same developer. What each needs is in [dev-setup.md](../spec/dev-setup.md#signing-with-a-team). Not proven: a real item in the data protection keychain, which needs a team.
 
 ### S4. LOW: "Commands from outside" is a defaults key
 

@@ -18,6 +18,9 @@ import SwiftUI
 final class TrackerConnections {
     /// Where the accounts' sign-ins are kept.
     @ObservationIgnored private let secrets: any SecretStoring
+    /// Whether macOS asks for the login password before a sign-in is read
+    /// after an update, see ``DontBurnCore/AppSecrets/asksForPassword``.
+    @ObservationIgnored let asksForPassword: Bool
     /// Whether the accounts are served by the sample trackers.
     @ObservationIgnored private let isSample: Bool
     /// The Dev build's stand-in for Trello's API, on this Mac, or `nil`.
@@ -44,11 +47,12 @@ final class TrackerConnections {
     @ObservationIgnored private var titles: [ObjectIdentifier: IssueTitles] = [:]
 
     init(
-        secrets: any SecretStoring, isSample: Bool, trelloStandIn: String? = nil, jiraStandIn: String? = nil,
-        tasksApp: (any TasksAppReaching)? = nil, sampleState: SampleTrackerState? = nil,
+        secrets: any SecretStoring, asksForPassword: Bool = true, isSample: Bool, trelloStandIn: String? = nil,
+        jiraStandIn: String? = nil, tasksApp: (any TasksAppReaching)? = nil, sampleState: SampleTrackerState? = nil,
         defaults: UserDefaults? = nil,
     ) {
         self.secrets = secrets
+        self.asksForPassword = asksForPassword
         writesTime = WritesTimeSetting(defaults: defaults)
         self.isSample = isSample
         self.trelloStandIn = trelloStandIn
@@ -59,9 +63,9 @@ final class TrackerConnections {
 
     /// The connections of this launch: in memory with the sample data,
     /// otherwise in the Keychain under a service named after the bundle
-    /// identifier, so Dev never reads Release's items, each sign-in read from
-    /// it once. `nil` without a bundle identifier, when there is no service
-    /// to name.
+    /// identifier, so Dev never reads Release's items, as
+    /// ``DontBurnCore/AppSecrets`` keeps them. `nil` without a bundle
+    /// identifier, when there is no service to name.
     ///
     /// Only the Dev build takes `trelloStandIn`, from `-DontBurnTrelloAddress`,
     /// and only as plain `http` on this Mac, for every Trello account. It takes
@@ -93,8 +97,9 @@ final class TrackerConnections {
             )
         }
         return Bundle.main.bundleIdentifier.map {
-            TrackerConnections(
-                secrets: RememberedSecrets(KeychainSecrets(service: "\($0).trackers")), isSample: false,
+            let secrets = AppSecrets(service: "\($0).trackers")
+            return TrackerConnections(
+                secrets: secrets.store, asksForPassword: secrets.asksForPassword, isSample: false,
                 trelloStandIn: standIn, jiraStandIn: jira, tasksApp: tasksApp, defaults: .standard,
             )
         }

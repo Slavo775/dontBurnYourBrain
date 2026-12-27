@@ -3,4 +3,9 @@
 // always signs to run locally.
 CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =
+// The app's entitlements. With a paid team, Local.xcconfig can name
+// Apps/Mac/DontBurn-Team.entitlements, which keeps the tracker sign-ins in the
+// data protection keychain. macOS does not open an app that has them without a
+// team's provisioning profile. See docs/spec/dev-setup.md, "Signing with a team".
+DONTBURN_ENTITLEMENTS = Apps/Mac/DontBurn.entitlements
 #include? "Local.xcconfig"

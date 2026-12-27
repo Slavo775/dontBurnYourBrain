@@ -56,7 +56,7 @@ generate() { xcodegen generate --quiet; }
 
 # Signed to run locally whatever team Local.xcconfig names, so the check never
 # needs a certificate or a profile, and passes the same on every machine.
-local_signing=(CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
+local_signing=(CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= DONTBURN_ENTITLEMENTS=Apps/Mac/DontBurn.entitlements)
 
 build() {
     xcodebuild -project DontBurn.xcodeproj -scheme DontBurn -configuration Debug \

@@ -78,9 +78,10 @@ targets:
         # and there the flag changes nothing. scripts/check fails without it.
         ENABLE_HARDENED_RUNTIME: YES
         OTHER_CODE_SIGN_FLAGS: --options=runtime
-        # Only the two entitlements Focus and Calendars need. Xcode adds
-        # get-task-allow, in Debug only.
-        CODE_SIGN_ENTITLEMENTS: Apps/Mac/DontBurn.entitlements
+        # Only the two entitlements Focus and Calendars need, and the Keychain
+        # group when a team's Local.xcconfig asks for it, see Signing.xcconfig.
+        # Xcode adds get-task-allow, in Debug only.
+        CODE_SIGN_ENTITLEMENTS: $(DONTBURN_ENTITLEMENTS)
         # The compiler reports every interface string the code uses. Without
         # it, a build in the Xcode app sees no strings and deletes every key
         # from Localizable.xcstrings as unused.

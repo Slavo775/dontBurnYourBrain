@@ -50,9 +50,28 @@ CODE_SIGN_IDENTITY = Apple Development
 - Team-signed builds from the main checkout and builds signed to run locally share one bundle identifier. When they take turns, macOS may ask for the Dev build's permissions again.
 - `./scripts/install-release` reads the same file, as [releases.md](../process/releases.md#on-the-mac) says.
 
+**Tracker sign-ins that never ask for the login password** (card #263). An ad-hoc signature changes with every build, so macOS asks for the login password before an updated app reads a sign-in in the login keychain. A team helps in two steps:
+
+1. **The two lines above, with any team, a free one included.** The signature then names the same developer after each build, so an item in the login keychain should go on trusting the app. Expected from how the login keychain works, not tried here.
+2. **A third line, with a paid team only:**
+
+   ```
+   DONTBURN_ENTITLEMENTS = Apps/Mac/DontBurn-Team.entitlements
+   ```
+
+   The app then has a keychain group of its own, one per bundle identifier. It keeps the sign-ins in the data protection keychain, readable only on this Mac while it is unlocked, moves each one there from the login keychain when it is first read, and holds none in memory.
+
+What the third line needs, from Apple's [TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains): the data protection keychain is open only to an app whose signature names a keychain group, and a provisioning profile of the team has to allow that. So:
+
+- **Never without a team.** macOS does not open an app that names a group no profile allows. `./scripts/check`, and `./scripts/install-release` without a team, always use the plain entitlements.
+- **Not with a free Personal Team.** Its profiles end after 7 days, and the installed app would then no longer open. Its certificate lasts a year, so step 1 holds.
+- **Going back** to a build without the line leaves the sign-ins in a keychain that build can't reach, so each account has to be removed and added again.
+
+The app looks at its own signature at each launch and picks the keychain by that, never by a setting. No team is set on the maintainer's Mac today, so the data protection keychain was not tried with a real item, only the choice and the move, in tests.
+
 ### The hardened runtime
 
-The app and the hook tool run with the hardened runtime in every build, Dev and Release, signed with a team or ad hoc. That way no other program can load code into them. `project.yml` sets `ENABLE_HARDENED_RUNTIME: YES` and `OTHER_CODE_SIGN_FLAGS: --options=runtime`. The flag is needed because Xcode turns the runtime off for ad-hoc Debug builds. The app's entitlements are in `Apps/Mac/DontBurn.entitlements`: Apple events and calendars, nothing else. `get-task-allow` is in Debug only, so a debugger can attach. `./scripts/check` verifies all of it ([checks.md](../process/checks.md#the-signature)).
+The app and the hook tool run with the hardened runtime in every build, Dev and Release, signed with a team or ad hoc. That way no other program can load code into them. `project.yml` sets `ENABLE_HARDENED_RUNTIME: YES` and `OTHER_CODE_SIGN_FLAGS: --options=runtime`. The flag is needed because Xcode turns the runtime off for ad-hoc Debug builds. The app's entitlements are in `Apps/Mac/DontBurn.entitlements`: Apple events and calendars, nothing else, unless a team's `Local.xcconfig` adds the keychain group [above](#signing-with-a-team). `get-task-allow` is in Debug only, so a debugger can attach. `./scripts/check` verifies all of it ([checks.md](../process/checks.md#the-signature)).
 
 What it means for development:
 

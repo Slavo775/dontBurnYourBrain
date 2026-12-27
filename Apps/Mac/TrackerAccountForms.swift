@@ -268,12 +268,14 @@ struct TrackerAccountForm: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Kept in the Keychain on this Mac.")
                             .foregroundStyle(.secondary)
-                        Text("""
-                        After each update, macOS asks once for your login password so the app can read the token. \
-                        Choose Always Allow.
-                        """)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        if connections.asksForPassword {
+                            Text("""
+                            After each update, macOS asks once for your login password so the app can read the token. \
+                            Choose Always Allow.
+                            """)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     // Measured at its full width, so the row is no taller than its lines.
