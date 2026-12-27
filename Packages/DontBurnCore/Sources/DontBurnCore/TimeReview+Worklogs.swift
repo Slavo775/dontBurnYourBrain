@@ -100,12 +100,12 @@ extension TimeReview {
         return capped(notes.joined(separator: "; "))
     }
 
-    /// `text` cut to ``commentLimit`` UTF-16 code units, whole characters only.
-    static func capped(_ text: String) -> String {
+    /// `text` cut to `limit` UTF-16 code units, whole characters only.
+    static func capped(_ text: String, to limit: Int = commentLimit) -> String {
         var count = 0
         return String(text.prefix { character in
             count += character.utf16.count
-            return count <= commentLimit
+            return count <= limit
         })
     }
 }
@@ -181,14 +181,20 @@ extension TimeReview.Row {
         return account != nil && entries.allSatisfy { $0.issueLink?.trackerAccount?.id == account }
     }
 
-    /// What adding the row sends, its start written in `timeZone`.
-    func draft(in timeZone: TimeZone) -> WorklogDraft {
-        WorklogDraft(seconds: Int(toTracker), start: start, timeZone: timeZone, comment: comment)
+    /// The kind of the tracker the row goes to: that of the account its
+    /// worklog went to, or else of its project's.
+    var trackerKind: TrackerKind? {
+        (pushAccount ?? project.trackerAccount)?.kind
+    }
+
+    /// ``comment`` as its tracker keeps it, which the sheet shows and sending sends.
+    var commentToSend: String {
+        trackerKind?.worklogComment(comment) ?? comment
     }
 
     /// Whether his hours or comment differ from what `push` holds.
     func differs(from push: WorklogPush) -> Bool {
-        Int(toTracker) != push.sentSeconds || comment != push.sentComment
+        Int(toTracker) != push.sentSeconds || commentToSend != push.sentComment
     }
 
     /// The state of a row whose `push` holds a worklog, or may.
@@ -206,6 +212,15 @@ extension TimeReview.Row {
         case .add: .toSend
         case nil: .sent
         }
+    }
+}
+
+extension WorklogPush {
+    /// The one of `accounts` whose tracker holds its worklog, or may. None
+    /// for a push that only keeps why a try failed, so its row goes to the
+    /// project's tracker, whatever that is by now.
+    func holder(among accounts: [TrackerAccount]) -> TrackerAccount? {
+        worklogID != nil || isOutcomeUnknown ? accounts.first { $0.id == trackerAccountID } : nil
     }
 }
 

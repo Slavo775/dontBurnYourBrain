@@ -15,6 +15,8 @@ public struct WorklogStep: Identifiable, Sendable {
     public let issueKey: String
     /// The identifier of the account it goes to.
     public let accountID: UUID
+    /// The kind of the account's tracker.
+    public let trackerKind: TrackerKind
     /// The address of the account's site, such as `https://acme.atlassian.net`.
     public let site: String
     /// The seconds it sends, or for a removal the seconds that were sent.
@@ -75,7 +77,7 @@ public final class WorklogSender {
 
     /// What it does now, or `nil` while it waits for him.
     public private(set) var work: Work?
-    private let context: ModelContext
+    let context: ModelContext
     private let timeZone: TimeZone
     private let tracker: (TrackerAccount) throws -> any IssueTracking
     /// Each account's tracker, or why it could not be made, by the account's
@@ -121,6 +123,8 @@ public final class WorklogSender {
     /// with the time `now` gives. Stops before the next step when the task
     /// is cancelled, and throws when a result cannot be saved, or
     /// ``WorklogSenderError/busy`` while it prepares or sends already.
+    /// Removals go first, so an entry that got another project is gone from
+    /// its old row before a tracker that keeps a stretch once gets it again.
     ///
     /// An add is skipped when its row holds a worklog by then, or may, as
     /// after an earlier send of the same steps. Before an add goes out, its
@@ -133,7 +137,7 @@ public final class WorklogSender {
     public func send(_ steps: [WorklogStep], at now: () -> Date) async throws {
         try start(.sending)
         defer { work = nil }
-        for step in steps {
+        for step in steps.filter({ $0.action == .remove }) + steps.filter({ $0.action != .remove }) {
             guard !Task.isCancelled else { break }
             let push = try push(of: step)
             var restoreComment: (() throws -> Void)?
@@ -148,10 +152,7 @@ public final class WorklogSender {
                 let tracker = try tracker(for: account(step.accountID))
                 switch step.action {
                 case .add:
-                    let draft = WorklogDraft(
-                        seconds: step.seconds, start: step.start, timeZone: step.timeZone, comment: step.comment,
-                    )
-                    let made = try await tracker.addWorklog(draft, to: step.issueKey)
+                    let made = try await add(step, through: tracker, as: push)
                     push.record(step, worklogID: made.id, at: now())
                 case .update:
                     let id = step.worklogID ?? ""
@@ -204,7 +205,10 @@ public final class WorklogSender {
         var push = row.push
         if let lost = push, lost.isOutcomeUnknown, let account = row.pushAccount {
             do {
-                if let found = try await tracker(for: account).worklog(matching: lost.draft(in: timeZone), on: key) {
+                let held = try held(on: key, in: account, at: lost.sentStart)
+                let found = try await tracker(for: account)
+                    .worklog(matching: lost.draft(in: timeZone), on: key, besides: held)
+                if let found, try takes(found, from: lost.sentStart, on: key, in: account.id) {
                     lost.adopt(found)
                 } else {
                     context.delete(lost)
@@ -269,9 +273,9 @@ public final class WorklogSender {
         let sendsRow = action != .remove
         return WorklogStep(
             action: action, day: row.day, projectID: row.project.id, issueKey: row.issue?.key ?? "",
-            accountID: account.id,
-            site: account.baseAddress, seconds: sendsRow ? Int(row.toTracker) : push?.sentSeconds ?? 0,
-            comment: sendsRow ? row.comment : push?.sentComment ?? "", trackerHas: trackerHas, start: row.start,
+            accountID: account.id, trackerKind: account.kind, site: account.baseAddress,
+            seconds: sendsRow ? Int(row.toTracker) : push?.sentSeconds ?? 0,
+            comment: sendsRow ? row.commentToSend : push?.sentComment ?? "", trackerHas: trackerHas, start: row.start,
             timeZone: timeZone, trackedSeconds: Int(row.time.tracked), worklogID: push?.worklogID,
         )
     }
@@ -335,66 +339,5 @@ public final class WorklogSender {
         let accounts = try context.fetch(FetchDescriptor<TrackerAccount>(predicate: #Predicate { $0.id == id }))
         guard let account = accounts.first else { throw TrackerAccountError.signInMissing }
         return account
-    }
-}
-
-private extension WorklogPush {
-    /// What the add whose outcome is unknown sent, to look for it.
-    func draft(in timeZone: TimeZone) -> WorklogDraft {
-        WorklogDraft(seconds: sentSeconds, start: sentStart, timeZone: timeZone, comment: sentComment)
-    }
-
-    /// Keeps that the tracker holds `worklogID` with `step`'s values, sent at `now`.
-    func record(_ step: WorklogStep, worklogID: String, at now: Date) {
-        self.worklogID = worklogID
-        trackerAccountID = step.accountID
-        sentSeconds = step.seconds
-        sentComment = step.comment
-        if step.action == .add {
-            sentStart = step.start
-        }
-        trackedSeconds = step.trackedSeconds
-        sentAt = now
-        isOutcomeUnknown = false
-        failure = nil
-    }
-
-    /// Takes `found`, the worklog a lost add made, as sent.
-    func adopt(_ found: Worklog) {
-        worklogID = found.id
-        sentSeconds = found.seconds
-        sentComment = found.comment
-        isOutcomeUnknown = false
-        failure = nil
-    }
-
-    /// Keeps that `step`, an add, goes out now, so until its answer comes
-    /// the tracker may hold its worklog.
-    func markAdding(_ step: WorklogStep) {
-        isOutcomeUnknown = true
-        failure = nil
-        trackerAccountID = step.accountID
-        sentSeconds = step.seconds
-        sentComment = step.comment
-        sentStart = step.start
-        trackedSeconds = step.trackedSeconds
-    }
-
-    /// Keeps `failure`. After an add, the outcome stays unknown, so the next
-    /// try looks for the worklog first, unless `failure` proves none was made.
-    func fail(_ failure: WorklogFailure, afterAdd: Bool = false) {
-        self.failure = failure
-        if afterAdd {
-            isOutcomeUnknown = failure.mayHaveMadeWorklog
-        }
-    }
-}
-
-private extension WorklogFailure {
-    /// Whether an add that failed so may have made its worklog all the same:
-    /// no answer came, or one the app can't read, such as a `2xx` it can't
-    /// decode or a `5xx`. Every other failure is a refusal, or nothing went out.
-    var mayHaveMadeWorklog: Bool {
-        self == .noAnswer || self == .unexpectedResponse
     }
 }

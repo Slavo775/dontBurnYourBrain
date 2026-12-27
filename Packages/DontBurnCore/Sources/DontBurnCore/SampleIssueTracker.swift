@@ -106,10 +106,12 @@ public struct SampleIssueTracker: IssueTracking {
     }
 
     /// The kept worklog with `draft`'s seconds and start, or `nil` when there is none.
-    public func worklog(matching draft: WorklogDraft, on issueKey: String) async throws -> Worklog? {
+    public func worklog(
+        matching draft: WorklogDraft, on issueKey: String, besides ids: Set<String>,
+    ) async throws -> Worklog? {
         try require(.keepTime)
         return worklogs.worklog(on: issueKey.uppercased()) {
-            $0.worklog.seconds == draft.seconds && $0.start == draft.start
+            $0.worklog.seconds == draft.seconds && $0.start == draft.start && !ids.contains($0.worklog.id)
         }
     }
 

@@ -18,6 +18,9 @@ public enum TasksApp {
     /// The scheme of the addresses that name one of its tasks, or its folder in an account.
     static let scheme = "tasks-app"
 
+    /// The longest note of an entry of time, in UTF-16 code units.
+    static let noteLimit = 2000
+
     /// `text` as a task's number, such as `T-42`, typed in any case, or `nil`
     /// for anything else. Each task has one number, the same in every project.
     public static func key(in text: String) -> String? {
@@ -35,6 +38,38 @@ public enum TasksApp {
     /// Whether `address` shows a task in the Tasks app, rather than a page in the browser.
     public static func isTaskAddress(_ address: URL) -> Bool {
         address.scheme == scheme
+    }
+
+    /// `text` as the app keeps the note of an entry of time: on one line,
+    /// every line break and run of spaces as one space, without control
+    /// characters and direction marks, cut to ``noteLimit``. So what the
+    /// owner confirms is what is kept there.
+    static func note(_ text: String) -> String {
+        var kept = String.UnicodeScalarView()
+        var isAfterSpace = false
+        for scalar in text.unicodeScalars where !isDropped(scalar) {
+            if scalar.properties.isWhitespace {
+                isAfterSpace = !kept.isEmpty
+                continue
+            }
+            if isAfterSpace {
+                kept.append(" ")
+                isAfterSpace = false
+            }
+            kept.append(scalar)
+        }
+        return TimeReview.capped(String(kept), to: noteLimit).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Whether the app takes `scalar` out of a text: a control character
+    /// other than a tab and a line's end, or a mark that turns the direction
+    /// of the text around it.
+    private static func isDropped(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x09, 0x0A, 0x0D: false
+        case ..<0x20, 0x7F ... 0x9F, 0x202A ... 0x202E, 0x2066 ... 0x2069, 0xFEFF: true
+        default: false
+        }
     }
 
     /// What an account keeps as its address for the tasks in `folder`, as the

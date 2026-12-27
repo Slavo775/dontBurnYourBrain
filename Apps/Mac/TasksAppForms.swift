@@ -20,7 +20,7 @@ struct NewTasksAppForm: View {
         TasksAppFormLayout {
             Text("""
             Connected, a project can take its tasks from the Tasks app on this Mac, \
-            for blocks, entries, plans and sessions. This app only reads them.
+            for blocks, entries, plans and sessions. Your time on them goes there when you send it from Time review.
             """)
         } actions: {
             Button("Connect") { request += 1 }

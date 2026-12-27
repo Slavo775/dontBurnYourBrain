@@ -137,12 +137,25 @@ extension WorklogFailure {
         case .noAnswer:
             String(localized: "No answer came, so the tracker may have it. Trying again looks for it first.")
         case .unexpectedResponse: String(localized: "The tracker's answer could not be read. Try again later.")
+        case .appMissing: String(localized: "The Tasks app is not on this Mac. Nothing went out.")
+        case .appTooOld:
+            String(localized: "This version of the Tasks app is too old. Update it to 0.4.0 or newer, then try again.")
+        case .appNeedsNode:
+            String(localized: "The Tasks app needs Node.js, version 22.13 or newer. Nothing went out.")
+        case .appDisconnected:
+            String(localized: "This app is switched off in the Tasks app, so nothing went out. Switch it on there.")
+        case .appHasOtherTasks:
+            String(localized: """
+            These are not the tasks this app was connected to, so nothing went out. \
+            Connect again in Settings, Trackers.
+            """)
+        case .appIsBroken: String(localized: "The Tasks app can't read one of its files. Nothing went out.")
         }
     }
 }
 
 /// The sheet that names every step before anything goes out: under its
-/// site's address, what each does with its issue's key and hours, and his
+/// site's address, or that it stays on this Mac, what each does with its issue's key and hours, and his
 /// comment. Where the tracker holds other values than were sent, those
 /// too, beside his. His values win. It follows the hook's install sheet.
 struct SendSheet: View {
@@ -154,13 +167,13 @@ struct SendSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Send to the tracker?")
                 .font(.headline)
-            Text("Nothing goes out until you press Send. Worklogs are seen by everyone who sees the issue.")
+            note
                 .foregroundStyle(Color.muted)
                 .fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(sites, id: \.self) { site in
-                        Text("To \(site)")
+                        heading(site)
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(Color.muted)
                             .padding(.top, 6)
@@ -194,6 +207,22 @@ struct SendSheet: View {
         }
         .padding(20)
         .frame(width: 460)
+    }
+
+    /// That nothing goes out by itself, and who sees it once it did.
+    private var note: Text {
+        steps.contains(where: \.trackerKind.isShared)
+            ? Text("Nothing goes out until you press Send. Worklogs are seen by everyone who sees the issue.")
+            : Text("Nothing goes out until you press Send.")
+    }
+
+    /// Where the steps of `site` go: its address, or for a tracker that
+    /// nobody else sees, which one it is.
+    private func heading(_ site: String) -> Text {
+        guard let kind = steps.first(where: { $0.site == site })?.trackerKind, !kind.isShared else {
+            return Text("To \(site)")
+        }
+        return Text("To the \(kind.name) on this Mac")
     }
 
     /// The sites the steps go to, in the order of their first step.

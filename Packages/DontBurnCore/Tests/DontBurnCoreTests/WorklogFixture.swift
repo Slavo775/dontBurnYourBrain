@@ -198,9 +198,9 @@ final class WorklogTracker: IssueTracking {
         return try await sample.worklog(id, on: issueKey)
     }
 
-    func worklog(matching draft: WorklogDraft, on issueKey: String) async throws -> Worklog? {
+    func worklog(matching draft: WorklogDraft, on issueKey: String, besides ids: Set<String>) async throws -> Worklog? {
         try record("match \(issueKey) \(draft.seconds)")
-        return try await sample.worklog(matching: draft, on: issueKey)
+        return try await sample.worklog(matching: draft, on: issueKey, besides: ids)
     }
 }
 
@@ -268,5 +268,12 @@ func stateLines(_ review: TimeReview) -> [String] {
             "\(row.worklogState)"
         }
         return "\(row.issue?.key ?? "-") \(state) \(row.pendingAction.map { "\($0)" } ?? "-")"
+    }
+}
+
+extension IssueTracking {
+    /// The worklog that adding `draft` made, whoever holds it.
+    func worklog(matching draft: WorklogDraft, on issueKey: String) async throws -> Worklog? {
+        try await worklog(matching: draft, on: issueKey, besides: [])
     }
 }

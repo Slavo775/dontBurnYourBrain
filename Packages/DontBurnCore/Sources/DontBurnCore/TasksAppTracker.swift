@@ -4,7 +4,7 @@ import Foundation
 ///
 /// It lists the open tasks of one of its projects, searches its tasks, looks
 /// one up by its number, and lists its projects as its scopes. Without a
-/// project, listing and search span all of them. It keeps no time.
+/// project, listing and search span all of them. It keeps the owner's hours.
 ///
 /// Before each call the program says whose tasks it works with. When they are
 /// not the ones the account was connected to, as on another Mac, where `T-42`
@@ -98,10 +98,8 @@ public struct TasksAppTracker: IssueTracking {
         TasksApp.key(in: reference) != nil
     }
 
-    // MARK: - Private
-
     /// The program's calls, once it said that it works with the account's tasks.
-    private func connected() async throws -> TasksAppClient {
+    func connected() async throws -> TasksAppClient {
         guard try await client.hello().folder == folder else { throw TasksAppError.otherTasks }
         return client
     }
@@ -121,7 +119,7 @@ private struct SearchArguments: Encodable {
     let limit: Int
 }
 
-private struct TaskArguments: Encodable {
+struct TaskArguments: Encodable {
     let id: String
 }
 

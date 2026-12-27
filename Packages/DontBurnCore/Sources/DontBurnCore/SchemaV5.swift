@@ -104,9 +104,26 @@ public enum WorklogFailure: String, Sendable {
     /// The tracker's answer could not be read. After an add, the next try
     /// looks for it first, since the tracker may have taken it.
     case unexpectedResponse
+    /// The Tasks app is not on this Mac. See ``TasksAppError/notInstalled``.
+    case appMissing
+    /// The Tasks app is too old. See ``TasksAppError/tooOld``.
+    case appTooOld
+    /// The Tasks app lacks Node.js. See ``TasksAppError/needsNode``.
+    case appNeedsNode
+    /// The owner switched this app off there. See ``TasksAppError/disconnected``.
+    case appDisconnected
+    /// The Tasks app holds other tasks. See ``TasksAppError/otherTasks``.
+    case appHasOtherTasks
+    /// The Tasks app can't read a file of its own. See ``TasksAppError/broken``.
+    case appIsBroken
 
     /// The failure `error` means.
     init(_ error: any Error) {
+        self = (error as? TasksAppError).map(Self.init(app:)) ?? Self(tracker: error)
+    }
+
+    /// The failure `error`, of a tracker or its account, means.
+    private init(tracker error: any Error) {
         self = switch error {
         case IssueTrackerError.notFound: .unknownIssue
         case IssueTrackerError.signInRefused: .signInRefused
@@ -119,6 +136,18 @@ public enum WorklogFailure: String, Sendable {
         // A cancelled request may have gone out already.
         case IssueTrackerError.noAnswer, is CancellationError: .noAnswer
         default: .unexpectedResponse
+        }
+    }
+
+    /// The failure of a Tasks app that could not be used at all, so nothing went out.
+    private init(app error: TasksAppError) {
+        self = switch error {
+        case .notInstalled: .appMissing
+        case .tooOld: .appTooOld
+        case .needsNode: .appNeedsNode
+        case .disconnected: .appDisconnected
+        case .otherTasks: .appHasOtherTasks
+        case .broken: .appIsBroken
         }
     }
 }

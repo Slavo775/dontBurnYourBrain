@@ -42,7 +42,9 @@ public struct TimeReview {
         /// The part of ``time`` its meeting entries hold, counted the same
         /// way, or `nil` when it holds none.
         public let meetings: TimeInterval?
-        /// ``time`` rounded to the nearest step of the workspace, see
+        /// ``time`` rounded to the nearest step of the workspace, or to whole
+        /// minutes for a tracker that takes them so, see
+        /// ``TrackerKind/takesRoundedTime`` and
         /// ``TimeReview/rounded(_:toStep:)``, with ``proposed`` added.
         public let rounded: TimeInterval
         /// The agent time he accepted from a proposal, or `nil` for none. See ``SchemaV8/AcceptedProposal``.
@@ -180,11 +182,10 @@ public struct TimeReview {
                 .map { key, items in
                     // ponytail: the first of several. Only sync can make a second one; merge them when it arrives.
                     let push = pushes.first { $0.projectID == project.id && $0.issueKey == key }
-                    let pushAccount = push.flatMap { push in accounts.first { $0.id == push.trackerAccountID } }
                     return Row(
                         project: project, day: day, items: items, workspace: workspace, projectKeys: keys,
                         change: changes.first { $0.projectID == project.id && $0.issueKey == key },
-                        push: push, pushAccount: pushAccount,
+                        push: push, pushAccount: push?.holder(among: accounts),
                         accepted: accepted.first { $0.projectID == project.id && $0.issueKey == key },
                     )
                 }
@@ -234,11 +235,6 @@ public struct TimeReview {
         guard let other else { return true }
         return key.localizedStandardCompare(other) == .orderedAscending
     }
-
-    /// `time` in whole minutes, from 0:00 to ``maximumTime``.
-    static func held(_ time: TimeInterval) -> TimeInterval {
-        (min(max(0, time), maximumTime) / 60).rounded(.down) * 60
-    }
 }
 
 extension TimeReview.Row {
@@ -274,10 +270,12 @@ extension TimeReview.Row {
         }
         self.time = time
         stepMinutes = max(1, workspace.roundingStepMinutes)
+        // By the tracker that holds the row, so what was sent stays as it is when the project changes its own.
+        let step = (pushAccount ?? project.trackerAccount)?.kind.takesRoundedTime == false ? 1 : stepMinutes
         proposed = accepted.map { TimeInterval($0.minutes * 60) }
         rounded = items.isEmpty && proposed == nil
             ? TimeInterval(push?.sentSeconds ?? 0)
-            : min(TimeReview.rounded(time.tracked, toStep: stepMinutes) + (proposed ?? 0), TimeReview.maximumTime)
+            : min(TimeReview.rounded(time.tracked, toStep: step) + (proposed ?? 0), TimeReview.maximumTime)
         ownTime = change?.minutes.map { TimeInterval($0 * 60) }
         let own = change?.comment ?? ""
         comment = own.isEmpty ? TimeReview.prefill(from: items.map(\.entry), push: push) : own
@@ -299,10 +297,13 @@ public extension TimeReview.Row {
     }
 
     /// Keeps `comment` as his comment for the tracker, as
-    /// ``TimeReview/comment(typed:over:)`` says over the notes the row
+    /// ``TimeReview/comment(typed:over:limit:)`` says over the notes the row
     /// offers, and saves it.
     func keep(comment: String, in context: ModelContext) throws {
-        let own = TimeReview.comment(typed: comment, over: TimeReview.prefill(from: entries, push: push))
+        let own = TimeReview.comment(
+            typed: comment, over: TimeReview.prefill(from: entries, push: push),
+            limit: trackerKind?.commentLimit ?? TimeReview.commentLimit,
+        )
         try change(in: context) { $0.comment = own }
     }
 

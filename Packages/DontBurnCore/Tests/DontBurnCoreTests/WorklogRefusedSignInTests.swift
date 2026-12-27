@@ -191,5 +191,5 @@ func `a kind can do what its adapter and its sample tracker can, so asking needs
 
     #expect(kind.capabilities == adapter.capabilities)
     #expect(kind.capabilities == SampleData.tracker(for: kind).capabilities)
-    #expect(kind.capabilities.contains(.keepTime) == (kind == .jira))
+    #expect(kind.capabilities.contains(.keepTime) == [.jira, .tasksApp].contains(kind))
 }

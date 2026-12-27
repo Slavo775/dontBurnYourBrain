@@ -33,6 +33,31 @@ public enum TrackerKind: String, CaseIterable, Sendable {
         }
     }
 
+    /// Whether other people see what is in the tracker, as the issues of a
+    /// site. The Tasks app is on this Mac and the owner's alone.
+    public var isShared: Bool {
+        self == .jira || self == .trello
+    }
+
+    /// Whether the time review rounds the tracked time of a row for this
+    /// tracker by its workspace's step. Time for the Tasks app goes there in
+    /// whole minutes, because nobody bills from it, and one workspace can
+    /// hold a project of each.
+    public var takesRoundedTime: Bool {
+        self != .tasksApp
+    }
+
+    /// `comment` as a worklog in this tracker keeps it: as it is, or on one
+    /// line for the Tasks app, see ``TasksApp/note(_:)``.
+    func worklogComment(_ comment: String) -> String {
+        self == .tasksApp ? TasksApp.note(comment) : comment
+    }
+
+    /// The longest comment of a worklog, in UTF-16 code units.
+    var commentLimit: Int {
+        self == .tasksApp ? TasksApp.noteLimit : TimeReview.commentLimit
+    }
+
     /// Whether an account of this kind signs in with a secret, which the
     /// Keychain keeps. The Tasks app is on this Mac and asks for none.
     public var hasSignIn: Bool {
@@ -74,8 +99,8 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     /// account's sign-in.
     public var capabilities: Set<TrackerCapability> {
         switch self {
-        case .jira: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes]
-        case .trello, .tasksApp: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
+        case .jira, .tasksApp: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes]
+        case .trello: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
         case .ownTasks: [.listMyIssues, .search, .lookUp, .linkTime, .createAndEdit]
         }
     }
@@ -214,12 +239,16 @@ public struct Worklog: Hashable, Sendable {
     public let seconds: Int
     /// The comment as plain text, empty for none.
     public let comment: String
+    /// Whether an add found it there already and made none, as a tracker
+    /// does that keeps the same stretch once.
+    public let wasThere: Bool
 
-    /// The worklog `id` of `seconds`, with `comment`.
-    public init(id: String, seconds: Int, comment: String) {
+    /// The worklog `id` of `seconds`, with `comment`, new unless it `wasThere`.
+    public init(id: String, seconds: Int, comment: String, wasThere: Bool = false) {
         self.id = id
         self.seconds = seconds
         self.comment = comment
+        self.wasThere = wasThere
     }
 }
 
@@ -267,7 +296,7 @@ public protocol IssueTracking: Sendable {
     ///
     /// Throws ``IssueTrackerError/noAnswer`` when the request went out and no
     /// answer came, so the worklog may exist: look for it with
-    /// ``worklog(matching:on:)`` before adding it again.
+    /// ``worklog(matching:on:besides:)`` before adding it again.
     func addWorklog(_ draft: WorklogDraft, to issueKey: String) async throws -> Worklog
 
     /// Changes the worklog `id` of the issue `issueKey` to `seconds` and
@@ -282,9 +311,9 @@ public protocol IssueTracking: Sendable {
     func worklog(_ id: String, on issueKey: String) async throws -> Worklog?
 
     /// The worklog of the issue `issueKey` that adding `draft` made, or `nil`
-    /// when there is none, for an add whose answer was lost. Needs
-    /// ``TrackerCapability/keepTime``.
-    func worklog(matching draft: WorklogDraft, on issueKey: String) async throws -> Worklog?
+    /// for none, for an add whose answer was lost. Never one of `ids`, which
+    /// others hold. Needs ``TrackerCapability/keepTime``.
+    func worklog(matching draft: WorklogDraft, on issueKey: String, besides ids: Set<String>) async throws -> Worklog?
 }
 
 public extension IssueTracking {
@@ -315,7 +344,7 @@ public extension IssueTracking {
     }
 
     /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
-    func worklog(matching _: WorklogDraft, on _: String) async throws -> Worklog? {
+    func worklog(matching _: WorklogDraft, on _: String, besides _: Set<String>) async throws -> Worklog? {
         throw IssueTrackerError.unsupported(.keepTime)
     }
 }

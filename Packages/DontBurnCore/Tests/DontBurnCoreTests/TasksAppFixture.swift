@@ -66,7 +66,23 @@ struct StandInCall: Decodable {
         var open: Bool?
         var limit: Int?
         var query: String?
+        var minutes: Int?
+        var day: String?
+        var start: String?
+        var note: String?
+        var entry: String?
+        var remove: Bool?
     }
+}
+
+/// One stretch of time on a task of the stand-in.
+struct StandInEntry: Encodable, Equatable {
+    var id: String
+    var day: String
+    var start: String
+    var minutes: Int
+    var kind = "owner"
+    var note = ""
 }
 
 /// One task of the stand-in.
@@ -75,6 +91,7 @@ struct StandInTask: Encodable, Equatable {
     var title: String
     var project = "acme-web"
     var status = "todo"
+    var time: [StandInEntry] = []
 }
 
 /// One project of the stand-in.
@@ -101,6 +118,9 @@ final class StandInTasksApp: TasksAppCalling {
             StandInTask(id: "T-5", title: "Nightly import fails", project: "globex-api"),
         ]
         var calls: [StandInCall] = []
+        /// The error each call of a name gets, before it does anything or,
+        /// for a lost answer, after it.
+        var failures: [String: (error: any Error & Sendable, isLost: Bool)] = [:]
     }
 
     private let state: Mutex<State>
@@ -124,11 +144,40 @@ final class StandInTasksApp: TasksAppCalling {
         state.withLock { edit(&$0) }
     }
 
+    /// Makes the next call of `operation` fail with `error` before it does anything.
+    func fail(_ operation: String, with error: any Error & Sendable = IssueTrackerError.unreachable) {
+        change { $0.failures[operation] = (error, false) }
+    }
+
+    /// Makes the next call of `operation` take effect and lose its answer, as
+    /// when the program ends in the middle.
+    func loseAnswer(to operation: String) {
+        change { $0.failures[operation] = (IssueTrackerError.noAnswer, true) }
+    }
+
+    /// The time log of the task `id`, each entry as `h1 2026-01-15 10:00 45 owner Fixed it`.
+    func hours(_ id: String) -> [String] {
+        state.withLock { state in
+            (state.tasks.first { $0.id == id }?.time ?? []).map {
+                "\($0.id) \($0.day) \($0.start) \($0.minutes) \($0.kind) \($0.note)"
+                    .trimmingCharacters(in: .whitespaces)
+            }
+        }
+    }
+
     func answer(to call: Data) async throws -> Data {
         let call = try JSONDecoder().decode(StandInCall.self, from: call)
         return try state.withLock { state in
             state.calls.append(call)
-            return try state.answer(to: call)
+            let failure = state.failures.removeValue(forKey: call.operation)
+            if let failure, !failure.isLost {
+                throw failure.error
+            }
+            let answer = try state.answer(to: call)
+            if let failure {
+                throw failure.error
+            }
+            return answer
         }
     }
 
@@ -141,6 +190,12 @@ final class StandInTasksApp: TasksAppCalling {
 /// An answer that says why a call was not done.
 struct StandInRefusal: Error {
     let code: String
+}
+
+/// What writing time answers.
+private struct StandInLogged: Encodable {
+    let entry: StandInEntry
+    let existed: Bool
 }
 
 private struct Answer<Result: Encodable>: Encodable {
@@ -159,6 +214,8 @@ extension StandInTasksApp.State {
             case "list": try encoded(call, ["tasks": listed(call.arguments)])
             case "search": try encoded(call, ["hits": found(call.arguments)])
             case "get": try encoded(call, ["task": task(call.arguments.id)])
+            case "logTime": try encoded(call, logged(call.arguments))
+            case "editTime": try encoded(call, ["entry": edited(call.arguments)])
             default: throw StandInRefusal(code: "refused")
             }
         } catch let refusal as StandInRefusal {
@@ -175,6 +232,42 @@ extension StandInTasksApp.State {
         return task
     }
 
+    /// Writes a stretch of time, or finds the one that is there already.
+    private mutating func logged(_ arguments: StandInCall.Arguments) throws -> StandInLogged {
+        guard let index = tasks.firstIndex(where: { $0.id == arguments.id }) else {
+            throw StandInRefusal(code: "missing")
+        }
+        guard let minutes = arguments.minutes, (1 ... 1440).contains(minutes) else {
+            throw StandInRefusal(code: "length")
+        }
+        let last = tasks[index].time.compactMap { Int($0.id.dropFirst()) }.max() ?? 0
+        let entry = StandInEntry(
+            id: "h\(last + 1)", day: arguments.day ?? "", start: arguments.start ?? "", minutes: minutes,
+            note: arguments.note ?? "",
+        )
+        let same = tasks[index].time.first {
+            $0.day == entry.day && $0.start == entry.start && $0.minutes == minutes && $0.kind == entry.kind
+        }
+        if same == nil {
+            tasks[index].time.append(entry)
+        }
+        return StandInLogged(entry: same ?? entry, existed: same != nil)
+    }
+
+    /// Changes or removes a stretch of time, and gives what is left of it.
+    private mutating func edited(_ arguments: StandInCall.Arguments) throws -> StandInEntry? {
+        guard let index = tasks.firstIndex(where: { $0.id == arguments.id }),
+              let place = tasks[index].time.firstIndex(where: { $0.id == arguments.entry })
+        else { throw StandInRefusal(code: "missing") }
+        if arguments.remove == true {
+            tasks[index].time.remove(at: place)
+            return nil
+        }
+        tasks[index].time[place].minutes = arguments.minutes ?? tasks[index].time[place].minutes
+        tasks[index].time[place].note = arguments.note ?? tasks[index].time[place].note
+        return tasks[index].time[place]
+    }
+
     private func listed(_ arguments: StandInCall.Arguments) -> [StandInTask] {
         tasks.filter { task in
             (arguments.project == nil || task.project == arguments.project)
@@ -188,5 +281,30 @@ extension StandInTasksApp.State {
             (arguments.project == nil || task.project == arguments.project)
                 && (task.title.localizedCaseInsensitiveContains(text) || task.id == text.uppercased())
         }
+    }
+}
+
+/// The stand-in, whose answer to one call of an operation is lost.
+final class LosingTasksApp: TasksAppCalling {
+    private let app: StandInTasksApp
+    private let operation: String
+    private let left: Mutex<Int>
+
+    /// Loses the answer to the call number `call` of `operation`, once it took effect.
+    init(_ app: StandInTasksApp, call: Int, of operation: String) {
+        self.app = app
+        self.operation = operation
+        left = Mutex(call)
+    }
+
+    func answer(to call: Data) async throws -> Data {
+        let answer = try await app.answer(to: call)
+        guard try JSONDecoder().decode(StandInCall.self, from: call).operation == operation else { return answer }
+        let isLost = left.withLock { left in
+            left -= 1
+            return left == 0
+        }
+        guard !isLost else { throw IssueTrackerError.noAnswer }
+        return answer
     }
 }

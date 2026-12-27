@@ -1382,7 +1382,7 @@
     "Connected" : {
 
     },
-    "Connected, a project can take its tasks from the Tasks app on this Mac, for blocks, entries, plans and sessions. This app only reads them." : {
+    "Connected, a project can take its tasks from the Tasks app on this Mac, for blocks, entries, plans and sessions. Your time on them goes there when you send it from Time review." : {
 
     },
     "Connecting again gives your projects the tasks that are here now. Issues you linked before keep their number and title." : {
@@ -2061,6 +2061,9 @@
 
     },
     "Nothing else is planned, so untracked time is not counted." : {
+
+    },
+    "Nothing goes out until you press Send." : {
 
     },
     "Nothing goes out until you press Send. Worklogs are seen by everyone who sees the issue." : {
@@ -3000,6 +3003,9 @@
     "The Keychain refused (error %lld). Try again." : {
 
     },
+    "The Tasks app can't read one of its files. Nothing went out." : {
+
+    },
     "The Tasks app can't read one of its files. Open it to see which one." : {
 
     },
@@ -3018,7 +3024,13 @@
     "The Tasks app is not on this Mac. Install it, then try again." : {
 
     },
+    "The Tasks app is not on this Mac. Nothing went out." : {
+
+    },
     "The Tasks app needs Node.js, version 22.13 or newer. Install it from nodejs.org." : {
+
+    },
+    "The Tasks app needs Node.js, version 22.13 or newer. Nothing went out." : {
 
     },
     "The Tasks app sent an answer this app can't read. Update both apps, then try again." : {
@@ -3264,6 +3276,9 @@
     "These are not the tasks this app was connected to, so nothing is read or written. Connect again in Settings, Trackers." : {
 
     },
+    "These are not the tasks this app was connected to, so nothing went out. Connect again in Settings, Trackers." : {
+
+    },
     "These entries let the agent run the commands without asking each time. Add them under permissions.allow in the profile's settings.json." : {
 
     },
@@ -3277,6 +3292,9 @@
 
     },
     "This account's address isn't the one its sign-in was saved for, so nothing was sent. Remove the account and add it again." : {
+
+    },
+    "This app is switched off in the Tasks app, so nothing went out. Switch it on there." : {
 
     },
     "This app is switched off in the Tasks app. Switch it on there, in Settings." : {
@@ -3330,6 +3348,9 @@
     "This tracker can't do that." : {
 
     },
+    "This version of the Tasks app is too old. Update it to 0.4.0 or newer, then try again." : {
+
+    },
     "This version of the Tasks app is too old. Update it to 0.4.0 or newer." : {
 
     },
@@ -3376,6 +3397,9 @@
 
     },
     "To log" : {
+
+    },
+    "To the %@ on this Mac" : {
 
     },
     "To try the hook in a scratch project, add these lines to its .claude/settings.json." : {

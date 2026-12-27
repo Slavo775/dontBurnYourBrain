@@ -48,7 +48,7 @@ public extension JiraTracker {
     /// Asks Jira who is signed in, then lists the issue's worklogs that
     /// started within that minute. Nothing else is sent to Jira to tell a
     /// worklog apart, so it names nothing the sheet did not show.
-    func worklog(matching draft: WorklogDraft, on issueKey: String) async throws -> Worklog? {
+    func worklog(matching draft: WorklogDraft, on issueKey: String, besides ids: Set<String>) async throws -> Worklog? {
         let path = try worklogPath(issueKey)
         let user: JiraUser = try await answer("/rest/api/3/myself")
         let started = Int((draft.start.timeIntervalSince1970 * 1000).rounded())
@@ -64,7 +64,8 @@ public extension JiraTracker {
         }
         let formatter = Self.timeFormatter(draft.timeZone)
         let found = page.worklogs.first { worklog in
-            guard worklog.author?.accountId == user.accountId, worklog.timeSpentSeconds == draft.seconds,
+            guard !ids.contains(worklog.id), worklog.author?.accountId == user.accountId,
+                  worklog.timeSpentSeconds == draft.seconds,
                   let start = worklog.started.flatMap(formatter.date(from:))
             else { return false }
             return abs(start.timeIntervalSince(draft.start)) < 60

@@ -315,7 +315,7 @@ private struct StalledSampleTracker: IssueTracking {
         try await answer()
     }
 
-    func worklog(matching _: WorklogDraft, on _: String) async throws -> Worklog? {
+    func worklog(matching _: WorklogDraft, on _: String, besides _: Set<String>) async throws -> Worklog? {
         try await answer()
     }
 
