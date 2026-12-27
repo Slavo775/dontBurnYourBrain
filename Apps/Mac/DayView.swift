@@ -32,10 +32,7 @@ struct DayView: View {
     /// `nil` for no line under the heading and nothing to log, see ``DayReview``.
     var openReview: ((Date, TimeReview.RowID?) -> Void)?
 
-    @State private var form: EntryForm.Mode?
-    @State private var splitting: TimeEntry?
-    @State private var deleting: TimeEntry?
-    @State private var deleteError: EntryChangeError?
+    @State private var editing = EntryEditing()
     /// Whether the timeline or the list shows, see ``DayOpening``.
     @State private var opening = DayOpening()
     /// The day shown: today, a later day or an earlier one.
@@ -95,45 +92,14 @@ struct DayView: View {
         .onGeometryChange(for: Bool.self) { $0.size.width < 560 } action: { isNarrow = $0 }
         .modifier(LaterMeetings(day: shown.laterDay(at: now, in: .current), meetings: $laterMeetings))
         .modifier(MeetingDesk(context: context, fixedTime: fixedTime, onChange: onChange))
-        .sheet(item: $form) { mode in
-            EntryForm(mode: mode, context: context, fixedTime: fixedTime, onChange: onChange)
-        }
-        .sheet(item: $splitting) { entry in
-            SplitForm(entry: entry, context: context, fixedTime: fixedTime, onChange: onChange)
-        }
-        .confirmationDialog(
-            "Delete this entry?",
-            isPresented: Binding(get: { deleting != nil }, set: {
-                if !$0 {
-                    deleting = nil
-                }
-            }),
-            presenting: deleting,
-        ) { entry in
-            Button("Delete", role: .destructive) {
-                delete(entry)
-            }
-            // Return confirms, with Keyboard navigation off too, and Escape cancels. A destructive button
-            // takes the default only beside a Cancel of our own: with macOS's, the dialog has none.
-            .keyboardShortcut(.defaultAction)
-            Button("Cancel", role: .cancel) {}
-        } message: { entry in
-            let name = entry.workspace?.name.shownName ?? ""
-            Text("\(name) \(timeRange(entry.start, entry.end ?? now)) is removed for good.")
-        }
-        .alert(
-            "The entry was not deleted",
-            isPresented: Binding(get: { deleteError != nil }, set: {
-                if !$0 {
-                    deleteError = nil
-                }
-            }),
-            presenting: deleteError,
-        ) { _ in
-            Button("OK") {}
-        } message: { error in
-            Text(error.sentence)
-        }
+        .modifier(EntryEditingDialogs(
+            editing: $editing, context: context, fixedTime: fixedTime, question: "Delete this entry?",
+            loss: { entry in
+                let name = entry.workspace?.name.shownName ?? ""
+                return Text("\(name) \(timeRange(entry.start, entry.end ?? now)) is removed for good.")
+            },
+            delete: { try EntryEditor(context: context).delete($0, at: now) }, onChange: onChange,
+        ))
     }
 
     /// The shown day with its heading and toolbar, with `past` for an
@@ -200,7 +166,7 @@ struct DayView: View {
         ToolbarItem {
             Button("Add entry", systemImage: "plus") {
                 // On an earlier day, that day. Otherwise today, since an entry never lies ahead.
-                form = .add(day: min(shownDay(at: now), now))
+                editing.form = .add(day: min(shownDay(at: now), now))
             }
         }
     }
@@ -261,7 +227,8 @@ struct DayView: View {
         DayListView(
             list: list, log: log, planning: planning, now: now, context: context, fixedTime: fixedTime,
             entries: EntryActions(
-                edit: { form = .edit($0) }, split: { splitting = $0 }, delete: { deleting = $0 },
+                edit: { editing.form = .edit($0) }, split: { editing.splitting = $0 },
+                delete: { editing.deleting = $0 },
             ),
         ) {
             opening.notePlanChange(onList: true)
@@ -300,17 +267,6 @@ struct DayView: View {
                 return nil
             }
         }
-    }
-
-    private func delete(_ entry: TimeEntry) {
-        do {
-            try EntryEditor(context: context).delete(entry, at: fixedTime ?? .now)
-        } catch let error as EntryChangeError {
-            deleteError = error
-        } catch {
-            Logger.app("entries").error("Could not delete an entry: \(error.localizedDescription)")
-        }
-        onChange()
     }
 }
 

@@ -109,11 +109,7 @@ struct PlannedBlockForm: View {
                     .foregroundStyle(Color.bad)
             }
         }
-        .formStyle(.grouped)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            buttons
-        }
-        .frame(width: 440)
+        .formSheet { buttons }
         .navigationTitle(draft.isBreak ? Text("Planned break") : Text("Planned block"))
         .confirmationDialog(
             "Start \(draft.workspace?.name.shownName ?? "") anyway?", isPresented: $asksToStart,
@@ -164,7 +160,6 @@ struct PlannedBlockForm: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding()
     }
 
     /// As the Start row: the value at the right, by its arrows. In the panel's

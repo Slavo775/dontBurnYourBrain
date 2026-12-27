@@ -52,18 +52,7 @@ final class SessionSwitcherController: NSObject, NSWindowDelegate {
     private static let watchInterval: TimeInterval = 1.0 / 60
 
     private lazy var panel: KeyPanel = {
-        let panel = KeyPanel(
-            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
-        )
-        panel.isFloatingPanel = true
-        panel.level = .popUpMenu
-        // The app is never active, so a panel that hides on deactivation would never show.
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = true
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
+        let panel = KeyPanel.floating()
         panel.contentView = content
         panel.delegate = self
         panel.onKey = { [weak self] event in self?.handleKey(event) ?? true }

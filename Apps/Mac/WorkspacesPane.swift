@@ -1,5 +1,4 @@
 import DontBurnCore
-import os
 import SwiftData
 import SwiftUI
 
@@ -21,6 +20,7 @@ struct WorkspacesPane: View {
     @State private var archiveCandidate: Workspace?
     /// The workspace whose name field takes the focus next, set on create.
     @State private var nameFocusRequest: Workspace.ID?
+    @State private var changes = SettingsChanges("workspaces")
 
     private var roster: WorkspaceRoster {
         WorkspaceRoster(context: context)
@@ -40,15 +40,18 @@ struct WorkspacesPane: View {
             if active.isEmpty {
                 NoWorkspacesView(archived: archived, create: create, restore: restore)
             } else {
-                HStack(spacing: 0) {
+                SettingsList {
                     list
-                        .frame(width: 220)
-                    Divider()
+                } bar: {
+                    ListBarButton(.add, "Add a workspace", action: create)
+                    ListBarButton(.remove, "Archive this workspace") { archiveCandidate = selected }
+                        .disabled(selected.map(\.isArchived) ?? true)
+                } detail: {
                     detail
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
+        .saysWhatFailed(changes)
         .onAppear {
             if selection == nil {
                 selection = active.first?.id
@@ -56,7 +59,7 @@ struct WorkspacesPane: View {
         }
         .confirmationDialog(
             "Archive “\(archiveCandidateName)”?",
-            isPresented: Binding { archiveCandidate != nil } set: { _ in archiveCandidate = nil },
+            isPresented: $archiveCandidate.isPresent,
             presenting: archiveCandidate,
         ) { workspace in
             Button("Archive") { archive(workspace) }
@@ -83,40 +86,6 @@ struct WorkspacesPane: View {
                 }
             }
         }
-        .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                Divider()
-                bar
-            }
-        }
-        // The sidebar material would otherwise run up under the tab bar.
-        .clipped()
-    }
-
-    /// + and − under the list.
-    private var bar: some View {
-        HStack(spacing: 0) {
-            Button(action: create) {
-                Image(systemName: "plus")
-                    .frame(width: 30, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Add a workspace")
-            Button {
-                archiveCandidate = selected
-            } label: {
-                Image(systemName: "minus")
-                    .frame(width: 30, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Archive this workspace")
-            .disabled(selected.map(\.isArchived) ?? true)
-            Spacer()
-        }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
     }
 
     @ViewBuilder
@@ -142,7 +111,7 @@ struct WorkspacesPane: View {
     }
 
     private func create() {
-        perform("create a workspace") {
+        changes.perform("create a workspace") {
             let workspace = try roster.create(baseName: String(localized: "New workspace"))
             selection = workspace.id
             // Its name field is on the Workspace page.
@@ -152,14 +121,14 @@ struct WorkspacesPane: View {
     }
 
     private func move(fromOffsets offsets: IndexSet, toOffset destination: Int) {
-        perform("move a workspace") {
+        changes.perform("move a workspace") {
             try roster.move(fromOffsets: offsets, toOffset: destination)
         }
     }
 
     private func archive(_ workspace: Workspace) {
         let index = active.firstIndex { $0.id == workspace.id } ?? 0
-        perform("archive a workspace") {
+        changes.perform("archive a workspace") {
             try roster.archive(workspace)
             let rest = active.filter { $0.id != workspace.id }
             selection = rest.isEmpty ? nil : rest[min(index, rest.count - 1)].id
@@ -167,23 +136,15 @@ struct WorkspacesPane: View {
     }
 
     private func restore(_ workspace: Workspace) {
-        perform("restore a workspace") {
+        changes.perform("restore a workspace") {
             try roster.restore(workspace)
             selection = workspace.id
         }
     }
 
     private func save() {
-        perform("save a workspace") {
+        changes.perform("save a workspace") {
             try context.save()
-        }
-    }
-
-    private func perform(_ action: String, _ body: () throws -> Void) {
-        do {
-            try body()
-        } catch {
-            Logger.app("workspaces").error("Could not \(action): \(error.localizedDescription)")
         }
     }
 }

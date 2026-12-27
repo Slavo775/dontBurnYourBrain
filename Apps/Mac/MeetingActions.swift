@@ -198,11 +198,7 @@ struct MeetingDesk: ViewModifier {
             .sheet(item: $sheet, content: sheetContent)
             .confirmationDialog(
                 "Remove from tracked time?",
-                isPresented: Binding(get: { removing != nil }, set: {
-                    if !$0 {
-                        removing = nil
-                    }
-                }),
+                isPresented: $removing.isPresent,
                 presenting: removing,
             ) { tracked in
                 Button("Remove", role: .destructive) {
@@ -216,11 +212,7 @@ struct MeetingDesk: ViewModifier {
             .confirmationDialog(
                 asking?.step == .count
                     ? Text("Count for which workspace?") : Text("Add as meeting in which workspace?"),
-                isPresented: Binding(get: { asking != nil }, set: {
-                    if !$0 {
-                        asking = nil
-                    }
-                }),
+                isPresented: $asking.isPresent,
                 presenting: asking,
             ) { asking in
                 ForEach(asking.offer.choices) { workspace in

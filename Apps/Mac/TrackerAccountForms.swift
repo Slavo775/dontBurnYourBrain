@@ -75,10 +75,7 @@ struct NewJiraAccountForm: View {
                         }
                         CheckResult(state: check)
                         if let addError {
-                            Label(addError, systemImage: "exclamationmark.triangle.fill")
-                                .font(.callout)
-                                .foregroundStyle(Color.bad)
-                                .fixedSize(horizontal: false, vertical: true)
+                            ErrorLine(addError)
                         }
                     }
                 }
@@ -200,10 +197,7 @@ struct NewTrelloAccountForm: View {
                             }
                         }
                         if let addError {
-                            Label(addError, systemImage: "exclamationmark.triangle.fill")
-                                .font(.callout)
-                                .foregroundStyle(Color.bad)
-                                .fixedSize(horizontal: false, vertical: true)
+                            ErrorLine(addError)
                         }
                     }
                 }
@@ -339,10 +333,7 @@ struct CheckResult: View {
                 .font(.callout)
                 .foregroundStyle(Color.good)
         case let .failed(message):
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.callout)
-                .foregroundStyle(Color.bad)
-                .fixedSize(horizontal: false, vertical: true)
+            ErrorLine(message)
         }
     }
 }

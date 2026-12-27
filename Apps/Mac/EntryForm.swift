@@ -149,24 +149,9 @@ struct EntryForm: View {
                     .foregroundStyle(Color.bad)
             }
         }
-        .formStyle(.grouped)
-        // An inset rather than a row under the form, so the form's background
-        // runs on under the buttons, with no seam in dark.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                Button(entry == nil ? "Add" : "Save") {
-                    save()
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-            .padding()
+        .formSheet {
+            SheetButtons(entry == nil ? "Add" : "Save", action: save)
         }
-        .frame(width: 440)
         .navigationTitle(title)
     }
 

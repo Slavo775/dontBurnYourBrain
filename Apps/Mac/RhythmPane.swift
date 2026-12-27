@@ -1,5 +1,4 @@
 import DontBurnCore
-import os
 import SwiftData
 import SwiftUI
 
@@ -15,6 +14,7 @@ struct RhythmPane: View {
     @State private var removalCandidate: PresetName?
     /// The preset whose name field takes the focus next, set on create.
     @State private var nameFocusRequest: FocusPreset.ID?
+    @State private var changes = SettingsChanges("presets")
 
     private var roster: PresetRoster {
         PresetRoster(context: context)
@@ -36,15 +36,20 @@ struct RhythmPane: View {
                         .buttonStyle(.borderedProminent)
                 }
             } else {
-                HStack(spacing: 0) {
-                    list
-                        .frame(width: 220)
-                    Divider()
+                SettingsList {
+                    List(presets, selection: $selection) { preset in
+                        Text(verbatim: PresetName(preset).name)
+                    }
+                } bar: {
+                    ListBarButton(.add, "Add a preset", action: create)
+                    ListBarButton(.remove, "Remove this preset") { removalCandidate = selected.map(PresetName.init) }
+                        .disabled(selected.map { !names(using: $0).isEmpty } ?? true)
+                } detail: {
                     detail
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
+        .saysWhatFailed(changes)
         .onAppear {
             if selection == nil {
                 selection = presets.first?.id
@@ -52,7 +57,7 @@ struct RhythmPane: View {
         }
         .confirmationDialog(
             "Remove “\(removalCandidate?.name ?? "")”?",
-            isPresented: Binding { removalCandidate != nil } set: { _ in removalCandidate = nil },
+            isPresented: $removalCandidate.isPresent,
             presenting: removalCandidate,
         ) { candidate in
             Button("Remove", role: .destructive) { remove(candidate.id) }
@@ -60,46 +65,6 @@ struct RhythmPane: View {
         } message: { _ in
             Text("Blocks that already follow it keep their rhythm.")
         }
-    }
-
-    private var list: some View {
-        List(presets, selection: $selection) { preset in
-            Text(verbatim: PresetName(preset).name)
-        }
-        .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                Divider()
-                bar
-            }
-        }
-        // The sidebar material would otherwise run up under the tab bar.
-        .clipped()
-    }
-
-    /// + and − under the list.
-    private var bar: some View {
-        HStack(spacing: 0) {
-            Button(action: create) {
-                Image(systemName: "plus")
-                    .frame(width: 30, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Add a preset")
-            Button {
-                removalCandidate = selected.map(PresetName.init)
-            } label: {
-                Image(systemName: "minus")
-                    .frame(width: 30, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Remove this preset")
-            .disabled(selected.map { !names(using: $0).isEmpty } ?? true)
-            Spacer()
-        }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
     }
 
     @ViewBuilder
@@ -127,7 +92,7 @@ struct RhythmPane: View {
     }
 
     private func create() {
-        perform("create a preset") {
+        changes.perform("create a preset") {
             let preset = try roster.create(baseName: String(localized: "New preset"))
             selection = preset.id
             nameFocusRequest = preset.id
@@ -136,7 +101,7 @@ struct RhythmPane: View {
 
     private func remove(_ id: FocusPreset.ID) {
         guard let index = presets.firstIndex(where: { $0.id == id }) else { return }
-        perform("remove a preset") {
+        changes.perform("remove a preset") {
             let rest = presets.filter { $0.id != id }
             try roster.remove(presets[index])
             selection = rest.isEmpty ? nil : rest[min(index, rest.count - 1)].id
@@ -144,17 +109,8 @@ struct RhythmPane: View {
     }
 
     private func save() {
-        perform("save a preset") {
+        changes.perform("save a preset") {
             try context.save()
-        }
-    }
-
-    private func perform(_ action: StaticString, _ body: () throws -> Void) {
-        do {
-            try body()
-        } catch {
-            Logger.app("presets")
-                .error("Could not \(action.description, privacy: .public): \(error.localizedDescription)")
         }
     }
 }

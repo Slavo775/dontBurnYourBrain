@@ -74,11 +74,7 @@ struct TasksView: View {
         .confirmationDialog(
             // Named as the task reads everywhere, its reference before its title.
             "Delete “\(deleting.map { $0.task.issue.words(in: $0.task.project).line() } ?? "")”?",
-            isPresented: Binding(get: { deleting != nil }, set: {
-                if !$0 {
-                    deleting = nil
-                }
-            }),
+            isPresented: $deleting.isPresent,
             presenting: deleting,
         ) { deleting in
             Button("Delete", role: .destructive) {

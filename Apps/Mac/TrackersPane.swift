@@ -1,5 +1,4 @@
 import DontBurnCore
-import os
 import SwiftData
 import SwiftUI
 
@@ -28,6 +27,7 @@ struct TrackersPane: View {
     @State private var selection: TrackerRow?
     @State private var removalCandidate: AccountName?
     @State private var removalError: String?
+    @State private var changes = SettingsChanges("trackers")
 
     /// The kind of the account being added, whose form shows, or `nil`.
     /// Choosing another row drops what was typed.
@@ -46,15 +46,16 @@ struct TrackersPane: View {
             if accounts.isEmpty, newKind == nil {
                 NoTrackersView(kinds: newKinds) { selection = .new($0) }
             } else {
-                HStack(spacing: 0) {
+                SettingsList {
                     list
-                        .frame(width: 220)
-                    Divider()
+                } bar: {
+                    bar
+                } detail: {
                     detail
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
+        .saysWhatFailed(changes)
         .onAppear {
             if selection == nil {
                 selection = accounts.first.map { .account($0.id) }
@@ -62,7 +63,7 @@ struct TrackersPane: View {
         }
         .confirmationDialog(
             "Remove “\(removalCandidate?.name ?? "")”?",
-            isPresented: Binding { removalCandidate != nil } set: { _ in removalCandidate = nil },
+            isPresented: $removalCandidate.isPresent,
             presenting: removalCandidate,
         ) { candidate in
             Button("Remove", role: .destructive) { remove(candidate.id) }
@@ -79,7 +80,7 @@ struct TrackersPane: View {
         }
         .alert(
             "The account could not be removed",
-            isPresented: Binding { removalError != nil } set: { _ in removalError = nil },
+            isPresented: $removalError.isPresent,
         ) {
             Button("OK") {}
         } message: {
@@ -103,53 +104,33 @@ struct TrackersPane: View {
                     .tag(TrackerRow.new(newKind))
             }
         }
-        .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                Divider()
-                bar
-            }
-        }
-        // The sidebar material would otherwise run up under the tab bar.
-        .clipped()
     }
 
     /// + and − under the list. + asks which kind of tracker. − on the new account drops it.
+    @ViewBuilder
     private var bar: some View {
-        HStack(spacing: 0) {
-            Menu {
-                NewAccountChoices(kinds: newKinds) { selection = .new($0) }
-            } label: {
-                // A label with the text, not a bare image: the menu takes its accessibility
-                // title from the label, and from the image alone it may read "Add".
-                Label("Add an account", systemImage: "plus")
-                    .labelStyle(.iconOnly)
-                    .frame(width: 30, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            Button {
-                if let selected {
-                    removalCandidate = AccountName(
-                        id: selected.id, name: selected.displayName.shownName, hasSignIn: selected.kind.hasSignIn,
-                    )
-                } else {
-                    selection = accounts.first.map { .account($0.id) }
-                }
-            } label: {
-                Image(systemName: "minus")
-                    .frame(width: 30, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(newKind != nil ? "Cancel the new account" : "Remove this account")
-            .disabled(selection == nil)
-            Spacer()
+        Menu {
+            NewAccountChoices(kinds: newKinds) { selection = .new($0) }
+        } label: {
+            // A label with the text, not a bare image: the menu takes its accessibility
+            // title from the label, and from the image alone it may read "Add".
+            Label("Add an account", systemImage: "plus")
+                .labelStyle(.iconOnly)
+                .listBarIcon()
         }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        ListBarButton(.remove, newKind != nil ? "Cancel the new account" : "Remove this account") {
+            if let selected {
+                removalCandidate = AccountName(
+                    id: selected.id, name: selected.displayName.shownName, hasSignIn: selected.kind.hasSignIn,
+                )
+            } else {
+                selection = accounts.first.map { .account($0.id) }
+            }
+        }
+        .disabled(selection == nil)
     }
 
     @ViewBuilder
@@ -194,10 +175,8 @@ struct TrackersPane: View {
     }
 
     private func save() {
-        do {
+        changes.perform("save a tracker account") {
             try context.save()
-        } catch {
-            Logger.app("trackers").error("Could not save a tracker account: \(error.localizedDescription)")
         }
     }
 }

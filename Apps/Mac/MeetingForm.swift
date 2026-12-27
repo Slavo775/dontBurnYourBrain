@@ -67,26 +67,12 @@ struct MeetingForm: View {
                     .accessibilityAddTraits(.isHeader)
             }
         }
-        .formStyle(.grouped)
-        // An inset rather than a row under the form, as the entry sheet's, so
-        // the form's background runs on under the buttons, with no seam in dark.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                Button("Add") {
-                    add(note)
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canAdd)
+        .formSheet {
+            SheetButtons("Add", isDisabled: !canAdd) {
+                add(note)
+                dismiss()
             }
-            .padding()
         }
-        .frame(width: 440)
     }
 
     /// The workspace, the meeting's day when it is not today, and its time,
