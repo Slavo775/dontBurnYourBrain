@@ -52,6 +52,8 @@ The step reads the code signature of the Dev app, of the hook tool inside it (`C
 - The app: `com.apple.security.automation.apple-events`, `com.apple.security.get-task-allow` and `com.apple.security.personal-information.calendars`.
 - Each hook tool: `com.apple.application-identifier` and `com.apple.security.get-task-allow`.
 
+The app must also hold no `.dylib`. An ad-hoc debug dylib passes every test above, and the app then dies at launch, because library validation refuses it. The step looks only inside `DontBurn.app`, and prints the file it found.
+
 It fails with one line naming the file and what is wrong, such as a missing `runtime` flag or an extra key. It fails closed: a binary it cannot read fails the step. It needs no team, because ad-hoc signing carries the runtime too. `get-task-allow` is only in Debug. The Release build drops it, which this step does not check. Without the runtime, any program running as the user could load code into the app and read what it holds. Why the project turns it on, and what that costs, is in [dev-setup.md](../spec/dev-setup.md#the-hardened-runtime).
 
 ### The string catalog

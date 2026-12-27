@@ -73,8 +73,9 @@ targets:
         # The app reads other tools' session files and scripts terminals.
         ENABLE_APP_SANDBOX: NO
         # The hardened runtime, so no other program can load code into the app.
-        # swift-build turns ENABLE_HARDENED_RUNTIME off for every ad-hoc build,
-        # Release too, so the flag forces it. scripts/check fails without it.
+        # swift-build turns ENABLE_HARDENED_RUNTIME off for every ad-hoc Debug
+        # (-Onone) build, so the flag forces it. An optimized build keeps it,
+        # and there the flag changes nothing. scripts/check fails without it.
         ENABLE_HARDENED_RUNTIME: YES
         OTHER_CODE_SIGN_FLAGS: --options=runtime
         # Only the two entitlements Focus and Calendars need. Xcode adds
