@@ -19,8 +19,8 @@ final class WritesTimeSetting {
     /// The day he switched it on, at its midnight, or `nil` while it is off.
     private(set) var since: Date?
 
-    /// Called after each change, so what is due goes at once.
-    @ObservationIgnored var onChange: (() -> Void)?
+    /// Called after each change, and with the days of ``tryAgain(_:)``, so what is due goes at once.
+    @ObservationIgnored var onChange: ((Set<Date>) -> Void)?
     @ObservationIgnored private let defaults: UserDefaults?
 
     /// The switch kept in `defaults`, or in memory when it is `nil`.
@@ -34,7 +34,12 @@ final class WritesTimeSetting {
         guard isOn != (since != nil) else { return }
         since = isOn ? calendar.startOfDay(for: now) : nil
         defaults?.set(since, forKey: Self.key)
-        onChange?()
+        onChange?([])
+    }
+
+    /// Has what failed tried again, as a press asks for, on the latest days and on `days`, however old.
+    func tryAgain(_ days: Set<Date>) {
+        onChange?(days)
     }
 }
 
@@ -46,12 +51,14 @@ final class WritesTimeSetting {
 ///
 /// It writes a few seconds after the last of several changes, and waits
 /// while Time review's sheet asks him or a send runs. What failed stays on
-/// its row and is tried again only at the next of these moments, never on a
+/// its row, or in the form of the project it is copied from, and is tried
+/// again only at the next of these moments or when he asks, never on a
 /// timer. Its own saves are none of them.
 @MainActor
 final class TimeWriting {
     /// How long it waits after a change, so a drag or a few typed words are one write.
     static let pause = Duration.seconds(3)
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
 
     private let context: ModelContext
     private let sender: WorklogSender
@@ -86,7 +93,7 @@ final class TimeWriting {
             MainActor.assumeIsolated { self?.storeWillSave() }
         }
         sender.onFree = { [weak self] in self?.writeIfDue() }
-        setting.onChange = { [weak self] in self?.note([]) }
+        setting.onChange = { [weak self] in self?.noteSetting($0) }
         note([])
     }
 
@@ -97,6 +104,20 @@ final class TimeWriting {
         if let days = TimeReview.days(changedBy: models, now: now(), calendar: .current) {
             note(days)
         }
+    }
+
+    /// Notes that the switch changed, or that he asks for `days` again. While
+    /// it was off no change was noted, so all that also goes to a second
+    /// tracker is looked at again.
+    private func noteSetting(_ days: Set<Date>) {
+        if days.isEmpty, setting.since != nil {
+            do {
+                try TimeCopyRoster(context: context).lookAgain()
+            } catch {
+                Self.log.error("Could not keep that time waited for the switch: \(error.localizedDescription)")
+            }
+        }
+        note(days)
     }
 
     /// One of the moments to write at, with the `days` it changed.
@@ -119,8 +140,10 @@ final class TimeWriting {
     private func writeIfDue() {
         guard isDue, pausing == nil, let since = setting.since, sender.work == nil, !sender.isAsking else { return }
         isDue = false
-        let (days, changed) = (daysToWrite(since: since), changed)
+        let changed = changed
         self.changed = []
+        // Those before `since` are for what also goes to a second tracker, which has first days of its own.
+        let days = TimeReview.daysToWrite(since: .distantPast, changed: changed, now: now(), calendar: .current)
         // Of its own, so a change that comes meanwhile never cuts it.
         Task {
             do {
@@ -130,13 +153,8 @@ final class TimeWriting {
                 isDue = true
                 self.changed.formUnion(changed)
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                    .error("Could not keep what was written by itself: \(error.localizedDescription)")
+                Self.log.error("Could not keep what was written by itself: \(error.localizedDescription)")
             }
         }
-    }
-
-    private func daysToWrite(since: Date) -> [Date] {
-        TimeReview.daysToWrite(since: since, changed: changed, now: now(), calendar: .current)
     }
 }

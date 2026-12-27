@@ -25,6 +25,9 @@ public struct MovedTask: Equatable, Sendable {
     public let days: Set<Day>
     /// The key of the issue it became when it was moved before, or `nil`.
     public var earlier: String?
+    /// The keys of the issues that took its time before it moved, see
+    /// ``TimeCopy``, the one of its latest day first.
+    public var holders: [String] = []
 
     /// The first and the last day it was worked on, such as `2026-12-26`, or
     /// `nil` for one with no time.
@@ -40,7 +43,7 @@ public struct TaskPlace: Equatable, Sendable {
     public enum Owner: Sendable {
         /// The own task's: it was taken there before.
         case task
-        /// Another own task's, or another app's, which has the same ticket or title.
+        /// Another own task's, or another app's.
         case another
         /// Nobody's yet, as one that came with a file of hours.
         case nobody
@@ -67,5 +70,5 @@ public struct TaskPlace: Equatable, Sendable {
     /// Whether nothing but its title says that it may be the own task's.
     public var isByTitle = false
     /// Its time.
-    public let time: [Stretch]
+    public var time: [Stretch]
 }

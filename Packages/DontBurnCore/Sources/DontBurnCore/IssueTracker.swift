@@ -109,7 +109,7 @@ public enum TrackerKind: String, CaseIterable, Sendable {
         case .jira: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes]
         case .tasksApp: [
                 .listMyIssues, .search, .lookUp, .linkTime, .keepTime, .keepAgentTime, .listScopes, .listOpenIssues,
-                .createIssue, .finishIssue, .addNote, .takeTasks,
+                .createIssue, .finishIssue, .addNote, .takeTasks, .keepAnyTime,
             ]
         case .trello: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
         case .ownTasks: [.listMyIssues, .search, .lookUp, .linkTime, .createAndEdit]
@@ -201,6 +201,9 @@ public enum TrackerCapability: CaseIterable, Sendable {
     /// Take over a project's own tasks with their past, into a scope that is
     /// there or is made for them, see ``OwnTaskMove``.
     case takeTasks
+    /// Keep time on any work, of another tracker or of none, so a project can
+    /// have its time there too, see ``TimeCopyPlace``.
+    case keepAnyTime
 }
 
 /// Why an issue tracker could not do what was asked.
@@ -231,52 +234,6 @@ public enum IssueTrackerError: Error, Equatable, Sendable {
     /// or timed out after the request was sent, so whether the tracker made
     /// it is unknown.
     case noAnswer
-}
-
-/// What one worklog sends to a tracker.
-public struct WorklogDraft: Hashable, Sendable {
-    /// The time, in seconds.
-    public let seconds: Int
-    /// When the work started.
-    public let start: Date
-    /// The time zone `start` is written in, the Mac's.
-    public let timeZone: TimeZone
-    /// The comment, empty for none.
-    public let comment: String
-    /// Whether it is agents' time, for a tracker that keeps it apart, see
-    /// ``TrackerCapability/keepAgentTime``. No other gets such a draft.
-    public let isAgents: Bool
-
-    /// A worklog of `seconds` from `start`, written in `timeZone`, with
-    /// `comment`, of the owner's time or of agents'.
-    public init(seconds: Int, start: Date, timeZone: TimeZone, comment: String, isAgents: Bool = false) {
-        self.seconds = seconds
-        self.start = start
-        self.timeZone = timeZone
-        self.comment = comment
-        self.isAgents = isAgents
-    }
-}
-
-/// One worklog as a tracker keeps it.
-public struct Worklog: Hashable, Sendable {
-    /// The tracker's id of the worklog.
-    public let id: String
-    /// The time, in seconds.
-    public let seconds: Int
-    /// The comment as plain text, empty for none.
-    public let comment: String
-    /// Whether an add found it there already and made none, as a tracker
-    /// does that keeps the same stretch once.
-    public let wasThere: Bool
-
-    /// The worklog `id` of `seconds`, with `comment`, new unless it `wasThere`.
-    public init(id: String, seconds: Int, comment: String, wasThere: Bool = false) {
-        self.id = id
-        self.seconds = seconds
-        self.comment = comment
-        self.wasThere = wasThere
-    }
 }
 
 /// One issue tracker, reached through its adapter.
@@ -378,9 +335,10 @@ public protocol IssueTracking: Sendable {
     func makeScope(named name: String, isPrivate: Bool) async throws -> TrackerScope
 
     /// The issue that `task` is already, alone, or else each one of any
-    /// scope that may be its, with the time it holds: those with its ticket,
-    /// then those with its title. None for one with no time, which becomes a
-    /// new issue. Changes nothing. Needs ``TrackerCapability/takeTasks``.
+    /// scope that may be its, with the time it holds: those that took its
+    /// time, see ``MovedTask/holders``, those with its ticket, then those with
+    /// its title. None for one with no time, which becomes a new issue.
+    /// Changes nothing. Needs ``TrackerCapability/takeTasks``.
     func places(of task: MovedTask) async throws -> [TaskPlace]
 
     /// Takes `task` over and gives the issue it is from now on, with the time
@@ -392,4 +350,19 @@ public protocol IssueTracking: Sendable {
     /// All time that the issue `issueKey` holds, also what this app did not
     /// send. None once it is gone. Needs ``TrackerCapability/takeTasks``.
     func time(on issueKey: String) async throws -> [TaskPlace.Stretch]
+
+    /// Adds `draft`, time on `topic`, in `scope`, and gives the worklog with
+    /// the issue that took it: `issueKey`, which took the topic's time before,
+    /// or else the one of its ticket, its title, the meetings or the rest,
+    /// made when there is none. Again, it adds nothing. Needs ``TrackerCapability/keepAnyTime``.
+    func addWorklog(
+        _ draft: WorklogDraft, for topic: TimeTopic, onto issueKey: String?, in scope: String,
+    ) async throws -> CopiedWorklog
+
+    /// The worklog that ``addWorklog(_:for:onto:in:)`` made of these, for an
+    /// add whose answer was lost, or `nil` when it made none. Changes
+    /// nothing. Needs ``TrackerCapability/keepAnyTime``.
+    func worklog(
+        matching draft: WorklogDraft, for topic: TimeTopic, onto issueKey: String?, in scope: String,
+    ) async throws -> CopiedWorklog?
 }

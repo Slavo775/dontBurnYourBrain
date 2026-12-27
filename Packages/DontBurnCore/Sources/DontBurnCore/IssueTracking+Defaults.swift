@@ -83,4 +83,18 @@ public extension IssueTracking {
     func time(on _: String) async throws -> [TaskPlace.Stretch] {
         throw IssueTrackerError.unsupported(.takeTasks)
     }
+
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps time on its own issues only.
+    func addWorklog(
+        _: WorklogDraft, for _: TimeTopic, onto _: String?, in _: String,
+    ) async throws -> CopiedWorklog {
+        throw IssueTrackerError.unsupported(.keepAnyTime)
+    }
+
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps time on its own issues only.
+    func worklog(
+        matching _: WorklogDraft, for _: TimeTopic, onto _: String?, in _: String,
+    ) async throws -> CopiedWorklog? {
+        throw IssueTrackerError.unsupported(.keepAnyTime)
+    }
 }

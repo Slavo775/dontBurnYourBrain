@@ -74,7 +74,7 @@ private extension TasksAppTracker {
 
 /// A draft as the Tasks app writes a stretch of time: on the clock of the
 /// draft's time zone, in whole minutes.
-private struct Stretch {
+struct Stretch {
     let day: String
     let start: String
     let minutes: Int
@@ -140,6 +140,15 @@ struct TimeRecord: Decodable {
     func worklog(wasThere: Bool = false) -> Worklog {
         Worklog(id: worklogID, seconds: minutes * 60, comment: note ?? "", wasThere: wasThere)
     }
+
+    /// The entry the program keeps now, once its number and its day have the
+    /// shape of one, and whether an add found it there instead of making it.
+    func checkedWorklog(wasThere: Bool) throws(IssueTrackerError) -> Worklog {
+        guard id.wholeMatch(of: /h[0-9]{1,9}/) != nil, minutes > 0,
+              day.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
+        else { throw .unexpectedResponse }
+        return worklog(wasThere: wasThere)
+    }
 }
 
 private struct EntryAnswer: Decodable {
@@ -147,12 +156,8 @@ private struct EntryAnswer: Decodable {
     /// Whether an add found the entry instead of making it. Only an add says so.
     let existed: Bool?
 
-    /// The entry the program keeps now, once its number and its day have the shape of one.
     func worklog() throws(IssueTrackerError) -> Worklog {
-        guard entry.id.wholeMatch(of: /h[0-9]{1,9}/) != nil, entry.minutes > 0,
-              entry.day.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
-        else { throw .unexpectedResponse }
-        return entry.worklog(wasThere: existed == true)
+        try entry.checkedWorklog(wasThere: existed == true)
     }
 }
 

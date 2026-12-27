@@ -87,6 +87,7 @@ struct StandInArguments: Decodable, Equatable {
     var began: String?
     var ended: String?
     var addedLinks: [String]?
+    var isMeeting: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id, project, open, limit, query, minutes, day, start, note, entry, remove, title, links, brief, source
@@ -94,6 +95,7 @@ struct StandInArguments: Decodable, Equatable {
         case isAgents = "ai"
         case isPrivate = "private"
         case addedLinks = "add_links"
+        case isMeeting = "meeting"
     }
 }
 

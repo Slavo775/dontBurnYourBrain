@@ -169,7 +169,7 @@ public final class WorklogSender {
         } else {
             // It is about that worklog alone, which may be gone since the sheet, or another one's by now.
             guard let push = try push(of: step.id, on: step.day), push.worklogID == step.worklogID else { return }
-            push.markChanging(step)
+            push.markChanging(seconds: step.action == .remove ? 0 : step.seconds, comment: step.comment)
             try save()
         }
         let result = await answer { try await carryOut(step) }

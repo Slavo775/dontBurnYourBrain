@@ -105,7 +105,7 @@ struct TasksAppDesk {
     /// after a change that touched the days `changed`.
     @MainActor
     func write(since: Date = nineDay, changed: Set<Date> = [], at now: Date = at(600)) async throws {
-        let days = TimeReview.daysToWrite(since: since, changed: changed, now: now, calendar: prague)
+        let days = TimeReview.daysToWrite(since: .distantPast, changed: changed, now: now, calendar: prague)
         try await sender().write(days, since: since, calendar: prague) { now }
     }
 

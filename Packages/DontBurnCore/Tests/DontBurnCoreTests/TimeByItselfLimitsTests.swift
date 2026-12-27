@@ -198,7 +198,7 @@ func `a task whose file can't be read holds up no other`(error: any Error & Send
 
 /// His click on Send while the sender writes by itself.
 @MainActor
-private final class Click {
+final class Click {
     var sender: WorklogSender?
     private(set) var sending: Task<Void, any Error>?
 

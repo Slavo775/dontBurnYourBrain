@@ -4,7 +4,9 @@ import SwiftData
 public extension WorklogSender {
     /// Brings what goes by itself up to date without the sheet, see
     /// ``TimeReview/Row/goesByItself``: the rows of `days`, in their order,
-    /// from the day `since` on, with the time `now` gives.
+    /// from the day `since` on, with the time `now` gives. Then what is also
+    /// written to a second tracker, each project's from its own first day on,
+    /// see ``TimeCopyPlace``.
     ///
     /// An entry counts once it ended, so what came before a break is there
     /// when the break begins. What he typed goes as he typed it, a row he
@@ -22,7 +24,14 @@ public extension WorklogSender {
     func write(_ days: [Date], since: Date, calendar: Calendar, at now: () -> Date) async throws {
         try start(.writing)
         defer { work = nil }
-        _ = try await bring(days, since: since, calendar: calendar, at: now) { $0.goesByItself }
+        let failures = try await bring(
+            days.filter { $0 >= since }, since: since, calendar: calendar, at: now,
+        ) { $0.goesByItself }
+        // The same program takes the copies, so they would only fail after it.
+        guard failures.last?.isOfOneRow != false else {
+            return try leaveCopies(of: days, calendar: calendar, now: now())
+        }
+        try await copy(days, calendar: calendar, at: now)
     }
 }
 

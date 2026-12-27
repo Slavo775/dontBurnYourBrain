@@ -8,16 +8,17 @@ struct StandInRefusal: Error {
     let code: String
 }
 
-/// What writing time answers.
-private struct StandInLogged: Encodable {
-    let entry: StandInEntry
-    let existed: Bool
-}
-
 /// What a creation gives: the task, and whether it was there already.
 private struct Creation: Encodable {
     let task: StandInTask
     let existed: Bool
+}
+
+/// What writing time answers.
+private struct StandInLogged: Encodable {
+    let entry: StandInEntry
+    let existed: Bool
+    let task: StandInTask
 }
 
 private struct Answer<Result: Encodable>: Encodable {
@@ -71,6 +72,11 @@ extension StandInTasksApp.State {
         return task
     }
 
+    /// The places of the tasks as the program goes through them, by the name of each one's file.
+    private var inOrder: [Int] {
+        tasks.indices.sorted { "\(tasks[$0].id)." < "\(tasks[$1].id)." }
+    }
+
     /// What changes when any task does.
     private var stamp: String {
         tasks.map { "\($0.id) \($0.title) \($0.project) \($0.status) \($0.time.count)" }.joined(separator: "\n")
@@ -93,8 +99,7 @@ extension StandInTasksApp.State {
             if let same = tasks.first(where: { $0.source == source }) {
                 return same
             }
-            let free = tasks.indices.filter { tasks[$0].source.isEmpty }
-                .sorted { "\(tasks[$0].id)." < "\(tasks[$1].id)." }
+            let free = inOrder.filter { tasks[$0].source.isEmpty }
             let tickets = Set(links.map(TasksApp.target))
             let linked = free.filter { !tickets.isDisjoint(with: tasks[$0].links.map(TasksApp.target)) }
             // The ticket's in any project, and the title's in this one alone.
@@ -129,13 +134,14 @@ extension StandInTasksApp.State {
         return projects[projects.count - 1]
     }
 
-    /// Sets the title, the status, the solution and the text, each only when it is given, and adds links.
+    /// Sets the title, the project, the status, the solution and the text, each only when it is given, and adds links.
     private mutating func updated(_ arguments: StandInArguments) throws -> StandInTask {
         guard let index = tasks.firstIndex(where: { $0.id == arguments.id }) else {
             throw StandInRefusal(code: "missing")
         }
         try refuseKeys(in: arguments.addedLinks ?? [])
         tasks[index].title = arguments.title ?? tasks[index].title
+        tasks[index].project = arguments.project ?? tasks[index].project
         tasks[index].status = arguments.status ?? tasks[index].status
         tasks[index].solution = arguments.solution.map(tidied) ?? tasks[index].solution
         tasks[index].brief = arguments.brief ?? tasks[index].brief
@@ -143,9 +149,11 @@ extension StandInTasksApp.State {
         return tasks[index]
     }
 
-    /// `text` as the program keeps it: no blanks at a line's end or around the whole.
+    /// `text` as the program keeps it: without what looks like a key, and
+    /// with no blanks at a line's end or around the whole.
     private func tidied(_ text: String) -> String {
-        text.replacing(/[ \t]+\n/, with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        text.replacing(/token=\S+/, with: "…").replacing(/[ \t]+\n/, with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Adds a comment, marked when it is about a problem.
@@ -160,18 +168,37 @@ extension StandInTasksApp.State {
         return tasks[index]
     }
 
-    /// Writes a stretch of time, or finds the one that is there already.
-    private mutating func logged(_ arguments: StandInArguments) throws -> StandInLogged {
-        guard let index = tasks.firstIndex(where: { $0.id == arguments.id }) else {
-            throw StandInRefusal(code: "missing")
+    /// The task that takes a stretch of time: the one it names by number, or
+    /// else one that has its ticket, whatever the project, or one of the
+    /// project that has its title, or a new one in progress.
+    private mutating func holder(_ arguments: StandInArguments) throws -> Int {
+        if let id = arguments.id {
+            guard let index = tasks.firstIndex(where: { $0.id == id }) else { throw StandInRefusal(code: "missing") }
+            return index
         }
+        let (project, links) = (arguments.project ?? "", arguments.links ?? [])
+        let title = arguments.title ?? links.first ?? (arguments.isMeeting == true ? "Meetings" : "Time without a task")
+        let known = inOrder.first { !Set(tasks[$0].links).isDisjoint(with: links) }
+            ?? inOrder.first { tasks[$0].project == project && tasks[$0].title == title }
+        if let known {
+            return known
+        }
+        tasks.append(StandInTask(
+            id: "T-\(tasks.count + 1)", title: title, project: project, status: "doing", links: links,
+        ))
+        return tasks.count - 1
+    }
+
+    /// Writes a stretch of time, or finds the one that is there already, and gives it with its task.
+    private mutating func logged(_ arguments: StandInArguments) throws -> StandInLogged {
+        let index = try holder(arguments)
         guard let minutes = arguments.minutes, (1 ... 1440).contains(minutes) else {
             throw StandInRefusal(code: "length")
         }
         let last = tasks[index].time.compactMap { Int($0.id.dropFirst()) }.max() ?? 0
         let entry = StandInEntry(
             id: "h\(last + 1)", day: arguments.day ?? "", start: arguments.start ?? "", minutes: minutes,
-            kind: arguments.isAgents == true ? "agent" : "owner", note: arguments.note ?? "",
+            kind: arguments.isAgents == true ? "agent" : "owner", note: tidied(arguments.note ?? ""),
         )
         let same = tasks[index].time.first {
             $0.day == entry.day && $0.start == entry.start && $0.minutes == minutes && $0.kind == entry.kind
@@ -179,7 +206,7 @@ extension StandInTasksApp.State {
         if same == nil {
             tasks[index].time.append(entry)
         }
-        return StandInLogged(entry: same ?? entry, existed: same != nil)
+        return StandInLogged(entry: same ?? entry, existed: same != nil, task: tasks[index])
     }
 
     /// Changes or removes a stretch of time, and gives what is left of it.
@@ -192,7 +219,7 @@ extension StandInTasksApp.State {
             return nil
         }
         tasks[index].time[place].minutes = arguments.minutes ?? tasks[index].time[place].minutes
-        tasks[index].time[place].note = arguments.note ?? tasks[index].time[place].note
+        tasks[index].time[place].note = arguments.note.map(tidied) ?? tasks[index].time[place].note
         return tasks[index].time[place]
     }
 

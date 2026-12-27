@@ -26,7 +26,8 @@ public struct SampleIssueTracker: IssueTracking {
     /// issue key.
     public init(
         capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases)
-            .subtracting([.createAndEdit, .createIssue, .listOpenIssues, .finishIssue, .addNote, .takeTasks]),
+            .subtracting([.createAndEdit, .createIssue, .listOpenIssues, .finishIssue, .addNote, .takeTasks,
+                          .keepAnyTime]),
         issues: [Issue] = SampleData.issues,
         others: [Issue] = [],
         scopes: [TrackerScope] = SampleData.trackerScopes,
@@ -121,6 +122,27 @@ public struct SampleIssueTracker: IssueTracking {
         return worklogs.add(draft, to: issueKey.uppercased())
     }
 
+    /// Keeps `draft` on `issueKey`, or on the issue of the topic's title, made the first time.
+    public func addWorklog(
+        _ draft: WorklogDraft, for topic: TimeTopic, onto issueKey: String?, in _: String,
+    ) async throws -> CopiedWorklog {
+        try require(.keepAnyTime)
+        let new = IssueDraft(id: UUID(), title: Self.title(of: topic), reference: "")
+        let issue = issue(for: topic, onto: issueKey) ?? changes.create(new, after: issues + others)
+        return CopiedWorklog(issueKey: issue.key, worklog: worklogs.add(draft, to: issue.key))
+    }
+
+    /// The kept worklog of `draft` on `issueKey`, or on the issue of the topic's title, or `nil`.
+    public func worklog(
+        matching draft: WorklogDraft, for topic: TimeTopic, onto issueKey: String?, in _: String,
+    ) async throws -> CopiedWorklog? {
+        try require(.keepAnyTime)
+        guard let key = issue(for: topic, onto: issueKey)?.key,
+              let found = try await worklog(matching: draft, on: key, besides: [])
+        else { return nil }
+        return CopiedWorklog(issueKey: key, worklog: found)
+    }
+
     /// Changes the kept worklog `id`. Throws ``IssueTrackerError/notFound`` when there is none.
     public func updateWorklog(
         _ id: String, on issueKey: String, seconds: Int, comment: String,
@@ -154,6 +176,16 @@ public struct SampleIssueTracker: IssueTracking {
             $0.worklog.seconds == draft.seconds && $0.start == draft.start && $0.isAgents == draft.isAgents
                 && !ids.contains($0.worklog.id)
         }
+    }
+
+    /// The issue that keeps time on `topic`: `issueKey`, or the one of its title, or `nil` before the first time.
+    private func issue(for topic: TimeTopic, onto issueKey: String?) -> Issue? {
+        let title = Self.title(of: topic)
+        return issueKey.flatMap(served) ?? (issues + others + changes.created).first { $0.title == title }
+    }
+
+    private static func title(of topic: TimeTopic) -> String {
+        topic.title.isEmpty ? topic.isMeetings ? "Meetings" : "Time without a task" : topic.title
     }
 
     /// The issues that are not finished here.

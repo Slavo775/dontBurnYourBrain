@@ -88,9 +88,10 @@ public final class OwnTaskMove {
     }
 
     /// Reads what there is here and there, as of `now`, and says what the
-    /// move would do. Writes nothing. The first time it chooses the scope of
-    /// the project's name. Cancelled, as when the choice changed again, it
-    /// leaves the answer to the next one. Does nothing while it moves.
+    /// move would do. Writes nothing. The first time it chooses the scope
+    /// that takes the project's time already, or else the one of its name.
+    /// Cancelled, as when the choice changed again, it leaves the answer to
+    /// the next one. Does nothing while it moves.
     public func count(at now: Date) async {
         if case .moving = stage {
             return
@@ -100,7 +101,8 @@ public final class OwnTaskMove {
             let tracker = try tracker()
             // Read each time, since a move that was cut off may have made one.
             scopes = try await tracker.scopes()
-            scope = scope ?? scopes.first { $0.isNamed(as: project.name) }?.id
+            let copied = try copiedScope()
+            scope = scope ?? (scopes.first { $0.id == copied } ?? scopes.first { $0.isNamed(as: project.name) })?.id
             let plan = try await plan(through: tracker, at: now)
             guard !Task.isCancelled else { return }
             stage = .ready(plan)
@@ -196,21 +198,25 @@ public final class OwnTaskMove {
     }
 
     /// The issue in `scope` that `task` is from now on, or `nil` when he
-    /// deleted it meanwhile. Two own tasks whose hours came there as those of
-    /// one task, by their ticket or their title, are that one: it stays open
-    /// while one of them is, and has the notes of both.
+    /// deleted it meanwhile, with what is left there of its time elsewhere.
+    /// Two own tasks whose hours came there as those of one task, by their
+    /// ticket or their title, are that one: it stays open while one of them
+    /// is, and has the notes of both.
     private func take(
         _ task: OwnTask, into scope: String, through tracker: any IssueTracking, at now: () -> Date,
     ) async throws -> TaskPlace? {
-        let found = try await place(of: task, through: tracker, at: now()).place
-        guard found?.owner != .another else { return found }
-        var (key, twins): (String?, [OwnTask]) = (nil, [])
-        if let found, found.owner == .nobody {
-            key = found.issue.key
-            twins = try await self.twins(of: task, on: found.issue.key, through: tracker, at: now())
+        var place = try await place(of: task, through: tracker, at: now()).place
+        if place?.owner != .another {
+            var (key, twins): (String?, [OwnTask]) = (nil, [])
+            if let known = place, known.owner == .nobody {
+                key = known.issue.key
+                twins = try await self.twins(of: task, on: known.issue.key, through: tracker, at: now())
+            }
+            guard task.modelContext != nil else { return nil }
+            place = try await tracker.take(moved(task, with: twins, at: now()), into: scope, as: key)
         }
-        guard task.modelContext != nil else { return nil }
-        return try await tracker.take(moved(task, with: twins, at: now()), into: scope, as: key)
+        guard let place, task.modelContext != nil else { return nil }
+        return try await takeBackCopies(of: task, besides: place)
     }
 
     /// Brings the time on `keys` to the tracker, a day at a time, and gives

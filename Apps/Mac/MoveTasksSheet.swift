@@ -153,43 +153,27 @@ private struct PlanOfMove: View {
         .foregroundStyle(Color.muted)
         .fixedSize(horizontal: false, vertical: true)
         VStack(spacing: 0) {
-            line("Project there") {
-                Picker("Project there", selection: $move.scope) {
-                    if move.canMakeScope {
-                        Text("New: \(move.project.name.shownName)").tag(String?.none)
-                    }
-                    ForEach(move.scopes, id: \.id) { scope in
-                        Text(verbatim: scope.name).tag(Optional(scope.id))
-                    }
-                }
-                .labelsHidden()
-                .buttonSizing(.fitted)
-            }
-            if move.scope == nil {
-                line("Private in Tasks", note: "Agents in other projects don't see its tasks.") {
-                    Toggle("Private in Tasks", isOn: $move.isPrivate)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                }
-            }
-            line("Tasks") {
+            ProjectThereLines(
+                project: move.project, scopes: move.scopes, canMakeScope: move.canMakeScope, scope: $move.scope,
+                isPrivate: $move.isPrivate,
+            )
+            SheetLine("Tasks") {
                 Text(tasks)
             }
             .accessibilityElement(children: .combine)
-            line("Your time") {
+            SheetLine("Your time") {
                 Text(verbatim: MenuBarLabel.hoursAndMinutes(plan.time.tracked))
                     .accessibilityLabel(Text(verbatim: spokenTime(plan.time.tracked)))
             }
             .accessibilityElement(children: .combine)
             if plan.time.fromAI > 0 {
-                line("Agents' time") {
+                SheetLine("Agents' time") {
                     Text(verbatim: MenuBarLabel.hoursAndMinutes(plan.time.fromAI))
                         .accessibilityLabel(Text(verbatim: spokenTime(plan.time.fromAI)))
                 }
                 .accessibilityElement(children: .combine)
             }
-            line("Days", isLast: true) {
+            SheetLine("Days", isLast: true) {
                 Text(verbatim: "\(plan.days)")
             }
             .accessibilityElement(children: .combine)
@@ -253,33 +237,6 @@ private struct PlanOfMove: View {
             "\(plan.known) there already"
         } else {
             "\(plan.new) new, \(plan.known) there already"
-        }
-    }
-
-    /// A line of the box: its name, muted, with an optional note under it, and its value at the end.
-    private func line(
-        _ name: LocalizedStringKey, note: LocalizedStringKey? = nil, isLast: Bool = false,
-        @ViewBuilder _ value: () -> some View,
-    ) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                if let note {
-                    Text(note)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.muted)
-                }
-            }
-            Spacer(minLength: 0)
-            value()
-        }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 36)
-        .padding(.vertical, note == nil ? 0 : 6)
-        .overlay(alignment: .bottom) {
-            if !isLast {
-                Color.line.frame(height: 1)
-            }
         }
     }
 }

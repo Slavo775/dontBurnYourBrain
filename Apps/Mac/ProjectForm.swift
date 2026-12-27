@@ -74,6 +74,12 @@ struct ProjectForm: View {
                             OwnTasksSwitch(project: project, isMovingTasks: $isMovingTasks)
                         }
                     }
+                    if let connections, let account = TimeCopyRoster.account(for: project, among: accounts) {
+                        GridRow {
+                            label("Tasks app")
+                            TimeCopySwitch(project: project, account: account, connections: connections)
+                        }
+                    }
                     GridRow {
                         label("Folders")
                         if let localContainer {

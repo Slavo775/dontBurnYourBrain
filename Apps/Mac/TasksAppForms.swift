@@ -153,6 +153,9 @@ private struct WritesTimeSwitch: View {
                 Earlier days wait in Time review. Don't run the clock of the Tasks app beside this one, \
                 or the time is there twice.
                 """)
+                Text("""
+                A project with another tracker, or none, can write its time there too: switch that on in its form.
+                """)
             }
             .font(.callout)
             .foregroundStyle(.secondary)

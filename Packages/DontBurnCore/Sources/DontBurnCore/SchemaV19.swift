@@ -9,7 +9,7 @@ import SwiftData
 // version 18 store opens with its data intact. Version 1's sync rules hold,
 // and every name is permanent once sync is live.
 
-/// The nineteenth version of the data model, the current one.
+/// The nineteenth version of the data model.
 public enum SchemaV19: VersionedSchema {
     /// The version number of this schema.
     public static let versionIdentifier = Schema.Version(19, 0, 0)

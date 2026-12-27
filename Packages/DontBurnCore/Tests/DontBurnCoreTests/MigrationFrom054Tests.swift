@@ -3,7 +3,7 @@ import Foundation
 import SwiftData
 import Testing
 
-// Cards #274 and #275: a main store as 0.5.4 writes it, version 16 by 0.5.4's
+// Cards #274, #275 and #280: a main store as 0.5.4 writes it, version 16 by 0.5.4's
 // own migration plan, opens in the current version, twice, with every record
 // and every reading as it was, and every worklog that was sent counts as the
 // owner's, with a comment of his own. The 0.5.4 store is the 0.5.1 sample store of card #208 that 0.5.4
@@ -65,6 +65,9 @@ private func write054Store(in folder: URL) throws -> (sent: [String], task: UUID
             #expect(!accepted.isEmpty)
             #expect(accepted.allSatisfy { $0.trackerAccountID == nil })
             #expect(try context.fetch(FetchDescriptor<OwnTask>()).map(\.id) == [kept.task])
+            // Nothing is written beside a tracker before he switches that on.
+            #expect(try context.fetchCount(FetchDescriptor<TimeCopyPlace>()) == 0)
+            #expect(try context.fetchCount(FetchDescriptor<TimeCopy>()) == 0)
         }
     }
 }

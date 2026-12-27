@@ -135,8 +135,8 @@ extension OwnTaskMove {
     }
 
     /// `task` as it goes to the tracker, with the days it was worked on until
-    /// `now`, and the issue it was before. With `twins`, which are one with it
-    /// there, it has the notes of all and is done once all are.
+    /// `now`, the issue it was before, and those that took its time before.
+    /// With `twins`, which are one with it there, it has the notes of all and is done once all are.
     func moved(_ task: OwnTask, with twins: [OwnTask] = [], at now: Date) throws -> MovedTask {
         let all = [task] + twins.filter { $0.modelContext != nil }
         let earlier = try record(of: task)?.issueKey
@@ -150,9 +150,10 @@ extension OwnTaskMove {
                 notes.append(note)
             }
         }
-        return MovedTask(
+        return try MovedTask(
             id: task.id, title: task.title, reference: task.reference ?? "", note: notes.joined(separator: "\n\n"),
             isDone: all.allSatisfy { $0.state == .done }, days: Set(days), earlier: earlier,
+            holders: holders(of: [task]),
         )
     }
 
@@ -173,6 +174,7 @@ extension OwnTaskMove {
         try moveAccepted(from: earlier.map(\.key), to: place.issue.key)
         try moveChanges(from: gone, to: place.issue.key)
         try keep(task, as: place.issue.key, from: gone)
+        try keepCopies(of: task, on: place.issue.key, at: now)
         let there = try Dictionary(grouping: timeThere(on: place), by: \.day)
         for day in days {
             guard let stretches = there[name(of: day)] else { continue }
@@ -217,13 +219,15 @@ extension OwnTaskMove {
         let pushes = try keys.flatMap(pushes(for:))
         let leftOut = try Set(keys.flatMap(changes(for:)).filter(\.isLeftOut).map(\.day))
         let there = try place.map(timeThere(on:)) ?? []
+        let copies = try group.tasks.flatMap(copies(of:)).filter { $0.worklogID != nil && keys.contains($0.issueKey) }
         return byDay.compactMap { slot, parts in
             guard !leftOut.contains(slot.day) else { return nil }
             let sent = TimeReview.Sent(
                 pushes.first { $0.day == slot.day && $0.isAgents == slot.isAgents }, among: [account],
             )
             // As the review and the report count it, the whole minutes of each entry.
-            let whole = Int(parts.reduce(0) { $0 + $1.length })
+            let copied = copies.filter { $0.day == slot.day && $0.isAgents == slot.isAgents }
+            let whole = Int(parts.reduce(0) { $0 + $1.length }) - copied.reduce(0) { $0 + $1.sentSeconds }
             let held = there.filter { $0.day == name(of: slot.day) && $0.isAgents == slot.isAgents }
             let elsewhere = sent.elsewhere(in: held, of: whole)
             return Piece(
@@ -327,7 +331,7 @@ extension OwnTaskMove {
         }
     }
 
-    private func pushes(for key: String) throws -> [WorklogPush] {
+    func pushes(for key: String) throws -> [WorklogPush] {
         let projectID = project.id
         return try context.fetch(FetchDescriptor<WorklogPush>(
             predicate: #Predicate { $0.projectID == projectID && $0.issueKey == key },

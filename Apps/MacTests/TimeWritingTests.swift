@@ -41,6 +41,13 @@ private final class LoggedTasksApp: IssueTracking {
         return try await sample.addWorklog(draft, to: issueKey)
     }
 
+    func addWorklog(
+        _ draft: WorklogDraft, for topic: TimeTopic, onto issueKey: String?, in scope: String,
+    ) async throws -> CopiedWorklog {
+        log.withLock { $0.append("copy \(topic.title) \(draft.seconds / 60)") }
+        return try await sample.addWorklog(draft, for: topic, onto: issueKey, in: scope)
+    }
+
     func updateWorklog(_ id: String, on issueKey: String, seconds: Int, comment: String) async throws -> Worklog {
         log.withLock { $0.append("update \(issueKey) \(seconds / 60)") }
         return try await sample.updateWorklog(id, on: issueKey, seconds: seconds, comment: comment)
@@ -163,13 +170,20 @@ private final class WritingDesk {
     func track(
         _ minutes: Int, on issue: DontBurnCore.Issue = footer, day days: Int = 0, at hour: Int,
     ) throws -> TimeEntry {
+        let entry = try track(minutes, of: project, day: days, at: hour)
+        try entry.link(issue, from: project.trackerAccount)
+        try context.save()
+        return entry
+    }
+
+    /// Tracks `minutes` of `project` on no issue, and saves nothing.
+    @discardableResult
+    func track(_ minutes: Int, of project: Project, day days: Int, at hour: Int) throws -> TimeEntry {
         let entry = TimeEntry(
             workspace: globex, start: Self.day(days, hour), end: Self.day(days, hour, minutes), source: .manual,
         )
         context.insert(entry)
         try entry.assign(project)
-        try entry.link(issue, from: project.trackerAccount)
-        try context.save()
         return entry
     }
 }
@@ -240,6 +254,39 @@ struct TimeWritingTests {
         #expect(desk.app.changes == ["add T-42 20"])
     }
 
+    @Test func `asked to try again, it writes the days it is given too, however old`() async throws {
+        let desk = try WritingDesk(onSince: nil)
+        try desk.track(20, day: -30, at: 8)
+        desk.setting.turn(on: true, at: WritingDesk.day(-40))
+        await desk.untilFree()
+        #expect(desk.app.changes.isEmpty)
+
+        desk.setting.tryAgain([WritingDesk.day(-30)])
+        await desk.untilFree()
+        #expect(desk.app.changes == ["add T-42 20"])
+    }
+
+    @Test func `switched on again, it brings what a second tracker missed meanwhile, however old`() async throws {
+        let desk = try WritingDesk(onSince: 0)
+        let website = Project(name: "Website", workspace: desk.globex)
+        desk.context.insert(website)
+        try TimeCopyRoster(context: desk.context).start(
+            website, in: "website", of: #require(desk.project.trackerAccount), at: WritingDesk.day(-40),
+            calendar: .current,
+        )
+        await desk.untilFree()
+        let today = Calendar.current.startOfDay(for: WritingDesk.day(0))
+        #expect(try desk.context.fetch(FetchDescriptor<TimeCopyPlace>()).allSatisfy { $0.waitsSince == today })
+
+        desk.setting.turn(on: false, at: WritingDesk.day(0))
+        try desk.track(25, of: website, day: -30, at: 8)
+        try desk.context.save()
+        #expect(desk.app.changes.isEmpty)
+        desk.setting.turn(on: true, at: WritingDesk.day(0))
+        await desk.untilFree()
+        #expect(desk.app.changes == ["copy  25"])
+    }
+
     @Test func `under the sheet it waits, and goes on once the sheet is closed`() async throws {
         let desk = try WritingDesk(onSince: 0)
         await desk.untilFree()
@@ -263,7 +310,7 @@ struct WritesTimeSettingTests {
         defer { defaults.removePersistentDomain(forName: name) }
         let setting = WritesTimeSetting(defaults: defaults)
         var changes = 0
-        setting.onChange = { changes += 1 }
+        setting.onChange = { _ in changes += 1 }
         #expect(setting.since == nil)
 
         setting.turn(on: true, at: Sample.start)

@@ -46,7 +46,10 @@ extension TimeReview {
         let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(predicate: #Predicate {
             $0.day > from && $0.day < until && $0.day != day
         }))
-        return (pushes.map(\.day) + changes.map(\.day) + accepted.map(\.day))
+        let copies = try context.fetch(FetchDescriptor<TimeCopy>(predicate: #Predicate {
+            $0.day > from && $0.day < until && $0.day != day
+        }))
+        return (pushes.map(\.day) + changes.map(\.day) + accepted.map(\.day) + copies.map(\.day))
             .contains { calendar.startOfDay(for: $0) != $0 }
     }
 
@@ -79,7 +82,8 @@ extension TimeReview {
     /// The days whose rows a save of `models` may change, or `nil` when it
     /// changes none: an entry's, up to `now` while it runs, those of its
     /// issue, and those of what he changed in a row or accepted. None, but
-    /// not `nil`, for a project or a tracker account, which may change any day's.
+    /// not `nil`, for a project, a tracker account or a place a project's
+    /// time is copied to, which may change any day's.
     public static func days(changedBy models: [any PersistentModel], now: Date, calendar: Calendar) -> Set<Date>? {
         var days: Set<Date> = []
         var changes = false
@@ -92,6 +96,7 @@ extension TimeReview {
             default: nil
             }
             changes = changes || stretch != nil || model is Project || model is TrackerAccount
+                || model is TimeCopyPlace
             guard let (start, end) = stretch else { continue }
             var day = calendar.startOfDay(for: start)
             // An entry is hours long, so this ends soon. One that is damaged does not hold it up.

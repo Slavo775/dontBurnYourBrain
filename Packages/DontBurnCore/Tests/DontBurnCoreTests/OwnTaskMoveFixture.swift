@@ -111,9 +111,9 @@ struct MoveDesk {
     }
 
     /// The tasks of Data platform there, by title, with their time by day.
-    func there() -> [String] {
+    func there(in scope: String = "Data-platform") -> [String] {
         app.change { state in
-            state.tasks.filter { $0.project == "Data-platform" }.sorted { $0.title < $1.title }.map { task in
+            state.tasks.filter { $0.project == scope }.sorted { $0.title < $1.title }.map { task in
                 let time = task.time.map { "\($0.day) \($0.start) \($0.minutes) \($0.kind)" }.sorted()
                 return ([task.title, task.status] + task.links + time).joined(separator: " | ")
             }

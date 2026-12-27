@@ -197,7 +197,8 @@ struct ProjectRecord: Decodable {
     /// The project as a scope, or `nil` when its short name is none.
     var scope: TrackerScope? {
         // The app keeps at most 60 letters, of any alphabet.
-        slug.isEmpty || slug.utf8.count > 240 || slug.holdsSpaceOrControl ? nil : TrackerScope(id: slug, name: name)
+        guard !slug.isEmpty, slug.utf8.count <= 240, !slug.holdsSpaceOrControl else { return nil }
+        return TrackerScope(id: slug, name: name, isPrivate: isPrivate)
     }
 }
 

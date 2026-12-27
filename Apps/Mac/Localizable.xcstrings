@@ -951,6 +951,9 @@
     "A preset splits a block into focus intervals and breaks." : {
 
     },
+    "A project with another tracker, or none, can write its time there too: switch that on in its form." : {
+
+    },
     "A task needs a title." : {
 
     },
@@ -1111,6 +1114,9 @@
     "Agent" : {
 
     },
+    "Agents in other projects can read these titles and notes there, unless that project is private." : {
+
+    },
     "Agents in other projects don't see its tasks." : {
 
     },
@@ -1142,6 +1148,15 @@
 
     },
     "Allow notifications to hear when an agent needs you." : {
+
+    },
+    "Also write its time to the Tasks app" : {
+
+    },
+    "Also write the time of %@ to the Tasks app?" : {
+
+    },
+    "Also writes its time there, so its report has all your work." : {
 
     },
     "An entry can't reach into the future." : {
@@ -1707,6 +1722,9 @@
         }
       }
     },
+    "From today on its time goes there a few seconds after you worked, with the notes of its entries: each ticket and each own task as a task with its title, a ticket with its link, and the rest as time without a task. The note of a meeting is its title in the calendar." : {
+
+    },
     "From today on, your time goes there a few seconds after you worked, and so does each change of it." : {
 
     },
@@ -1837,6 +1855,16 @@
     },
     "Its sign-in is deleted from the Keychain. Its projects lose their tracker, and linked issues keep their key and title." : {
 
+    },
+    "Its time from %@ on goes there too, to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Its time from %1$@ on goes there too, to %2$@."
+          }
+        }
+      }
     },
     "Jira asks for an API token so the app can read your issues. The email and the token are kept in the Keychain on this Mac, never in the app's data." : {
 
@@ -2225,6 +2253,9 @@
 
     },
     "Nothing goes to a tracker until you accept it and send it from Time review." : {
+
+    },
+    "Nothing goes while “Write time by itself” is off, in Trackers." : {
 
     },
     "Nothing has been sent yet." : {
@@ -3587,6 +3618,9 @@
     "Time is being written now. Try again in a moment." : {
 
     },
+    "Time of %@ was changed there by hand, so it stays as it is there." : {
+
+    },
     "Time off" : {
 
     },
@@ -3800,6 +3834,9 @@
     "Week of %@" : {
 
     },
+    "What goes to its own tracker does not change." : {
+
+    },
     "What is to be done" : {
 
     },
@@ -3897,6 +3934,9 @@
 
     },
     "Workspaces can't be shown or changed right now." : {
+
+    },
+    "Write it there" : {
 
     },
     "Write time by itself" : {

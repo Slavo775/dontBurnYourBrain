@@ -17,18 +17,27 @@ public extension TasksAppTracker {
     }
 
     /// The task that `task` became before, or that has its identifier, alone.
-    /// Else each with its ticket or its title, open and done. With no days it
-    /// becomes a new one, as nothing that came with hours can be it.
+    /// Else those that took its time before, and each with its ticket or its
+    /// title, open and done. With no days nothing that came with hours can be
+    /// it, so it becomes a new one.
     func places(of task: MovedTask) async throws -> [TaskPlace] {
         if let own = try await own(task) {
             return try [own.place(of: task)]
         }
-        guard !task.days.isEmpty else { return [] }
-        return try await alike(task).map { found in
-            var place = try found.record.place(of: task)
-            place.isByTitle = !found.hasTicket
-            return place
+        var places: [TaskPlace] = []
+        for holder in task.holders {
+            if let found = try await record(holder) {
+                try places.append(found.place(of: task))
+            }
         }
+        guard !task.days.isEmpty else { return places }
+        for (record, hasTicket) in try await alike(task) {
+            var place = try record.place(of: task)
+            guard !task.holders.contains(place.issue.key) else { continue }
+            place.isByTitle = !hasTicket
+            places.append(place)
+        }
+        return places
     }
 
     /// Takes `task` over: as the task `key`, which gets the state and the

@@ -7,11 +7,14 @@ public struct TrackerScope: Hashable, Sendable {
     public let id: String
     /// The name the tracker shows.
     public let name: String
+    /// Whether nobody but the owner sees what is in it, or `nil` for a tracker that does not say.
+    public let isPrivate: Bool?
 
-    /// The scope `id`, named `name`.
-    public init(id: String, name: String) {
+    /// The scope `id`, named `name`, private or not where that is known.
+    public init(id: String, name: String, isPrivate: Bool? = nil) {
         self.id = id
         self.name = name
+        self.isPrivate = isPrivate
     }
 }
 
