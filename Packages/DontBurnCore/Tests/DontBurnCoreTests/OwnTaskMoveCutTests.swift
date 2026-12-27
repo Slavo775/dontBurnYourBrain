@@ -6,8 +6,10 @@ import Testing
 // Card #279: a move that is cut off anywhere goes on where it stopped, and
 // no task and no hour is there twice, or missing.
 
+/// Over 160 moves cut off and done again, about 20 s alone and twice that beside all other tests, so the limit is
+/// far above both. It only ends a move that hangs.
 @MainActor
-@Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
+@Test(.timeLimit(.minutes(5)), arguments: [false, true], [false, true])
 func `cut off at any call, before it or after it, a move ends as a whole one does`(
     isLost: Bool, hasFile: Bool,
 ) async throws {
