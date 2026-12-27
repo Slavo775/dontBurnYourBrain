@@ -2,6 +2,53 @@
 
 What changed in each version of Don't Burn Your Brain, written for the people who use it. Versions follow [docs/process/releases.md](docs/process/releases.md).
 
+## 0.5.5
+
+Your tasks from the Tasks app: when that app is on this Mac, a project can take its tasks from it, a block, an entry, a planned block or a session can be on one, and your hours on them go there from Time review, or by themselves, with your agents' time counted apart. The main window now fits 601 pt on every page, comes forward with the keyboard every time, and gives the front back when it closes.
+
+### Added
+
+- **The Tasks app as a tracker.** While the Tasks app, version 0.4.0 or newer, is on this Mac, + in Settings, Trackers offers "Tasks app" after Jira and Trello. Connect asks for no address and no sign-in, and starts the Tasks app's own program for the first time. A project then chooses it in its Tracker row, with "Issues from" naming one of its projects there. Its open tasks show wherever an issue is chosen, in progress first, then in review, then to do, and a task is found by its title, by its number, such as `T-42`, in any case, or by the key or the address of its ticket. "Open T-42 in Tasks" stands where another issue has "Open … in the browser", and brings the Tasks app forward with that task. Test says whether it answers. When you remove it there, your links keep their number and title. Without the Tasks app on this Mac nothing of this shows.
+- **Hours on its tasks from Time review.** A project on the Tasks app shows in Time review, and Send writes its hours to the task, as one entry a day with your comment as its note, after the same sheet, which reads "To the Tasks app on this Mac". They are never rounded: they go in whole minutes, whatever the workspace's step is. As with Jira, each row says whether it was sent, an entry can be corrected and taken back, an answer that was lost never makes a second entry, an entry you changed in the Tasks app is not written over without your click, and one that gets another project here is there once.
+- **Your agents' hours apart.** What you accept in Proposed for a task of the Tasks app goes there as an entry of its own, marked as your agents', so the report there counts your hours and theirs apart. The row in Time review stays one. A number you type changes your part, and theirs stays. An agent session on a branch such as `feat/T-42-footer` leads its time to that task. Jira still gets one worklog with the sum.
+- **Write time by itself.** A switch on the Tasks app's page in Settings, Trackers, and in the form that connects it, off at first. On, your time on tasks of the Tasks app goes there a few seconds after you worked, from the day you switched it on: when a block ends, pauses or switches, and after each edit, split, deletion and accepted proposal. Time review shows such a row as "goes by itself", then "in the tracker", and its button and the amber counts leave it out. Your number, your comment and a row you untick still win, and an entry you changed or removed in the Tasks app stays as you left it and waits for your click. Nothing goes to Jira by itself, on or off.
+
+### Changed
+
+- **"Add as meeting"** names the meeting's day, such as "Sun 11 Jan", when it is not today.
+- **The window fits 601 pt on every page.** Tasks no longer lets it shrink below that, Time review narrows to it with two lines per row, the day's List takes two lines per row there too, and a window closed at 601 pt opens at 601 pt.
+- **A narrow lane of the timeline** keeps a meeting's title readable: its button moves to a second line, or shrinks to "Add", "Count" or "Remove" and then to its icon, and never goes. An entry's status shows whole or not at all.
+- **The insert form** opens on the first other workspace in the order of Settings, also when that one is off.
+
+### Fixed
+
+- **Settings and the main window come forward with the keyboard every time,** also right after the menu bar item's menu closes. Before, macOS could leave them behind the keyboard of the app you were in.
+- **Closing the last window gives the front back** to the app you were in, for Settings and the main window, in either order.
+- **⌘T goes back to today after Time review,** ⌘←, ⌘→ and ⇧⌘→ act from the day it is now, also in a window left open past midnight, and ⇧⌘L opens the review of the day that is shown.
+- **A closed or hidden main window stops redrawing.** Today, Time review and History read the store every second while nobody saw them.
+- **Lengths read whole minutes.** A free stretch, the plan's summary, and the gaps Today offers read planned times in the whole minutes it shows, so a gap shown as 15 minutes is offered as one.
+- **Notes on one line.** The day's List and a task's intervals show a note saved over several lines on one, whole on hover and to VoiceOver.
+- **Time away on a block's first minute** no longer keeps the work's note on the break or the meeting it became.
+- **VoiceOver** reads a free stretch with the length and the times the screen shows.
+- **A tracker's sign-in goes only to the host it was saved for,** and a tracker's answer is read without waiting for other work of the app, so an answered request no longer counts as timed out on a busy Mac.
+
+### Notes
+
+- **What the app writes outside its own folder.** Hours on tasks in the Tasks app, and only after you connected it: from Time review after your click, or by themselves while "Write time by itself" is on. It writes through that app's own program and never touches its files. The program runs as a child of this app, with no port and no network, and ends a minute after the last call and when this app quits.
+- **Don't run two clocks.** The Tasks app has a clock of its own. While you track time on a task here, don't run it there too, or the time is there twice.
+- **Your data moves over by itself.** On its first start, 0.5.5 migrates the store of 0.5.4, version 16, to version 18 in two steps that only add: whether a sent worklog is your agents' part, whether its comment was only the notes', what a change sent whose answer did not come, and which folder of tasks the time you accepted belongs to. Everything else stays as it was. `./scripts/install-release` copies the store aside first and prints where.
+- **Going back to 0.5.4** needs that copy: 0.5.4 can't open a store that 0.5.5 migrated. Hours that are in the Tasks app stay there.
+- **Permissions, the network and the Keychain.** 0.5.5 asks for no new permission, reaches nothing new on the network and keeps no new sign-in. "Commands from outside" and the hook are unchanged.
+- **Before you delete the app,** switch off "Write time by itself" in Settings, Trackers, and remove the Tasks app's account there, or switch this app off in the Tasks app, in its Settings. Hours that are there stay there and can be changed in it. Then follow the steps of the 0.5.3 notes.
+- **Known limits.**
+  - The Tasks app has to be 0.4.0 or newer, and needs Node.js 22.13 or newer, as it does by itself.
+  - The connection is to the folder of tasks on this Mac. On another Mac, where `T-42` is another task, nothing is read or written until you connect again there.
+  - The Tasks app takes out of a note what looks like a password or a key, so Time review then reads the entry as changed there.
+  - Time that failed to go by itself is tried again with your next change or the next start, never on a timer. Days older than two weeks wait for your click.
+  - After the Mac's time zone changed, a day written before waits for your click.
+  - The known limits of 0.5.4 still hold.
+- Without a Personal Team in `Local.xcconfig`, the app is signed to run locally, and macOS may ask for its permissions again after each update.
+
 ## 0.5.4
 
 Two small changes to your day: a calendar entry titled "Nie som v práci" is now Out of office, not a meeting, and a part of a planned block or break that a meeting or an insert cuts is kept when Today shows it as 15 minutes.
