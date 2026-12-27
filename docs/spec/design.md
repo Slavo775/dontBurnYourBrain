@@ -527,7 +527,7 @@ What card 108 builds: a session's issue on its row, and the picker. Where the is
 - **Lookups.** The app looks up a session's issue in the project's tracker only while the wide panel shows. It asks again after a new report or a choice, and when the panel shows again. Only a report the session itself took, with the same process ID, starts a lookup. A failed or silent tracker never marks an issue "not found".
 - **Keychain reads.** The session column keeps one tracker per account and scope for the app's run, and sign-ins stay in memory once read, unless the app's signature keeps them in the data protection keychain (card #263), where a read never asks and nothing is kept in memory. Without any action by the owner, the app reads an account's sign-in at most once per run, at the first lookup while the wide panel shows. After a denial only the owner's actions read it again: opening a picker, Test, "Add account", opening the project's list, or a relaunch. A Keychain item changed outside the app is seen after a relaunch. The first read of a Jira item kept before card #255 also writes it once, to add the site it is for, as [Trackers](#trackers) says. Opening Proposed or Time review is the owner's action too, and it reads an account's sign-in at most once per opening, for the issue titles ([below](#proposed)). A sign-in already in memory, such as one the session column read, is reused with no prompt. The tracker is made once per account and scope, but a second scope reads the sign-in from memory. The prompt's reason is the existing line under the account in Settings, Trackers. The window reads no sign-in to draw. Its sidebar, Time review, Proposed and the workspace form know whether a tracker keeps time from its kind, so redraws, saves and a block or a break ending read nothing. Its reads are the owner's actions: Send in Time review, which reads each account once and not once per row, and opening a picker.
 - **When a part is missing.** Without a tracker on the session's project, the picker offers the earlier issues and the typed key only. Without sessions nothing changes.
-- **VoiceOver.** The row stays one element, and the issue is in what it reads. Its actions are Focus, Choose an issue, Open and Take off. Open shows only for an https address.
+- **VoiceOver.** The row stays one element, and the issue is in what it reads. Its actions are Focus, Choose an issue, Open and Take off. Open shows only for an https address. Since card #282 the items of the row's right-click menu follow them, see [The owner's other tools](#the-owners-other-tools).
 - **Open** goes to the default browser, and only for an https address (`Issue.browserAddress`). A task of the Tasks app opens there instead, since card #272 (`Issue.openAddress`).
 - Issues are saved only in `Sessions.json`, never synced. The picker's rules and its keys live in `IssuePicker.swift` and `IssuePicker+Keys.swift` in `DontBurnCore` (⌥⌘1 to ⌥⌘9 in `SessionList.issueKeyIntent(of:)`), and the trackers in `Apps/Mac/SessionTrackers.swift`.
 
@@ -640,7 +640,7 @@ How the command bar behaves today, since card 61:
   - **Exit codes of the tool:** 0 taken, with the answer on stdout. 1 refused, with `dontburn-hook run: <text>` or `dontburn-hook status: <text>` on stderr, also while the switch is off. 64 for usage, or text the tool refuses before sending. 69 when the app is not running, listens to nobody because it has neither a hook nor the switch on, or does not answer within 2 s. After a timeout, `run` adds that the app may still have taken the command, so check with `status` first.
   - **Which build** follows the hook tool's target rule: Release by default, Dev with exactly `--target dev`, or `DONTBURN_TARGET=dev` without the option. Any other word starting with `-`, such as `--target=dev` or `-t dev`, is a usage error and sends nothing. See [releases.md](../process/releases.md#everything-with-a-name-outside-the-app-follows-the-bundle-identifier).
   - **Without the app, a store or the switch** the command is refused or unanswered, and nothing else changes. The panel, the bar and the sessions do not depend on it.
-  - **Not built:** a link or URL scheme. The owner dropped it on card #139, and it may become a later card.
+  - **Not built:** a command by a link. The owner dropped it on card #139. The app has an address since card #282, which only shows its window, see [The owner's other tools](#the-owners-other-tools).
 - The rules live in `BarCommand` in `DontBurnCore`. What each key does in the bar is in `CommandBarModel` in `Apps/Mac/CommandBarModel.swift`, which a test compiles. The parser's doc comments and `CommandBarResultTests` hold the result in each timer state.
 
 ### Right-click menu on the menu bar item
@@ -654,6 +654,8 @@ Since card #131 the menu holds a "Day off" submenu, after the start items. Its f
 "Open the command bar" came with card 61. It shows the shortcut's keys at its right while the shortcut is registered, and none while it is off or refused. It opens the bar once the menu has closed. Without a store it is left out.
 
 "Commands from outside are on" came with card #259, above "Settings…". It shows only while that switch is on, and opens Settings on General, where the switch is.
+
+"Open Tasks", "Open insight-flow" and "Open AI Session Lab" came with card #282, as a group of their own between "Settings…" and "Quit". Only the tools that are on this Mac show, and without any the group and its divider are left out. See [The owner's other tools](#the-owners-other-tools).
 
 "Focus the waiting session" came with card 53, before "Open the command bar". It shows only while a session waits for you whose row has Focus, and it focuses the oldest such session, as the Needs you group orders them. The menu looks at the sessions again each time it opens.
 
@@ -679,6 +681,30 @@ What card 54 builds: the switcher on its own global shortcut, ⌥ Tab until it i
   - A terminal whose Automation was denied stays selectable until the app has read macOS's answer, which it does when the wide panel or Settings, Sessions appears, or at a refused Focus.
 - The rules live in `SessionSwitcher` in `DontBurnCore`, with the order from `SessionList.rows` and the release from `GlobalShortcut.isReleased(holding:)`. What Escape does is `SessionSwitcher.intent(of:for:)`. The strip is in `Apps/Mac/SessionSwitcherPanel.swift` and `Apps/Mac/SessionSwitcherView.swift`.
 
+### The owner's other tools
+
+What card #282 builds. The owner works with four tools of his own, and asked on 27 Dec that they belong together: from any of them, the next is one click away. The other three are Tasks, which keeps his tasks, insight-flow, which keeps his agents and the steps they work in, and AI Session Lab, which shows what his sessions did.
+
+- **Each tool has an address** that brings it to the front, and starts it when it does not run. An address shows something and never changes anything.
+
+  | Address | What it shows |
+  |---|---|
+  | `dontburn://open` | this app's main window |
+  | `tasks-app://open`, `tasks-app://project/<folder>` | Tasks, and one project's tasks |
+  | `tasks-app://insight-flow`, `tasks-app://insight-flow/<folder>` | insight-flow, and one project there |
+  | `ai-session-lab://open`, `ai-session-lab://<session>` | AI Session Lab, and one session |
+
+- **insight-flow is no app.** It is a server on this Mac, and Tasks starts it and shows its pages in a window. So its address is one of Tasks.
+- **A project by its folder.** The tools name projects each in their own way, so an address holds the folder, written as Claude Code writes it: a hyphen for each character that is no letter from A to Z and no digit.
+- **In the main window** the sidebar has "Other tools" under its pages: one row per tool, with an arrow that leaves the window. The rows are buttons and no pages, so none is ever the chosen row. In a low window they scroll with the pages.
+- **In the right-click menu** the same tools are "Open Tasks", "Open insight-flow" and "Open AI Session Lab".
+- **On a session's row** in the expanded panel, a right-click offers "Open the session in AI Session Lab", "Open the project in Tasks" and "Open the project in insight-flow". A session with no folder has no project to open. VoiceOver has them as the row's actions. The panel closes, as after a Focus.
+- **Only what is there.** A tool shows when its app is on this Mac, in version 0.6.0 or newer, and says in its own `Info.plist` that it takes its address. The app looks again each time the panel, the menu or the window opens and each time it becomes active, so a tool that was just installed or updated shows without a restart. It starts none by itself.
+- **When a part is missing.** Without a tool its rows, items and actions are left out. Without all of them there is no heading, no group in the menu and no right-click menu on a row, and nothing else changes.
+- **To this app.** The other tools show a way here once the installed app takes `dontburn://`. The Dev build takes `dontburn-dev://` instead, so it never answers for the daily copy. Any program can open the address, so only the one exact address does anything, and it only shows the window. A start, a break or any other command goes through [commands from outside](#command-bar), which have a switch of their own.
+- **An address goes to the tool's own app,** found by its bundle identifier, not to whichever app says it takes the scheme.
+- The rules live in `OtherTool` and `AppAddress` in `DontBurnCore`. `OtherTools` in `Apps/Mac` finds and opens the tools, and `AppAddressListener` takes the app's own address. The scheme is `APP_ADDRESS_SCHEME` in `project.yml`, and the check reads the Dev build's.
+
 ### Shortcuts
 
 | Action | Keys |
@@ -696,7 +722,7 @@ Only ⌥ Space and ⌥ Tab are global. Both can be changed in Settings, in case 
 
 ## The window
 
-Opened with ⌘O. It is used a few times a week, so it can afford detail. A sidebar on the left, 210 pt wide. Tasks shows only while some project uses own tasks, see [Tasks](#tasks). In order: Today, History, Tasks, Time review and, since card #147, Proposed, with an amber count beside Time review of what is waiting today and a grey count beside Proposed of what is open, agent rows and waiting meetings. At the bottom of the sidebar, last week's totals per workspace, which double as the legend for the charts.
+Opened with ⌘O. It is used a few times a week, so it can afford detail. A sidebar on the left, 210 pt wide. Tasks shows only while some project uses own tasks, see [Tasks](#tasks). In order: Today, History, Tasks, Time review and, since card #147, Proposed, with an amber count beside Time review of what is waiting today and a grey count beside Proposed of what is open, agent rows and waiting meetings. Under them, since card #282, "Other tools" with the owner's own that are on this Mac, see [The owner's other tools](#the-owners-other-tools). At the bottom of the sidebar, last week's totals per workspace, which double as the legend for the charts.
 
 The window opens at the size it was closed at, down to the smallest window of 601 × 400 pt, the sidebar's 210 pt plus a page's 391. The 391 pt sits once, on the window's detail column, not on each page, so every page gets the same floor (card #230). Never sized, it opens at 860 × 560, centered (card #229). Its own minimum is that 601 × 400, so a window saved at 601 pt does not widen to 680 pt on a fresh start. The height holds while the window is open too: SwiftUI asks for none, so `FloorWindow` keeps it at 400 pt or more, and a page that needs more gets it (card #245).
 
