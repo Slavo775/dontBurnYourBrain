@@ -169,6 +169,7 @@ targets:
       - Apps/Mac/WorkingHoursSetting.swift
       - Apps/Mac/AlertCenter.swift
       - Apps/Mac/AlertCenter+Plan.swift
+      - Apps/Mac/AlertCenter+Posting.swift
       - Apps/Mac/AlertCenter+Start.swift
       - Apps/Mac/AwayQuestion.swift
       - Apps/Mac/AwayWatcher.swift

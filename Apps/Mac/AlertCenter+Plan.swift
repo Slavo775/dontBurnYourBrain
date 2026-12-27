@@ -25,38 +25,21 @@ extension AlertCenter {
     /// notification is, and only when notifications are allowed: this never
     /// asks for the permission.
     func remind(_ alert: DueBlockAlert) {
-        enqueue { [self] in
-            let status = await center.notificationSettings().authorizationStatus
-            guard status == .authorized || status == .provisional else { return }
-            do {
-                // No trigger: it shows now.
-                try await center.add(UNNotificationRequest(
-                    identifier: Self.identifier(ofBlock: alert.block), content: Self.content(of: alert), trigger: nil,
-                ))
-            } catch {
-                log.error("Could not remind of a planned block: \(error.localizedDescription)")
-            }
-        }
+        postNow(
+            Self.note(of: alert), identifier: Self.identifier(ofBlock: alert.block),
+            failure: "Could not remind of a planned block",
+        )
     }
 
     /// Shows at once that a notification's Start started nothing, and why in
     /// `reason`. Only when notifications are allowed, which they were for
     /// the Start to be pressed. A new one replaces the last.
     func notifyPlanNotStarted(_ reason: String) {
-        enqueue { [self] in
-            let status = await center.notificationSettings().authorizationStatus
-            guard status == .authorized || status == .provisional else { return }
-            let content = UNMutableNotificationContent()
-            content.title = String(localized: "Nothing started")
-            content.body = reason
-            let identifier = "\(Bundle.main.bundleIdentifier ?? "").plannedBlockNotStarted"
-            do {
-                // No trigger: it shows now.
-                try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
-            } catch {
-                log.error("Could not say why a planned block did not start: \(error.localizedDescription)")
-            }
-        }
+        postNow(
+            AlertNote((String(localized: "Nothing started"), reason)),
+            identifier: "\(Bundle.main.bundleIdentifier ?? "").plannedBlockNotStarted",
+            failure: "Could not say why a planned block did not start",
+        )
     }
 
     /// The category of a planned block's notification, which offers Start and Skip.
@@ -99,12 +82,11 @@ extension AlertCenter {
 
     /// What the notification of `alert` shows and carries: its text, its
     /// actions, and the planned item's id for them.
-    private static func content(of alert: DueBlockAlert) -> UNMutableNotificationContent {
-        let content = UNMutableNotificationContent()
-        (content.title, content.body) = alert.text
-        content.categoryIdentifier = alert.isBreak ? plannedBreakCategoryID : plannedBlockCategoryID
-        content.userInfo = [blockKey: alert.block.uuidString]
-        return content
+    private static func note(of alert: DueBlockAlert) -> AlertNote {
+        AlertNote(
+            alert.text, category: alert.isBreak ? plannedBreakCategoryID : plannedBlockCategoryID,
+            info: [blockKey: alert.block.uuidString],
+        )
     }
 
     /// The identifier of the notification of the planned block `id`, named
@@ -127,23 +109,12 @@ extension AlertCenter {
         let stale = await center.pendingNotificationRequests().map(\.identifier)
             .filter { $0.hasPrefix(prefix) && !kept.contains($0) }
         center.removePendingNotificationRequests(withIdentifiers: stale)
-        let status = await center.notificationSettings().authorizationStatus
-        guard status == .authorized || status == .provisional else { return }
+        guard await isAllowed() else { return }
         for alert in plan {
-            let content = Self.content(of: alert)
-            let moment = Calendar.current.dateComponents(
-                [.year, .month, .day, .hour, .minute, .second], from: alert.date,
+            await add(
+                Self.note(of: alert), identifier: Self.identifier(ofBlock: alert.block), at: alert.date,
+                failure: "Could not schedule a planned block's notification",
             )
-            let trigger = UNCalendarNotificationTrigger(dateMatching: moment, repeats: false)
-            // Its second has begun, so it was shown already, and adding it again would only take it away.
-            guard trigger.nextTriggerDate() != nil else { continue }
-            do {
-                try await center.add(UNNotificationRequest(
-                    identifier: Self.identifier(ofBlock: alert.block), content: content, trigger: trigger,
-                ))
-            } catch {
-                log.error("Could not schedule a planned block's notification: \(error.localizedDescription)")
-            }
         }
     }
 }

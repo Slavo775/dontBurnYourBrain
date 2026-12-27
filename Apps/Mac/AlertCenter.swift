@@ -141,21 +141,11 @@ final class AlertCenter {
     /// what it was, replacing the last such notification. Only when
     /// notifications are allowed: this never asks for the permission.
     func notifyAway(minutes: Int) {
-        enqueue { [self] in
-            let status = await center.notificationSettings().authorizationStatus
-            guard status == .authorized || status == .provisional else { return }
-            let content = UNMutableNotificationContent()
-            content.title = String(localized: "Away for \(blockLength(minutes))")
-            content.body = String(localized: "Was it work? The answer waits in the panel.")
-            do {
-                // No trigger: it shows now.
-                try await center.add(
-                    UNNotificationRequest(identifier: Self.awayIdentifier, content: content, trigger: nil),
-                )
-            } catch {
-                log.error("Could not show the question about time away: \(error.localizedDescription)")
-            }
-        }
+        let note = AlertNote((
+            String(localized: "Away for \(blockLength(minutes))"),
+            String(localized: "Was it work? The answer waits in the panel."),
+        ))
+        postNow(note, identifier: Self.awayIdentifier, failure: "Could not show the question about time away")
     }
 
     /// Shows at once what a command from outside the app did, titled `title`.
@@ -163,21 +153,10 @@ final class AlertCenter {
     /// comes. Only when notifications are allowed: this never asks for the
     /// permission, which switching the commands on in Settings does.
     func notifyCommand(_ title: String) {
-        enqueue { [self] in
-            let status = await center.notificationSettings().authorizationStatus
-            guard status == .authorized || status == .provisional else { return }
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = String(localized: "A command from outside the app did this.")
-            // An identifier of its own, so each command's notification stays in the list.
-            let identifier = "\(Bundle.main.bundleIdentifier ?? "").command.\(UUID().uuidString)"
-            do {
-                // No trigger: it shows now.
-                try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
-            } catch {
-                log.error("Could not show what a command did: \(error.localizedDescription)")
-            }
-        }
+        // An identifier of its own, so each command's notification stays in the list.
+        let identifier = "\(Bundle.main.bundleIdentifier ?? "").command.\(UUID().uuidString)"
+        let note = AlertNote((title, String(localized: "A command from outside the app did this.")))
+        postNow(note, identifier: identifier, failure: "Could not show what a command did")
     }
 
     /// Takes the notification about time away off the screen, once its question is answered or dropped.
@@ -209,24 +188,11 @@ final class AlertCenter {
         let title = kind == .sessionWaiting
             ? String(localized: "\(row.name) needs you")
             : String(localized: "\(row.name) finished")
-        let body = row.source
-        let id = row.id
-        let category = row.canFocus ? Self.focusCategory : ""
-        enqueue { [self] in
-            let status = await center.notificationSettings().authorizationStatus
-            guard status == .authorized || status == .provisional else { return }
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            content.userInfo = [Self.sessionKey: id]
-            content.categoryIdentifier = category
-            do {
-                // No trigger: it shows now. The same id replaces the session's last one.
-                try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
-            } catch {
-                log.error("Could not show a session's notification: \(error.localizedDescription)")
-            }
-        }
+        let note = AlertNote(
+            (title, row.source), category: row.canFocus ? Self.focusCategory : "", info: [Self.sessionKey: row.id],
+        )
+        // The same id replaces the session's last one.
+        postNow(note, identifier: identifier, failure: "Could not show a session's notification")
     }
 
     /// Takes the waiting notifications of the sessions `ids` off the screen, once they wait no longer.
@@ -276,25 +242,12 @@ final class AlertCenter {
         center.removePendingNotificationRequests(
             withIdentifiers: AlertKind.allCases.filter { !replaced.spared.contains($0) }.map(\.identifier),
         )
-        let status = await center.notificationSettings().authorizationStatus
-        guard status == .authorized || status == .provisional else { return }
+        guard await isAllowed() else { return }
         for alert in plan {
-            let content = UNMutableNotificationContent()
-            (content.title, content.body) = alert.text
-            let moment = Calendar.current.dateComponents(
-                [.year, .month, .day, .hour, .minute, .second],
-                from: alert.date,
+            await add(
+                AlertNote(alert.text), identifier: alert.kind.identifier, at: alert.date,
+                failure: "Could not schedule a notification",
             )
-            let trigger = UNCalendarNotificationTrigger(dateMatching: moment, repeats: false)
-            // Its second has begun, so it was shown already, and adding it again would only take it away.
-            guard trigger.nextTriggerDate() != nil else { continue }
-            do {
-                try await center.add(UNNotificationRequest(
-                    identifier: alert.kind.identifier, content: content, trigger: trigger,
-                ))
-            } catch {
-                log.error("Could not schedule a notification: \(error.localizedDescription)")
-            }
         }
     }
 
