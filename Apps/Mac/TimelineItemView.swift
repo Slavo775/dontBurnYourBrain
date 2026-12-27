@@ -43,6 +43,8 @@ struct TimelineItemView: View {
     private static let lineHeight: CGFloat = 15
     /// The least room between the text and the line at now, or the item's edge.
     private static let margin: CGFloat = 3
+    /// The least width of the running block's status with its gap: two letters and "…".
+    private static let leastStatus: CGFloat = 33
     /// The least height whose title may wrap: two lines and a top-aligned item's room, about 55 minutes.
     private static let twoLines: CGFloat = 40
 
@@ -243,11 +245,15 @@ struct TimelineItemView: View {
             .padding(.leading, startsLine ? 0 : 8)
             .layoutPriority(1)
         } else if case .runningBlock = item.kind {
-            // The running block's state and time left are long, so they shorten with "…" rather than go.
-            status?
-                .foregroundStyle(Color.muted)
-                .padding(.leading, 8)
-                .layoutPriority(1)
+            // The running block's state and time left are long, so they shorten with "…", and go only
+            // in a lane that has no room for two letters before it.
+            ViewThatFits(in: .horizontal) {
+                runningStatus
+                runningStatus
+                    .frame(minWidth: 0, idealWidth: Self.leastStatus, maxWidth: .infinity, alignment: .leading)
+                Color.clear.frame(width: 0, height: 0)
+            }
+            .layoutPriority(1)
         } else {
             // An entry's kind, and "not tracked" without the window's meeting steps, go whole or not at all.
             ViewThatFits(in: .horizontal) {
@@ -261,9 +267,15 @@ struct TimelineItemView: View {
         if isLogged {
             // VoiceOver says ", logged" either way, and an item too short for its line has none.
             LoggedMark.onTimeline
-                .padding(.leading, 8)
                 .layoutPriority(1)
         }
+    }
+
+    /// The running block's status with the gap before it.
+    private var runningStatus: some View {
+        status?
+            .foregroundStyle(Color.muted)
+            .padding(.leading, 8)
     }
 
     /// What VoiceOver reads: the item, ", not tracked" for a meeting that can

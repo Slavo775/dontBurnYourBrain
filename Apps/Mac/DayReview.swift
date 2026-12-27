@@ -141,11 +141,13 @@ struct LoggedMark: View {
             .accessibilityHidden(true)
     }
 
-    /// The compact mark on a timeline item's line, whole or not at all, as
-    /// the item's status: it gives way after the detail and before the title.
+    /// The compact mark on a timeline item's line with the gap before it,
+    /// whole or not at all, as the item's status: it gives way after the
+    /// detail and before the title, and its gap goes with it.
     static var onTimeline: some View {
         ViewThatFits(in: .horizontal) {
             LoggedMark(isCompact: true)
+                .padding(.leading, 8)
             Color.clear.frame(width: 0, height: 0)
         }
     }
