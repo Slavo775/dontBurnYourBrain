@@ -48,6 +48,8 @@ struct DayView: View {
     @State private var isNarrow = false
     /// When the store last saved, so an earlier day, which does not tick, shows each change.
     @State private var savedAt = Date.distantPast
+    /// The day the page last ticked into, so the toolbar, which does not tick, names the days around the new today.
+    @State private var drawnToday = Date.distantPast
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     @Environment(Countdown.self) private var countdown: Countdown?
@@ -63,8 +65,7 @@ struct DayView: View {
         self.fixedTime = fixedTime
         self.onChange = onChange
         self.openReview = openReview
-        let shown = day.map { ShownDay(showing: $0, at: fixedTime ?? .now, in: .current) }
-        _shown = State(initialValue: shown ?? ShownDay())
+        _shown = State(initialValue: day.map { ShownDay(showing: $0, at: fixedTime ?? .now, in: .current) } ?? .init())
     }
 
     private var now: Date {
@@ -151,6 +152,7 @@ struct DayView: View {
                 .environment(\.dayReview, review)
                 // The whole height, so the heading stays at the top over an empty day's line too.
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onChange(of: Calendar.current.startOfDay(for: now)) { drawnToday = $1 }
                 .navigationTitle(dayTitle(of: day, now: now))
                 // Today names its day once, large, in its heading, and the toolbar keeps its room for the buttons.
                 .toolbar(removing: .title)
@@ -187,7 +189,7 @@ struct DayView: View {
     private func toolbar(past: PastDay?) -> some ToolbarContent {
         // With no title in the toolbar, the buttons keep their place at its trailing edge.
         ToolbarSpacer(.flexible)
-        PlanDayButtons(shown: shown, press: press, now: now, isNarrow: isNarrow)
+        PlanDayButtons(shown: shown, press: press, now: max(now, drawnToday), isNarrow: isNarrow)
         TimelineListSwitch(
             showsList: Binding(
                 get: { !showsTimeline(at: now, hasPlan: hasPlan(on: shownDay(at: now), at: now, past: past)) },

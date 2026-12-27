@@ -15,6 +15,12 @@ import SwiftUI
 /// toolbar down to the smallest window.
 /// ``ShownDay`` holds the day they choose.
 struct PlanDayButtons: ToolbarContent {
+    /// What makes "Plan tomorrow" another toolbar item.
+    private struct PlanButtonID: Hashable {
+        let isNarrow: Bool
+        let next: Date
+    }
+
     let shown: ShownDay
     let press: DayPress
     /// The time the toolbar was drawn at, for the buttons and their names.
@@ -40,8 +46,8 @@ struct PlanDayButtons: ToolbarContent {
                         ? Text("Plan tomorrow") : Text("Plan \(next.formatted(.dateTime.weekday(.wide)))")
                     label(title, systemImage: "calendar.badge.plus")
                 }
-                // A new item when the width changes, since the toolbar keeps an item's first label.
-                .id(isNarrow)
+                // A new item when the width or the day it names changes, since the toolbar keeps an item's first label.
+                .id(PlanButtonID(isNarrow: isNarrow, next: DayPlan.nextWeekday(after: now, in: .current)))
             }
         }
         // Apart, so the arrows share no capsule with the button above, whose icon

@@ -229,6 +229,7 @@ private func walk(_ intents: [ShownDay.Intent], at now: Date) -> [Date] {
 }
 
 /// Card #242: a key kept the time the window first drew, so after midnight ⌘← went two days back.
+/// Card #250: the buttons' names, which say their target, kept the days around the day before.
 @Test(arguments: [
     // Thursday into Friday, whose next weekday is Monday.
     (local(12, 10, 23, 59), local(12, 11, 0, 1), [local(12, 10), local(12, 12), local(12, 14)]),
@@ -242,6 +243,8 @@ func `after midnight each key steps from the new today, and back to today comes 
     let intents: [ShownDay.Intent] = [.previousDay, .nextDay, .planNextWeekday]
 
     for (intent, day) in zip(intents, days) {
+        #expect(today.target(of: intent, at: after, in: prague) == day)
+        #expect(today.target(of: intent, at: before, in: prague) != day)
         var shown = today
         let took = shown.press(intent, at: after, in: prague)
         #expect(took)
