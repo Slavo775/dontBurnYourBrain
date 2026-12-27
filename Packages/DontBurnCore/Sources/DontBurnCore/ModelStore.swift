@@ -5,7 +5,8 @@ import SwiftData
 ///
 /// A later version adds its schema and a stage here. Version 1 is what the
 /// stores of v0.1.0 hold, version 2 what those of v0.3.0 hold, version 9
-/// what those of v0.5.0 hold and version 15 what those of v0.5.2 hold, so
+/// what those of v0.5.0 hold, version 15 what those of v0.5.2 hold and
+/// version 16 what those of v0.5.3 and v0.5.4 hold, so
 /// none ever changes. Dev stores already hold
 /// versions 3 to 11, so they do not change either.
 public enum DontBurnMigrationPlan: SchemaMigrationPlan {
@@ -14,7 +15,7 @@ public enum DontBurnMigrationPlan: SchemaMigrationPlan {
         [
             SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
             SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self, SchemaV12.self, SchemaV13.self,
-            SchemaV14.self, SchemaV15.self, SchemaV16.self,
+            SchemaV14.self, SchemaV15.self, SchemaV16.self, SchemaV17.self,
         ]
     }
 
@@ -23,8 +24,9 @@ public enum DontBurnMigrationPlan: SchemaMigrationPlan {
         // Up to version 12 only added models and fields, each with a default
         // or optional, so SwiftData fills them in by itself. Version 13 drops
         // the planned breaks, after its step folded each into a block,
-        // versions 14 and 15 add optional fields again, and version 16 a
-        // model, a field with a default and an optional relationship.
+        // versions 14 and 15 add optional fields again, version 16 a model, a
+        // field with a default and an optional relationship, and version 17 a
+        // field with a default and an optional one.
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
@@ -44,6 +46,7 @@ public enum DontBurnMigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV13.self, toVersion: SchemaV14.self),
             .lightweight(fromVersion: SchemaV14.self, toVersion: SchemaV15.self),
             .lightweight(fromVersion: SchemaV15.self, toVersion: SchemaV16.self),
+            .lightweight(fromVersion: SchemaV16.self, toVersion: SchemaV17.self),
         ]
     }
 }
@@ -86,7 +89,7 @@ public enum ModelStore {
 
     /// The current schema.
     public static var schema: Schema {
-        Schema(versionedSchema: SchemaV16.self)
+        Schema(versionedSchema: SchemaV17.self)
     }
 
     /// The current local schema.

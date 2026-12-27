@@ -21,6 +21,7 @@ extension WorklogSender {
             try context.save()
             let made = try await tracker.addWorklog(WorklogDraft(
                 seconds: step.seconds, start: start, timeZone: step.timeZone, comment: step.comment,
+                isAgents: step.isAgents,
             ), to: step.issueKey)
             if try takes(made, from: start, on: step.issueKey, in: step.accountID) {
                 return made

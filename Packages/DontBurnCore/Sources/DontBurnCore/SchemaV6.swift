@@ -15,7 +15,7 @@ public enum SchemaV6: VersionedSchema {
     public static var models: [any PersistentModel.Type] {
         [
             Workspace.self, Project.self, TimeBlock.self, TimeEntry.self, FocusPreset.self,
-            TrackerAccount.self, IssueLink.self, ReviewChange.self, WorklogPush.self,
+            TrackerAccount.self, IssueLink.self, ReviewChange.self, SchemaV5.WorklogPush.self,
         ]
     }
 

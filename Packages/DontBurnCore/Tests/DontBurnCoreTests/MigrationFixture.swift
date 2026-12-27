@@ -253,7 +253,8 @@ private struct Version6Copy {
 }
 
 /// Copies every review change, worklog push and day off of `source` into
-/// `context`, a context of version 6 or later, where they are the same models as now.
+/// `context`, a context of version 6 to 16. A review change and a day off are
+/// the same models there as now, and a push says nothing of whose time it holds.
 func insertUnchangedCopies(of source: ModelContext, into context: ModelContext) throws {
     for old in try source.fetch(FetchDescriptor<ReviewChange>()) {
         let copy = ReviewChange(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
@@ -264,7 +265,7 @@ func insertUnchangedCopies(of source: ModelContext, into context: ModelContext) 
         context.insert(copy)
     }
     for old in try source.fetch(FetchDescriptor<WorklogPush>()) {
-        let copy = WorklogPush(
+        let copy = SchemaV5.WorklogPush(
             day: old.day, projectID: old.projectID, issueKey: old.issueKey, trackerAccountID: old.trackerAccountID,
         )
         copy.id = old.id

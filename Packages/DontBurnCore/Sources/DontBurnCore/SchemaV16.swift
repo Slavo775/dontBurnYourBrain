@@ -7,7 +7,7 @@ import SwiftData
 // unchanged but those two of ``Project``. Version 1's sync rules hold, and
 // every name is permanent once sync is live.
 
-/// The sixteenth version of the data model, the current one.
+/// The sixteenth version of the data model, a step on the way to version 17.
 public enum SchemaV16 {
     /// The version number of this schema.
     public static let versionIdentifier = Schema.Version(16, 0, 0)
@@ -17,8 +17,8 @@ public enum SchemaV16 {
     public static var models: [any PersistentModel.Type] {
         [
             Workspace.self, Project.self, TimeBlock.self, TimeEntry.self, FocusPreset.self,
-            TrackerAccount.self, IssueLink.self, ReviewChange.self, WorklogPush.self, TimeOff.self,
-            AcceptedProposal.self, OwnTask.self,
+            TrackerAccount.self, IssueLink.self, ReviewChange.self, SchemaV5.WorklogPush.self, TimeOff.self,
+            SchemaV8.AcceptedProposal.self, OwnTask.self,
         ]
     }
 

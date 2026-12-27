@@ -160,7 +160,7 @@ private func write050Store(in folder: URL, now: Date) throws -> StoreReading {
         let older = try context(at: url, Schema(versionedSchema: SchemaV8.self), V8Plan.self)
         try insertVersion6Copy(of: sample, into: older)
         for old in try sample.fetch(FetchDescriptor<AcceptedProposal>()) {
-            let copy = AcceptedProposal(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
+            let copy = SchemaV8.AcceptedProposal(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
             copy.id = old.id
             copy.minutes = old.minutes
             copy.start = old.start

@@ -69,7 +69,7 @@ private func writeV5Store(in folder: URL, now: Date) throws -> [String] {
     let container = try ModelContainer(for: schema, migrationPlan: V5MigrationPlan.self, configurations: configuration)
     let context = ModelContext(container)
     try insertVersion3Copy(of: sample, into: context)
-    // A review change and a worklog push are the same models in version 5 as now.
+    // A review change is the same model in version 5 as now, and a push says nothing of whose time it holds.
     for old in try sample.fetch(FetchDescriptor<ReviewChange>()) {
         let copy = ReviewChange(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
         copy.id = old.id
@@ -79,7 +79,7 @@ private func writeV5Store(in folder: URL, now: Date) throws -> [String] {
         context.insert(copy)
     }
     for old in try sample.fetch(FetchDescriptor<WorklogPush>()) {
-        let copy = WorklogPush(
+        let copy = SchemaV5.WorklogPush(
             day: old.day, projectID: old.projectID, issueKey: old.issueKey, trackerAccountID: old.trackerAccountID,
         )
         copy.id = old.id

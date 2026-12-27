@@ -75,9 +75,6 @@ public enum SchemaV5: VersionedSchema {
     }
 }
 
-/// What one row of the time review sent to its tracker. See ``SchemaV5/WorklogPush``.
-public typealias WorklogPush = SchemaV5.WorklogPush
-
 /// Why sending a row's worklog failed. The raw value is stored.
 public enum WorklogFailure: String, Sendable {
     /// The tracker does not know the issue, or the account cannot see it.

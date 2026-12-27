@@ -37,9 +37,12 @@ public enum TicketNumber: Hashable, Sendable {
 
     /// Whether it is a key of `project`'s tracker that keeps time, as
     /// `keepsTime` says: its letters are the project's scope, the Jira
-    /// project key, in any case, or the project has no scope. `#123` never is.
+    /// project key, in any case, or the project has no scope. For the Tasks
+    /// app it is any task's number, such as `T-42`, because all of them begin
+    /// with the same letter. `#123` never is.
     func isTrackerKey(of project: Project, keepsTime: (TrackerAccount) -> Bool) -> Bool {
-        guard case let .key(key) = self, project.trackerAccount.map(keepsTime) == true else { return false }
+        guard case let .key(key) = self, let account = project.trackerAccount, keepsTime(account) else { return false }
+        guard account.kind != .tasksApp else { return TasksApp.key(in: key) != nil }
         guard let scope = project.trackerScope, !scope.isBlank else { return true }
         return key.split(separator: "-").first?.caseInsensitiveCompare(scope) == .orderedSame
     }

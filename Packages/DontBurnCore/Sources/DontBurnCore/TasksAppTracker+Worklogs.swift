@@ -8,14 +8,14 @@ import Foundation
 // ``TimeRecord/worklogID``, and another entry never passes for it.
 
 public extension TasksAppTracker {
-    /// Adds `draft` to the task `issueKey` as the owner's time. The same day,
-    /// start and minutes are never written twice there, so an add whose
-    /// answer was lost may be sent again.
+    /// Adds `draft` to the task `issueKey`, as the owner's time or as
+    /// agents'. The same day, start and minutes of the same one are never
+    /// written twice there, so an add whose answer was lost may be sent again.
     func addWorklog(_ draft: WorklogDraft, to issueKey: String) async throws -> Worklog {
         let stretch = Stretch(draft)
         let made: EntryAnswer = try await connected().call(.logTime, LogArguments(
             id: Self.taskKey(issueKey), minutes: stretch.minutes, day: stretch.day, start: stretch.start,
-            note: TasksApp.note(draft.comment),
+            note: TasksApp.note(draft.comment), isAgents: draft.isAgents,
         ))
         return try made.worklog()
     }
@@ -41,12 +41,13 @@ public extension TasksAppTracker {
         try await entries(of: issueKey).first { $0.worklogID == id }?.worklog()
     }
 
-    /// The owner's entry that adding `draft` made: the one with its day,
-    /// start and minutes, or `nil` when there is none.
+    /// The entry that adding `draft` made: the owner's or the agents' with
+    /// its day, start and minutes, or `nil` when there is none. The two of a
+    /// row can have all three the same.
     func worklog(matching draft: WorklogDraft, on issueKey: String, besides ids: Set<String>) async throws -> Worklog? {
         let stretch = Stretch(draft)
         return try await entries(of: issueKey).first { entry in
-            entry.isOwners && entry.day == stretch.day && entry.start == stretch.start
+            entry.isAgents == draft.isAgents && entry.day == stretch.day && entry.start == stretch.start
                 && entry.minutes == stretch.minutes && !ids.contains(entry.worklogID)
         }?.worklog(wasThere: true)
     }
@@ -95,6 +96,12 @@ private struct LogArguments: Encodable {
     let day: String
     let start: String
     let note: String
+    let isAgents: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, minutes, day, start, note
+        case isAgents = "ai"
+    }
 }
 
 private struct EditArguments: Encodable {
@@ -114,15 +121,15 @@ private struct TimeRecord: Decodable {
     let kind: String
     let note: String?
 
-    /// Whether it is the owner's time, and not an agent's.
-    var isOwners: Bool {
-        kind == "owner"
+    /// Whether it is an agent's time, and not the owner's.
+    var isAgents: Bool {
+        kind != "owner"
     }
 
     /// The entry as this app names it, such as `h3@2026-01-15`, or
     /// `h3@2026-01-15@agent` for time that is not the owner's.
     var worklogID: String {
-        "\(id)@\(day)" + (isOwners ? "" : "@agent")
+        "\(id)@\(day)" + (isAgents ? "@agent" : "")
     }
 
     /// The entry's number there, of the worklog `id`.

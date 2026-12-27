@@ -58,6 +58,13 @@ public enum TrackerKind: String, CaseIterable, Sendable {
         self == .tasksApp ? TasksApp.noteLimit : TimeReview.commentLimit
     }
 
+    /// Whether a key names an issue only together with its account. Every
+    /// folder of the Tasks app has a `T-1` of its own. An issue of Jira or a
+    /// card of Trello is known by its key.
+    var hasKeysPerAccount: Bool {
+        self == .tasksApp
+    }
+
     /// Whether an account of this kind signs in with a secret, which the
     /// Keychain keeps. The Tasks app is on this Mac and asks for none.
     public var hasSignIn: Bool {
@@ -99,7 +106,8 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     /// account's sign-in.
     public var capabilities: Set<TrackerCapability> {
         switch self {
-        case .jira, .tasksApp: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes]
+        case .jira: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes]
+        case .tasksApp: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .keepAgentTime, .listScopes]
         case .trello: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
         case .ownTasks: [.listMyIssues, .search, .lookUp, .linkTime, .createAndEdit]
         }
@@ -164,6 +172,10 @@ public enum TrackerCapability: CaseIterable, Sendable {
     case linkTime
     /// Keep time: accept, change and remove a worklog.
     case keepTime
+    /// Keep agents' time apart from the owner's: a worklog says whose it is,
+    /// so a row of the time review sends up to two. For any other tracker
+    /// the owner's worklog holds both.
+    case keepAgentTime
     /// List the places a project's issues can come from, its scopes, such as
     /// Jira projects or Trello boards.
     case listScopes
@@ -221,13 +233,18 @@ public struct WorklogDraft: Hashable, Sendable {
     public let timeZone: TimeZone
     /// The comment, empty for none.
     public let comment: String
+    /// Whether it is agents' time, for a tracker that keeps it apart, see
+    /// ``TrackerCapability/keepAgentTime``. No other gets such a draft.
+    public let isAgents: Bool
 
-    /// A worklog of `seconds` from `start`, written in `timeZone`, with `comment`.
-    public init(seconds: Int, start: Date, timeZone: TimeZone, comment: String) {
+    /// A worklog of `seconds` from `start`, written in `timeZone`, with
+    /// `comment`, of the owner's time or of agents'.
+    public init(seconds: Int, start: Date, timeZone: TimeZone, comment: String, isAgents: Bool = false) {
         self.seconds = seconds
         self.start = start
         self.timeZone = timeZone
         self.comment = comment
+        self.isAgents = isAgents
     }
 }
 

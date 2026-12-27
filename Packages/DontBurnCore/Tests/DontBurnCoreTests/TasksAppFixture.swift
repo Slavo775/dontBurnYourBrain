@@ -51,27 +51,33 @@ func helloAnswer(_ id: Int, folder: String = acmeFolder, api: Int = 1, allowed: 
 struct StandInCall: Decodable {
     let id: Int
     let operation: String
-    let arguments: Arguments
+    let arguments: StandInArguments
 
     enum CodingKeys: String, CodingKey {
         case id
         case operation = "op"
         case arguments = "args"
     }
+}
 
-    /// Every argument the app sends, in any call.
-    struct Arguments: Decodable, Equatable {
-        var id: String?
-        var project: String?
-        var open: Bool?
-        var limit: Int?
-        var query: String?
-        var minutes: Int?
-        var day: String?
-        var start: String?
-        var note: String?
-        var entry: String?
-        var remove: Bool?
+/// Every argument the app sends, in any call.
+struct StandInArguments: Decodable, Equatable {
+    var id: String?
+    var project: String?
+    var open: Bool?
+    var limit: Int?
+    var query: String?
+    var minutes: Int?
+    var day: String?
+    var start: String?
+    var note: String?
+    var isAgents: Bool?
+    var entry: String?
+    var remove: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case id, project, open, limit, query, minutes, day, start, note, entry, remove
+        case isAgents = "ai"
     }
 }
 
@@ -200,8 +206,13 @@ private struct StandInLogged: Encodable {
 
 private struct Answer<Result: Encodable>: Encodable {
     let id: Int
-    var ok = true // swiftlint:disable:this identifier_name
+    let isDone = true
     let result: Result
+
+    enum CodingKeys: String, CodingKey {
+        case id, result
+        case isDone = "ok"
+    }
 }
 
 extension StandInTasksApp.State {
@@ -233,7 +244,7 @@ extension StandInTasksApp.State {
     }
 
     /// Writes a stretch of time, or finds the one that is there already.
-    private mutating func logged(_ arguments: StandInCall.Arguments) throws -> StandInLogged {
+    private mutating func logged(_ arguments: StandInArguments) throws -> StandInLogged {
         guard let index = tasks.firstIndex(where: { $0.id == arguments.id }) else {
             throw StandInRefusal(code: "missing")
         }
@@ -243,7 +254,7 @@ extension StandInTasksApp.State {
         let last = tasks[index].time.compactMap { Int($0.id.dropFirst()) }.max() ?? 0
         let entry = StandInEntry(
             id: "h\(last + 1)", day: arguments.day ?? "", start: arguments.start ?? "", minutes: minutes,
-            note: arguments.note ?? "",
+            kind: arguments.isAgents == true ? "agent" : "owner", note: arguments.note ?? "",
         )
         let same = tasks[index].time.first {
             $0.day == entry.day && $0.start == entry.start && $0.minutes == minutes && $0.kind == entry.kind
@@ -255,7 +266,7 @@ extension StandInTasksApp.State {
     }
 
     /// Changes or removes a stretch of time, and gives what is left of it.
-    private mutating func edited(_ arguments: StandInCall.Arguments) throws -> StandInEntry? {
+    private mutating func edited(_ arguments: StandInArguments) throws -> StandInEntry? {
         guard let index = tasks.firstIndex(where: { $0.id == arguments.id }),
               let place = tasks[index].time.firstIndex(where: { $0.id == arguments.entry })
         else { throw StandInRefusal(code: "missing") }
@@ -268,14 +279,14 @@ extension StandInTasksApp.State {
         return tasks[index].time[place]
     }
 
-    private func listed(_ arguments: StandInCall.Arguments) -> [StandInTask] {
+    private func listed(_ arguments: StandInArguments) -> [StandInTask] {
         tasks.filter { task in
             (arguments.project == nil || task.project == arguments.project)
                 && (arguments.open != true || !["done", "dropped"].contains(task.status))
         }
     }
 
-    private func found(_ arguments: StandInCall.Arguments) -> [StandInTask] {
+    private func found(_ arguments: StandInArguments) -> [StandInTask] {
         let text = arguments.query ?? ""
         return tasks.filter { task in
             (arguments.project == nil || task.project == arguments.project)

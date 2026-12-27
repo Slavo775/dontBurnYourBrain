@@ -65,7 +65,7 @@ private func writeV8Store(in folder: URL, now: Date) throws -> [String] {
     let context = ModelContext(container)
     try insertVersion6Copy(of: sample, into: context)
     for old in try sample.fetch(FetchDescriptor<AcceptedProposal>()) {
-        let copy = AcceptedProposal(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
+        let copy = SchemaV8.AcceptedProposal(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
         copy.id = old.id
         copy.minutes = old.minutes
         copy.start = old.start

@@ -51,7 +51,3 @@ public enum SchemaV8: VersionedSchema {
         }
     }
 }
-
-/// The time he accepted from a proposal for one row of the time review. See
-/// ``SchemaV8/AcceptedProposal``.
-public typealias AcceptedProposal = SchemaV8.AcceptedProposal

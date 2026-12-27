@@ -6,7 +6,7 @@ import SwiftData
 /// Tracked is the time of the entries linked to a task that count as
 /// tracked, see ``SchemaV3/TimeEntry/countsAsTracked``: by the timer, by
 /// hand and from the calendar. AI is the time he accepted onto the task from
-/// a proposal, see ``SchemaV8/AcceptedProposal``.
+/// a proposal, see ``SchemaV17/AcceptedProposal``.
 public struct TaskTally: Equatable, Sendable {
     /// The measured time, as seconds.
     public internal(set) var tracked: TimeInterval = 0

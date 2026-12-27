@@ -13,6 +13,9 @@ public struct WorklogStep: Identifiable, Sendable {
     public let projectID: UUID
     /// The issue's key.
     public let issueKey: String
+    /// Whether it is the agents' part of the row, for a tracker that keeps
+    /// it apart from his.
+    public let isAgents: Bool
     /// The identifier of the account it goes to.
     public let accountID: UUID
     /// The kind of the account's tracker.
@@ -31,14 +34,22 @@ public struct WorklogStep: Identifiable, Sendable {
     let start: Date
     /// The time zone `start` is written in.
     let timeZone: TimeZone
-    /// The row's tracked seconds.
+    /// The row's tracked seconds, or 0 for the agents' part.
     let trackedSeconds: Int
     /// The worklog it changes or removes, `nil` for an add.
     let worklogID: String?
 
-    /// The row's project and issue key.
-    public var id: TimeReview.RowID {
-        TimeReview.RowID(projectID: projectID, issueKey: issueKey)
+    /// What tells the steps of a day apart.
+    public struct StepID: Hashable, Sendable {
+        /// The row's project and issue key.
+        public let row: TimeReview.RowID
+        /// Whether it is the agents' part of the row.
+        public let isAgents: Bool
+    }
+
+    /// The row, and which part of it.
+    public var id: StepID {
+        StepID(row: TimeReview.RowID(projectID: projectID, issueKey: issueKey), isAgents: isAgents)
     }
 }
 
@@ -109,12 +120,14 @@ public final class WorklogSender {
         try start(.checking)
         defer { work = nil }
         var steps: [WorklogStep] = []
-        for row in review.rows where row.pendingAction != nil {
-            guard !Task.isCancelled else { break }
-            if let key = row.issue?.key, let step = await step(for: row, key: key) {
-                steps.append(step)
+        for row in review.rows {
+            for part in row.parts where row.action(of: part) != nil {
+                guard !Task.isCancelled else { return steps }
+                if let key = row.issue?.key, let step = await step(for: part, of: row, key: key) {
+                    steps.append(step)
+                }
+                try context.save()
             }
-            try context.save()
         }
         return steps
     }
@@ -199,11 +212,11 @@ public final class WorklogSender {
 
     // MARK: - Preparing
 
-    /// The step `row` takes, once its tracker told what it must, or `nil`
-    /// when it takes none or failed, which its push then keeps.
-    private func step(for row: TimeReview.Row, key: String) async -> WorklogStep? {
-        var push = row.push
-        if let lost = push, lost.isOutcomeUnknown, let account = row.pushAccount {
+    /// The step `part` of `row` takes, once its tracker told what it must, or
+    /// `nil` when it takes none or failed, which its push then keeps.
+    private func step(for part: TimeReview.Part, of row: TimeReview.Row, key: String) async -> WorklogStep? {
+        var push = part.sent.push
+        if let lost = push, lost.isOutcomeUnknown, let account = part.sent.account {
             do {
                 let held = try held(on: key, in: account, at: lost.sentStart)
                 let found = try await tracker(for: account)
@@ -219,9 +232,9 @@ public final class WorklogSender {
                 return nil
             }
         }
-        if let sent = push, let id = sent.worklogID, let account = row.pushAccount {
-            let action: WorklogAction? = row.isLeftOut || row.toTracker < 60 ? .remove
-                : row.differs(from: sent) ? .update : nil
+        if let sent = push, let id = sent.worklogID, let account = part.sent.account {
+            let action: WorklogAction? = row.isLeftOut || part.seconds < 60 ? .remove
+                : part.differs(from: sent) ? .update : nil
             guard let action else {
                 sent.failure = nil
                 return nil
@@ -229,7 +242,7 @@ public final class WorklogSender {
             do {
                 if let found = try await tracker(for: account).worklog(id, on: key) {
                     let differs = found.seconds != sent.sentSeconds || found.comment != sent.sentComment
-                    return step(action, for: row, account: account, push: sent, trackerHas: differs ? found : nil)
+                    return step(action, for: part, of: row, in: account, over: (sent, differs ? found : nil))
                 }
                 // Gone in the tracker: the row is not sent any longer.
                 context.delete(sent)
@@ -239,44 +252,50 @@ public final class WorklogSender {
                 return nil
             }
         }
-        return await addStep(for: row, key: key, push: push)
+        return await addStep(for: part, of: row, key: key, push: push)
     }
 
-    /// The add of `row`, once the project's tracker knows `key`, or `nil`
-    /// when the row sends nothing, or the key is unknown or the lookup
+    /// The add of `part` of `row`, once the project's tracker knows `key`, or
+    /// `nil` when it sends nothing, or the key is unknown or the lookup
     /// failed, which a push then keeps.
-    private func addStep(for row: TimeReview.Row, key: String, push: WorklogPush?) async -> WorklogStep? {
-        guard row.isSendable, row.toTracker >= 60, row.isLinkedThroughProjectAccount,
+    private func addStep(
+        for part: TimeReview.Part, of row: TimeReview.Row, key: String, push: WorklogPush?,
+    ) async -> WorklogStep? {
+        guard row.isSendable, part.seconds >= 60, row.isLinkedThroughProjectAccount,
               let account = row.project.trackerAccount
         else { return nil }
         let failure: WorklogFailure
         do {
             if try await tracker(for: account).issue(for: key) != nil {
-                return step(.add, for: row, account: account, push: push, trackerHas: nil)
+                return step(.add, for: part, of: row, in: account, over: (push, nil))
             }
             failure = .unknownIssue
         } catch {
             // A lookup that failed says nothing about the key.
             failure = WorklogFailure(error)
         }
-        let failed = push ?? insertedPush(day: row.day, projectID: row.project.id, key: key, accountID: account.id)
+        let failed = push ?? insertedPush(
+            day: row.day, projectID: row.project.id, key: key, accountID: account.id, isAgents: part.isAgents,
+        )
         failed.trackerAccountID = account.id
         failed.fail(failure)
         return nil
     }
 
-    /// The step that does `action` for `row` in `account`, with what `push` sent.
+    /// The step that does `action` for `part` of `row` in `account`, over
+    /// what `earlier` says was sent, and what the tracker has now when it differs.
     private func step(
-        _ action: WorklogAction, for row: TimeReview.Row, account: TrackerAccount, push: WorklogPush?,
-        trackerHas: Worklog?,
+        _ action: WorklogAction, for part: TimeReview.Part, of row: TimeReview.Row, in account: TrackerAccount,
+        over earlier: (push: WorklogPush?, trackerHas: Worklog?),
     ) -> WorklogStep {
-        let sendsRow = action != .remove
+        let sends = action != .remove
         return WorklogStep(
             action: action, day: row.day, projectID: row.project.id, issueKey: row.issue?.key ?? "",
-            accountID: account.id, trackerKind: account.kind, site: account.baseAddress,
-            seconds: sendsRow ? Int(row.toTracker) : push?.sentSeconds ?? 0,
-            comment: sendsRow ? row.commentToSend : push?.sentComment ?? "", trackerHas: trackerHas, start: row.start,
-            timeZone: timeZone, trackedSeconds: Int(row.time.tracked), worklogID: push?.worklogID,
+            isAgents: part.isAgents, accountID: account.id, trackerKind: account.kind, site: account.baseAddress,
+            seconds: sends ? part.seconds : earlier.push?.sentSeconds ?? 0,
+            comment: sends ? part.comment : earlier.push?.sentComment ?? "", trackerHas: earlier.trackerHas,
+            start: part.start, timeZone: timeZone, trackedSeconds: part.isAgents ? 0 : Int(row.time.tracked),
+            worklogID: earlier.push?.worklogID,
         )
     }
 
@@ -284,12 +303,14 @@ public final class WorklogSender {
 
     /// The push of `step`'s row, made when it has none yet.
     private func push(of step: WorklogStep) throws -> WorklogPush {
-        let (day, projectID, key) = (step.day, step.projectID, step.issueKey)
+        let (day, projectID, key, isAgents) = (step.day, step.projectID, step.issueKey, step.isAgents)
         // ponytail: the first of several. Only sync can make a second one; merge them when it arrives.
         let found = try context.fetch(FetchDescriptor<WorklogPush>(predicate: #Predicate {
-            $0.day == day && $0.projectID == projectID && $0.issueKey == key
+            $0.day == day && $0.projectID == projectID && $0.issueKey == key && $0.isAgents == isAgents
         })).first
-        return found ?? insertedPush(day: day, projectID: projectID, key: key, accountID: step.accountID)
+        return found ?? insertedPush(
+            day: day, projectID: projectID, key: key, accountID: step.accountID, isAgents: isAgents,
+        )
     }
 
     /// Keeps the comment `step` sends as the row's own, see
@@ -328,8 +349,12 @@ public final class WorklogSender {
         })).first
     }
 
-    private func insertedPush(day: Date, projectID: UUID, key: String, accountID: UUID) -> WorklogPush {
-        let push = WorklogPush(day: day, projectID: projectID, issueKey: key, trackerAccountID: accountID)
+    private func insertedPush(
+        day: Date, projectID: UUID, key: String, accountID: UUID, isAgents: Bool,
+    ) -> WorklogPush {
+        let push = WorklogPush(
+            day: day, projectID: projectID, issueKey: key, trackerAccountID: accountID, isAgents: isAgents,
+        )
         context.insert(push)
         return push
     }

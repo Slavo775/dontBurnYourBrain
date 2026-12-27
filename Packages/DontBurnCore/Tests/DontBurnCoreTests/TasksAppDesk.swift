@@ -55,6 +55,18 @@ struct TasksAppDesk {
         return other
     }
 
+    /// Agent time of `minutes` he accepted onto `key` on nine's day, begun `start` minutes after nine.
+    @discardableResult
+    func accept(_ minutes: Int, on key: String = "T-5", from start: Double = 0) throws -> AcceptedProposal {
+        let accepted = AcceptedProposal(day: prague.startOfDay(for: nine), projectID: project.id, issueKey: key)
+        accepted.minutes = minutes
+        accepted.start = at(start)
+        accepted.trackerAccountID = project.trackerAccount?.acceptedID
+        context.insert(accepted)
+        try context.save()
+        return accepted
+    }
+
     /// The review of the day of `day` read at `now`, with the time that both trackers keep.
     func review(day: Date = nine, now: Date = at(600)) throws -> TimeReview {
         try TimeReview(day: day, in: context, now: now, calendar: prague) {

@@ -220,7 +220,7 @@ extension IssueTitles.Wanted {
     /// project's, in its project's scope.
     init(_ row: TimeReview.Row) {
         self.init(
-            key: row.issue?.key, ownTitle: row.issue?.title, account: row.pushAccount ?? row.project.trackerAccount,
+            key: row.issue?.key, ownTitle: row.issue?.title, account: row.account,
             scope: row.project.trackerScope,
         )
     }

@@ -18,7 +18,7 @@ public enum SchemaV13: VersionedSchema {
         [
             SchemaV12.Workspace.self, SchemaV12.Project.self, SchemaV12.TimeBlock.self, SchemaV12.TimeEntry.self,
             SchemaV12.FocusPreset.self, SchemaV12.TrackerAccount.self, SchemaV12.IssueLink.self, ReviewChange.self,
-            WorklogPush.self, TimeOff.self, AcceptedProposal.self,
+            SchemaV5.WorklogPush.self, TimeOff.self, SchemaV8.AcceptedProposal.self,
         ]
     }
 }

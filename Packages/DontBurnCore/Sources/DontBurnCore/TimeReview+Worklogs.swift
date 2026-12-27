@@ -57,7 +57,7 @@ extension TimeReview {
         to byProject: inout [PersistentIdentifier: ProjectItems], in context: ModelContext,
         keepsTime: (TrackerAccount) -> Bool,
     ) throws {
-        let keys = pushes.filter { $0.worklogID != nil || $0.isOutcomeUnknown }.map { ($0.projectID, $0.issueKey) }
+        let keys = pushes.filter(\.mayHoldWorklog).map { ($0.projectID, $0.issueKey) }
             + accepted.filter { UUID(uuidString: $0.issueKey) == nil }.map { ($0.projectID, $0.issueKey) }
         guard !keys.isEmpty else { return }
         let projects = try context.fetch(FetchDescriptor<Project>())
@@ -86,7 +86,7 @@ extension TimeReview {
     /// sent with an empty comment: emptying the field offers the notes
     /// again. Keep a "cleared" flag on ``SchemaV4/ReviewChange`` if he needs that.
     static func prefill(from entries: [TimeEntry], push: WorklogPush?) -> String {
-        if let push, push.worklogID != nil || push.isOutcomeUnknown {
+        if push?.mayHoldWorklog == true {
             return ""
         }
         var notes: [String] = []
@@ -124,103 +124,6 @@ public extension TimeReview {
     /// matters: by the rule of ``isOffered(in:keepsTime:)``, for its own projects.
     static func isOffered(for workspace: Workspace, keepsTime: (TrackerAccount) -> Bool) -> Bool {
         (workspace.projects ?? []).contains { isReviewed($0, keepsTime: keepsTime) }
-    }
-}
-
-public extension TimeReview.Row {
-    /// What sending the day does with the row, or `nil` for nothing.
-    ///
-    /// A row with no worklog is added when it is sendable, more than 0:00
-    /// and linked through the project's account. One with a worklog is
-    /// removed when it is left out or 0:00, updated when his hours or comment
-    /// differ from what was sent, and left alone otherwise, all through the
-    /// account it was sent with. An add with no answer is added again, once
-    /// its worklog was looked for. Nothing for a row whose account is gone.
-    var pendingAction: WorklogAction? {
-        guard issue != nil else { return nil }
-        if let push, push.worklogID != nil || push.isOutcomeUnknown {
-            guard pushAccount != nil else { return nil }
-            if isLeftOut || toTracker < 60 {
-                return .remove
-            }
-            if push.isOutcomeUnknown {
-                return .add
-            }
-            return differs(from: push) ? .update : nil
-        }
-        return isSendable && toTracker >= 60 && isLinkedThroughProjectAccount ? .add : nil
-    }
-
-    /// Where the row stands with its tracker. A failure shows while there is
-    /// still something to do. An add that went out with no answer yet, and
-    /// no reason kept, is still to send.
-    var worklogState: WorklogState {
-        guard issue != nil else { return .noIssue }
-        if let push, push.worklogID != nil || push.isOutcomeUnknown {
-            return sentState(push)
-        }
-        if isLeftOut {
-            return .leftOut
-        }
-        if !isLinkedThroughProjectAccount {
-            return .otherAccount
-        }
-        if toTracker < 60 {
-            return .nothingToSend
-        }
-        return push?.failure.map(WorklogState.failed) ?? .toSend
-    }
-}
-
-extension TimeReview.Row {
-    /// Whether every entry of the row names its issue through the project's
-    /// current tracker account. A link kept from an account the project had
-    /// before is not enough.
-    var isLinkedThroughProjectAccount: Bool {
-        let account = project.trackerAccount?.id
-        return account != nil && entries.allSatisfy { $0.issueLink?.trackerAccount?.id == account }
-    }
-
-    /// The kind of the tracker the row goes to: that of the account its
-    /// worklog went to, or else of its project's.
-    var trackerKind: TrackerKind? {
-        (pushAccount ?? project.trackerAccount)?.kind
-    }
-
-    /// ``comment`` as its tracker keeps it, which the sheet shows and sending sends.
-    var commentToSend: String {
-        trackerKind?.worklogComment(comment) ?? comment
-    }
-
-    /// Whether his hours or comment differ from what `push` holds.
-    func differs(from push: WorklogPush) -> Bool {
-        Int(toTracker) != push.sentSeconds || commentToSend != push.sentComment
-    }
-
-    /// The state of a row whose `push` holds a worklog, or may.
-    private func sentState(_ push: WorklogPush) -> WorklogState {
-        guard pushAccount != nil else { return .accountGone }
-        let action = pendingAction
-        if let failure = push.failure, action != nil {
-            return .failed(failure)
-        }
-        return switch action {
-        case .remove: .toRemove
-        case .update: .changed(trackerSeconds: push.sentSeconds)
-        // An add with no reason kept is going out now, or a quit cut it off
-        // before its answer: the next send looks for it before adding.
-        case .add: .toSend
-        case nil: .sent
-        }
-    }
-}
-
-extension WorklogPush {
-    /// The one of `accounts` whose tracker holds its worklog, or may. None
-    /// for a push that only keeps why a try failed, so its row goes to the
-    /// project's tracker, whatever that is by now.
-    func holder(among accounts: [TrackerAccount]) -> TrackerAccount? {
-        worklogID != nil || isOutcomeUnknown ? accounts.first { $0.id == trackerAccountID } : nil
     }
 }
 

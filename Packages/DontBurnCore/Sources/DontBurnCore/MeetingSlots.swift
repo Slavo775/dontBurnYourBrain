@@ -193,6 +193,6 @@ public extension TimerEngine {
         let until = max(entry.end ?? entry.start, from.addingTimeInterval(1))
         return try context.fetch(FetchDescriptor<WorklogPush>(predicate: #Predicate {
             $0.projectID == projectID && $0.issueKey == issueKey && $0.day >= from && $0.day < until
-        })).contains { $0.worklogID != nil || $0.isOutcomeUnknown }
+        })).contains { !$0.isAgents && $0.mayHoldWorklog }
     }
 }

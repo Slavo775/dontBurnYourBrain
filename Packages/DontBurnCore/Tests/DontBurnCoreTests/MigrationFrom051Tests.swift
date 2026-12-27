@@ -146,11 +146,11 @@ private struct Version14Copy {
             copy.block = old.block.flatMap { blocks[$0.id] }
             copy.issueLink = linkCopy(of: old.issueLink)
         }
-        // A review change, a worklog push, a day off and an accepted proposal
-        // are the same models in version 14 as now.
+        // A review change, a worklog push and a day off, then what he accepted
+        // from a proposal, which had no account there.
         try insertUnchangedCopies(of: source, into: context)
         for old in try source.fetch(FetchDescriptor<AcceptedProposal>()) {
-            let copy = AcceptedProposal(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
+            let copy = SchemaV8.AcceptedProposal(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
             copy.id = old.id
             copy.minutes = old.minutes
             copy.start = old.start

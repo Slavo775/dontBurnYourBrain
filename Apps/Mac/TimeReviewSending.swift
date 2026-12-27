@@ -57,11 +57,11 @@ struct ReviewFooter: View {
 
     /// What sending does now, or `nil` when no row waits.
     private var waiting: (shown: String, spoken: String)? {
-        let actions = review.rows.compactMap { row in row.pendingAction.map { (row, $0) } }
-        let adds = actions.filter { $0.1 == .add }
-        let addTime = adds.reduce(0) { $0 + $1.0.toTracker }
-        let updates = actions.count { $0.1 == .update }
-        let removals = actions.count { $0.1 == .remove }
+        let steps = review.rows.flatMap(\.pendingSteps)
+        let adds = steps.filter { $0.action == .add }
+        let addTime = TimeInterval(adds.reduce(0) { $0 + $1.seconds })
+        let updates = steps.count { $0.action == .update }
+        let removals = steps.count { $0.action == .remove }
         let title = switch (adds.count, updates, removals) {
         case (0, 0, 0): nil as String?
         case let (add, 0, 0):
@@ -236,8 +236,9 @@ struct SendSheet: View {
 }
 
 /// One step of the sheet: what it does with the issue's key on the left and
-/// its hours on the right, then the comment it sends, and what the tracker
-/// holds now when that differs from what was sent.
+/// its hours on the right, then that it is agents' time, for a tracker that
+/// keeps it apart, the comment it sends, and what the tracker holds now when
+/// that differs from what was sent.
 private struct StepLine: View {
     let step: WorklogStep
 
@@ -257,6 +258,11 @@ private struct StepLine: View {
                     .fontWeight(.semibold)
                     .monospacedDigit()
                     .accessibilityLabel(Text(verbatim: spokenTime(TimeInterval(step.seconds))))
+            }
+            if step.isAgents {
+                Text("Agents' time")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.muted)
             }
             // What goes out with it. A removal sends nothing.
             if step.action != .remove, !step.comment.isEmpty {

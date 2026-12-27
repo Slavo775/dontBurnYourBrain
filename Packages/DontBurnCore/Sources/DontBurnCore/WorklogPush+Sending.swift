@@ -3,9 +3,17 @@ import Foundation
 // What the sender keeps of a row's worklog as it goes out, and as its answer comes.
 
 extension WorklogPush {
+    /// Whether the tracker holds its worklog, or may, as after an add whose
+    /// answer was lost. One that only keeps why a try failed holds none.
+    var mayHoldWorklog: Bool {
+        worklogID != nil || isOutcomeUnknown
+    }
+
     /// What the add whose outcome is unknown sent, to look for it.
     func draft(in timeZone: TimeZone) -> WorklogDraft {
-        WorklogDraft(seconds: sentSeconds, start: sentStart, timeZone: timeZone, comment: sentComment)
+        WorklogDraft(
+            seconds: sentSeconds, start: sentStart, timeZone: timeZone, comment: sentComment, isAgents: isAgents,
+        )
     }
 
     /// Keeps that the tracker holds `worklogID` with `step`'s values, sent at `now`.

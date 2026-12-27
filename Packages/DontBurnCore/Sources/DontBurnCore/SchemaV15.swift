@@ -20,8 +20,8 @@ public enum SchemaV15 {
     public static var models: [any PersistentModel.Type] {
         [
             Workspace.self, Project.self, TimeBlock.self, TimeEntry.self, FocusPreset.self,
-            TrackerAccount.self, IssueLink.self, ReviewChange.self, WorklogPush.self, TimeOff.self,
-            AcceptedProposal.self,
+            TrackerAccount.self, IssueLink.self, ReviewChange.self, SchemaV5.WorklogPush.self, TimeOff.self,
+            SchemaV8.AcceptedProposal.self,
         ]
     }
 

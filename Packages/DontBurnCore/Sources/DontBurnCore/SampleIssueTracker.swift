@@ -105,13 +105,15 @@ public struct SampleIssueTracker: IssueTracking {
         return worklogs.worklog(on: issueKey.uppercased()) { $0.worklog.id == id }
     }
 
-    /// The kept worklog with `draft`'s seconds and start, or `nil` when there is none.
+    /// The kept worklog with `draft`'s seconds and start, of the same one's
+    /// time, or `nil` when there is none.
     public func worklog(
         matching draft: WorklogDraft, on issueKey: String, besides ids: Set<String>,
     ) async throws -> Worklog? {
         try require(.keepTime)
         return worklogs.worklog(on: issueKey.uppercased()) {
-            $0.worklog.seconds == draft.seconds && $0.start == draft.start && !ids.contains($0.worklog.id)
+            $0.worklog.seconds == draft.seconds && $0.start == draft.start && $0.isAgents == draft.isAgents
+                && !ids.contains($0.worklog.id)
         }
     }
 
@@ -126,6 +128,8 @@ private final class SampleWorklogs: Sendable {
         var worklog: Worklog
         /// When it started, or `distantPast` for one it started with.
         let start: Date
+        /// Whether it is agents' time.
+        var isAgents = false
     }
 
     private let state: Mutex<(next: Int, byKey: [String: [Kept]])>
@@ -139,7 +143,7 @@ private final class SampleWorklogs: Sendable {
         state.withLock { state in
             let worklog = Worklog(id: String(state.next), seconds: draft.seconds, comment: draft.comment)
             state.next += 1
-            state.byKey[key, default: []].append(Kept(worklog: worklog, start: draft.start))
+            state.byKey[key, default: []].append(Kept(worklog: worklog, start: draft.start, isAgents: draft.isAgents))
             return worklog
         }
     }
