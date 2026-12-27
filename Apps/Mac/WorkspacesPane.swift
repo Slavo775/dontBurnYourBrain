@@ -183,8 +183,7 @@ struct WorkspacesPane: View {
         do {
             try body()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "workspaces")
-                .error("Could not \(action): \(error.localizedDescription)")
+            Logger.app("workspaces").error("Could not \(action): \(error.localizedDescription)")
         }
     }
 }

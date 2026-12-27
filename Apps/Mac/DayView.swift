@@ -285,8 +285,7 @@ struct DayView: View {
             do {
                 return try PlanningDay(meetings, workingHours: hours, in: context, now: now)
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                    .error("Could not read the day's plan: \(error.localizedDescription)")
+                Logger.app("entries").error("Could not read the day's plan: \(error.localizedDescription)")
                 return nil
             }
         } timeline: { log in
@@ -297,8 +296,7 @@ struct DayView: View {
                     workingHours: hours,
                 )
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                    .error("Could not read the day's timeline: \(error.localizedDescription)")
+                Logger.app("entries").error("Could not read the day's timeline: \(error.localizedDescription)")
                 return nil
             }
         }
@@ -310,8 +308,7 @@ struct DayView: View {
         } catch let error as EntryChangeError {
             deleteError = error
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not delete an entry: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not delete an entry: \(error.localizedDescription)")
         }
         onChange()
     }
@@ -328,8 +325,7 @@ private extension DayView {
         do {
             return try DayLog(day: day, in: context, now: now, calendar: .current)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read a day's entries: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not read a day's entries: \(error.localizedDescription)")
             return nil
         }
     }
@@ -346,8 +342,7 @@ private extension DayView {
             let review = try trackers.review(of: day, in: context, at: now)
             return DayReview(review: review) { openReview(day, $0) }
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not read a day's review: \(error.localizedDescription)")
+            Logger.app("review").error("Could not read a day's review: \(error.localizedDescription)")
             return nil
         }
     }
@@ -358,8 +353,7 @@ private extension DayView {
         do {
             return try WorkspaceRoster(context: context).activeWorkspaces()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read the workspaces: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not read the workspaces: \(error.localizedDescription)")
             return []
         }
     }

@@ -257,7 +257,7 @@ struct DontBurnApp: App {
     private static func openStore(
         sampleData: Bool, scenario: TimerScenario?, now: Date,
     ) -> (container: ModelContainer?, problem: StoreProblem?) {
-        let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "store")
+        let log = Logger.app("store")
         do {
             if sampleData {
                 let container = try ModelStore.inMemory()
@@ -317,7 +317,7 @@ struct DontBurnApp: App {
     private static func openLocalStore(
         sampleSessions: SessionScenario?, sampleProjects: ModelContainer?,
     ) -> ModelContainer? {
-        let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "store")
+        let log = Logger.app("store")
         guard let bundleIdentifier = Bundle.main.bundleIdentifier, let sampleRoot = Bundle.main.sampleRoot else {
             log.error("No bundle identifier, so the local store has no folder of its own and is not opened")
             return nil

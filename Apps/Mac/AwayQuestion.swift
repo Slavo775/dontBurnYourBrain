@@ -20,7 +20,7 @@ final class AwayQuestion {
     @ObservationIgnored private let settings: AwaySettings
     @ObservationIgnored private let alerts: AlertCenter?
     @ObservationIgnored private var watcher: AwayWatcher?
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "away")
+    private let log = Logger.app("away")
 
     /// A question over the store in `context`, as `settings` say, with
     /// `timeAway` waiting from the start, as in a scenario. Without

@@ -179,8 +179,7 @@ struct TodayPlan: View {
         do {
             return try planning.summary()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
-                .error("Could not read the plan's summary: \(error.localizedDescription)")
+            Logger.app("plan").error("Could not read the plan's summary: \(error.localizedDescription)")
             return nil
         }
     }
@@ -306,8 +305,7 @@ func planRefusal(_ error: any Error) -> String {
     case is IssueLinkError:
         return String(localized: "This issue doesn't fit the block's project.")
     default:
-        Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
-            .error("Could not change the plan: \(error.localizedDescription)")
+        Logger.app("plan").error("Could not change the plan: \(error.localizedDescription)")
         return String(localized: "The plan could not be changed.")
     }
 }

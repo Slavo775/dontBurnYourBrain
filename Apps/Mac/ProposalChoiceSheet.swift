@@ -200,8 +200,7 @@ struct ProposalChoiceSheet: View {
         } catch OwnTaskError.emptyTitle {
             refusal = String(localized: "A task needs a title.")
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not accept a proposal: \(error.localizedDescription)")
+            Logger.app("review").error("Could not accept a proposal: \(error.localizedDescription)")
             refusal = String(localized: "The time could not be accepted.")
         }
     }

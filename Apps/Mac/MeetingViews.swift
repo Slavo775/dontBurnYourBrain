@@ -227,8 +227,7 @@ struct PanelTodayList: View {
                 choices: choices, in: context, now: now, calendar: .current, workingHours: countdown.workingHours.hours,
             ).rows(ahead: now, planned: countdown.plan?.ahead ?? [], breaks: countdown.plan?.breaksAhead ?? [])
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                .error("Could not read today's timeline: \(error.localizedDescription)")
+            Logger.app("calendars").error("Could not read today's timeline: \(error.localizedDescription)")
             return []
         }
     }

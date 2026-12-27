@@ -104,7 +104,7 @@ struct TimeCopySwitch: View {
         do {
             try TimeCopyRoster(context: context).stop(project)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "workspaces")
+            Logger.app("workspaces")
                 .error("Could not switch off where a project's time also goes: \(error.localizedDescription)")
         }
     }

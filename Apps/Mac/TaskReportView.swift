@@ -265,8 +265,7 @@ struct TaskReportView: View {
                 calendar: .current,
             )
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
-                .error("Could not read the report: \(error.localizedDescription)")
+            Logger.app("tasks").error("Could not read the report: \(error.localizedDescription)")
             return nil
         }
     }

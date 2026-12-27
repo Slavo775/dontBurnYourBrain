@@ -28,7 +28,7 @@ final class SessionProjects {
     /// Whether each project keeps agent time without an issue.
     private var keepsTime: [UUID: Bool] = [:]
     private var watches: [SaveWatch] = []
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "sessions")
+    private let log = Logger.app("sessions")
 
     /// The projects `find` finds and what `keepsTimeWithoutIssue` says of
     /// them, each asked once until `stores` save a project, its workspace or

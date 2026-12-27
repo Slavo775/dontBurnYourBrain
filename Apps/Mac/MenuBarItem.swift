@@ -134,7 +134,7 @@ final class Countdown {
     let defaults: UserDefaults?
     /// Whether a refresh is under way, so what it changes itself never refreshes again inside it.
     @ObservationIgnored private var isRefreshing = false
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "countdown")
+    private let log = Logger.app("countdown")
 
     /// A countdown over the store in `container`, or the outline dot alone
     /// when there is no store. With `fixedTime` it is computed for that

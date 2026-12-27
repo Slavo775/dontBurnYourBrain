@@ -236,7 +236,7 @@ struct ProjectsPane: View {
         do {
             try body()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "projects")
+            Logger.app("projects")
                 .error("Could not \(action.description, privacy: .public): \(error.localizedDescription)")
         }
     }

@@ -245,8 +245,7 @@ extension MeetingAdding {
             )
         } catch {
             // The form then opens with no issue, and Add still takes the meeting.
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read a meeting's issue: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not read a meeting's issue: \(error.localizedDescription)")
         }
         self.init(
             meeting: meeting, day: meeting.shownDay(at: now, in: .current), workspaceID: workspaceID,

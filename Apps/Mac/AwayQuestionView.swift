@@ -85,8 +85,7 @@ struct AwayQuestionView: View {
         do {
             return try TimerEngine(context: context).meeting(during: away, in: today)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "away")
-                .error("Could not read the meeting during the time away: \(error.localizedDescription)")
+            Logger.app("away").error("Could not read the meeting during the time away: \(error.localizedDescription)")
             return nil
         }
     }

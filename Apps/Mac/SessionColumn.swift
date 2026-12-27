@@ -81,7 +81,7 @@ final class SessionColumn {
     @ObservationIgnored private var timer: Timer?
     /// When each row whose tab is gone leaves.
     @ObservationIgnored private var leaving: [AgentSession.ID: Date] = [:]
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "sessions")
+    private let log = Logger.app("sessions")
 
     /// The sessions of `monitor`, or none without it, with their projects from
     /// `container` and the folders in `localContainer`. Without either store

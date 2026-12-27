@@ -100,7 +100,7 @@ final class LoginItem {
     private(set) var shown = LoginItemSwitch(status: .notRegistered)
 
     @ObservationIgnored private let service: any LoginItemRegistering
-    @ObservationIgnored private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "login")
+    @ObservationIgnored private let log = Logger.app("login")
 
     init(service: any LoginItemRegistering, canChange: Bool) {
         self.service = service

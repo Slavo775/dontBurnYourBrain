@@ -58,7 +58,7 @@ final class WritesTimeSetting {
 final class TimeWriting {
     /// How long it waits after a change, so a drag or a few typed words are one write.
     static let pause = Duration.seconds(3)
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
+    private static let log = Logger.app("review")
 
     private let context: ModelContext
     private let sender: WorklogSender

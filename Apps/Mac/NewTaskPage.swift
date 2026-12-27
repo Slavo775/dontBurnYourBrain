@@ -106,8 +106,7 @@ extension IssuePicker {
         } catch {
             // A blank title is the owner's to fix, and the page asks for one. Anything else is logged.
             guard !(error is OwnTaskError) else { return }
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
-                .error("Could not add a task: \(error.localizedDescription)")
+            Logger.app("tasks").error("Could not add a task: \(error.localizedDescription)")
         }
     }
 }

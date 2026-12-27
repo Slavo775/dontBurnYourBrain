@@ -263,8 +263,7 @@ struct TasksView: View {
         do {
             deleting = try (task, OwnTaskTime.of(task, in: context, now: fixedTime ?? .now, calendar: .current))
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
-                .error("Could not read a task's time: \(error.localizedDescription)")
+            Logger.app("tasks").error("Could not read a task's time: \(error.localizedDescription)")
             refusal = String(localized: "The task could not be deleted.")
         }
     }
@@ -279,8 +278,7 @@ struct TasksView: View {
             opened = nil
             chosen = next
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
-                .error("Could not delete a task: \(error.localizedDescription)")
+            Logger.app("tasks").error("Could not delete a task: \(error.localizedDescription)")
             refusal = String(localized: "The task could not be deleted.")
         }
         onChange()
@@ -295,8 +293,7 @@ struct TasksView: View {
             refusal = nil
             chosen = next
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
-                .error("Could not mark a task: \(error.localizedDescription)")
+            Logger.app("tasks").error("Could not mark a task: \(error.localizedDescription)")
             refusal = String(localized: "The task could not be changed.")
         }
         onChange()
@@ -307,8 +304,7 @@ struct TasksView: View {
         do {
             return try OwnTaskList(in: context, filter: filter, search: search, now: now, calendar: .current)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
-                .error("Could not read the tasks: \(error.localizedDescription)")
+            Logger.app("tasks").error("Could not read the tasks: \(error.localizedDescription)")
             return nil
         }
     }

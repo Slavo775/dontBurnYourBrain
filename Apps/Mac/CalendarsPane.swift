@@ -118,7 +118,7 @@ struct CalendarsPane: View {
         }
     }
 
-    static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+    static let log = Logger.app("calendars")
 }
 
 /// Why the app asks for the calendars, and the button that asks.

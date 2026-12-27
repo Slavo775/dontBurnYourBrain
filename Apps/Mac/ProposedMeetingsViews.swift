@@ -54,8 +54,7 @@ extension ProposedView {
                 in: context, now: now, calendar: .current, keepsTime: { trackers?.keepsTime($0) == true },
             ).days
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not read the meetings to propose: \(error.localizedDescription)")
+            Logger.app("review").error("Could not read the meetings to propose: \(error.localizedDescription)")
             return []
         }
     }
@@ -92,8 +91,7 @@ struct ProposedMeetingDays: ViewModifier {
                 days = read
             } catch {
                 guard !Task.isCancelled else { return }
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                    .error("Could not read the meetings to propose: \(error.localizedDescription)")
+                Logger.app("calendars").error("Could not read the meetings to propose: \(error.localizedDescription)")
                 days = []
             }
         }

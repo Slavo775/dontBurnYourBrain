@@ -104,8 +104,7 @@ struct HistoryView: View {
             let entries = try EntryExport.entries(startingIn: interval, in: context, now: fixedTime ?? .now)
             text = EntryExport.csv(entries, timeZone: calendar.timeZone)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "export")
-                .error("Could not read the entries to export: \(error.localizedDescription)")
+            Logger.app("export").error("Could not read the entries to export: \(error.localizedDescription)")
             exportFailed = true
             return
         }
@@ -138,8 +137,7 @@ func saveCSV(_ text: String, named name: String, failed: @escaping @MainActor ()
         do {
             try text.write(to: url, atomically: true, encoding: .utf8)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "export")
-                .error("Could not write the export: \(error.localizedDescription)")
+            Logger.app("export").error("Could not write the export: \(error.localizedDescription)")
             failed()
         }
     }

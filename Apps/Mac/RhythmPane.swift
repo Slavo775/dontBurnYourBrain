@@ -153,7 +153,7 @@ struct RhythmPane: View {
         do {
             try body()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "presets")
+            Logger.app("presets")
                 .error("Could not \(action.description, privacy: .public): \(error.localizedDescription)")
         }
     }

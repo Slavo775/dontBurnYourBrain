@@ -40,7 +40,7 @@ extension CalendarConnection {
                 do {
                     try SampleData.seedTimeOff(timeOff, into: context, now: now(), calendar: .autoupdatingCurrent)
                 } catch {
-                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+                    Logger.app("calendars")
                         .error("The sample day off could not be taken: \(error.localizedDescription)")
                 }
             }
@@ -53,8 +53,7 @@ extension CalendarConnection {
                     try plan.seedEvening(into: context, now: now(), calendar: .autoupdatingCurrent)
                     meeting = try plan.seedRoom(into: context, now: now(), calendar: .autoupdatingCurrent)
                 } catch {
-                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
-                        .error("The sample plan could not be changed: \(error.localizedDescription)")
+                    Logger.app("plan").error("The sample plan could not be changed: \(error.localizedDescription)")
                 }
             }
             let reader = SampleData.calendarReader(
@@ -101,7 +100,7 @@ extension CalendarConnection {
     /// Follows the calendars for the app's whole run: every change of the
     /// calendar store, each new day, and each new time zone.
     private func followWhileRunning() {
-        let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+        let log = Logger.app("calendars")
         // The error's description alone, never a meeting's title.
         let failed = { (error: any Error) in
             log.error("The calendars could not be read: \(error.localizedDescription)")
@@ -164,8 +163,7 @@ actor EventKitCalendar: CalendarReading, CalendarPermission {
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             store.requestFullAccessToEvents { @Sendable _, error in
                 if let error {
-                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                        .error("Asking for calendar access failed: \(error.localizedDescription)")
+                    Logger.app("calendars").error("Asking for calendar access failed: \(error.localizedDescription)")
                 }
                 done.resume()
             }

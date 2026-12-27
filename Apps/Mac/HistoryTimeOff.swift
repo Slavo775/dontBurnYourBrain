@@ -142,7 +142,7 @@ struct TimeOffReader<Content: View>: View {
     }
 
     private static var log: Logger {
-        Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "timeOff")
+        Logger.app("timeOff")
     }
 }
 

@@ -197,8 +197,7 @@ struct TrackersPane: View {
         do {
             try context.save()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "trackers")
-                .error("Could not save a tracker account: \(error.localizedDescription)")
+            Logger.app("trackers").error("Could not save a tracker account: \(error.localizedDescription)")
         }
     }
 }

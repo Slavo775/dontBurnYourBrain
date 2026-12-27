@@ -276,8 +276,7 @@ struct EntryForm: View {
         } catch ProjectAssignmentError.notTimeTracked {
             refusal = String(localized: "This project's time is not tracked, so an entry can't name it.")
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not save an entry: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not save an entry: \(error.localizedDescription)")
             refusal = String(localized: "The entry could not be saved.")
         }
     }

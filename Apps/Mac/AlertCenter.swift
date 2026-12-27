@@ -45,7 +45,7 @@ final class AlertCenter {
     @ObservationIgnored var pendingDue: [DueBlockAlert] = []
     /// Each change waits for the one before, so a removal never overtakes an earlier add.
     @ObservationIgnored private var lastChange: Task<Void, Never>?
-    let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "alerts")
+    let log = Logger.app("alerts")
 
     init() {
         UserDefaults.standard.register(defaults: AlertKind.defaults)

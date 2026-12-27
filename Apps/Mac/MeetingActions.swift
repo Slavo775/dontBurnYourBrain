@@ -69,8 +69,7 @@ extension MeetingActions {
             do {
                 try step(TimerEngine(context: context))
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                    .error("Could not \(doing, privacy: .public): \(error.localizedDescription)")
+                Logger.app("entries").error("Could not \(doing, privacy: .public): \(error.localizedDescription)")
             }
             onChange()
         }
@@ -95,7 +94,7 @@ extension MeetingActions {
                         confirm(tracked)
                     }
                 } catch {
-                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                    Logger.app("entries")
                         .error("Could not read a meeting's tracked time: \(error.localizedDescription)")
                 }
             },
@@ -104,8 +103,7 @@ extension MeetingActions {
                 do {
                     try calendars?.mark(attendance, meeting)
                 } catch {
-                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                        .error("Could not mark a meeting: \(error.localizedDescription)")
+                    Logger.app("calendars").error("Could not mark a meeting: \(error.localizedDescription)")
                 }
                 onChange()
             },
@@ -123,14 +121,12 @@ extension MeetingActions {
         do {
             try TimerEngine(context: context).removeFromTrackedTime(tracked.meeting, at: now)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not remove a meeting from tracked time: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not remove a meeting from tracked time: \(error.localizedDescription)")
         }
         do {
             try calendars?.reskip()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                .error("Could not read the meetings marked Not going: \(error.localizedDescription)")
+            Logger.app("calendars").error("Could not read the meetings marked Not going: \(error.localizedDescription)")
         }
         onChange()
     }
@@ -263,8 +259,7 @@ struct MeetingDesk: ViewModifier {
                 adding.meeting, in: adding.workspaceID, issue: issue, note: note, at: fixedTime ?? .now,
             )
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not add a meeting: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not add a meeting: \(error.localizedDescription)")
         }
         onChange()
     }

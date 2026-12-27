@@ -218,8 +218,7 @@ struct TimeReviewView: View {
         do {
             return try trackers?.review(of: day, in: context, at: now)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not read a day's review: \(error.localizedDescription)")
+            Logger.app("review").error("Could not read a day's review: \(error.localizedDescription)")
             return nil
         }
     }
@@ -278,8 +277,7 @@ struct TimeReviewView: View {
         } catch let error as TimeReviewError {
             refusals[row.id] = error.message
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not change a row's issue: \(error.localizedDescription)")
+            Logger.app("review").error("Could not change a row's issue: \(error.localizedDescription)")
             refusals[row.id] = String(localized: "The issue could not be changed.")
         }
     }
@@ -308,8 +306,7 @@ struct TimeReviewView: View {
                 let steps = try await sender.prepare(review)
                 confirming = steps.isEmpty ? nil : Confirming(steps: steps)
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                    .error("Could not get the day ready to send: \(error.localizedDescription)")
+                Logger.app("review").error("Could not get the day ready to send: \(error.localizedDescription)")
             }
         }
     }
@@ -323,11 +320,9 @@ struct TimeReviewView: View {
             confirming = nil
             do {
                 try await sender.send(steps) { fixedTime ?? .now }
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                    .info("Sent \(steps.count) worklog steps")
+                Logger.app("review").info("Sent \(steps.count) worklog steps")
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                    .error("Could not keep what was sent: \(error.localizedDescription)")
+                Logger.app("review").error("Could not keep what was sent: \(error.localizedDescription)")
             }
             onChange()
         }

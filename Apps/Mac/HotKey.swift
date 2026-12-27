@@ -59,7 +59,7 @@ final class CarbonHotKey: HotKeyRegistering {
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private var onPress: (@MainActor () -> Void)?
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "shortcut")
+    private let log = Logger.app("shortcut")
 
     /// A hot key registered under `id`, which no other hot key of the app may
     /// use, and named `name` in the log.

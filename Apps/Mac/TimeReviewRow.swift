@@ -262,8 +262,7 @@ struct ReviewRow: View {
         do {
             try change()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not keep a change to a row: \(error.localizedDescription)")
+            Logger.app("review").error("Could not keep a change to a row: \(error.localizedDescription)")
         }
     }
 }

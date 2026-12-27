@@ -53,8 +53,7 @@ extension CommentDrafts {
             do {
                 try row.keep(comment: text, in: context)
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                    .error("Could not keep a comment: \(error.localizedDescription)")
+                Logger.app("review").error("Could not keep a comment: \(error.localizedDescription)")
             }
         }
     }

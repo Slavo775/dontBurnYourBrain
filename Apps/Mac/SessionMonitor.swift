@@ -74,7 +74,7 @@ final class SessionMonitor {
     @ObservationIgnored private var saving = Pace(atMostEvery: 1)
     /// Saves the sessions once the second after the last save is over, or `nil` while nothing waits.
     @ObservationIgnored private var waitingSave: Task<Void, Never>?
-    @ObservationIgnored private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "sessions")
+    @ObservationIgnored private let log = Logger.app("sessions")
 
     /// Loads the sessions and the agents' time saved in `directory`, if any,
     /// and drops the sessions whose `claude` process is gone and the agents'

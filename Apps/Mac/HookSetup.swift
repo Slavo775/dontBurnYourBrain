@@ -43,7 +43,7 @@ final class HookSetup {
     @ObservationIgnored var onLook: (() -> Void)?
     /// Whether the profiles are a fixed sample, which ``refresh()`` keeps.
     private var isSample = false
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "hook")
+    private let log = Logger.app("hook")
 
     /// With `hadSessions`, sessions were saved before, so until the first look a hook counts as found.
     init(

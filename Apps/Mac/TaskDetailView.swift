@@ -272,8 +272,7 @@ struct TaskDetailView: View {
         } catch let error as EntryChangeError {
             deleteError = error
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not delete an entry: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not delete an entry: \(error.localizedDescription)")
         }
         onChange()
     }
@@ -283,8 +282,7 @@ struct TaskDetailView: View {
         do {
             return try OwnTaskIntervals(task, in: context, now: now, calendar: .current)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
-                .error("Could not read a task's entries: \(error.localizedDescription)")
+            Logger.app("tasks").error("Could not read a task's entries: \(error.localizedDescription)")
             return nil
         }
     }

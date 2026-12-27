@@ -291,7 +291,7 @@ struct TimeOffBands: View {
         }
     }
 
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "timeOff")
+    private static let log = Logger.app("timeOff")
 }
 
 /// One band of time off, as the prototype's `m-ooo`: hatched in `color`,

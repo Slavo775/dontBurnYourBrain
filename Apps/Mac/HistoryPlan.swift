@@ -36,8 +36,7 @@ struct PastDay {
         do {
             return try PastPlan(meetingDay(of: log), log: log, workingHours: workingHours, in: context, now: now)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
-                .error("Could not read a past day's plan: \(error.localizedDescription)")
+            Logger.app("plan").error("Could not read a past day's plan: \(error.localizedDescription)")
             return nil
         }
     }
@@ -52,8 +51,7 @@ struct PastDay {
                 calendar: .current, workingHours: workingHours,
             )
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read a past day's timeline: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not read a past day's timeline: \(error.localizedDescription)")
             return nil
         }
     }

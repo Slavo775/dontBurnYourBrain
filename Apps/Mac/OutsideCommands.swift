@@ -38,7 +38,7 @@ final class OutsideCommands {
     @ObservationIgnored private let notify: (AlertNote) -> Void
     /// Whether a request was taken since the app started.
     @ObservationIgnored private var hasTaken = false
-    @ObservationIgnored private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "commands")
+    @ObservationIgnored private let log = Logger.app("commands")
 
     /// Commands taken on `countdown`, with the switch kept in `defaults`, or
     /// in memory when it is `nil`. `notify` shows a notification, those of

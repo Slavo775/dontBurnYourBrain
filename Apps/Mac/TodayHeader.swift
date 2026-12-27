@@ -278,8 +278,7 @@ struct LaterMeetings: ViewModifier {
                 meetings = read
             } catch {
                 guard !Task.isCancelled else { return }
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                    .error("Could not read a later day's meetings: \(error.localizedDescription)")
+                Logger.app("calendars").error("Could not read a later day's meetings: \(error.localizedDescription)")
                 meetings = nil
             }
         }

@@ -192,6 +192,7 @@ targets:
       - Apps/Mac/TasksAppProgram.swift
       - Apps/Mac/TimeWriting.swift
       - Apps/Mac/BuildInfo+Current.swift
+      - Apps/Mac/Logger+App.swift
       - Apps/Mac/CommandBarModel.swift
     dependencies:
       - package: DontBurnCore

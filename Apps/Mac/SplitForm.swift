@@ -99,8 +99,7 @@ struct SplitForm: View {
         } catch let error as EntryChangeError {
             refusal = error.sentence
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not split an entry: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not split an entry: \(error.localizedDescription)")
             refusal = String(localized: "The entry could not be split.")
         }
     }

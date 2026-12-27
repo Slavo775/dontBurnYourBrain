@@ -124,7 +124,7 @@ final class TrackerConnections {
             }
             try context.save()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "trackers")
+            Logger.app("trackers")
                 .error("Could not move the sample Jira account to the stand-in: \(error.localizedDescription)")
         }
     }
@@ -186,7 +186,7 @@ final class TrackerConnections {
         }
         // Unowned: the connections last for the launch, longer than the titles they keep.
         let titles = IssueTitles { [unowned self] account, scope in
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "trackers")
+            Logger.app("trackers")
                 .info("Making the tracker of account \(account.id.uuidString, privacy: .public) for issue titles")
             return try tracker(for: account, scope: scope, in: context)
         }

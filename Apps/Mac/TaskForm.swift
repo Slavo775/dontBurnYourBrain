@@ -129,8 +129,7 @@ struct TaskForm: View {
         } catch OwnTaskError.emptyTitle {
             refusal = String(localized: "A task needs a title.")
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
-                .error("Could not save a task: \(error.localizedDescription)")
+            Logger.app("tasks").error("Could not save a task: \(error.localizedDescription)")
             refusal = String(localized: "The task could not be saved.")
         }
     }
