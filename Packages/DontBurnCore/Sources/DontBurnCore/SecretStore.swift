@@ -9,7 +9,7 @@ public enum SecretStoreError: Error, Equatable, Sendable {
 }
 
 /// Keeps secrets, such as a tracker's token, each under a reference that is
-/// not itself secret, such as ``SchemaV3/TrackerAccount/keychainItemID``.
+/// not itself secret, such as ``SchemaV16/TrackerAccount/keychainItemID``.
 public protocol SecretStoring: Sendable {
     /// The secret kept under `reference`, or `nil` when there is none.
     func secret(for reference: String) throws -> String?

@@ -4,7 +4,7 @@ import SwiftData
 /// The time on own tasks, measured and from AI apart, and together.
 ///
 /// Tracked is the time of the entries linked to a task that count as
-/// tracked, see ``SchemaV3/TimeEntry/countsAsTracked``: by the timer, by
+/// tracked, see ``SchemaV16/TimeEntry/countsAsTracked``: by the timer, by
 /// hand and from the calendar. AI is the time he accepted onto the task from
 /// a proposal, see ``SchemaV17/AcceptedProposal``.
 public struct TaskTally: Equatable, Sendable {

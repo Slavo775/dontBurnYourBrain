@@ -11,18 +11,6 @@ import Testing
 // block and a break of today that a meeting hid. Each store lives in a
 // temporary folder that is removed afterwards.
 
-/// The migration plan of v0.5.2, which knew versions 1 to 15. Released
-/// versions and stages never change, so it is the current plan's first ones.
-private enum Released052Plan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        Array(DontBurnMigrationPlan.schemas.prefix(15))
-    }
-
-    static var stages: [MigrationStage] {
-        Array(DontBurnMigrationPlan.stages.prefix(14))
-    }
-}
-
 /// A block of version 15 or later, with what making room for a meeting keeps.
 private protocol KeptRoom {
     var id: UUID { get }
@@ -55,13 +43,7 @@ private func keptRoomLines(_ blocks: [some KeptRoom]) -> [String] {
 /// break of today at 15:00 that a meeting hid, as 0.5.2 hides an item it
 /// covers whole, and returns the lines of all four and the hidden ones' identifiers.
 private func write052Store(in folder: URL) throws -> (room: [String], hidden: [UUID]) {
-    let schema = Schema(versionedSchema: SchemaV15.self)
-    let configuration = ModelConfiguration(
-        schema: schema, url: folder.appending(path: ModelStore.fileName), cloudKitDatabase: .none,
-    )
-    let released = try ModelContext(
-        ModelContainer(for: schema, migrationPlan: Released052Plan.self, configurations: configuration),
-    )
+    let released = try storeContext(SchemaV15.self, in: folder)
     let blocks = try released.fetch(FetchDescriptor<SchemaV15.TimeBlock>())
     let roomy = try #require(blocks.first { $0.note == "Release notes" })
     roomy.roomOriginalID = UUID()
@@ -89,7 +71,6 @@ private func write052Store(in folder: URL) throws -> (room: [String], hidden: [U
 @Test func `a 0.5.2 store opens in the current version twice with each record intact, own tasks off and no task`(
 ) throws {
     let now = tuesday(10)
-    #expect(Released052Plan.schemas.map { ObjectIdentifier($0) }.last == ObjectIdentifier(SchemaV15.self))
     try withTemporaryFolder { folder in
         let written = try write051Store(in: folder.url, now: now)
         let kept = try write052Store(in: folder.url)

@@ -22,7 +22,7 @@ public struct TimeOffMark: Hashable, Sendable {
     public let calendarEventKey: String?
     /// Whether he worked anyway. The time stays off.
     public let isWorkedAnyway: Bool
-    /// The ``SchemaV7/TimeOff/id`` of its stored record, the first one read
+    /// The ``SchemaV16/TimeOff/id`` of its stored record, the first one read
     /// when two Macs each kept one, or `nil` for an Out of office entry that
     /// has none.
     public let recordID: UUID?

@@ -7,7 +7,7 @@ import Foundation
 ///
 /// Only Jira is read. A whole key, such as `ACM-412` in any case, fits the
 /// workspace's one tracked Jira project that is not archived and whose
-/// ``SchemaV3/Project/trackerScope`` is the part before the dash, without
+/// ``SchemaV16/Project/trackerScope`` is the part before the dash, without
 /// regard to case. A bare number, such as `412`, fits only when the
 /// workspace has exactly one such project and it has a scope, which goes
 /// before the number: `ACM-412`. Anything else is refused with its reason.

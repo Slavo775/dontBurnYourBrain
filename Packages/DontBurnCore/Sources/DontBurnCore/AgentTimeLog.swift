@@ -13,7 +13,7 @@ import Foundation
 public struct WorkStretch: Codable, Equatable, Sendable {
     /// The session's id.
     public let sessionID: String
-    /// The ``SchemaV3/Project/id`` of the project whose folder held the
+    /// The ``SchemaV16/Project/id`` of the project whose folder held the
     /// session's folder when the stretch began.
     public let projectID: UUID
     /// The issue's key, such as `ACM-412`, or `nil` when the session had no
@@ -65,7 +65,7 @@ public extension Project {
 public struct ProposalID: Codable, Hashable, Sendable {
     /// Midnight at the start of the day.
     public let day: Date
-    /// The ``SchemaV3/Project/id`` of the project.
+    /// The ``SchemaV16/Project/id`` of the project.
     public let projectID: UUID
     /// The issue's key, the own task's identifier, or, for time without an
     /// issue under a summary, ``summaryPrefix`` and the compared summary.

@@ -5,8 +5,8 @@ import SwiftData
 // ``DayPlanner/makeRoom(for:now:)``: the block it is a part of, with that
 // block's start and length, the meetings that made room, and those he undid
 // it for. The models of version 14 are copied, as a new field needs,
-// unchanged but five optional fields of ``TimeBlock``. Version 1's sync
-// rules hold, and every name is permanent once sync is live.
+// unchanged but five optional fields of ``TimeBlock``. The sync rules
+// hold, and every name is permanent once sync is live.
 
 /// The fifteenth version of the data model, a step on the way to version 16.
 public enum SchemaV15 {
@@ -20,8 +20,8 @@ public enum SchemaV15 {
     public static var models: [any PersistentModel.Type] {
         [
             Workspace.self, Project.self, TimeBlock.self, TimeEntry.self, FocusPreset.self,
-            TrackerAccount.self, IssueLink.self, ReviewChange.self, SchemaV5.WorklogPush.self, TimeOff.self,
-            SchemaV8.AcceptedProposal.self,
+            TrackerAccount.self, IssueLink.self, ReviewChange.self, SchemaV9.WorklogPush.self, TimeOff.self,
+            SchemaV9.AcceptedProposal.self,
         ]
     }
 
@@ -132,7 +132,7 @@ public enum SchemaV15 {
     /// with a rhythm keeps its own copy of it, made when it starts, so a
     /// later change to the preset never rewrites it. The copy is read-only
     /// outside the package for the same reason. A block whose focus or break
-    /// minutes are zero has no rhythm, as every block from version 1.
+    /// minutes are zero has no rhythm, as every block from before presets.
     ///
     /// A planned break names no workspace and is never time worked. Starting
     /// it starts a break with nothing running, ``IdleBreak``, which is never
@@ -161,7 +161,7 @@ public enum SchemaV15 {
         /// The block's own identifier, kept across devices.
         public var id = UUID()
         /// When the block is planned to start, as an absolute instant.
-        public var plannedStart = SchemaV1.unsetDate
+        public var plannedStart = ModelDefaults.unsetDate
         /// How long the block is planned to last, in minutes.
         public var plannedMinutes = 0
         /// The stored form of ``state``.

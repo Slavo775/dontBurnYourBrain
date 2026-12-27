@@ -11,6 +11,8 @@ struct ShortcutsPane: View {
     let commandBar: ShortcutSetting?
     let switcher: ShortcutSetting
 
+    @Environment(\.storeProblem) private var storeProblem
+
     var body: some View {
         Form {
             if let commandBar {
@@ -22,7 +24,7 @@ struct ShortcutsPane: View {
             } else {
                 // What follows from the problem stands where the other section has its hint.
                 Section {
-                    Label("The data could not be opened", systemImage: "exclamationmark.triangle")
+                    Label(storeProblem.title, systemImage: "exclamationmark.triangle")
                 } header: {
                     Text("Command bar")
                 } footer: {

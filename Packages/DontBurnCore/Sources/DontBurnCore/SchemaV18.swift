@@ -6,7 +6,7 @@ import SwiftData
 // tracker by itself. ``WorklogPush`` is copied from version 17, as new fields
 // need, unchanged but those fields. The other models
 // of version 17 are listed as they are, so a version 17 store opens with its
-// data intact. Version 1's sync rules hold, and every name is permanent once
+// data intact. The sync rules hold, and every name is permanent once
 // sync is live.
 
 /// The eighteenth version of the data model.
@@ -37,8 +37,8 @@ public enum SchemaV18: VersionedSchema {
         /// The push's own identifier, kept across devices.
         public var id = UUID()
         /// Midnight at the start of the day reviewed.
-        public internal(set) var day = SchemaV1.unsetDate
-        /// The identifier of the project the row is for, see ``SchemaV3/Project/id``.
+        public internal(set) var day = ModelDefaults.unsetDate
+        /// The identifier of the project the row is for, see ``SchemaV16/Project/id``.
         public internal(set) var projectID = UUID()
         /// The key of the row's issue.
         public internal(set) var issueKey = ""
@@ -46,7 +46,7 @@ public enum SchemaV18: VersionedSchema {
         /// keeps apart from the owner's, see ``TrackerCapability/keepAgentTime``.
         public internal(set) var isAgents = false
         /// The identifier of the tracker account the worklog went to, see
-        /// ``SchemaV3/TrackerAccount/id``. Changes and removals go there.
+        /// ``SchemaV16/TrackerAccount/id``. Changes and removals go there.
         public internal(set) var trackerAccountID = UUID()
         /// The tracker's id of the worklog, or `nil` while the tracker holds none the app knows of.
         public internal(set) var worklogID: String?
@@ -69,7 +69,7 @@ public enum SchemaV18: VersionedSchema {
         /// The comment that went with ``triedSeconds``.
         public internal(set) var triedComment: String?
         /// The start the worklog was sent with.
-        public internal(set) var sentStart = SchemaV1.unsetDate
+        public internal(set) var sentStart = ModelDefaults.unsetDate
         /// Whether an add went out, or is going out, and no answer the app
         /// could read came, so the tracker may hold a worklog the app does not
         /// know the id of.

@@ -18,6 +18,7 @@ final class MainWindowController {
     private let trackers: TrackerConnections?
     private let countdown: Countdown
     private let sessions: SessionMonitor?
+    private let storeProblem: StoreProblem
     private let opening = WindowOpening()
     private var occlusion: (any NSObjectProtocol)?
 
@@ -37,7 +38,8 @@ final class MainWindowController {
                 container: container, fixedTime: fixedTime, onChange: { [countdown] in countdown.reschedule() },
                 trackers: trackers, calendars: countdown.calendars, countdown: countdown,
                 sessions: sessions, opening: opening,
-            ),
+            )
+            .environment(\.storeProblem, storeProblem),
         )
         window.setContentSize(NSSize(width: 860, height: 560))
         // The 210 pt sidebar and a page's 391. The saved frame below is restored within this minimum, before
@@ -57,8 +59,8 @@ final class MainWindowController {
         return window
     }()
 
-    /// A window over the store in `container`, or saying the data could not be
-    /// opened when it is `nil`. Every saved change refreshes `countdown`, so
+    /// A window over the store in `container`, or saying `storeProblem` when
+    /// it is `nil`. Every saved change refreshes `countdown`, so
     /// the menu bar item and the panel follow at once. An entry's issue picker
     /// reaches its project's tracker through `trackers`. Today shows the
     /// meetings of the countdown's calendars, and marks time off worked anyway
@@ -66,9 +68,10 @@ final class MainWindowController {
     /// the meetings that are over and not added, which `agents` keeps dismissed.
     init(
         container: ModelContainer?, fixedTime: Date?, trackers: TrackerConnections?, countdown: Countdown,
-        agents: SessionMonitor?,
+        agents: SessionMonitor?, storeProblem: StoreProblem,
     ) {
         self.container = container
+        self.storeProblem = storeProblem
         self.fixedTime = fixedTime
         self.trackers = trackers
         self.countdown = countdown
@@ -269,11 +272,7 @@ struct MainWindowView: View {
                         }
                     }
                 } else {
-                    ContentUnavailableView(
-                        "The data could not be opened",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text("Entries can't be shown or changed right now."),
-                    )
+                    StoreUnavailableView("Entries can't be shown or changed right now.")
                 }
             }
             .foregroundStyle(Color.ink)

@@ -86,7 +86,7 @@ extension TimeReview {
     /// ponytail: what he typed and the offer share one field and one stored
     /// comment, so an unsent row whose work entries have notes cannot be
     /// sent with an empty comment: emptying the field offers the notes
-    /// again. Keep a "cleared" flag on ``SchemaV4/ReviewChange`` if he needs that.
+    /// again. Keep a "cleared" flag on ``SchemaV16/ReviewChange`` if he needs that.
     static func prefill(from entries: [TimeEntry], push: WorklogPush?, goesByItself: Bool = false) -> String {
         if let push, push.mayHoldWorklog {
             guard push.isCommentOffered else { return "" }

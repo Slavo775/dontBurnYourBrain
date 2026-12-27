@@ -41,6 +41,8 @@ struct DontBurnApp: App {
 
     /// The open store, or `nil` when it could not be opened.
     private let container: ModelContainer?
+    /// Why the store is not open, or `nil` while it is.
+    private let storeProblem: StoreProblem?
     /// The open local store, this Mac's own, or `nil` when it could not be opened.
     private let localContainer: ModelContainer?
 
@@ -51,7 +53,8 @@ struct DontBurnApp: App {
         let sessionState = Self.launchArgument("DontBurnSessionState")
         let sampleSessions = sampleData ? SessionScenario(launchArgument: sessionState) : nil
         let now = Self.fixedTime ?? .now
-        let container = Self.openStore(sampleData: sampleData, scenario: scenario, now: now)
+        let (container, storeProblem) = Self.openStore(sampleData: sampleData, scenario: scenario, now: now)
+        self.storeProblem = storeProblem
         let localContainer = Self.openLocalStore(sampleSessions: sampleSessions, sampleProjects: container)
         self.container = container
         self.localContainer = localContainer
@@ -69,6 +72,7 @@ struct DontBurnApp: App {
         _outsideCommands = State(initialValue: outsideCommands)
         let mainWindow = MainWindowController(
             container: container, fixedTime: Self.fixedTime, trackers: trackers, countdown: countdown, agents: sessions,
+            storeProblem: storeProblem ?? .unreadable,
         )
         let hookSetup = HookSetup.current(standIn: Self.launchArgument("DontBurnStandInHome"))
         let settings = SettingsNavigation()
@@ -249,8 +253,10 @@ struct DontBurnApp: App {
     /// ``TimerScenario`` states.
     ///
     /// The sample data never touches the store on disk. A store that cannot be
-    /// opened is logged, and the app keeps running without one.
-    private static func openStore(sampleData: Bool, scenario: TimerScenario?, now: Date) -> ModelContainer? {
+    /// opened is logged, and the app keeps running without one, saying why.
+    private static func openStore(
+        sampleData: Bool, scenario: TimerScenario?, now: Date,
+    ) -> (container: ModelContainer?, problem: StoreProblem?) {
         let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "store")
         do {
             if sampleData {
@@ -270,11 +276,11 @@ struct DontBurnApp: App {
                 }
                 let count = try container.mainContext.fetchCount(FetchDescriptor<Workspace>())
                 log.info("Opened the sample data in memory, \(count) workspaces")
-                return container
+                return (container, nil)
             }
             guard let bundleIdentifier = Bundle.main.bundleIdentifier else {
                 log.error("No bundle identifier, so the store has no folder of its own and is not opened")
-                return nil
+                return (nil, .unreadable)
             }
             let directory = StoreLocation.directory(
                 bundleIdentifier: bundleIdentifier,
@@ -292,10 +298,10 @@ struct DontBurnApp: App {
                 container.mainContext.rollback()
                 log.error("The focus presets could not be added: \(error.localizedDescription)")
             }
-            return container
+            return (container, nil)
         } catch {
             log.error("The store could not be opened: \(error.localizedDescription)")
-            return nil
+            return (nil, StoreProblem(error))
         }
     }
 
@@ -357,6 +363,7 @@ struct DontBurnApp: App {
                 proposals: sessions?.proposals, navigation: settings, workingHours: workingHours,
                 startPlanned: startPlanned,
             )
+            .environment(\.storeProblem, storeProblem ?? .unreadable)
         }
     }
 }

@@ -4,7 +4,7 @@ import SwiftData
 // Version 19 plus two models for a project's time that is also written to a
 // second tracker: where it goes, and what was written there. The models of
 // version 19 are listed as they are, so a version 19 store opens with its
-// data intact. Version 1's sync rules hold, and every name is permanent once
+// data intact. The sync rules hold, and every name is permanent once
 // sync is live.
 
 /// The twentieth version of the data model, the current one.
@@ -27,9 +27,9 @@ public enum SchemaV20: VersionedSchema {
     public final class TimeCopyPlace {
         /// The place's own identifier, kept across devices.
         public var id = UUID()
-        /// The identifier of the project, see ``SchemaV3/Project/id``.
+        /// The identifier of the project, see ``SchemaV16/Project/id``.
         public internal(set) var projectID = UUID()
-        /// The identifier of the tracker account, see ``SchemaV3/TrackerAccount/id``.
+        /// The identifier of the tracker account, see ``SchemaV16/TrackerAccount/id``.
         public internal(set) var trackerAccountID = UUID()
         /// The scope there that takes the time, by its identifier.
         public internal(set) var scope = ""
@@ -37,11 +37,11 @@ public enum SchemaV20: VersionedSchema {
         public internal(set) var isPrivate = false
         /// Midnight at the start of the first day whose time goes there: the
         /// day the owner switched it on.
-        public internal(set) var since = SchemaV1.unsetDate
+        public internal(set) var since = ModelDefaults.unsetDate
         /// Midnight at the start of the first day whose time may not be there
         /// as it is here: the day on which all of it was looked at last, or an
         /// earlier one after a try that ended early.
-        public internal(set) var waitsSince = SchemaV1.unsetDate
+        public internal(set) var waitsSince = ModelDefaults.unsetDate
 
         /// The time of `projectID` from the day `since` on goes to `scope`,
         /// private or not, of the account `trackerAccountID`. All of it waits at first.
@@ -67,8 +67,8 @@ public enum SchemaV20: VersionedSchema {
         /// The copy's own identifier, kept across devices.
         public var id = UUID()
         /// Midnight at the start of the day.
-        public internal(set) var day = SchemaV1.unsetDate
-        /// The identifier of the project the time is for, see ``SchemaV3/Project/id``.
+        public internal(set) var day = ModelDefaults.unsetDate
+        /// The identifier of the project the time is for, see ``SchemaV16/Project/id``.
         public internal(set) var projectID = UUID()
         /// What the time was for, see ``TimeTopic/key``.
         public internal(set) var topicKey = ""
@@ -98,7 +98,7 @@ public enum SchemaV20: VersionedSchema {
         /// as without a key in it, so the same is not sent over and over.
         public internal(set) var askedComment: String?
         /// The start the worklog was sent with.
-        public internal(set) var sentStart = SchemaV1.unsetDate
+        public internal(set) var sentStart = ModelDefaults.unsetDate
         /// The title an add went out with, until its answer came, see
         /// ``TimeTopic/title``. By now it may have another one here.
         public internal(set) var sentTitle = ""

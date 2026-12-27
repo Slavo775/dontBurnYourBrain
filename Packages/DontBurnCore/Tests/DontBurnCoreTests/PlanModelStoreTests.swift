@@ -154,7 +154,7 @@ private func alertStartLine(_ start: DuePlan.AlertStart) -> String {
 /// as a stop between the two steps leaves it: Acme's block planned at 15:00,
 /// with a note, the lunch break never started and the coffee break started.
 private func writeV12Store(in folder: URL) throws {
-    let context = try ModelContext(storeContainer(SchemaV12.self, plan: V12MigrationPlan.self, in: folder))
+    let context = try storeContext(SchemaV12.self, in: folder)
     let acme = SchemaV12.Workspace(name: "Acme", color: .teal)
     acme.id = v11WorkspaceIDs[0]
     context.insert(acme)

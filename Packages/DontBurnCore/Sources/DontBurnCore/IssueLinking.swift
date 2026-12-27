@@ -25,7 +25,7 @@ public extension IssueLink {
     /// An own task fits with no account, for a project that uses own tasks,
     /// whether or not it also has an account. Otherwise, when the project has
     /// a tracker account, the issue must come from that account. The
-    /// project's ``SchemaV3/Project/trackerScope`` is not checked. With no
+    /// project's ``SchemaV16/Project/trackerScope`` is not checked. With no
     /// project, or a project without an account, only an issue typed by hand
     /// fits. Either way the issue's tracker kind must be its account's, and
     /// `nil` only with no account.

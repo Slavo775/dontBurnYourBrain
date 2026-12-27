@@ -14,7 +14,7 @@ extension SchemaV15: VersionedSchema {
         /// The entry's own identifier, kept across devices.
         public var id = UUID()
         /// When the entry started, as an absolute instant.
-        public var start = SchemaV1.unsetDate
+        public var start = ModelDefaults.unsetDate
         /// When the entry ended, or `nil` while it runs.
         public var end: Date?
         /// The stored form of ``kind``.

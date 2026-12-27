@@ -3,7 +3,7 @@ import Foundation
 /// One place in a tracker that a project's issues can come from, such as a
 /// Jira project or a Trello board.
 public struct TrackerScope: Hashable, Sendable {
-    /// What ``SchemaV3/Project/trackerScope`` stores, such as the Jira project key `ACM`.
+    /// What ``SchemaV16/Project/trackerScope`` stores, such as the Jira project key `ACM`.
     public let id: String
     /// The name the tracker shows.
     public let name: String

@@ -1,182 +1,20 @@
 import Foundation
 import SwiftData
 
-// Version 2 plus the issue trackers: a tracker account, a project's account and
-// its scope there, and a block's or entry's own link to one issue. The sync
-// rules of version 1 hold here too, and every name here is permanent once sync
-// goes live. No token, password or email field: secrets stay in the Keychain.
+// The models of version 9 that come after ``SchemaV9/TimeBlock``, in a file of
+// their own only for the length of SchemaV9.swift. The last two are what every
+// version up to 16 has of them, before later ones added fields. The extension
+// declares the conformance, so it takes no access level of its own and each
+// class says `public` itself, as the @Model macro needs.
 
-/// The third version of the data model.
-public enum SchemaV3: VersionedSchema {
-    /// The version number of this schema.
-    public static let versionIdentifier = Schema.Version(3, 0, 0)
-
-    /// Every model of this version.
-    public static var models: [any PersistentModel.Type] {
-        [
-            Workspace.self, Project.self, TimeBlock.self, TimeEntry.self, FocusPreset.self,
-            TrackerAccount.self, IssueLink.self,
-        ]
-    }
-
-    /// A separate area of work, such as one client, with its own settings.
-    @Model
-    public final class Workspace {
-        /// The workspace's own identifier, kept across devices.
-        public var id = UUID()
-        /// The name shown in the interface.
-        public var name = ""
-        /// The key into the palette of six, `a` to `f`. See ``color``.
-        public var colorKey = WorkspaceColor.teal.rawValue
-        /// The position among the workspaces, lowest first.
-        public var sortOrder = 0
-        /// Whether the workspace is hidden from everyday use.
-        public var isArchived = false
-        /// The length a new block gets, in minutes.
-        public var defaultBlockMinutes = 60
-        /// The step the review screen rounds to, in minutes. Stored time is never rounded.
-        public var roundingStepMinutes = 15
-        /// Whether a break inside a block counts toward the hours sent on.
-        public var breaksCount = true
-
-        /// The workspace's projects. Deleting the workspace deletes them.
-        @Relationship(deleteRule: .cascade, inverse: \Project.workspace)
-        public var projects: [Project]?
-        /// The workspace's blocks. Deleting the workspace deletes them.
-        @Relationship(deleteRule: .cascade, inverse: \TimeBlock.workspace)
-        public var blocks: [TimeBlock]?
-        /// The workspace's entries. Deleting the workspace deletes them.
-        @Relationship(deleteRule: .cascade, inverse: \TimeEntry.workspace)
-        public var entries: [TimeEntry]?
-        /// The rhythm a new block follows, or `nil` for none, so its blocks
-        /// run as they did before presets.
-        public var focusPreset: FocusPreset?
-
-        /// The palette color, or the first one when the stored key is unknown.
-        public var color: WorkspaceColor {
-            get { WorkspaceColor(rawValue: colorKey) ?? .teal }
-            set { colorKey = newValue.rawValue }
-        }
-
-        /// A workspace with a name and a palette color.
-        public init(name: String, color: WorkspaceColor, sortOrder: Int = 0) {
-            self.name = name
-            colorKey = color.rawValue
-            self.sortOrder = sortOrder
-        }
-    }
-
-    /// A piece of work inside one workspace that blocks and entries can name.
-    @Model
-    public final class Project {
-        /// The project's own identifier, kept across devices.
-        public var id = UUID()
-        /// The name shown in the interface.
-        public var name = ""
-        /// The position among the workspace's projects, lowest first.
-        public var sortOrder = 0
-        /// Whether the project is hidden from everyday use.
-        public var isArchived = false
-        /// Whether time is tracked for this project. Blocks and entries may
-        /// name only a tracked project.
-        public var isTimeTracked = true
-        /// Where listing and search start in the project's tracker, such as a
-        /// Jira project key or a Trello board id, or `nil` for nowhere in particular.
-        public var trackerScope: String?
-
-        /// The workspace the project belongs to.
-        public var workspace: Workspace?
-        /// The tracker account the project's issues come from, or `nil` when
-        /// the project has none, so its blocks and entries name only issues
-        /// typed by hand. See ``TimeBlock/link(_:from:)``.
-        public var trackerAccount: TrackerAccount?
-        /// The blocks naming this project. Deleting the project keeps them.
-        ///
-        /// Read-only outside the package, because setting this side would name
-        /// the project without ``TimeBlock/assign(_:)``.
-        @Relationship(deleteRule: .nullify, inverse: \TimeBlock.project)
-        public internal(set) var blocks: [TimeBlock]?
-        /// The entries naming this project. Deleting the project keeps them.
-        ///
-        /// Read-only outside the package, because setting this side would name
-        /// the project without ``TimeEntry/assign(_:)``.
-        @Relationship(deleteRule: .nullify, inverse: \TimeEntry.project)
-        public internal(set) var entries: [TimeEntry]?
-
-        /// A project inside `workspace`.
-        public init(name: String, workspace: Workspace?, isTimeTracked: Bool = true, sortOrder: Int = 0) {
-            self.name = name
-            self.workspace = workspace
-            self.isTimeTracked = isTimeTracked
-            self.sortOrder = sortOrder
-        }
-    }
-
-    /// Planned time for one workspace.
-    ///
-    /// A block with a rhythm keeps its own copy of it, made when it starts, so
-    /// a later change to the preset never rewrites it. The copy is read-only
-    /// outside the package for the same reason. A block whose focus or break
-    /// minutes are zero has no rhythm, as every block from version 1.
-    @Model
-    public final class TimeBlock {
-        /// The block's own identifier, kept across devices.
-        public var id = UUID()
-        /// When the block is planned to start, as an absolute instant.
-        public var plannedStart = SchemaV1.unsetDate
-        /// How long the block is planned to last, in minutes.
-        public var plannedMinutes = 0
-        /// The stored form of ``state``.
-        public var stateRaw = TimeBlockState.planned.rawValue
-        /// The minutes of each focus interval, or 0 when the block has no rhythm.
-        public internal(set) var focusMinutes = 0
-        /// The minutes of a short planned break, or 0 when the block has no rhythm.
-        public internal(set) var breakMinutes = 0
-        /// The minutes of a long planned break, or 0 for none.
-        public internal(set) var longBreakMinutes = 0
-        /// Every how many breaks the long one comes, or 0 for none.
-        public internal(set) var roundsBeforeLongBreak = 0
-        /// Whether work goes on by itself when a break ends, or the block
-        /// waits paused for Resume. Read only when the block has a rhythm.
-        public internal(set) var resumesAfterBreak = true
-
-        /// The workspace the block belongs to.
-        public var workspace: Workspace?
-        /// The project the block is for. Set it with ``assign(_:)``.
-        public internal(set) var project: Project?
-        /// The entries tracked during the block. Deleting the block keeps them.
-        @Relationship(deleteRule: .nullify, inverse: \TimeEntry.block)
-        public var entries: [TimeEntry]?
-        /// The preset the block's rhythm was copied from, or `nil` when it had
-        /// none or the preset was deleted since.
-        public internal(set) var focusPreset: FocusPreset?
-        /// The issue the block is for, its own link. Set it with
-        /// ``link(_:from:)``. Deleting the block deletes the link.
-        @Relationship(deleteRule: .cascade, inverse: \IssueLink.block)
-        public internal(set) var issueLink: IssueLink?
-
-        /// The block's state, or planned when the stored value is unknown.
-        public var state: TimeBlockState {
-            get { TimeBlockState(rawValue: stateRaw) ?? .planned }
-            set { stateRaw = newValue.rawValue }
-        }
-
-        /// A planned block in `workspace`.
-        public init(workspace: Workspace?, plannedStart: Date, plannedMinutes: Int, state: TimeBlockState = .planned) {
-            self.workspace = workspace
-            self.plannedStart = plannedStart
-            self.plannedMinutes = plannedMinutes
-            stateRaw = state.rawValue
-        }
-    }
-
+extension SchemaV9: VersionedSchema {
     /// One real interval of tracked time.
     @Model
     public final class TimeEntry {
         /// The entry's own identifier, kept across devices.
         public var id = UUID()
         /// When the entry started, as an absolute instant.
-        public var start = SchemaV1.unsetDate
+        public var start = ModelDefaults.unsetDate
         /// When the entry ended, or `nil` while it runs.
         public var end: Date?
         /// The stored form of ``kind``.
@@ -191,6 +29,9 @@ public enum SchemaV3: VersionedSchema {
         /// Set on break entries, so a break ends at the right moment even after
         /// the app was restarted.
         public var plannedMinutes: Int?
+        /// The ``CalendarEvent/key`` of the meeting the entry was made from, or
+        /// `nil`. While an entry carries it, the meeting counts as taken.
+        public internal(set) var calendarEventKey: String?
 
         /// The workspace the entry belongs to.
         public var workspace: Workspace?
@@ -377,6 +218,98 @@ public enum SchemaV3: VersionedSchema {
             title = issue.title
             webAddress = issue.webAddress?.absoluteString
             trackerAccount = account
+        }
+    }
+
+    /// What one row of the time review sent to its tracker as a worklog, or
+    /// tried to: one project's time on one issue on one day.
+    ///
+    /// The project and the tracker account are named by their identifiers,
+    /// not by relationships, so no other model changes. Its comment
+    /// is the user's own text, never written to a log. Change it through
+    /// ``WorklogSender``.
+    @Model
+    public final class WorklogPush {
+        /// The push's own identifier, kept across devices.
+        public var id = UUID()
+        /// Midnight at the start of the day reviewed.
+        public internal(set) var day = ModelDefaults.unsetDate
+        /// The identifier of the project the row is for, see ``SchemaV16/Project/id``.
+        public internal(set) var projectID = UUID()
+        /// The key of the row's issue.
+        public internal(set) var issueKey = ""
+        /// The identifier of the tracker account the worklog went to, see
+        /// ``SchemaV16/TrackerAccount/id``. Changes and removals go there.
+        public internal(set) var trackerAccountID = UUID()
+        /// The tracker's id of the worklog, or `nil` while the tracker holds none the app knows of.
+        public internal(set) var worklogID: String?
+        /// The tracked seconds of the row when it was last sent.
+        public internal(set) var trackedSeconds = 0
+        /// The seconds the worklog holds, as far as the app knows, or that an
+        /// add whose outcome is unknown sent.
+        public internal(set) var sentSeconds = 0
+        /// The comment the worklog holds, as far as the app knows, or that an
+        /// add whose outcome is unknown sent.
+        public internal(set) var sentComment = ""
+        /// The start the worklog was sent with.
+        public internal(set) var sentStart = ModelDefaults.unsetDate
+        /// Whether an add went out, or is going out, and no answer the app
+        /// could read came, so the tracker may hold a worklog the app does not
+        /// know the id of.
+        public internal(set) var isOutcomeUnknown = false
+        /// The stored form of ``failure``.
+        public internal(set) var failureRaw: String?
+        /// When the worklog was last added or changed, or `nil` before that.
+        public internal(set) var sentAt: Date?
+
+        /// Why the last try failed, or `nil` when it did not. An unknown
+        /// stored value reads as an answer the app could not read.
+        public var failure: WorklogFailure? {
+            get { failureRaw.map { WorklogFailure(rawValue: $0) ?? .unexpectedResponse } }
+            set { failureRaw = newValue?.rawValue }
+        }
+
+        /// Nothing sent yet for the row of `projectID`'s time on `issueKey` on
+        /// `day`, to the account `trackerAccountID`.
+        init(day: Date, projectID: UUID, issueKey: String, trackerAccountID: UUID) {
+            self.day = day
+            self.projectID = projectID
+            self.issueKey = issueKey
+            self.trackerAccountID = trackerAccountID
+        }
+    }
+
+    /// The time he accepted from a proposal for one row of the time review:
+    /// one project's agent time on one issue on one day, with his own time
+    /// added. The row shows it as proposed, beside the tracked time, and
+    /// sends it with it.
+    ///
+    /// The project is named by its identifier, not by a relationship, so no
+    /// other model changes. Only the hours and the start are kept,
+    /// never the issue's title or what the agent did. Make it through
+    /// ``ProposedTime/Proposal/accept(in:)``.
+    @Model
+    public final class AcceptedProposal {
+        /// The record's own identifier, kept across devices.
+        public var id = UUID()
+        /// Midnight at the start of the day.
+        public internal(set) var day = ModelDefaults.unsetDate
+        /// The identifier of the project the row is for, see ``SchemaV16/Project/id``.
+        public internal(set) var projectID = UUID()
+        /// The key of the row's issue, or, since card #214, the identifier
+        /// of an own task, which the time review leaves out.
+        public internal(set) var issueKey = ""
+        /// The minutes accepted, already rounded by the workspace's step.
+        public internal(set) var minutes = 0
+        /// When the agent began working on the issue that day, where a
+        /// worklog of a row with no tracked time starts.
+        public internal(set) var start = ModelDefaults.unsetDate
+
+        /// Nothing accepted yet for the row of `projectID`'s time on `issueKey` on `day`.
+        init(day: Date, projectID: UUID, issueKey: String) {
+            self.day = day
+            self.projectID = projectID
+            self.issueKey = issueKey
         }
     }
 }

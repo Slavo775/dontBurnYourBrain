@@ -136,29 +136,13 @@ func `with no calendar allowed there is no today, the marks change nothing and n
 
 // MARK: - A local store of version 2
 
-/// The local migration plan of the releases that knew versions 1 and 2.
-private enum ReleasedLocalPlanV2: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [LocalSchemaV1.self, LocalSchemaV2.self]
-    }
-
-    static var stages: [MigrationStage] {
-        [.lightweight(fromVersion: LocalSchemaV1.self, toVersion: LocalSchemaV2.self)]
-    }
-}
-
 @Test func `a local store of version 2 opens in version 3 with its folders and choices, and keeps marks`() throws {
     try withTemporaryFolder { temporary in
         let directory = temporary.url.appending(path: "Store", directoryHint: .isDirectory)
         let webShop = UUID()
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let schema = Schema(versionedSchema: LocalSchemaV2.self)
-            let url = directory.appending(path: ModelStore.localFileName)
-            let configuration = ModelConfiguration("Local", schema: schema, url: url, cloudKitDatabase: .none)
-            let released = try ModelContext(
-                ModelContainer(for: schema, migrationPlan: ReleasedLocalPlanV2.self, configurations: configuration),
-            )
+            let released = try localStoreContext(LocalSchemaV2.self, in: directory)
             released.insert(ProjectFolder(projectID: webShop, path: "~/code/acme-web"))
             released.insert(LocalSchemaV2.CalendarChoice(
                 calendarID: acmeTeam, isCounted: true, workspaceID: acmeWorkspace,

@@ -7,22 +7,11 @@ import Testing
 // store of version 13 that holds blocks opens with each one as it was and
 // no key, and a meeting slot then counted in it stays after a restart.
 
-/// The migration plan as it stood at version 13, to write a store of that version.
-private enum V13MigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        Array(DontBurnMigrationPlan.schemas.prefix(13))
-    }
-
-    static var stages: [MigrationStage] {
-        Array(DontBurnMigrationPlan.stages.prefix(12))
-    }
-}
-
 /// Writes into `folder` a store of version 13, with version 13's own
 /// models: Acme's done block on Web shop with its work, a planned Acme block
 /// with a note, and a planned lunch break.
 private func writeV13Store(in folder: URL) throws {
-    let context = try ModelContext(storeContainer(SchemaV13.self, plan: V13MigrationPlan.self, in: folder))
+    let context = try storeContext(SchemaV13.self, in: folder)
     let acme = SchemaV12.Workspace(name: "Acme", color: .teal)
     acme.id = v11WorkspaceIDs[0]
     context.insert(acme)

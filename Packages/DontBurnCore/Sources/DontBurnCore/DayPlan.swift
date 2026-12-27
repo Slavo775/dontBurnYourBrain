@@ -163,13 +163,13 @@ public struct DayPlan {
     }
 
     /// The planned block due at ``now``, the earliest when several are, or
-    /// `nil`. See ``SchemaV3/TimeBlock/isDue(at:)``.
+    /// `nil`. See ``SchemaV16/TimeBlock/isDue(at:)``.
     public var due: TimeBlock? {
         blocks.first { $0.isDue(at: now) }
     }
 
     /// The planned blocks missed by ``now``, by planned start. See
-    /// ``SchemaV3/TimeBlock/isMissed(at:)``.
+    /// ``SchemaV16/TimeBlock/isMissed(at:)``.
     public var missed: [TimeBlock] {
         blocks.filter { $0.isMissed(at: now) }
     }

@@ -325,7 +325,7 @@ What phase 1 builds:
 
 ### Issues on blocks and entries
 
-What card 109 builds: a block can start on an issue, and its entries carry it. The links sit on `IssueLink` in `SchemaV3`, so no schema changed. The rules live in `TimerEngine+Issue`, `IssueLinking`, `IssueChoices` and `Project.earlierIssues` in `DontBurnCore`, and the views in `Apps/Mac/BlockIssues.swift`.
+What card 109 builds: a block can start on an issue, and its entries carry it. The links sit on `IssueLink`, so no schema changed. The rules live in `TimerEngine+Issue`, `IssueLinking`, `IssueChoices` and `Project.earlierIssues` in `DontBurnCore`, and the views in `Apps/Mac/BlockIssues.swift`.
 
 - **The panel's second line.** While a block runs, the header has a second line at a fixed 36 pt. It shows the issue's key and its title, cut with "…", or a muted "Add an issue". It is one VoiceOver button, "Issue <key>, <title>", with the hint "Changes the block's issue". A click opens the picker. For a project whose time is not tracked the line shows only while an issue is stored. The buttons never move, and the panel stays 328 pt wide.
 - **The picker** lists the issues of the project's sessions first, then the recent issues, each key once. The recent issues are the ten latest that the project's entries named. The app reads the project's newest 64 entries with an issue, and only when those name fewer than ten, the newest 512, about three months of a busy project. So every picker opens as fast with a year of history as with a week (card #257). An older issue is found by its key or through the tracker. Nothing appears in the panel by itself, and the app asks nothing about a session's issue. A session issue the tracker marked not found is never offered or preselected. Without a tracker and without a session issue it offers a typed key, "Type a key or paste an address", and the recent issues, or "No issues yet.".
@@ -1052,7 +1052,7 @@ The panel's "Log time" button comes later. See [Sending](#time-review-sending) b
 
 #### Time review: sending
 
-What card #111 builds. Sending is one confirmed click, and the worklogs can be changed or removed afterwards. The rules live in `WorklogSender`, `TimeReview+Worklogs` and `SchemaV5.WorklogPush` in `DontBurnCore`, and the views in `Apps/Mac/TimeReviewSending.swift`. Only a tracker kind that declares `keepTime` gets a Send button: Jira, and since card #273 [the Tasks app](#sending-to-the-tasks-app). With no tracker that keeps time, Time review is hidden and nothing nags, and nothing is read. Send is the only place the window reads a sign-in: `WorklogSender` makes each account's tracker once per `prepare` and per `send`.
+What card #111 builds. Sending is one confirmed click, and the worklogs can be changed or removed afterwards. The rules live in `WorklogSender`, `TimeReview+Worklogs` and `WorklogPush` in `DontBurnCore`, and the views in `Apps/Mac/TimeReviewSending.swift`. Only a tracker kind that declares `keepTime` gets a Send button: Jira, and since card #273 [the Tasks app](#sending-to-the-tasks-app). With no tracker that keeps time, Time review is hidden and nothing nags, and nothing is read. Send is the only place the window reads a sign-in: `WorklogSender` makes each account's tracker once per `prepare` and per `send`.
 
 - **The footer** reads "Tracked 5:17, going to the tracker 5:15". The status line is "Nothing has been sent yet." or "Sent. Change a number or untick a row, then send again." The button says what it will do: "Send 2 worklogs (5:00)", "Send 2, update 1 and remove 1", "Everything is in the tracker", "Nothing selected" or "Sending…".
 - **The sheet** is titled "Send to the tracker?", then "To <site>", then one step per row: Add, Update or Remove. Nothing goes out before he confirms. Unticking a sent row means remove. The app never sends to Jira by itself, or to any tracker that other people read.
@@ -1242,7 +1242,7 @@ A list of the day instead of the timeline, and corrections by hand. The rules fo
 - **Refusals.** Every change is checked, and a refused one shows its sentence in the `bad` color: no workspace, an end not after the start, an end in the future, or an overlap with another entry, the running one counted up to now.
 - **A running block's entries**, paused ones included, take only a note and cannot be deleted until the block ends, because the timer derives the block's end from the gaps between them. This is the owner's decision. Since card #175 the block is one row in the list, in place of its entries, as on the timeline. So on Today their note-only Edit cannot be reached.
 - **A past day** in Today, which History's Day showed before card #174, takes the same corrections.
-- **Without a store** the window says "The data could not be opened".
+- **Without a store** the window says "The data could not be opened". For a store from before 0.5.0, the oldest the app opens, it says "The data is from before version 0.5.0" and "Nothing in it was changed. Open it once with version 0.5.4, then update the app again." (card #261). Settings says the same in the places that show the store's data.
 
 #### What the list shows
 

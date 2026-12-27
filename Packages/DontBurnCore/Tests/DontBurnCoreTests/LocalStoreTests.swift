@@ -64,19 +64,16 @@ private func neverSynced(_ configuration: ModelConfiguration) -> Bool {
     #expect(try ModelContext(ModelStore.localInMemory()).fetchCount(FetchDescriptor<ProjectFolder>()) == 0)
 }
 
-@Test func `the local schema moves lightly from version 1 to 2 to 3 to 4 and follows the sync-ready model rules`() {
+@Test func `the local schema moves lightly from version 2 to 3 to 4 and follows the sync-ready model rules`() {
     let schema = ModelStore.localSchema
     let folder = schema.entities.first { $0.name == "ProjectFolder" }
 
-    #expect(LocalSchemaV1.versionIdentifier == Schema.Version(1, 0, 0))
     #expect(LocalSchemaV2.versionIdentifier == Schema.Version(2, 0, 0))
     #expect(LocalSchemaV3.versionIdentifier == Schema.Version(3, 0, 0))
     #expect(LocalSchemaV4.versionIdentifier == Schema.Version(4, 0, 0))
-    let expected: [any VersionedSchema.Type] = [
-        LocalSchemaV1.self, LocalSchemaV2.self, LocalSchemaV3.self, LocalSchemaV4.self,
-    ]
+    let expected: [any VersionedSchema.Type] = [LocalSchemaV2.self, LocalSchemaV3.self, LocalSchemaV4.self]
     #expect(LocalMigrationPlan.schemas.map { ObjectIdentifier($0) } == expected.map { ObjectIdentifier($0) })
-    #expect(LocalMigrationPlan.stages.count == 3)
+    #expect(LocalMigrationPlan.stages.count == 2)
     for (stage, (older, newer)) in zip(LocalMigrationPlan.stages, zip(expected, expected.dropFirst())) {
         if case let .lightweight(fromVersion: source, toVersion: destination) = stage {
             #expect(ObjectIdentifier(source) == ObjectIdentifier(older))
@@ -335,62 +332,5 @@ private func meetingAttributes(in schema: Schema) -> [String] {
             let localPath = (directory as NSString).appendingPathComponent(ModelStore.localFileName)
             #expect(try Set(storedTexts(at: localPath)).isSuperset(of: SampleData.calendars.map(\.id)))
         }
-    }
-}
-
-// MARK: - A local store from 0.4.0
-
-/// The local migration plan of v0.2.0 to v0.4.0, which knew only version 1.
-private enum ReleasedLocalPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [LocalSchemaV1.self]
-    }
-
-    static var stages: [MigrationStage] {
-        []
-    }
-}
-
-@Test func `a local store from 0.4.0 opens in version 2 with its folders intact, and keeps calendar choices`() throws {
-    try withTemporaryFolder { temporary in
-        let directory = temporary.url.appending(path: "Store", directoryHint: .isDirectory)
-        let webShop = UUID()
-        let dataPlatform = UUID()
-        let written = [
-            ProjectFolder(projectID: dataPlatform, path: "~/code/globex-data"),
-            ProjectFolder(projectID: webShop, path: "~/code/acme-web"),
-            ProjectFolder(projectID: webShop, path: "~/code/acme-web-admin"),
-        ]
-        let writtenIDs = written.map(\.id)
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let schema = Schema(versionedSchema: LocalSchemaV1.self)
-            let url = directory.appending(path: ModelStore.localFileName)
-            let configuration = ModelConfiguration("Local", schema: schema, url: url, cloudKitDatabase: .none)
-            let released = try ModelContext(
-                ModelContainer(for: schema, migrationPlan: ReleasedLocalPlan.self, configurations: configuration),
-            )
-            written.forEach(released.insert)
-            try released.save()
-        }
-
-        do {
-            let local = try ModelContext(ModelStore.localOnDisk(in: directory))
-            let folders = try local.fetch(FetchDescriptor<ProjectFolder>(sortBy: [SortDescriptor(\.path)]))
-            #expect(folders.map(\.id) == [writtenIDs[1], writtenIDs[2], writtenIDs[0]])
-            #expect(folders.map(\.path) == ["~/code/acme-web", "~/code/acme-web-admin", "~/code/globex-data"])
-            #expect(folders.map(\.projectID) == [webShop, webShop, dataPlatform])
-            #expect(try local.fetchCount(FetchDescriptor<CalendarChoice>()) == 0)
-            local.insert(CalendarChoice(calendarID: "sample-acme-team", isCounted: true, workspaceID: acmeWorkspace))
-            local.insert(CalendarChoice(calendarID: "sample-globex-projects", isCounted: false, workspaceID: nil))
-            try local.save()
-        }
-
-        let local = try ModelContext(ModelStore.localOnDisk(in: directory))
-        let choices = try local.fetch(FetchDescriptor<CalendarChoice>(sortBy: [SortDescriptor(\.calendarID)]))
-        #expect(choices.map(\.calendarID) == ["sample-acme-team", "sample-globex-projects"])
-        #expect(choices.map(\.isCounted) == [true, false])
-        #expect(choices.map(\.workspaceID) == [acmeWorkspace, nil])
-        #expect(try local.fetchCount(FetchDescriptor<ProjectFolder>()) == 3)
     }
 }

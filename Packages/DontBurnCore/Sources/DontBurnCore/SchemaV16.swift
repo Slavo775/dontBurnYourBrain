@@ -4,7 +4,7 @@ import SwiftData
 // Version 15 plus own tasks, a tracker that lives in the app: the model
 // ``OwnTask``, and on ``Project`` the switch ``Project/usesOwnTasks`` and its
 // tasks. The models of version 15 are copied, as a new field needs,
-// unchanged but those two of ``Project``. Version 1's sync rules hold, and
+// unchanged but those two of ``Project``. The sync rules hold, and
 // every name is permanent once sync is live.
 
 /// The sixteenth version of the data model, a step on the way to version 17.
@@ -17,8 +17,8 @@ public enum SchemaV16 {
     public static var models: [any PersistentModel.Type] {
         [
             Workspace.self, Project.self, TimeBlock.self, TimeEntry.self, FocusPreset.self,
-            TrackerAccount.self, IssueLink.self, ReviewChange.self, SchemaV5.WorklogPush.self, TimeOff.self,
-            SchemaV8.AcceptedProposal.self, OwnTask.self,
+            TrackerAccount.self, IssueLink.self, ReviewChange.self, SchemaV9.WorklogPush.self, TimeOff.self,
+            SchemaV9.AcceptedProposal.self, OwnTask.self,
         ]
     }
 
@@ -139,7 +139,7 @@ public enum SchemaV16 {
     /// with a rhythm keeps its own copy of it, made when it starts, so a
     /// later change to the preset never rewrites it. The copy is read-only
     /// outside the package for the same reason. A block whose focus or break
-    /// minutes are zero has no rhythm, as every block from version 1.
+    /// minutes are zero has no rhythm, as every block from before presets.
     ///
     /// A planned break names no workspace and is never time worked. Starting
     /// it starts a break with nothing running, ``IdleBreak``, which is never
@@ -168,7 +168,7 @@ public enum SchemaV16 {
         /// The block's own identifier, kept across devices.
         public var id = UUID()
         /// When the block is planned to start, as an absolute instant.
-        public var plannedStart = SchemaV1.unsetDate
+        public var plannedStart = ModelDefaults.unsetDate
         /// How long the block is planned to last, in minutes.
         public var plannedMinutes = 0
         /// The stored form of ``state``.
@@ -291,5 +291,9 @@ public typealias FocusPreset = SchemaV16.FocusPreset
 public typealias TrackerAccount = SchemaV16.TrackerAccount
 /// A block's or an entry's link to one issue. See ``SchemaV16/IssueLink``.
 public typealias IssueLink = SchemaV16.IssueLink
+/// What he changed in one row of the time review. See ``SchemaV16/ReviewChange``.
+public typealias ReviewChange = SchemaV16.ReviewChange
+/// Time a workspace, or every workspace, is off. See ``SchemaV16/TimeOff``.
+public typealias TimeOff = SchemaV16.TimeOff
 /// One task of a project's own, in the app. See ``SchemaV16/OwnTask``.
 public typealias OwnTask = SchemaV16.OwnTask

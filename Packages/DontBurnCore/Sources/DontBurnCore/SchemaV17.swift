@@ -3,10 +3,10 @@ import SwiftData
 
 // Version 16 plus whose time a sent worklog holds, for a tracker that keeps
 // agents' time apart from the owner's, and the account that accepted agent
-// time is for. ``WorklogPush`` is copied from version 5 and
-// ``AcceptedProposal`` from version 8, as a new field needs, unchanged but
+// time is for. ``WorklogPush`` and ``AcceptedProposal`` are copied from
+// ``SchemaV9``, as a new field needs, unchanged but
 // that field. The other models of version 16 are listed as they are, so a
-// version 16 store opens with its data intact. Version 1's sync rules hold,
+// version 16 store opens with its data intact. The sync rules hold,
 // and every name is permanent once sync is live.
 
 /// The seventeenth version of the data model.
@@ -37,8 +37,8 @@ public enum SchemaV17: VersionedSchema {
         /// The push's own identifier, kept across devices.
         public var id = UUID()
         /// Midnight at the start of the day reviewed.
-        public internal(set) var day = SchemaV1.unsetDate
-        /// The identifier of the project the row is for, see ``SchemaV3/Project/id``.
+        public internal(set) var day = ModelDefaults.unsetDate
+        /// The identifier of the project the row is for, see ``SchemaV16/Project/id``.
         public internal(set) var projectID = UUID()
         /// The key of the row's issue.
         public internal(set) var issueKey = ""
@@ -46,7 +46,7 @@ public enum SchemaV17: VersionedSchema {
         /// keeps apart from the owner's, see ``TrackerCapability/keepAgentTime``.
         public internal(set) var isAgents = false
         /// The identifier of the tracker account the worklog went to, see
-        /// ``SchemaV3/TrackerAccount/id``. Changes and removals go there.
+        /// ``SchemaV16/TrackerAccount/id``. Changes and removals go there.
         public internal(set) var trackerAccountID = UUID()
         /// The tracker's id of the worklog, or `nil` while the tracker holds none the app knows of.
         public internal(set) var worklogID: String?
@@ -59,7 +59,7 @@ public enum SchemaV17: VersionedSchema {
         /// add whose outcome is unknown sent.
         public internal(set) var sentComment = ""
         /// The start the worklog was sent with.
-        public internal(set) var sentStart = SchemaV1.unsetDate
+        public internal(set) var sentStart = ModelDefaults.unsetDate
         /// Whether an add went out, or is going out, and no answer the app
         /// could read came, so the tracker may hold a worklog the app does not
         /// know the id of.
@@ -101,8 +101,8 @@ public enum SchemaV17: VersionedSchema {
         /// The record's own identifier, kept across devices.
         public var id = UUID()
         /// Midnight at the start of the day.
-        public internal(set) var day = SchemaV1.unsetDate
-        /// The identifier of the project the row is for, see ``SchemaV3/Project/id``.
+        public internal(set) var day = ModelDefaults.unsetDate
+        /// The identifier of the project the row is for, see ``SchemaV16/Project/id``.
         public internal(set) var projectID = UUID()
         /// The key of the row's issue, or, since card #214, the identifier
         /// of an own task, which the time review leaves out.
@@ -111,7 +111,7 @@ public enum SchemaV17: VersionedSchema {
         public internal(set) var minutes = 0
         /// When the agent began working on the issue that day, where a
         /// worklog of a row with no tracked time starts.
-        public internal(set) var start = SchemaV1.unsetDate
+        public internal(set) var start = ModelDefaults.unsetDate
         /// The identifier of the tracker account whose issue it is on, where a
         /// key names an issue only together with its account, see
         /// ``TrackerKind/hasKeysPerAccount``. `nil` for every other issue, for
