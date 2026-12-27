@@ -51,9 +51,7 @@ struct LastWeekTotals: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
-            changedAt = .now
-        }
+        .onTimeSave(in: context) { changedAt = .now }
         // The week turns only at a midnight. Foundation posts this then, and on
         // wake when the day changed during sleep, when a timer would be late.
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in

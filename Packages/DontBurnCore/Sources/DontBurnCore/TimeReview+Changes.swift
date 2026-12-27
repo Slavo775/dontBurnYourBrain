@@ -17,7 +17,7 @@ public extension TimeReview.Row {
     func keep(comment: String, in context: ModelContext) throws {
         let own = TimeReview.comment(
             typed: comment, over: TimeReview.prefill(from: entries, push: sent.push, goesByItself: goesByItself),
-            limit: account?.kind.commentLimit ?? TimeReview.commentLimit,
+            limit: commentLimit,
         )
         try change(in: context) { $0.comment = own }
     }

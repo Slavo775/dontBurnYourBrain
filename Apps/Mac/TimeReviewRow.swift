@@ -24,6 +24,8 @@ struct ReviewRow: View {
     var meetings: TimeInterval?
     var isNarrow = false
     let context: ModelContext
+    /// The comments being typed.
+    let drafts: CommentDrafts
     let chooseIssue: () -> Void
 
     var body: some View {
@@ -83,7 +85,7 @@ struct ReviewRow: View {
     private var commentColumn: some View {
         Group {
             if let issue = row.issue {
-                CommentField(key: issue.key, text: comment)
+                CommentField(row: row, key: issue.key, drafts: drafts)
             } else {
                 Text("Stays out until you choose an issue.")
                     .foregroundStyle(Color.muted)
@@ -255,15 +257,6 @@ struct ReviewRow: View {
         }
     }
 
-    /// His comment, kept as he types and cut to what the tracker takes.
-    /// The field writes its text back as the focus comes and goes, with no
-    /// key pressed. Keeping the notes the row offers keeps nothing, so that
-    /// is no change, and every key still reaches the store: a guard here
-    /// would compare with a row that has not caught up with fast typing.
-    private var comment: Binding<String> {
-        Binding(get: { row.comment }, set: { text in save { try row.keep(comment: text, in: context) } })
-    }
-
     /// Runs `change`, which saves, and logs why it failed.
     private func save(_ change: () throws -> Void) {
         do {
@@ -272,23 +265,6 @@ struct ReviewRow: View {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
                 .error("Could not keep a change to a row: \(error.localizedDescription)")
         }
-    }
-}
-
-/// The comment for the tracker in the prototype's outlined field.
-private struct CommentField: View {
-    let key: String
-    @Binding var text: String
-
-    var body: some View {
-        TextField("Comment", text: $text, prompt: Text("Add a comment"))
-            .textFieldStyle(.plain)
-            .lineLimit(1)
-            .padding(.horizontal, 10)
-            .frame(height: 32)
-            .background(Color.surface, in: .rect(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.line))
-            .accessibilityLabel(Text("Comment for \(key)"))
     }
 }
 

@@ -49,6 +49,8 @@ struct TimeReviewView: View {
     @State private var confirming: Confirming?
     /// Whether the rows are narrower than ``ReviewColumns/wideFrom``, so each takes two lines.
     @State private var isNarrow = false
+    /// The comments being typed.
+    @State private var drafts: CommentDrafts
 
     /// The review of the day that holds `day`, or of today, narrowed to the
     /// row `narrowedTo` or whole with `nil`, with `back` to the day view it
@@ -63,6 +65,7 @@ struct TimeReviewView: View {
         self.back = back
         _day = State(initialValue: Calendar.current.startOfDay(for: day ?? fixedTime ?? .now))
         _narrowing = State(initialValue: row)
+        _drafts = State(initialValue: CommentDrafts(savingIn: context))
     }
 
     var body: some View {
@@ -94,6 +97,7 @@ struct TimeReviewView: View {
         // shows in the row with the same issue on the next day.
         .id(day)
         .onChange(of: day) {
+            drafts.leaveAll()
             refusals = [:]
             // Another day has another row on the issue, or none.
             narrowing = nil
@@ -102,37 +106,8 @@ struct TimeReviewView: View {
         }
         .navigationTitle("Time review")
         .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-        .toolbar {
-            // The prototype's subtitle at the right of the header, as plain text. With narrow rows the
-            // toolbar has no room for it beside the day's buttons, so it stands above the rows.
-            if !isNarrow {
-                ToolbarItem {
-                    Text("Rounding and breaks follow each workspace")
-                        .foregroundStyle(Color.muted)
-                        .fixedSize()
-                        .padding(.trailing, 8)
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
-            ToolbarItemGroup {
-                Button("Previous day", systemImage: "chevron.left") {
-                    day = DayLog.day(before: day, calendar: .current)
-                }
-                DatePicker(
-                    "Day",
-                    selection: Binding(get: { day }, set: { day = Calendar.current.startOfDay(for: $0) }),
-                    in: ...now,
-                    displayedComponents: .date,
-                )
-                .labelsHidden()
-                Button("Next day", systemImage: "chevron.right") {
-                    if let next = TimeReview.day(after: day, now: now, calendar: .current) {
-                        day = next
-                    }
-                }
-                .disabled(TimeReview.day(after: day, now: now, calendar: .current) == nil)
-            }
-        }
+        .toolbar { ReviewToolbar(day: $day, now: now, isNarrow: isNarrow) }
+        .savesComments(of: drafts)
         .sheet(item: $picking) { picking in
             IssuePickerView(
                 picker: picking.picker, close: closePicker, take: { take($0, for: picking.row) },
@@ -176,7 +151,7 @@ struct TimeReviewView: View {
     @ViewBuilder
     private func content(now: Date, savedAt _: Date, work: ReviewWork?) -> some View {
         // A failed read shows a note instead of the rows; the log has the reason.
-        if let review = review(at: now).map({ review in narrowing.map(review.narrowed(to:)) ?? review }) {
+        if let review = shownReview(at: now) {
             if review.workspaces.isEmpty {
                 ContentUnavailableView(
                     "Nothing to review",
@@ -209,7 +184,7 @@ struct TimeReviewView: View {
                                     ReviewRow(
                                         row: row, title: titles?.title(of: row) ?? row.issue?.title,
                                         workspace: workspace.workspace, refusal: refusals[row.id],
-                                        meetings: row.meetings, isNarrow: isNarrow, context: context,
+                                        meetings: row.meetings, isNarrow: isNarrow, context: context, drafts: drafts,
                                     ) {
                                         openPicker(for: row)
                                     }
@@ -231,6 +206,11 @@ struct TimeReviewView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .measuringRows(inset: 2 * 28, $isNarrow)
         }
+    }
+
+    /// The day's review at `now`, only the row of ``narrowing`` while it is set, or `nil` as ``review(at:)`` is.
+    private func shownReview(at now: Date) -> TimeReview? {
+        review(at: now).map { review in narrowing.map(review.narrowed(to:)) ?? review }
     }
 
     /// The day's review at `now`, or `nil` once the reason it could not be read is logged.
@@ -280,6 +260,8 @@ struct TimeReviewView: View {
     /// Links `row`'s entries to `issue`, or says why not under the row.
     private func relink(_ row: TimeReview.Row, to issue: Issue?) {
         picking = nil
+        // What he typed moves with the row.
+        drafts.saveAll()
         do {
             try row.relink(to: issue, in: context, at: fixedTime ?? .now)
             refusals[row.id] = nil
@@ -314,6 +296,8 @@ struct TimeReviewView: View {
     /// the sheet. When nothing is left to send, each row says why.
     private func prepare(_ review: TimeReview) {
         guard let sender = sender(), sender.work == nil else { return }
+        // A comment typed a moment ago goes along, though the rows drawn have it only after its save.
+        let review = drafts.saveAll() ? shownReview(at: fixedTime ?? .now) ?? review : review
         // A refusal answered an earlier relink. From here each row's state
         // speaks, so a failure's reason is never hidden behind it.
         refusals = [:]

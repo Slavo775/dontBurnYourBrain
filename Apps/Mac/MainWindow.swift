@@ -158,9 +158,9 @@ struct MainWindowView: View {
     /// How the day view opened Time review, or `nil`. A choice in the
     /// sidebar opens it on today again, with no way back.
     @State private var reviewing: ReviewOpening?
-    /// The latest save of the store or change of day, so a tracker added or
-    /// removed in Settings shows or hides Time review at once, and agent time
-    /// that grew old hides Proposed.
+    /// The latest save that changed more than Time review's rows, or change
+    /// of day, so a tracker added or removed in Settings shows or hides Time
+    /// review at once, and agent time that grew old hides Proposed.
     @State private var savedAt = Date.now
     /// The days whose meetings Proposed offers, see ``ProposedMeetingDays``.
     @State private var meetingDays: [MeetingDay] = []
@@ -194,15 +194,12 @@ struct MainWindowView: View {
                 if isTasksOffered {
                     Label("Tasks", systemImage: "checklist").tag(WindowPage.tasks)
                 }
-                if isReviewOffered {
-                    let waiting = waitingCount(at: savedAt)
+                if isReviewOffered, let context = container?.mainContext, let trackers {
                     Label {
                         HStack(spacing: 8) {
                             Text("Time review")
                             Spacer(minLength: 0)
-                            if waiting > 0 {
-                                WaitingBadge(count: waiting, spoken: Text("\(waiting) waiting"))
-                            }
+                            WaitingRowsBadge(context: context, trackers: trackers, fixedTime: fixedTime)
                         }
                     } icon: {
                         Image(systemName: "checkmark")
@@ -288,9 +285,8 @@ struct MainWindowView: View {
         .environment(\.trackers, trackers)
         .environment(calendars)
         .environment(countdown)
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
-            savedAt = .now
-        }
+        // How many rows wait follows every save by itself, see ``WaitingRowsBadge``.
+        .onTimeSave(in: container?.mainContext) { savedAt = .now }
         // The last project with own tasks switched them off, so the page has nothing left to show.
         .onChange(of: isTasksOffered) { _, isOffered in
             if !isOffered, page == .tasks {
@@ -306,16 +302,6 @@ struct MainWindowView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
             savedAt = .now
         }
-    }
-
-    /// How many of today's rows wait for their tracker, as the store stood at `savedAt`.
-    private func waitingCount(at _: Date) -> Int {
-        guard let context = container?.mainContext, let trackers else { return 0 }
-        // A failed read shows no count, and Time review says why.
-        return (try? TimeReview.waitingCount(
-            in: context, now: fixedTime ?? .now, calendar: .current, writesSince: trackers.writesTime.since,
-            keepsTime: { trackers.keepsTime($0) },
-        )) ?? 0
     }
 
     /// How many proposals are open, as the store stood at `savedAt` and the
@@ -361,28 +347,6 @@ struct MainWindowView: View {
         guard let context = container?.mainContext, let trackers else { return false }
         // A failed read hides the review, and Today and History say why.
         return (try? TimeReview.isOffered(in: context) { trackers.keepsTime($0) }) ?? false
-    }
-}
-
-/// The prototype's count at the end of a sidebar item (`m-count`): amber,
-/// as everywhere, for time a tracker keeps but has not received yet, and
-/// neutral for anything else.
-private struct WaitingBadge: View {
-    let count: Int
-    /// What VoiceOver reads, such as "2 waiting".
-    let spoken: Text
-    /// Whether the count is time a tracker keeps but has not received yet.
-    var isUnsentTime = true
-
-    var body: some View {
-        Text(count, format: .number)
-            .font(.system(size: 12, weight: .semibold))
-            .monospacedDigit()
-            .foregroundStyle(isUnsentTime ? Color.warn : Color.muted)
-            .padding(.horizontal, 6)
-            .frame(minWidth: 20, minHeight: 20)
-            .background(isUnsentTime ? Color.warnSoft : Color.line, in: .capsule)
-            .accessibilityLabel(spoken)
     }
 }
 
