@@ -209,6 +209,7 @@ extension View {
     }
 }
 
+#if DEBUG
 #Preview {
     VStack(alignment: .leading, spacing: 0) {
         DayReviewLine(line: .toSend(4 * 3600 + 45 * 60)) {}
@@ -225,3 +226,4 @@ extension View {
     .padding(.vertical, 20)
     .frame(width: 391)
 }
+#endif

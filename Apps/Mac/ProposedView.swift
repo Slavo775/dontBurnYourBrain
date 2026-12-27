@@ -314,6 +314,7 @@ struct ClearProposedButton: View {
     }
 }
 
+#if DEBUG
 /// A sample monitor with the sample agents' time at `now`, for the preview.
 @MainActor
 private func sampleMonitor(projects: [Project], now: Date) -> SessionMonitor {
@@ -334,3 +335,4 @@ private func sampleMonitor(projects: [Project], now: Date) -> SessionMonitor {
         .frame(width: 900, height: 400)
     }
 }
+#endif

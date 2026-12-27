@@ -43,7 +43,7 @@ struct TasksAppConnectionTests {
     }
 
     private func connections(_ app: FakeTasksApp?, isSample: Bool = false) -> TrackerConnections {
-        TrackerConnections(secrets: InMemorySecrets(), isSample: isSample, tasksApp: app)
+        TrackerConnections(secrets: InMemorySecrets(), samples: isSample ? SampleTrackers() : nil, tasksApp: app)
     }
 
     @Test func `the Tasks app is offered in Settings only while it is on this Mac and not connected`() async throws {

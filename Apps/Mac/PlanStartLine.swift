@@ -124,9 +124,11 @@ extension RoomAdjustment {
     }
 }
 
+#if DEBUG
 #Preview("Started by the plan") {
     let start = Date(timeIntervalSince1970: 1_768_464_000)
     PlanStartLine(start: start, end: start.addingTimeInterval(2 * 60 * 60)) {}
         .padding(20)
         .frame(width: 328)
 }
+#endif

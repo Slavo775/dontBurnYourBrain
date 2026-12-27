@@ -51,6 +51,7 @@ struct StoreUnavailableView: View {
     }
 }
 
+#if DEBUG
 #Preview("Not opened") {
     StoreUnavailableView("Entries can't be shown or changed right now.")
 }
@@ -59,3 +60,4 @@ struct StoreUnavailableView: View {
     StoreUnavailableView("Entries can't be shown or changed right now.")
         .environment(\.storeProblem, .tooOld)
 }
+#endif

@@ -83,6 +83,8 @@ What it means for development:
 
 The app reads these arguments from the command line, so a check or a screenshot looks the same on every run. A value saved with `defaults write` is never used. They work only in the Dev build. A Release build ignores all of them: it runs a live clock, follows the system's appearance, opens the store on disk and looks for Claude Code profiles in the home folder.
 
+Since card #266 the sample data, its scenarios and the stand-ins are compiled into Debug only, inside `#if DEBUG`, so a Release build does not carry them. Every `#Preview` uses them, so a preview goes inside `#if DEBUG` too, at the end of its file. The app asks `SampleLaunching`, which is `nil` in Release. A Debug build alone does not show a slip here: Release fails to compile when product code uses the sample.
+
 | Argument | What it does |
 | --- | --- |
 | `-DontBurnFixedTime 2026-01-15T09:41:30+01:00` | Freezes the clock at that instant, shown in the Mac's time zone. The value needs seconds and an offset, `Z` or `±hh:mm`. A malformed value is ignored, and the clock runs live. |

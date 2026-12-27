@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import SwiftData
 
@@ -307,3 +308,4 @@ public enum SamplePlanError: LocalizedError {
             + "Nothing was added."
     }
 }
+#endif

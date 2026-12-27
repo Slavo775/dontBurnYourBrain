@@ -179,6 +179,7 @@ extension SessionColumn {
     }
 }
 
+#if DEBUG
 #Preview {
     if let container = ModelContainer.sample {
         let projects = ((try? container.mainContext.fetch(FetchDescriptor<Workspace>(
@@ -194,3 +195,4 @@ extension SessionColumn {
         ) {}
     }
 }
+#endif

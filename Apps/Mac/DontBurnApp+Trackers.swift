@@ -5,18 +5,19 @@ import SwiftData
 
 extension DontBurnApp {
     /// The trackers' connections of this launch, see
-    /// ``TrackerConnections/current(sampleData:trelloStandIn:jiraStandIn:tasksFolder:sampleState:)``.
-    /// With the sample data and `-DontBurnJiraAddress`, the sample Jira
-    /// account of `container` moves to the stand-in.
-    static func trackers(sampleData: Bool, container: ModelContainer?) -> TrackerConnections? {
+    /// ``TrackerConnections/current(samples:trelloStandIn:jiraStandIn:tasksFolder:)``.
+    /// With `sample` and `-DontBurnJiraAddress`, the sample Jira account of
+    /// `container` moves to the stand-in.
+    static func trackers(sample: (any SampleLaunching)?, container: ModelContainer?) -> TrackerConnections? {
         let trackers = TrackerConnections.current(
-            sampleData: sampleData, trelloStandIn: launchArgument("DontBurnTrelloAddress"),
+            samples: sample?.trackers, trelloStandIn: launchArgument("DontBurnTrelloAddress"),
             jiraStandIn: launchArgument("DontBurnJiraAddress"), tasksFolder: launchArgument("DontBurnTasksFolder"),
-            sampleState: launchArgument("DontBurnTrackerState"),
         )
-        if sampleData, let context = container?.mainContext {
+        #if DEBUG
+        if sample != nil, let context = container?.mainContext {
             trackers?.useJiraStandIn(in: context)
         }
+        #endif
         return trackers
     }
 

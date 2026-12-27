@@ -247,6 +247,7 @@ struct TaskDetailView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     let context = ModelContainer.sample?.mainContext
     // A preview that cannot read the sample shows nothing, so failing is fine here.
@@ -259,3 +260,4 @@ struct TaskDetailView: View {
         .frame(width: 650, height: 500)
     }
 }
+#endif

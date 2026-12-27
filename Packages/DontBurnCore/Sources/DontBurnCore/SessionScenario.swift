@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 
 /// A state of the session list the sample data can be put into, for screenshots.
@@ -253,3 +254,4 @@ public enum SessionScenario: String, CaseIterable, Sendable {
         case owner(String, String)
     }
 }
+#endif

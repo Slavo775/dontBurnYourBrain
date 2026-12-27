@@ -280,6 +280,7 @@ struct TaskReportView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     @Previewable @State var period: ReportPeriod?
     @Previewable @State var filter = OwnTaskList.Filter.all
@@ -292,3 +293,4 @@ struct TaskReportView: View {
         .frame(width: 650, height: 500)
     }
 }
+#endif

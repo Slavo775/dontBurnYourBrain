@@ -330,6 +330,7 @@ private struct StepLine: View {
     }
 }
 
+#if DEBUG
 // The sample review day with ACM-415 left out after it was sent, and
 // ACM-398 changed in the tracker since: an update with the tracker's values
 // in amber, two adds and a removal, as the sender works them out.
@@ -354,3 +355,4 @@ private struct StepLine: View {
             steps = await (try? sender.prepare(review())) ?? []
         }
 }
+#endif

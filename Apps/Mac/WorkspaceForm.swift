@@ -227,6 +227,7 @@ private struct ColorSwatches: View {
     }
 }
 
+#if DEBUG
 #Preview("Acme") {
     let container = ModelContainer.sample
     let acme = try? container?.mainContext.fetch(FetchDescriptor<Workspace>(
@@ -239,3 +240,4 @@ private struct ColorSwatches: View {
             .frame(width: 539, height: 420)
     }
 }
+#endif

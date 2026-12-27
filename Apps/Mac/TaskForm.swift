@@ -119,6 +119,7 @@ struct TaskForm: View {
     }
 }
 
+#if DEBUG
 #Preview("New") {
     let context = ModelContainer.sample?.mainContext
     // A preview that cannot read the sample shows nothing, so failing is fine here.
@@ -130,3 +131,4 @@ struct TaskForm: View {
         )
     }
 }
+#endif

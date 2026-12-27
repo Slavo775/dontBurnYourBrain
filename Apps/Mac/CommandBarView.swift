@@ -302,6 +302,7 @@ private struct BarLine: View {
     }
 }
 
+#if DEBUG
 @MainActor
 private func previewModel(_ text: String) -> CommandBarModel {
     let countdown = Countdown(container: .sample, fixedTime: Date(timeIntervalSince1970: 1_768_466_490))
@@ -337,3 +338,4 @@ private func previewModel(_ text: String) -> CommandBarModel {
 #Preview("No match") {
     CommandBarView(model: previewModel("xyz")) { _ in }
 }
+#endif

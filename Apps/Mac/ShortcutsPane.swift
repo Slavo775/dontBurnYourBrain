@@ -184,6 +184,7 @@ private struct ShortcutRecorder: View {
     }
 }
 
+#if DEBUG
 extension ShortcutSetting {
     /// A setting of `kind` in memory, whose hot key registers nothing, so a
     /// preview never takes a shortcut.
@@ -208,3 +209,4 @@ private final class PreviewHotKey: HotKeyRegistering {
     func register(_: GlobalShortcut, onPress _: @escaping @MainActor () -> Void) throws(HotKeyProblem) {}
     func unregister() {}
 }
+#endif

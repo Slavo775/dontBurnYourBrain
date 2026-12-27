@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 
 /// The sample Tasks app: what it shows once it is connected with the sample
@@ -33,3 +34,4 @@ public extension SampleData {
         )
     }
 }
+#endif

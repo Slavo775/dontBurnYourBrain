@@ -373,6 +373,7 @@ struct MainWindowView: View {
     }
 }
 
+#if DEBUG
 #Preview("Sample data") {
     MainWindowView(
         container: .sample, fixedTime: Date(timeIntervalSince1970: 1_768_466_490), onChange: {}, trackers: .sample,
@@ -384,3 +385,4 @@ struct MainWindowView: View {
     MainWindowView(container: nil, fixedTime: nil, onChange: {})
         .frame(width: 860, height: 560)
 }
+#endif

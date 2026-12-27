@@ -137,6 +137,7 @@ struct MeetingForm: View {
     }
 }
 
+#if DEBUG
 /// The moment the previews show: 15 January 2026, 10:01:30 UTC.
 private let previewNow = Date(timeIntervalSince1970: 1_768_471_290)
 
@@ -187,6 +188,7 @@ private let meetingsIssue = Issue(trackerKind: .jira, key: "ACM-100", title: "Me
 #Preview("Another day") {
     sampleForm(issue: meetingsIssue, day: previewNow.addingTimeInterval(-24 * 60 * 60))
 }
+#endif
 
 /// What "Add as meeting" asks about in its form: the meeting, the workspace
 /// it is added in, and the issue the form opens with, as the day view and

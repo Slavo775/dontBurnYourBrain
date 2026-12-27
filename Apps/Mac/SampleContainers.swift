@@ -2,6 +2,7 @@ import DontBurnCore
 import Foundation
 import SwiftData
 
+#if DEBUG
 @MainActor
 extension ModelContainer {
     /// The sample data in memory, for previews, or `nil` when it could not be made.
@@ -59,3 +60,4 @@ extension Countdown {
         )
     }
 }
+#endif

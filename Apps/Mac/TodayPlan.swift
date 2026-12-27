@@ -355,6 +355,7 @@ extension OutsideHours {
     }
 }
 
+#if DEBUG
 #Preview {
     if let day = SampleDay() {
         TodayPlan(
@@ -364,3 +365,4 @@ extension OutsideHours {
         .frame(width: 760, height: 560)
     }
 }
+#endif

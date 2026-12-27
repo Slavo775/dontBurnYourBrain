@@ -300,6 +300,7 @@ func plannedWhen(_ block: TimeBlock, at now: Date) -> String {
         : String(localized: "\(key), planned at \(start)")
 }
 
+#if DEBUG
 #Preview("Plan line") {
     // The sample plan's next item, as "Nothing running" offers it.
     VStack(spacing: 16) {
@@ -309,3 +310,4 @@ func plannedWhen(_ block: TimeBlock, at now: Date) -> String {
     .frame(width: 328)
     .panelSurface()
 }
+#endif

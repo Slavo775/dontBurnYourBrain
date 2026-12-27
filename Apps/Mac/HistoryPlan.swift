@@ -314,6 +314,7 @@ extension TodayTimeline {
     }
 }
 
+#if DEBUG
 /// The sample's planned day of `-DontBurnSamplePlan history`, seven days
 /// before the fixed time, with every sample calendar counted.
 @MainActor
@@ -343,3 +344,4 @@ private func historyPlanPreview() -> some View {
 #Preview {
     historyPlanPreview()
 }
+#endif

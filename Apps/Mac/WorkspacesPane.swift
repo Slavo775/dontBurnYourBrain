@@ -200,6 +200,7 @@ private struct NoWorkspacesView: View {
     }
 }
 
+#if DEBUG
 #Preview("Sample data") {
     if let container = ModelContainer.sample {
         WorkspacesPane(localContainer: .sampleFolders(for: container))
@@ -217,3 +218,4 @@ private struct NoWorkspacesView: View {
             .frame(width: 760, height: 470)
     }
 }
+#endif

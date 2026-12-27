@@ -345,12 +345,14 @@ extension EntryChangeError {
     }
 }
 
+#if DEBUG
 #Preview {
     if let container = ModelContainer.sample {
         let now = Date(timeIntervalSince1970: 1_768_466_490)
         EntryForm(mode: .add(day: now), context: container.mainContext, fixedTime: now, onChange: {})
     }
 }
+#endif
 
 /// `9:00–10:30` in the user's own format, times of day only. A part
 /// clipped at midnight reads `23:30–00:00`.

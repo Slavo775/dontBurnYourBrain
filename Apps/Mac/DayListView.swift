@@ -357,6 +357,7 @@ private extension DayListView {
     }
 }
 
+#if DEBUG
 #Preview {
     if let day = SampleDay() {
         DayListView(
@@ -367,3 +368,4 @@ private extension DayListView {
         .frame(width: 760, height: 560)
     }
 }
+#endif

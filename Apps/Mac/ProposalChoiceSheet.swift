@@ -257,9 +257,11 @@ struct ProposalChoiceSheet: View {
     }
 }
 
+#if DEBUG
 #Preview {
     if let container = ModelContainer.sample, let proposal = ProposedTime.Proposal.sample(in: container.mainContext) {
         ProposalChoiceSheet(proposal: proposal, context: container.mainContext, accepted: {}, cancel: {})
             .environment(\.trackers, .sample)
     }
 }
+#endif

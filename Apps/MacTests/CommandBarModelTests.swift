@@ -306,7 +306,7 @@ struct CommandBarOpenTaskTests {
         let container = try ModelStore.inMemory()
         let context = container.mainContext
         try SampleData.seed(into: context, now: Sample.start)
-        let trackers = TrackerConnections(secrets: InMemorySecrets(), isSample: true)
+        let trackers = TrackerConnections(secrets: InMemorySecrets(), samples: SampleTrackers())
         let account = try await trackers.connectTasksApp(in: context)
         let project = try #require(try context.fetch(FetchDescriptor<Project>()).first { $0.name == "Data platform" })
         project.useTracker(account)

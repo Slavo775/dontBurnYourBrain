@@ -134,6 +134,7 @@ struct SessionsSheetView: View {
     }
 }
 
+#if DEBUG
 #Preview("Refused") {
     SessionsSheetView(
         sheet: SessionsSheet(.refused(.changedMeanwhile, file: "~/.claude-acme/settings.json", isUninstall: false)),
@@ -142,3 +143,4 @@ struct SessionsSheetView: View {
         install: { _ in },
     )
 }
+#endif

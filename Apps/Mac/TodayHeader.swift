@@ -285,6 +285,7 @@ struct LaterMeetings: ViewModifier {
     }
 }
 
+#if DEBUG
 #Preview("Day heading") {
     // The sample data's Thursday: an earlier day, yesterday, today, tomorrow and a later day, wide and narrow.
     let now = Date(timeIntervalSince1970: 1_768_466_490)
@@ -297,3 +298,4 @@ struct LaterMeetings: ViewModifier {
     }
     .frame(width: 700)
 }
+#endif

@@ -2,6 +2,7 @@ import DontBurnCore
 import SwiftData
 import SwiftUI
 
+#if DEBUG
 /// The sample day as Today reads it, with every sample calendar counted, for the previews.
 @MainActor
 struct SampleDay {
@@ -35,3 +36,4 @@ struct SampleDay {
         self.timeline = timeline
     }
 }
+#endif

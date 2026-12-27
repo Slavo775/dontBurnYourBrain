@@ -342,9 +342,11 @@ private extension DayView {
     }
 }
 
+#if DEBUG
 #Preview {
     if let container = ModelContainer.sample {
         DayView(context: container.mainContext, fixedTime: Date(timeIntervalSince1970: 1_768_466_490), onChange: {})
             .frame(width: 700, height: 400)
     }
 }
+#endif

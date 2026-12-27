@@ -357,6 +357,7 @@ struct WorkingHoursStepper: View {
     }
 }
 
+#if DEBUG
 #Preview("Sample data") {
     let container = ModelContainer.sample
     let local = ModelContainer.sampleFolders(for: container)
@@ -382,3 +383,4 @@ struct WorkingHoursStepper: View {
         proposals: ProposalSettings(defaults: nil), navigation: SettingsNavigation(),
     )
 }
+#endif

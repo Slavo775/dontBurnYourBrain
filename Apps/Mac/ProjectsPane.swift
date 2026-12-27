@@ -228,6 +228,7 @@ private struct NoProjectsView: View {
     }
 }
 
+#if DEBUG
 /// The Projects page of the sample Acme, with the sample folders or without a local store.
 @MainActor
 private func projectsPreview(withLocalStore: Bool) -> some View {
@@ -252,3 +253,4 @@ private func projectsPreview(withLocalStore: Bool) -> some View {
 #Preview("No local store") {
     projectsPreview(withLocalStore: false)
 }
+#endif

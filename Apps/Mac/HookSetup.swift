@@ -247,6 +247,7 @@ final class HookSetup {
     }
 }
 
+#if DEBUG
 extension HookSetup {
     /// Three sample profiles in no real folder, for previews: Acme and Globex
     /// share one settings file with the hook installed, and Personal has none.
@@ -276,3 +277,4 @@ extension HookSetup {
         return setup
     }
 }
+#endif

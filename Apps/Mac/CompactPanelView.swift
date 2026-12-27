@@ -267,6 +267,7 @@ private struct QuickButtonStyle: ButtonStyle {
     }
 }
 
+#if DEBUG
 #Preview("Running") {
     CompactPanelView(countdown: .preview(.running), navigation: PanelNavigation(), needsYou: .preview(.empty))
 }
@@ -345,3 +346,4 @@ private struct QuickButtonStyle: ButtonStyle {
         needsYou: .preview(.empty),
     )
 }
+#endif

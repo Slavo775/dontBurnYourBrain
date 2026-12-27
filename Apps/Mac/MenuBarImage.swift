@@ -244,6 +244,7 @@ enum MenuBarImage {
     }
 }
 
+#if DEBUG
 #Preview {
     VStack(alignment: .leading) {
         Image(nsImage: MenuBarImage.image(for: .running(name: "Acme", color: .teal, time: "1:24")))
@@ -261,3 +262,4 @@ enum MenuBarImage {
     }
     .padding()
 }
+#endif

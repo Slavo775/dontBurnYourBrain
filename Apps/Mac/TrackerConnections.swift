@@ -4,15 +4,28 @@ import os
 import SwiftData
 import SwiftUI
 
+/// The sample trackers, which answer for every account with the sample data.
+@MainActor
+protocol SampleTracking: AnyObject {
+    /// The address of the made-up Tasks app, and its projects.
+    var tasksApp: (address: String, projects: [TrackerScope]) { get }
+
+    /// The sample tracker of `kind`, the same one for the launch, or throws
+    /// when a check asks for a Keychain that refuses.
+    func tracker(of kind: TrackerKind) throws -> any IssueTracking
+    /// A tracker that takes what was typed for a new Jira account.
+    func newJiraTracker() -> any IssueTracking
+}
+
 /// The issue trackers' sign-ins and adapters, shared by Settings' Trackers
 /// tab and the project form.
 ///
 /// With the sample data the sign-ins stay in memory and every account is
-/// served by a sample tracker, ``SampleData/tracker(for:)``, one per kind for
-/// the launch, so nothing reaches the Keychain or the network. The exceptions
-/// are the Dev build's stand-ins for Trello and Jira on this Mac: an account
-/// at one of their addresses reaches it. So does the Tasks app's account when
-/// the Dev build has a folder of made-up tasks for it.
+/// served by a sample tracker, see ``SampleTracking``, so nothing reaches the
+/// Keychain or the network. The exceptions are the Dev build's stand-ins for
+/// Trello and Jira on this Mac: an account at one of their addresses reaches
+/// it. So does the Tasks app's account when the Dev build has a folder of
+/// made-up tasks for it.
 @MainActor
 @Observable
 final class TrackerConnections {
@@ -21,8 +34,8 @@ final class TrackerConnections {
     /// Whether macOS asks for the login password before a sign-in is read
     /// after an update, see ``DontBurnCore/AppSecrets/asksForPassword``.
     @ObservationIgnored let asksForPassword: Bool
-    /// Whether the accounts are served by the sample trackers.
-    @ObservationIgnored private let isSample: Bool
+    /// The sample trackers that serve the accounts, or `nil` for the real ones.
+    @ObservationIgnored private let samples: (any SampleTracking)?
     /// The Dev build's stand-in for Trello's API, on this Mac, or `nil`.
     @ObservationIgnored private let trelloStandIn: String?
     /// The Dev build's stand-in for Jira's API, on this Mac, or `nil`.
@@ -30,11 +43,6 @@ final class TrackerConnections {
     /// The Tasks app on this Mac, or `nil` when it is never reached, as with
     /// the sample data and in a Dev build without a folder of made-up tasks.
     @ObservationIgnored private let tasksApp: (any TasksAppReaching)?
-    /// The sample tracker of each kind, kept for the launch, so the worklogs
-    /// a sample tracker keeps last as long as the sample data.
-    @ObservationIgnored private var sampleTrackers: [TrackerKind: any IssueTracking] = [:]
-    /// What the sample trackers do with every request, or `nil` to answer it.
-    @ObservationIgnored private let sampleState: SampleTrackerState?
     /// The one session every request goes through.
     @ObservationIgnored private let fetcher = URLSessionFetcher()
     /// Whether time goes to the Tasks app by itself, and since when.
@@ -47,22 +55,21 @@ final class TrackerConnections {
     @ObservationIgnored private var titles: [ObjectIdentifier: IssueTitles] = [:]
 
     init(
-        secrets: any SecretStoring, asksForPassword: Bool = true, isSample: Bool, trelloStandIn: String? = nil,
-        jiraStandIn: String? = nil, tasksApp: (any TasksAppReaching)? = nil, sampleState: SampleTrackerState? = nil,
+        secrets: any SecretStoring, asksForPassword: Bool = true, samples: (any SampleTracking)? = nil,
+        trelloStandIn: String? = nil, jiraStandIn: String? = nil, tasksApp: (any TasksAppReaching)? = nil,
         defaults: UserDefaults? = nil,
     ) {
         self.secrets = secrets
         self.asksForPassword = asksForPassword
         writesTime = WritesTimeSetting(defaults: defaults)
-        self.isSample = isSample
+        self.samples = samples
         self.trelloStandIn = trelloStandIn
         self.jiraStandIn = jiraStandIn
         self.tasksApp = tasksApp
-        self.sampleState = sampleState
     }
 
-    /// The connections of this launch: in memory with the sample data,
-    /// otherwise in the Keychain under a service named after the bundle
+    /// The connections of this launch: in memory with `samples`, those of the
+    /// sample data, otherwise in the Keychain under a service named after the bundle
     /// identifier, so Dev never reads Release's items, as
     /// ``DontBurnCore/AppSecrets`` keeps them. `nil` without a bundle
     /// identifier, when there is no service to name.
@@ -73,15 +80,9 @@ final class TrackerConnections {
     /// accounts at that address, see ``useJiraStandIn(in:)``. It reaches the
     /// Tasks app only with `tasksFolder`, a folder of made-up tasks, from
     /// `-DontBurnTasksFolder`, so it never works with the owner's own, see
-    /// ``DontBurnCore/ProfileStandIn/folder(from:home:)``. Only the Dev
-    /// build with the sample data takes `sampleState`, from
-    /// `-DontBurnTrackerState failing`, `loading` or `refused`, which makes
-    /// every sample tracker fail every request, or answer none, or makes
-    /// every sample account's tracker fail to be made, as a denied Keychain
-    /// read does.
+    /// ``DontBurnCore/ProfileStandIn/folder(from:home:)``.
     static func current(
-        sampleData: Bool, trelloStandIn: String?, jiraStandIn: String? = nil, tasksFolder: String? = nil,
-        sampleState: String? = nil,
+        samples: (any SampleTracking)?, trelloStandIn: String?, jiraStandIn: String? = nil, tasksFolder: String? = nil,
     ) -> TrackerConnections? {
         // Both stand-ins take the same address: plain `http` on this Mac.
         let standIn = BuildInfo.isDevBuild ? trelloStandIn.flatMap(TrelloStandIn.address(from:)) : nil
@@ -89,29 +90,29 @@ final class TrackerConnections {
         let trial = tasksFolder.flatMap { ProfileStandIn.folder(from: $0, home: NSHomeDirectory()) }
         let devTasks = trial.map { TasksAppProgram(folder: $0) }
         let tasksApp = BuildInfo.isDevBuild ? devTasks : TasksAppProgram(folder: nil)
-        if sampleData {
-            let state = BuildInfo.isDevBuild ? sampleState.flatMap(SampleTrackerState.init(rawValue:)) : nil
+        if let samples {
             return TrackerConnections(
-                secrets: InMemorySecrets(), isSample: true, trelloStandIn: standIn, jiraStandIn: jira,
-                tasksApp: devTasks, sampleState: state,
+                secrets: InMemorySecrets(), samples: samples, trelloStandIn: standIn, jiraStandIn: jira,
+                tasksApp: devTasks,
             )
         }
         return Bundle.main.bundleIdentifier.map {
             let secrets = AppSecrets(service: "\($0).trackers")
             return TrackerConnections(
-                secrets: secrets.store, asksForPassword: secrets.asksForPassword, isSample: false,
-                trelloStandIn: standIn, jiraStandIn: jira, tasksApp: tasksApp, defaults: .standard,
+                secrets: secrets.store, asksForPassword: secrets.asksForPassword, trelloStandIn: standIn,
+                jiraStandIn: jira, tasksApp: tasksApp, defaults: .standard,
             )
         }
     }
 
+    #if DEBUG
     /// With the sample data and the Jira stand-in, moves the sample Jira
     /// accounts of `context` to the stand-in, each with a made-up sign-in in
     /// memory, so the sample review day goes to the stand-in, whose worklogs
     /// start as ``SampleData/sentWorklogs``. Does nothing otherwise, and
     /// logs why it failed.
     func useJiraStandIn(in context: ModelContext) {
-        guard isSample, let jiraStandIn else { return }
+        guard samples != nil, let jiraStandIn else { return }
         // The stand-in reads no sign-in, and the address is written so no scan takes it for a real one.
         let signIn = JiraSignIn(
             email: ["dev", "acme.example"].joined(separator: "@"), token: "made-up-token", site: jiraStandIn,
@@ -131,8 +132,9 @@ final class TrackerConnections {
 
     /// Connections for the sample data and previews.
     static var sample: TrackerConnections {
-        TrackerConnections(secrets: InMemorySecrets(), isSample: true)
+        TrackerConnections(secrets: InMemorySecrets(), samples: SampleTrackers())
     }
+    #endif
 
     /// Where every Trello account reaches Trello: its API, or the stand-in.
     private var trelloAddress: String {
@@ -148,11 +150,9 @@ final class TrackerConnections {
     func tracker(
         for account: TrackerAccount, scope: String? = nil, in context: ModelContext,
     ) throws -> any IssueTracking {
-        if account.kind == .tasksApp ? isTasksAppSampled : isSampled(account.baseAddress) {
-            guard sampleState != .refused else { throw SecretStoreError.keychain(errSecAuthFailed) }
-            let sample = sampleTrackers[account.kind] ?? SampleData.tracker(for: account.kind)
-            sampleTrackers[account.kind] = sample
-            return sampleState.map { StalledSampleTracker(state: $0, capabilities: sample.capabilities) } ?? sample
+        let isTasksApp = account.kind == .tasksApp
+        if let samples = isTasksApp ? tasksAppSamples : sampleTrackers(at: account.baseAddress) {
+            return try samples.tracker(of: account.kind)
         }
         return try roster(context).tracker(
             for: account, scope: scope, trelloAddress: trelloAddress, transport: fetcher, clock: ContinuousClock(),
@@ -235,8 +235,8 @@ final class TrackerConnections {
 
     /// The adapter for a Jira account not yet added, to test what was typed.
     func jiraTracker(site: URL, signIn: JiraSignIn) -> any IssueTracking {
-        if isSampled(site.absoluteString) {
-            return SampleIssueTracker()
+        if let samples = sampleTrackers(at: site.absoluteString) {
+            return samples.newJiraTracker()
         }
         return JiraTracker(site: site, signIn: signIn, scope: nil, transport: fetcher, clock: ContinuousClock())
     }
@@ -247,7 +247,7 @@ final class TrackerConnections {
     @discardableResult
     func addTrello(key: String, token: String, in context: ModelContext) async throws -> TrackerAccount {
         let signIn = try TrackerAccountRoster.trelloSignIn(key: key, token: token)
-        let name = if isSampled(trelloAddress) {
+        let name = if sampleTrackers(at: trelloAddress) != nil {
             // No request with the sample data: the account takes its kind's name.
             ""
         } else {
@@ -264,7 +264,7 @@ final class TrackerConnections {
     func newAccountKinds(beside accounts: [TrackerAccount]) -> [TrackerKind] {
         TrackerKind.allCases.filter { kind in
             guard kind == .tasksApp else { return kind.hasAccounts }
-            return !accounts.contains { $0.kind == kind } && (isTasksAppSampled || tasksApp?.isInstalled == true)
+            return !accounts.contains { $0.kind == kind } && (tasksAppSamples != nil || tasksApp?.isInstalled == true)
         }
     }
 
@@ -275,10 +275,8 @@ final class TrackerConnections {
     /// Cancelled before the program answers, it connects nothing.
     @discardableResult
     func connectTasksApp(in context: ModelContext) async throws -> TrackerAccount {
-        guard !isTasksAppSampled else {
-            return try roster(context).connectTasksApp(
-                at: SampleData.tasksAppAddress, scopes: SampleData.tasksAppProjects,
-            )
+        if let sample = tasksAppSamples?.tasksApp {
+            return try roster(context).connectTasksApp(at: sample.address, scopes: sample.projects)
         }
         guard let tasksApp else { throw TasksAppError.notInstalled }
         let address = try await TasksAppTracker.address(through: tasksApp)
@@ -286,16 +284,16 @@ final class TrackerConnections {
         return try roster(context).connectTasksApp(at: address, scopes: scopes)
     }
 
-    /// Whether the Tasks app is a made-up one: with the sample data, unless
-    /// the Dev build has a folder of made-up tasks for the real one.
-    private var isTasksAppSampled: Bool {
-        isSample && tasksApp == nil
+    /// The sample trackers when they stand in for the Tasks app too: with the
+    /// sample data, unless the Dev build has a folder of made-up tasks for the real one.
+    private var tasksAppSamples: (any SampleTracking)? {
+        tasksApp == nil ? samples : nil
     }
 
-    /// Whether an account at `address` is served by a sample tracker: with
-    /// the sample data, every one but the stand-ins'.
-    private func isSampled(_ address: String) -> Bool {
-        isSample && address != trelloStandIn && address != jiraStandIn
+    /// The sample trackers when they serve an account at `address`: with the
+    /// sample data, every one but the stand-ins'.
+    private func sampleTrackers(at address: String) -> (any SampleTracking)? {
+        address != trelloStandIn && address != jiraStandIn ? samples : nil
     }
 }
 
@@ -303,63 +301,4 @@ extension EnvironmentValues {
     /// The issue trackers' connections, for the window's issue pickers, or
     /// `nil` for none: then a picker offers the recent issues and a typed key only.
     @Entry var trackers: TrackerConnections?
-}
-
-/// A sample tracker that fails every request as an unreachable one does, or
-/// answers none, for `-DontBurnTrackerState`, so a check sees a tracker that
-/// is down or slow with the sample data.
-private struct StalledSampleTracker: IssueTracking {
-    let state: SampleTrackerState
-    let capabilities: Set<TrackerCapability>
-
-    func checkSignIn() async throws {
-        try await answer() as Void
-    }
-
-    func scopes() async throws -> [TrackerScope] {
-        try await answer()
-    }
-
-    func myIssues() async throws -> [Issue] {
-        try await answer()
-    }
-
-    func search(_: String) async throws -> [Issue] {
-        try await answer()
-    }
-
-    func issue(for _: String) async throws -> Issue? {
-        try await answer()
-    }
-
-    func addWorklog(_: WorklogDraft, to _: String) async throws -> Worklog {
-        try await answer()
-    }
-
-    func updateWorklog(_: String, on _: String, seconds _: Int, comment _: String) async throws -> Worklog {
-        try await answer()
-    }
-
-    func removeWorklog(_: String, from _: String) async throws {
-        try await answer() as Void
-    }
-
-    func worklog(_: String, on _: String) async throws -> Worklog? {
-        try await answer()
-    }
-
-    func worklog(matching _: WorklogDraft, on _: String, besides _: Set<String>) async throws -> Worklog? {
-        try await answer()
-    }
-
-    /// Fails at once, or, loading, only once a day has passed, unless the
-    /// request is cancelled first, as when the picker or the panel closes.
-    private func answer<Value>() async throws -> Value {
-        if state == .loading {
-            // Stands in for a tracker that never answers. Cancelling the
-            // request ends the wait, so nothing is blocked.
-            try await Task.sleep(for: .seconds(24 * 60 * 60))
-        }
-        throw IssueTrackerError.unreachable
-    }
 }

@@ -227,6 +227,7 @@ private struct NewAccountName: View {
     }
 }
 
+#if DEBUG
 #Preview("Sample data") {
     if let container = ModelContainer.sample {
         TrackersPane(connections: .sample)
@@ -243,3 +244,4 @@ private struct NewAccountName: View {
             .frame(width: 760, height: 470)
     }
 }
+#endif

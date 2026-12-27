@@ -294,6 +294,7 @@ private struct NoSessionsNote: View {
     }
 }
 
+#if DEBUG
 extension SessionColumn {
     /// The sample sessions of `scenario`, at the sample's time, for previews.
     static func preview(_ scenario: SessionScenario) -> SessionColumn {
@@ -317,6 +318,7 @@ extension SessionColumn {
         return column
     }
 }
+#endif
 
 /// A session row's line for its issue: who set it, its key, and its title,
 /// or that the tracker does not know it. VoiceOver reads it as "Issue
@@ -365,6 +367,7 @@ struct IssueLine: View {
     }
 }
 
+#if DEBUG
 #Preview("Sessions") {
     SessionColumnView(sessions: .preview(.list), settings: SettingsNavigation())
         .panelSurface()
@@ -382,3 +385,4 @@ struct IssueLine: View {
         .panelSurface()
         .frame(width: 460, height: 460)
 }
+#endif

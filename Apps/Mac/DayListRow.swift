@@ -251,6 +251,7 @@ private struct PlannedDot: View {
     }
 }
 
+#if DEBUG
 /// The sample day's rows other than entries, with every sample calendar counted.
 @MainActor
 private func dayListRowPreview() -> some View {
@@ -276,3 +277,4 @@ private func dayListRowPreview() -> some View {
 #Preview {
     dayListRowPreview()
 }
+#endif

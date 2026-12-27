@@ -324,6 +324,7 @@ extension PlannedBlockForm {
     }
 }
 
+#if DEBUG
 /// The moment the previews show.
 private let previewNow = Date(timeIntervalSince1970: 1_768_466_490)
 
@@ -385,3 +386,4 @@ private func editForm(_ find: (ModelContext, PlanningDay) throws -> PlannedItem?
         ))
     }
 }
+#endif

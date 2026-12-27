@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import SwiftData
 
@@ -34,3 +35,4 @@ public enum SampleWorkspaces {
         try context.save()
     }
 }
+#endif

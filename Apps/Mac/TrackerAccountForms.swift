@@ -345,6 +345,7 @@ func accountLabel(_ title: LocalizedStringKey) -> some View {
         .frame(width: 130, alignment: .trailing)
 }
 
+#if DEBUG
 #Preview("New Jira account") {
     if let container = ModelContainer.sample {
         NewJiraAccountForm(connections: .sample) { _ in }
@@ -369,3 +370,4 @@ func accountLabel(_ title: LocalizedStringKey) -> some View {
             .frame(width: 539, height: 470)
     }
 }
+#endif

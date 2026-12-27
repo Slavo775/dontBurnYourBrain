@@ -298,6 +298,7 @@ private struct TakenStepLine: View {
     }
 }
 
+#if DEBUG
 /// The form of `kind` for a sample task, with `text` in its field.
 @MainActor
 private func previewStep(_ kind: IssueStep.Kind, _ text: String) -> IssueStep {
@@ -325,3 +326,4 @@ private func previewStep(_ kind: IssueStep.Kind, _ text: String) -> IssueStep {
     }
     .padding(20)
 }
+#endif

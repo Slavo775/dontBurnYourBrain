@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import Synchronization
 
@@ -253,3 +254,4 @@ private final class SampleWorklogs: Sendable {
         state.withLock { $0.byKey[key]?.first(where: matches)?.worklog }
     }
 }
+#endif

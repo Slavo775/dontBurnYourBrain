@@ -318,6 +318,7 @@ extension SessionColumn {
     }
 }
 
+#if DEBUG
 #Preview("Picker") {
     let tracker = IssuePicker.Tracker(name: "Acme Jira", kind: .jira, adapter: .success(SampleData.tracker(for: .jira)))
     return IssuePickerView(
@@ -352,3 +353,4 @@ extension SessionColumn {
         .panelSurface()
         .frame(width: 460, height: 460)
 }
+#endif

@@ -133,6 +133,7 @@ func wholeNumber(from raw: String, in range: ClosedRange<Int>) -> Int? {
     return value
 }
 
+#if DEBUG
 /// Whether the Dev build may open the hook channel, which a launch with the
 /// sample data opens only to try commands from outside on it.
 ///
@@ -149,6 +150,7 @@ public enum OutsideCommandsStandIn {
         !sampleData || SampleData.isRequested(by: raw)
     }
 }
+#endif
 
 /// The Dev build's stand-in for terminals and editors that are not installed,
 /// so a check needs no app removed from the Mac.

@@ -137,6 +137,7 @@ private struct ExpandedFooter: View {
     }
 }
 
+#if DEBUG
 @MainActor
 private func expandedPanel(_ scenario: TimerScenario, _ sessions: SessionScenario) -> some View {
     let navigation = PanelNavigation()
@@ -169,3 +170,4 @@ private func expandedPanel(_ scenario: TimerScenario, _ sessions: SessionScenari
 #Preview("No hook") {
     expandedPanel(.idle, .noHook)
 }
+#endif

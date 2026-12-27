@@ -312,6 +312,7 @@ private struct NumberField: View {
     }
 }
 
+#if DEBUG
 #Preview("Sample data") {
     if let container = ModelContainer.sample {
         RhythmPane()
@@ -328,3 +329,4 @@ private struct NumberField: View {
             .frame(width: 760, height: 470)
     }
 }
+#endif

@@ -239,6 +239,7 @@ private struct TitlesMayShow: View {
     }
 }
 
+#if DEBUG
 /// The choice for the sample's Web shop into the sample Tasks app, or `nil` without the sample.
 @MainActor
 private func previewChoice() throws -> TimeCopyChoice? {
@@ -256,3 +257,4 @@ private func previewChoice() throws -> TimeCopyChoice? {
         TimeCopySheet(choice: choice, writesTime: false) {}
     }
 }
+#endif

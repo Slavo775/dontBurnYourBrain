@@ -64,6 +64,7 @@ struct ErrorLine: View {
     }
 }
 
+#if DEBUG
 private extension SettingsChanges {
     /// Changes whose last one failed, for the preview.
     static var failed: SettingsChanges {
@@ -79,3 +80,4 @@ private extension SettingsChanges {
         .saysWhatFailed(.failed)
         .frame(width: 760, height: 470)
 }
+#endif

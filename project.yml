@@ -189,6 +189,7 @@ targets:
       - Apps/Mac/ShownName.swift
       - Apps/Mac/BlockLength.swift
       - Apps/Mac/TrackerConnections.swift
+      - Apps/Mac/SampleTrackers.swift
       - Apps/Mac/TrackerMessages.swift
       - Apps/Mac/TasksAppProgram.swift
       - Apps/Mac/TimeWriting.swift

@@ -1,12 +1,14 @@
 import DontBurnCore
 import SwiftUI
 
+#if DEBUG
 extension OutsideCommands {
     /// Commands over no store, switched off, kept in memory, for previews.
     static var preview: OutsideCommands {
         OutsideCommands(countdown: Countdown(container: nil, fixedTime: .now), defaults: nil)
     }
 }
+#endif
 
 /// The switch for commands from outside, why it asks to notify, and while it
 /// is on, the text for the owner's assistants to copy.
@@ -45,6 +47,7 @@ struct OutsideCommandsSection: View {
     }
 }
 
+#if DEBUG
 #Preview("Switched on") {
     let commands = OutsideCommands.preview
     commands.isOn = true
@@ -57,3 +60,4 @@ struct OutsideCommandsSection: View {
     }
     .formStyle(.grouped)
 }
+#endif

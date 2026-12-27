@@ -333,9 +333,11 @@ struct TaskActions {
     }
 }
 
+#if DEBUG
 #Preview {
     if let container = ModelContainer.sample {
         TasksView(context: container.mainContext, fixedTime: Date(timeIntervalSince1970: 1_768_466_490), onChange: {})
             .frame(width: 650, height: 500)
     }
 }
+#endif

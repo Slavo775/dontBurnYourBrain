@@ -351,6 +351,7 @@ func displayPath(_ path: String) -> String {
     (path as NSString).abbreviatingWithTildeInPath
 }
 
+#if DEBUG
 #Preview("Sample profiles") {
     SessionsPane(setup: .sample, terminalFocus: TerminalFocus(isSample: true), alerts: nil)
         .frame(width: 760, height: 470)
@@ -366,3 +367,4 @@ func displayPath(_ path: String) -> String {
     )
     .frame(width: 760, height: 470)
 }
+#endif

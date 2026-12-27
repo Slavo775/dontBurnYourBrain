@@ -19,9 +19,13 @@ enum PanelSection {
 
 @MainActor
 extension PanelFit {
+    #if DEBUG
     /// The screen height `-DontBurnPanelMaxHeight <points>` stands in for, or `nil`.
     private static let heightStandIn = DontBurnApp.launchArgument("DontBurnPanelMaxHeight")
         .flatMap(PanelHeightStandIn.height(from:))
+    #else
+    private static let heightStandIn: Double? = nil
+    #endif
 
     /// The most the panel may be tall on `screen`, or else the main screen,
     /// see ``cap(visibleHeight:standIn:)``, or no cap without a screen.

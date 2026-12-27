@@ -20,6 +20,7 @@ struct SystemIdleTime: IdleTimeReading {
     }
 }
 
+#if DEBUG
 /// The Dev build's stand-in: input comes once every `cycle` seconds from
 /// `launch` on, so each cycle is a time away. See ``AwayStandIn``.
 struct SimulatedIdleTime: IdleTimeReading {
@@ -30,6 +31,7 @@ struct SimulatedIdleTime: IdleTimeReading {
         AwayStandIn.secondsSinceLastInput(at: .now, launch: launch, cycle: cycle)
     }
 }
+#endif
 
 /// Notices the return to the Mac after a time without input or after sleep,
 /// and reports it with the last input before it.

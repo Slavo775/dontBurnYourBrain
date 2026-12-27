@@ -265,6 +265,7 @@ extension View {
     }
 }
 
+#if DEBUG
 #Preview {
     let container = ModelContainer.sample
     // A preview that cannot read the sample shows no button, so failing is fine here.
@@ -290,3 +291,4 @@ extension View {
     .padding(20)
     .background(Color.muted.opacity(0.14))
 }
+#endif

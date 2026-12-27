@@ -353,6 +353,7 @@ private extension View {
     }
 }
 
+#if DEBUG
 #Preview {
     if let container = ModelContainer.sample {
         TimeReviewView(
@@ -372,3 +373,4 @@ private extension View {
         .frame(width: 391, height: 600)
     }
 }
+#endif

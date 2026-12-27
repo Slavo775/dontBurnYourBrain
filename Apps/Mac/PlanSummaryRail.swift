@@ -162,6 +162,7 @@ struct PlanTimeRow: View {
     }
 }
 
+#if DEBUG
 #Preview("Beside the timeline") {
     if let summary = try? SampleDay()?.planning.summary() {
         PlanSummaryRail(summary: summary, isDayOff: false)
@@ -177,3 +178,4 @@ struct PlanTimeRow: View {
             .padding()
     }
 }
+#endif

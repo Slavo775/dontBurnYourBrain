@@ -151,6 +151,7 @@ func saveCSV(_ text: String, named name: String, failed: @escaping @MainActor ()
     }
 }
 
+#if DEBUG
 #Preview("Week") {
     if let container = ModelContainer.sample {
         HistoryView(context: container.mainContext, fixedTime: Date(timeIntervalSince1970: 1_768_466_490)) { _ in }
@@ -166,3 +167,4 @@ func saveCSV(_ text: String, named name: String, failed: @escaping @MainActor ()
             .frame(width: 700, height: 600)
     }
 }
+#endif

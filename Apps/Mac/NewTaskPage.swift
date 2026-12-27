@@ -123,6 +123,7 @@ extension Error {
     }
 }
 
+#if DEBUG
 /// A picker over the sample's Data platform, which uses own tasks, with `typed` in its field.
 @MainActor
 private func previewPicker(typed: String) -> IssuePicker {
@@ -152,3 +153,4 @@ private func previewPicker(typed: String) -> IssuePicker {
         .frame(width: 328, height: 420)
         .panelSurface()
 }
+#endif

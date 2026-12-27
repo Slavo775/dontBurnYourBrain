@@ -325,6 +325,7 @@ private struct PanelTodayRow: View {
     }
 }
 
+#if DEBUG
 extension CalendarConnection {
     /// The sample calendars, both counted, read at the previews' time, for
     /// previews, or `nil` without a local store.
@@ -360,3 +361,4 @@ private func meetingsPreview(_ scenario: TimerScenario) -> some View {
 #Preview("Meetings") {
     meetingsPreview(.running)
 }
+#endif

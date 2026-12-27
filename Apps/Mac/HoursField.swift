@@ -58,7 +58,9 @@ struct HoursField: View {
     }
 }
 
+#if DEBUG
 #Preview {
     HoursField(key: "ACM-412", time: 90 * 60) { _ in }
         .padding()
 }
+#endif

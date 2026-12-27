@@ -222,6 +222,7 @@ struct MeetingProposalRow: View {
     }
 }
 
+#if DEBUG
 /// The sample meetings of the days Proposed reads at `now`, with Acme team
 /// counted for Acme and Globex projects for Globex, for the preview. The
 /// sample history tracks the weekdays' meetings, so the weekends' show.
@@ -239,3 +240,4 @@ func sampleMeetingDays(in context: ModelContext, now: Date) -> [MeetingDay] {
         return MeetingDay(day.bounds.start, in: .current, events: events, choices: choices)
     }
 }
+#endif

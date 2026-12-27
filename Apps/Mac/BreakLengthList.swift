@@ -135,6 +135,7 @@ struct NoteField: View {
     }
 }
 
+#if DEBUG
 #Preview("Break for, with quick picks") {
     let navigation = PanelNavigation()
     navigation.breakNote = "Lunch"
@@ -146,3 +147,4 @@ struct NoteField: View {
     .frame(width: 328)
     .panelSurface()
 }
+#endif

@@ -12,9 +12,9 @@ extension BuildInfo {
     /// writes into a real profile or registers a login item.
     static var isDevBuild: Bool {
         #if DEBUG
-            true
+        true
         #else
-            current.variant == .dev
+        current.variant == .dev
         #endif
     }
 }

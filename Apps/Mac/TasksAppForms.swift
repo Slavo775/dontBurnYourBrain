@@ -204,6 +204,7 @@ private struct TasksAppFormLayout<Note: View, Time: View, Actions: View>: View {
     }
 }
 
+#if DEBUG
 #Preview("Connect the Tasks app") {
     if let container = ModelContainer.sample {
         NewTasksAppForm(connections: .sample) { _ in }
@@ -222,3 +223,4 @@ private struct TasksAppFormLayout<Note: View, Time: View, Actions: View>: View {
             .frame(width: 539, height: 470)
     }
 }
+#endif

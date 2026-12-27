@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 
 // Own tasks on their way into the sample tracker, which keeps them in memory
@@ -33,3 +34,4 @@ public extension SampleIssueTracker {
         return []
     }
 }
+#endif

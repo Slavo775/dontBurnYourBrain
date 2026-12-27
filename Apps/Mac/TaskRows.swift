@@ -177,6 +177,7 @@ enum IntervalColumns {
     }
 }
 
+#if DEBUG
 #Preview {
     let context = ModelContainer.sample?.mainContext
     let now = Date(timeIntervalSince1970: 1_768_466_490)
@@ -191,3 +192,4 @@ enum IntervalColumns {
     .padding(.horizontal, 28)
     .frame(width: 391)
 }
+#endif

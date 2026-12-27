@@ -32,6 +32,7 @@ public protocol CalendarPermission: Sendable {
     func requestAccess() async -> CalendarAccess
 }
 
+#if DEBUG
 /// A stand-in for the permission, for the sample data and tests. It never
 /// reaches macOS: asking turns "not asked" into "allowed", as if the user
 /// allowed it, and a refusal stays.
@@ -58,6 +59,7 @@ public final class StandInCalendarPermission: CalendarPermission {
         }
     }
 }
+#endif
 
 /// One calendar as Settings lists it, with the user's choice for it.
 public struct CalendarRow: Hashable, Sendable, Identifiable {

@@ -89,6 +89,7 @@ struct SplitForm: View {
     }
 }
 
+#if DEBUG
 #Preview {
     let context = ModelContainer.sample?.mainContext
     let entries = try? context?.fetch(FetchDescriptor<TimeEntry>(sortBy: [SortDescriptor(\.start)]))
@@ -96,3 +97,4 @@ struct SplitForm: View {
         SplitForm(entry: entry, context: context, fixedTime: nil, onChange: {})
     }
 }
+#endif

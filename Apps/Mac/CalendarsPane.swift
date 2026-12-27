@@ -289,6 +289,7 @@ private struct CalendarsFooter: View {
     }
 }
 
+#if DEBUG
 /// The Calendars tab with the sample calendars, or with none when `isEmpty`,
 /// the permission standing at `access`.
 @MainActor
@@ -323,3 +324,4 @@ private func calendarsPreview(_ access: CalendarAccess, isEmpty: Bool = false) -
 #Preview("Refused") {
     calendarsPreview(.refused)
 }
+#endif

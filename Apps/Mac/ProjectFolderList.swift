@@ -121,6 +121,7 @@ private func folderName(_ path: String) -> String {
     (path as NSString).lastPathComponent
 }
 
+#if DEBUG
 #Preview("Sample data") {
     let container = ModelContainer.sample
     if let container, let webShop = try? container.mainContext.fetch(FetchDescriptor<Project>(
@@ -132,3 +133,4 @@ private func folderName(_ path: String) -> String {
             .padding()
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import Synchronization
 
@@ -61,3 +62,4 @@ final class SampleChanges: Sendable {
         state.withLock { $0.notes[key] }
     }
 }
+#endif

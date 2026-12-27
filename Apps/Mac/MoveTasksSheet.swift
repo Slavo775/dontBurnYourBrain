@@ -283,6 +283,7 @@ private extension Error {
     }
 }
 
+#if DEBUG
 /// A move of the sample's Data platform into the sample Tasks app, or `nil` without the sample.
 @MainActor
 private func previewMove() throws -> OwnTaskMove? {
@@ -300,3 +301,4 @@ private func previewMove() throws -> OwnTaskMove? {
         MoveTasksSheet(move: move) {}
     }
 }
+#endif

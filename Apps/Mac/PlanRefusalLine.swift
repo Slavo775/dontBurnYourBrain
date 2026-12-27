@@ -89,6 +89,7 @@ struct PlanLine: View {
     }
 }
 
+#if DEBUG
 #Preview("Plan line") {
     PlanLine(refusal: DayPlanError.insertChanged.sentence, now: Date(timeIntervalSince1970: 1_768_466_490)) {}
         .padding(20)
@@ -105,3 +106,4 @@ struct PlanLine: View {
     ))).sentence)
         .padding(20)
 }
+#endif
