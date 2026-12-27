@@ -38,7 +38,7 @@ final class FakeChannel: HookMessageReceiving {
 /// each key it was asked about, and those whose lookup was cancelled. The
 /// first lookup waits on the first of `holds` until the test lets it go on,
 /// the second on the second, and those past the last go on at once.
-final class LookUpTracker: IssueTracking {
+final class LookUpTracker: EmptyTracker {
     let capabilities: Set<TrackerCapability> = [.lookUp]
     private let found: [String: DontBurnCore.Issue]
     private let failure: IssueTrackerError?
@@ -72,20 +72,6 @@ final class LookUpTracker: IssueTracking {
     /// How many lookups have answered, or failed.
     var ended: Int {
         log.withLock { $0.ended }
-    }
-
-    func checkSignIn() async throws {}
-
-    func scopes() async throws -> [TrackerScope] {
-        []
-    }
-
-    func myIssues() async throws -> [DontBurnCore.Issue] {
-        []
-    }
-
-    func search(_: String) async throws -> [DontBurnCore.Issue] {
-        []
     }
 
     func issue(for reference: String) async throws -> DontBurnCore.Issue? {

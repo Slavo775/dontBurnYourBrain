@@ -58,7 +58,7 @@ func ended(_ lookups: Task<Void, Never>) async throws {
 
 /// Acme's sample Jira, which holds every lookup until ``releaseOldest()``
 /// and counts the lookups it holds at once.
-final class GateTracker: IssueTracking {
+final class GateTracker: EmptyTracker {
     private struct State {
         var held: [CheckedContinuation<Void, Never>] = []
         var entered = 0
@@ -91,20 +91,6 @@ final class GateTracker: IssueTracking {
     /// Lets the lookup held longest go on.
     func releaseOldest() {
         state.withLock { $0.held.isEmpty ? nil : $0.held.removeFirst() }?.resume()
-    }
-
-    func checkSignIn() async throws {}
-
-    func scopes() async throws -> [TrackerScope] {
-        []
-    }
-
-    func myIssues() async throws -> [DontBurnCore.Issue] {
-        []
-    }
-
-    func search(_: String) async throws -> [DontBurnCore.Issue] {
-        []
     }
 
     func issue(for reference: String) async throws -> DontBurnCore.Issue? {

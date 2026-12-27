@@ -156,6 +156,7 @@ targets:
     platform: macOS
     sources:
       - Apps/MacTests
+      - Packages/DontBurnCore/Tests/DontBurnCoreTests/EmptyTracker.swift
       - Apps/Mac/SessionColumn.swift
       - Apps/Mac/SessionList+RowText.swift
       - Apps/Mac/SessionTrackers.swift

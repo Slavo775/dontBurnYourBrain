@@ -8,7 +8,7 @@ import Testing
 // leaves to the owner, is tested in the package, see `TimeByItselfTests`.
 
 /// The sample Tasks app, which keeps the name of each call that changes something.
-private final class LoggedTasksApp: IssueTracking {
+private final class LoggedTasksApp: EmptyTracker {
     let capabilities = TrackerKind.tasksApp.capabilities
     private let sample = SampleData.tracker(for: .tasksApp)
     private let log = Mutex<[String]>([])
@@ -16,20 +16,6 @@ private final class LoggedTasksApp: IssueTracking {
     /// Each change so far, such as `add T-42 30` with the minutes it has then.
     var changes: [String] {
         log.withLock { $0 }
-    }
-
-    func checkSignIn() async throws {}
-
-    func scopes() async throws -> [TrackerScope] {
-        []
-    }
-
-    func myIssues() async throws -> [DontBurnCore.Issue] {
-        []
-    }
-
-    func search(_: String) async throws -> [DontBurnCore.Issue] {
-        []
     }
 
     func issue(for reference: String) async throws -> DontBurnCore.Issue? {
