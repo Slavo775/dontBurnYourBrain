@@ -86,21 +86,6 @@ extension JiraTracker {
         text.wholeMatch(of: /[0-9]{1,20}/) != nil
     }
 
-    /// Whether a request that failed with `code` never reached the tracker:
-    /// no network, no such host, no connection or no secure one. Any other
-    /// failure, such as a timeout or a dropped connection, may come after the
-    /// tracker took the request.
-    static func sentNothing(_ code: URLError.Code) -> Bool {
-        let beforeSending: Set<URLError.Code> = [
-            .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
-            .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
-            .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected,
-            .clientCertificateRequired, .appTransportSecurityRequiresSecureConnection, .internationalRoamingOff,
-            .dataNotAllowed,
-        ]
-        return beforeSending.contains(code)
-    }
-
     private static func timeFormatter(_ timeZone: TimeZone) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

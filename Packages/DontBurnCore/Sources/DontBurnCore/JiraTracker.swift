@@ -78,11 +78,11 @@ public struct JiraSignIn: Codable, Equatable, Sendable, CustomStringConvertible,
 /// A Jira Cloud site, reached through its REST API version 3 with Basic
 /// authentication: the email and an API token.
 ///
-/// Every request has a timeout, and is sent only when a method is called. A
-/// `429` is tried again after the wait Jira asks for, at most three times and
-/// never longer than ``maximumWait`` at once, for reads and worklog changes
-/// alike. Every answer is limited in size and decoded into the fields the app
-/// reads before it is used.
+/// Every request goes through ``TrackerHTTP``, with a timeout, and is sent
+/// only when a method is called. A `429` is tried again after the wait Jira
+/// asks for, at most three times, for reads and worklog changes alike. Every
+/// answer is limited in size and decoded into the fields the app reads
+/// before it is used.
 public struct JiraTracker: IssueTracking {
     /// The longest answer that is read, in bytes.
     static let responseLimit = 1 << 20
@@ -90,12 +90,6 @@ public struct JiraTracker: IssueTracking {
     static let pageSize = 50
     /// The most pages of projects that are read: 1000 projects.
     static let maximumProjectPages = 10
-    /// How often a `429` is tried again.
-    static let maximumRetries = 3
-    /// The longest wait before a try again, in seconds. Jira asking for more gives up at once.
-    static let maximumWait = 10
-    /// The timeout of each request, in seconds.
-    static let timeout: TimeInterval = 15
 
     /// What Jira can do here.
     public let capabilities = TrackerKind.jira.capabilities
@@ -103,8 +97,7 @@ public struct JiraTracker: IssueTracking {
     private let site: URL
     private let signIn: JiraSignIn
     private let scope: String?
-    private let transport: any HTTPFetching
-    private let clock: any Clock<Duration>
+    private let http: TrackerHTTP
 
     /// The Jira site at `site`, a root as ``JiraSite/address(from:)`` gives it,
     /// signed in with `signIn`. Listing and search stay in the Jira project
@@ -116,8 +109,7 @@ public struct JiraTracker: IssueTracking {
         self.site = site
         self.signIn = signIn
         self.scope = scope
-        self.transport = transport
-        self.clock = clock
+        http = TrackerHTTP(transport: transport, clock: clock, responseLimit: Self.responseLimit)
     }
 
     /// Asks Jira who is signed in, which fails unless the email and the token fit.
@@ -295,7 +287,7 @@ public struct JiraTracker: IssueTracking {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let (data, status) = try await exchange(request)
+        let (data, status) = try await http.exchange(request)
         switch status {
         case 200 ..< 300: return data
         case 401: throw IssueTrackerError.signInRefused
@@ -310,60 +302,11 @@ public struct JiraTracker: IssueTracking {
     }
 
     private func request(_ path: String, _ query: [URLQueryItem]) throws -> URLRequest {
-        guard var components = URLComponents(url: site, resolvingAgainstBaseURL: false) else {
-            throw IssueTrackerError.unexpectedResponse
-        }
-        components.path = path
-        components.queryItems = query.isEmpty ? nil : query
-        // URLComponents leaves a plus as it is, which a server may read as a space.
-        let encodedQuery = components.percentEncodedQuery
-        components.percentEncodedQuery = encodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        guard let url = components.url else { throw IssueTrackerError.unexpectedResponse }
-        var request = URLRequest(url: url, timeoutInterval: Self.timeout)
+        var components = URLComponents(url: site, resolvingAgainstBaseURL: false)
+        components?.path = path
+        components?.queryItems = query.isEmpty ? nil : query
         let credentials = Data("\(signIn.email):\(signIn.token)".utf8).base64EncodedString()
-        request.setValue("Basic \(credentials)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        return request
-    }
-
-    /// The body and status `request` gets, tried again after each `429` as
-    /// ``retryDelay(afterTry:retryAfter:)`` says.
-    private func exchange(_ request: URLRequest) async throws -> (Data, Int) {
-        var tries = 0
-        while true {
-            let (data, response) = try await send(request)
-            guard response.statusCode == 429 else { return (data, response.statusCode) }
-            let retryAfter = response.value(forHTTPHeaderField: "Retry-After")
-            guard let delay = Self.retryDelay(afterTry: tries, retryAfter: retryAfter) else {
-                throw IssueTrackerError.busy
-            }
-            try await clock.sleep(for: delay)
-            tries += 1
-        }
-    }
-
-    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        do {
-            let (data, response) = try await transport.fetch(request, upTo: Self.responseLimit)
-            guard data.count <= Self.responseLimit else { throw IssueTrackerError.unexpectedResponse }
-            return (data, response)
-        } catch let error as URLError where error.code == .cancelled {
-            throw CancellationError()
-        } catch let error as URLError where request.httpMethod != "GET" && !Self.sentNothing(error.code) {
-            throw IssueTrackerError.noAnswer
-        } catch is URLError {
-            throw IssueTrackerError.unreachable
-        }
-    }
-
-    /// How long to wait before trying again after the `tries`th `429`, or
-    /// `nil` to give up: 2, 4 and 8 seconds, or longer when `Retry-After`
-    /// asks for it in whole seconds, and never more than ``maximumWait``.
-    static func retryDelay(afterTry tries: Int, retryAfter: String?) -> Duration? {
-        guard (0 ..< maximumRetries).contains(tries) else { return nil }
-        let asked = retryAfter.flatMap { $0.utf8.count <= 6 ? Int($0.trimmingCharacters(in: .whitespaces)) : nil }
-        let seconds = max(asked ?? 0, 2 << tries)
-        return seconds <= maximumWait ? .seconds(seconds) : nil
+        return try TrackerHTTP.request(to: components, authorization: "Basic \(credentials)")
     }
 }
 

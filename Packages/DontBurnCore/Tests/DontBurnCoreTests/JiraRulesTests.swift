@@ -123,19 +123,19 @@ func `a JQL string is quoted, with quotes and backslashes escaped and control ch
 func `a retry waits 2, 4, then 8 seconds, or the longer Retry-After`(
     asked: (tries: Int, retryAfter: String?), seconds: Int,
 ) {
-    #expect(JiraTracker.retryDelay(afterTry: asked.tries, retryAfter: asked.retryAfter) == .seconds(seconds))
+    #expect(TrackerHTTP.retryDelay(afterTry: asked.tries, retryAfter: asked.retryAfter) == .seconds(seconds))
 }
 
 @Test(arguments: [(3, nil), (4, nil), (-1, nil), (0, "11"), (0, "3600"), (1, "120")] as [(Int, String?)])
 func `no retry after three tries or when the wait would pass 10 seconds`(tries: Int, retryAfter: String?) {
-    #expect(JiraTracker.retryDelay(afterTry: tries, retryAfter: retryAfter) == nil)
+    #expect(TrackerHTTP.retryDelay(afterTry: tries, retryAfter: retryAfter) == nil)
 }
 
 @Test func `the limits are a 1 MiB answer, 50 issues, 3 retries and 10 seconds of waiting`() {
     #expect(JiraTracker.responseLimit == 1_048_576)
     #expect(JiraTracker.pageSize == 50)
-    #expect(JiraTracker.maximumRetries == 3)
-    #expect(JiraTracker.maximumWait == 10)
+    #expect(TrackerHTTP.maximumRetries == 3)
+    #expect(TrackerHTTP.maximumWait == 10)
 }
 
 // MARK: - The sign-in

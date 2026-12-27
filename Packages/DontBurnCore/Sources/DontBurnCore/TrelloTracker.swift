@@ -39,7 +39,7 @@ public struct TrelloSignIn: Codable, Equatable, Sendable, CustomStringConvertibl
 ///
 /// Every request has a timeout, and is sent only when a method is called.
 /// The key and the token travel only in the `Authorization` header. A `429`
-/// is tried again as Jira's is, see ``JiraTracker``, because Trello's limits
+/// is tried again as every tracker's is, see ``TrackerHTTP``. Trello's limits
 /// reset every 10 seconds, which those waits span. Every answer is limited in
 /// size, and an item of the wrong shape drops only itself.
 public struct TrelloTracker: IssueTracking {
@@ -47,8 +47,6 @@ public struct TrelloTracker: IssueTracking {
     public static let defaultAddress = "https://api.trello.com"
     /// The longest answer that is read, in bytes. A lookup by number reads a whole board's open cards.
     static let responseLimit = 4 << 20
-    /// The timeout of each request, in seconds.
-    static let timeout: TimeInterval = 15
     /// The card fields every request asks for.
     static let cardFields = "idShort,name,shortLink,idBoard,closed"
     /// The longest key or token that is accepted. Trello's are about 32 and 76 characters.
@@ -60,8 +58,7 @@ public struct TrelloTracker: IssueTracking {
     private let address: URL
     private let signIn: TrelloSignIn
     private let board: String?
-    private let transport: any HTTPFetching
-    private let clock: any Clock<Duration>
+    private let http: TrackerHTTP
 
     /// Trello at `address`, signed in with `signIn`, on `board` or on none
     /// with `nil`. Requests go through `transport`, and the waits after a
@@ -80,8 +77,7 @@ public struct TrelloTracker: IssueTracking {
         self.address = root
         self.signIn = signIn
         self.board = board.flatMap { Self.isPlainID($0, length: 1 ... 64) ? $0 : nil }
-        self.transport = transport
-        self.clock = clock
+        http = TrackerHTTP(transport: transport, clock: clock, responseLimit: Self.responseLimit)
     }
 
     /// The page on Trello where the member gives a read-only token that never
@@ -209,61 +205,26 @@ public struct TrelloTracker: IssueTracking {
     private func fetch<Value: Decodable>(
         _ path: String, _ query: [String: String], missingIsNil: Bool,
     ) async throws -> Value? {
-        let request = try request(path, query)
-        var tries = 0
-        while true {
-            let (data, response) = try await send(request)
-            switch response.statusCode {
-            case 200 ..< 300:
-                do {
-                    return try JSONDecoder().decode(Value.self, from: data)
-                } catch {
-                    throw IssueTrackerError.unexpectedResponse
-                }
-            case 400 where missingIsNil, 404 where missingIsNil:
-                return nil
-            case 401:
-                throw IssueTrackerError.signInRefused
-            case 429:
-                let retryAfter = response.value(forHTTPHeaderField: "Retry-After")
-                guard let delay = JiraTracker.retryDelay(afterTry: tries, retryAfter: retryAfter) else {
-                    throw IssueTrackerError.busy
-                }
-                try await clock.sleep(for: delay)
-                tries += 1
-            default:
+        let (data, status) = try await http.exchange(request(path, query))
+        switch status {
+        case 200 ..< 300:
+            do {
+                return try JSONDecoder().decode(Value.self, from: data)
+            } catch {
                 throw IssueTrackerError.unexpectedResponse
             }
+        case 400 where missingIsNil, 404 where missingIsNil: return nil
+        case 401: throw IssueTrackerError.signInRefused
+        default: throw IssueTrackerError.unexpectedResponse
         }
     }
 
     private func request(_ path: String, _ query: [String: String]) throws -> URLRequest {
         var components = URLComponents(url: address.appending(path: path), resolvingAgainstBaseURL: false)
         components?.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
-        // A plus sign in a search would otherwise reach Trello as a space.
-        let encodedQuery = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        components?.percentEncodedQuery = encodedQuery
-        guard let url = components?.url else { throw IssueTrackerError.unexpectedResponse }
-        var request = URLRequest(url: url, timeoutInterval: Self.timeout)
         // In a header, so neither the key nor the token is ever part of an address.
-        request.setValue(
-            "OAuth oauth_consumer_key=\"\(signIn.key)\", oauth_token=\"\(signIn.token)\"",
-            forHTTPHeaderField: "Authorization",
-        )
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        return request
-    }
-
-    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        do {
-            let (data, response) = try await transport.fetch(request, upTo: Self.responseLimit)
-            guard data.count <= Self.responseLimit else { throw IssueTrackerError.unexpectedResponse }
-            return (data, response)
-        } catch let error as URLError where error.code == .cancelled {
-            throw CancellationError()
-        } catch is URLError {
-            throw IssueTrackerError.unreachable
-        }
+        let authorization = "OAuth oauth_consumer_key=\"\(signIn.key)\", oauth_token=\"\(signIn.token)\""
+        return try TrackerHTTP.request(to: components, authorization: authorization)
     }
 }
 
