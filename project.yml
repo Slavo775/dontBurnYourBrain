@@ -164,6 +164,8 @@ targets:
       - Apps/Mac/Countdown+Breaks.swift
       - Apps/Mac/Countdown+DayOff.swift
       - Apps/Mac/Countdown+Plan.swift
+      - Apps/Mac/Countdown+Steps.swift
+      - Apps/Mac/DefaultsWatch.swift
       - Apps/Mac/PlanStarts.swift
       - Apps/Mac/Presence.swift
       - Apps/Mac/WorkingHoursSetting.swift

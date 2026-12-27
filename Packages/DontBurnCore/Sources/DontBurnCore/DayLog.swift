@@ -35,7 +35,7 @@ public struct DayLog {
     }
 
     /// One workspace's tracked time on the day.
-    public struct Total: Identifiable {
+    public struct Total: Identifiable, Equatable {
         /// The workspace, archived or not.
         public let workspace: Workspace
         /// The sum of its counted items' ``Item/length``.
@@ -60,31 +60,45 @@ public struct DayLog {
 
     /// The log of the day that contains `date`, read from `context` as it stands at `now`.
     public init(day date: Date, in context: ModelContext, now: Date, calendar: Calendar) throws {
-        let dayStart = calendar.startOfDay(for: date)
-        let nextDay = calendar.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart.addingTimeInterval(86400)
-        let until = min(nextDay, now)
-        day = dayStart
-        guard until > dayStart else {
-            items = []
-            totals = []
-            total = 0
-            return
+        let bounds = Self.bounds(of: date, now: now, calendar: calendar)
+        let entries = bounds.until > bounds.start
+            ? try context.fetch(TimeEntry.overlapping(from: bounds.start, to: bounds.until)) : []
+        self.init(bounds, entries: entries, now: now)
+    }
+
+    /// The logs of the days that contain `dates`, in that order, each as
+    /// ``init(day:in:now:calendar:)`` gives it, with one read of the store for all.
+    static func logs(of dates: [Date], in context: ModelContext, now: Date, calendar: Calendar) throws -> [DayLog] {
+        let days = dates.map { bounds(of: $0, now: now, calendar: calendar) }
+        let begun = days.filter { $0.until > $0.start }
+        guard let from = begun.map(\.start).min(), let until = begun.map(\.until).max() else {
+            return days.map { DayLog($0, entries: [], now: now) }
         }
-        let entries = try context.fetch(FetchDescriptor<TimeEntry>(
-            predicate: #Predicate { entry in
-                if let end = entry.end {
-                    entry.start < until && end > dayStart
-                } else {
-                    entry.start < until
-                }
-            },
-            sortBy: [SortDescriptor(\.start)],
-        ))
+        // Each entry's times are read once here, since every day looks at every entry.
+        let entries = try context.fetch(TimeEntry.overlapping(from: from, to: until))
+            .map { (entry: $0, start: $0.start, end: $0.end ?? .distantFuture) }
+        return days.map { day in
+            let ofDay = day.until > day.start ? entries.filter { $0.start < day.until && $0.end > day.start } : []
+            return DayLog(day, entries: ofDay.map(\.entry), now: now)
+        }
+    }
+
+    /// The day that contains `date`, from its midnight up to the next one or
+    /// `now`, whichever comes first. A day still to come ends before it starts.
+    private static func bounds(of date: Date, now: Date, calendar: Calendar) -> (start: Date, until: Date) {
+        let start = calendar.startOfDay(for: date)
+        let nextDay = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86400)
+        return (start, min(nextDay, now))
+    }
+
+    /// The log of the day within `bounds`, whose entries are `entries`, the earliest first.
+    private init(_ bounds: (start: Date, until: Date), entries: [TimeEntry], now: Date) {
+        day = bounds.start
         items = entries.map { entry in
             Item(
                 entry: entry,
-                start: max(entry.start, dayStart),
-                end: min(entry.end ?? now, until),
+                start: max(entry.start, bounds.start),
+                end: min(entry.end ?? now, bounds.until),
                 isRunning: entry.end == nil,
                 counts: entry.countsAsTracked,
             )

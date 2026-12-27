@@ -292,6 +292,11 @@ extension AlertKind {
         "alert.\(rawValue).sound"
     }
 
+    /// The defaults keys of every switch.
+    static var switchKeys: [String] {
+        allCases.flatMap { [$0.notificationKey, $0.soundKey] }
+    }
+
     /// The switches' values before the user changes any, from ``AlertSettings/standard``.
     static var defaults: [String: Any] {
         let standard = AlertSettings.standard
