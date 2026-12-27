@@ -340,6 +340,7 @@ What card 109 builds: a block can start on an issue, and its entries carry it. T
 - **Changing the issue mid-block.** While working, the running work entry ends at now and a new one starts with the new issue. An entry under 60 s old is relabelled instead (`TimerEngine.relabelSeconds`). While paused or on a break, only the block changes, and the next work entry takes the new issue. A running break keeps its issue. Taking the issue off follows the same rule. A break takes the block's issue when it begins.
 - **A project whose time is not tracked** is never offered an issue (`Issue.isOffered`, `Issue.linkable`, `IssueLinkError.notTimeTracked`). A stored issue stays visible and can only be opened or taken off.
 - **A typed key,** or one a session reports, on a project with a tracker is saved as that tracker's issue without asking the tracker. Sending worklogs looks the key up first, since card #111.
+- **A task of the Tasks app** is an issue like any other here, since card #272: found by its title, or typed by its number. See [The Tasks app](#the-tasks-app).
 - **Today's entry sheet** has an Issue row with the same picker. For a project whose time is not tracked it shows only while an issue is stored.
 - **History and Today.** The tables put issue rows under their project, or under the workspace for an entry with no project, sorted by key and indented. Each row sums its entries. An issue whose only entries are breaks that do not count shows 0:00, as projects do.
 - **The CSV file** has the columns `issue` (the key) and `issue title` after `project`, with the same formula guard as the other text. Since card #212 an own task's row writes its reference, else its title, there, never its id.
@@ -511,7 +512,7 @@ What card 108 builds: a session's issue on its row, and the picker. Where the is
 - **Keychain reads.** The session column keeps one tracker per account and scope for the app's run, and sign-ins stay in memory once read. Without any action by the owner, the app reads an account's sign-in at most once per run, at the first lookup while the wide panel shows. After a denial only the owner's actions read it again: opening a picker, Test, "Add account", opening the project's list, or a relaunch. A Keychain item changed outside the app is seen after a relaunch. The first read of a Jira item kept before card #255 also writes it once, to add the site it is for, as [Trackers](#trackers) says. Opening Proposed or Time review is the owner's action too, and it reads an account's sign-in at most once per opening, for the issue titles ([below](#proposed)). A sign-in already in memory, such as one the session column read, is reused with no prompt. The tracker is made once per account and scope, but a second scope reads the sign-in from memory. The prompt's reason is the existing line under the account in Settings, Trackers. The window reads no sign-in to draw. Its sidebar, Time review, Proposed and the workspace form know whether a tracker keeps time from its kind, so redraws, saves and a block or a break ending read nothing. Its reads are the owner's actions: Send in Time review, which reads each account once and not once per row, and opening a picker.
 - **When a part is missing.** Without a tracker on the session's project, the picker offers the earlier issues and the typed key only. Without sessions nothing changes.
 - **VoiceOver.** The row stays one element, and the issue is in what it reads. Its actions are Focus, Choose an issue, Open and Take off. Open shows only for an https address.
-- **Open** goes to the default browser, and only for an https address (`Issue.browserAddress`).
+- **Open** goes to the default browser, and only for an https address (`Issue.browserAddress`). A task of the Tasks app opens there instead, since card #272 (`Issue.openAddress`).
 - Issues are saved only in `Sessions.json`, never synced. The picker's rules and its keys live in `IssuePicker.swift` and `IssuePicker+Keys.swift` in `DontBurnCore` (⌥⌘1 to ⌥⌘9 in `SessionList.issueKeyIntent(of:)`), and the trackers in `Apps/Mac/SessionTrackers.swift`.
 
 ## Pages on the iPhone
@@ -1280,7 +1281,7 @@ The chosen workspace lists its projects.
 - A session started in a project's folder, or below it, shows up under that project and its workspace. When two project folders hold it, the deepest one wins.
 - Folder paths belong to this Mac and are never synced.
 - Switching "Track time" off keeps the entries the project already has, and a note next to the switch says so.
-- Since card 104, a project also names its issue tracker and the project or board there, and since card #209 it may choose Own tasks instead. A project without a tracker that keeps time never appears in time review. The row is described under [Trackers](#trackers).
+- Since card 104, a project also names its issue tracker and the project or board there, since card #209 it may choose Own tasks instead, and since card #272 the Tasks app. A project without a tracker that keeps time never appears in time review. The row is described under [Trackers](#trackers).
 - A workspace without projects works as in phase 1, and nothing asks for one.
 
 What phase 3 builds:
@@ -1368,7 +1369,7 @@ The prototype draws no Uninstall, no shared settings file and no sheets. The row
 
 ### Trackers
 
-The issue trackers the user connected, Jira and Trello first, each with its account. The token goes to the Keychain. A project chooses its tracker under Workspaces.
+The issue trackers the user connected, Jira and Trello first, each with its account, and since card #272 the Tasks app on this Mac, see [below](#the-tasks-app). A token goes to the Keychain. A project chooses its tracker under Workspaces.
 
 What cards 104 and 105 build: the tab between Sessions and Shortcuts, with the `checklist` icon, laid out like Workspaces and Rhythm: the accounts in a list on the left, with + and − under it, and the chosen account on the right. Card 104 brings Jira, card 105 Trello. There is one tab, never one per tracker.
 
@@ -1379,7 +1380,7 @@ What cards 104 and 105 build: the tab between Sessions and Shortcuts, with the `
 - **Test** asks the tracker who the sign-in belongs to, once, and shows a spinner, then "Connected" in green or the error with what to do. It never runs by itself. Trello's errors name the key and token, Jira's the email and the site.
 - **Remove** asks "Remove “name”?" and says that its sign-in is deleted from the Keychain, the account's projects lose their tracker, and linked issues keep their key and title.
 - **The site** must use https. Plain http is accepted only for the machine itself.
-- **No account:** the tab reads "No tracker connected", with an "Add an account" menu that offers the same two kinds as +. Own tasks are not an account and are not in it. A project can still choose them (card #209).
+- **No account:** the tab reads "No tracker connected", with an "Add an account" menu that offers the same kinds as +. Own tasks are not an account and are not in it. A project can still choose them (card #209).
 - **The project's Tracker row** sits in the project's details under Workspaces and always shows, also with no account (since card #209). The first pop-up, Tracker, offers None, each account and Own tasks. With Own tasks chosen there is no second pop-up, because it has no scope. With an account chosen, an "Own tasks" row follows, with a small switch and the callout "For work without a ticket. Its tasks stay when this is off.", for a project that has a tracker but also work with no ticket. Switching it off hides the tasks and never deletes them. Once an account is chosen, a second, "Issues from", offers "Anywhere in the tracker" and what the adapter loads, with a spinner while it loads: the Jira projects, shown as key and name such as "ACM · Acme Web Shop", or the open Trello boards, shown by name. A failure shows the error and "Try again". Changing the account clears the choice.
 
 The app reads a tracker when you press Test, press "Add account" or open the project's list. Since card 108 it also reads one while the wide panel shows a session's issue, at most once per run for each account's sign-in unless you act, as the row's Keychain rules say. It never reads on a timer. Each Jira answer is capped at 1 MiB and each Trello answer at 4 MB. Redirects are refused, a request times out after 15 seconds, and when the tracker answers 429 the app waits as told, up to three times. The sample data shows two accounts and uses no network: Acme Jira on Acme Web Shop, and "Personal Trello" on Side project and its board.
@@ -1398,6 +1399,21 @@ What card #255 adds, for both kinds:
 - **The message** reads "This account's address isn't the one its sign-in was saved for, so nothing was sent. Remove the account and add it again." It shows at Test in Settings and in the "Issues from" and issue pickers. In Time review it shows on the row, as [Failure reasons](#time-review-sending) say. The session column stays silent, as it does for any tracker error. Opening Settings reads no Keychain item.
 - **An item kept before card #255 has no site.** It takes the account's current address once, at its first read, and that read writes the item. When the Keychain refuses the write, its error shows, nothing is sent, and the next try writes again. An address changed before that first read is trusted. This has not been checked in the running app, only in tests.
 - With no tracker account nothing changes.
+
+#### The Tasks app
+
+What card #272 builds. The Tasks app is another app on this Mac, version 0.4.0 or newer, that keeps the owner's tasks for all his projects. It carries a program for other apps. This app starts it as a child process and talks to it over its standard input and output, one line of JSON each way. There is no port, no network, no account and no key. The tracker reads "Tasks app" everywhere, and the window's page of own tasks keeps the name Tasks. These are the owner's decisions of 27 Dec.
+
+- **+ offers "Tasks app"** while the app is on this Mac and not connected yet, below the two kinds of account. There is at most one. Without the app nothing here is different.
+- **The form** says in one sentence what the connection does, and has "Connect". It asks for no address and no sign-in, so nothing goes to the Keychain. The program starts only once Connect is pressed. A spinner shows while it answers, and the error under it when it fails.
+- **The connected app** shows "On this Mac. It has no address and no sign-in." and Test. Removing it asks as for an account, without the line on the Keychain. After that the program is never started again.
+- **Whose tasks they are.** The account keeps the name the app gives its folder of tasks. Before each call the program says which folder it works with. When it is another, as on another Mac, where T-42 is another task, nothing else is read or written, and Test offers "Connect again". That gives the projects the tasks that are here now. Issues linked before keep their number and title and lose their account, so none of their time can get to a wrong task.
+- **The project's Tracker row** lists it with the accounts, and "Issues from" lists its projects by name. "Assigned to me" in a picker is then the open tasks of that project: in progress first, then in review, then to do.
+- **A task's number,** such as `T-42`, is typed in any case. A ticket's key or address is searched for instead, since the task made for the ticket holds it.
+- **"Open T-42 in Tasks"** stands where an issue with an address has "Open … in the browser", in every picker and among a session row's actions. It opens `tasks-app://T-42`, which brings the Tasks app forward with that task.
+- **What went wrong** reads in words of its own: the app is not on this Mac, it is older than 0.4.0, it needs Node.js, this app is switched off in its Settings, these are other tasks, or it did not answer. An account whose app is gone keeps its links and titles.
+- **The program** starts at the first call, answers one call at a time, and ends after a minute without one and when this app quits. An answer that takes longer than 15 seconds, or is longer than 4 MB, ends it. What it prints is checked like any answer from outside, and nothing of it goes to the log.
+- The rules live in `TasksApp`, `TasksAppClient`, `TasksAppTracker` and `LineInbox` in `DontBurnCore`, and the child process in `Apps/Mac/TasksAppProgram.swift`.
 
 ### Calendars
 

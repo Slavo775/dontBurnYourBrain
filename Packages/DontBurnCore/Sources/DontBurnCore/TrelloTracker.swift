@@ -318,7 +318,7 @@ enum TrelloReference: Equatable {
 
 /// One item of a list, or `nil` when its shape is wrong, so one bad item
 /// drops itself and not the whole list.
-private struct Lossy<Value: Decodable>: Decodable {
+struct Lossy<Value: Decodable>: Decodable {
     let value: Value?
 
     init(from decoder: any Decoder) {

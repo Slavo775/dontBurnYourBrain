@@ -214,9 +214,9 @@ private struct ChoosableLine: View {
             case .newTask:
                 icon("plus")
                 Text("New task…")
-            case let .open(key, _):
+            case let .open(key, address):
                 icon("arrow.up.forward.square")
-                Text("Open \(current?.name ?? key) in the browser")
+                OpenIssueText(name: current?.name ?? key, address: address)
             case let .takeOff(key):
                 icon("xmark.circle")
                 Text("Take \(current?.name ?? key) off")
@@ -259,6 +259,21 @@ private struct ChoosableLine: View {
             .foregroundStyle(Color.muted)
             .frame(width: 16)
             .accessibilityHidden(true)
+    }
+}
+
+/// What opens the issue read as `name` at `address` says: in the browser, or
+/// in the Tasks app.
+struct OpenIssueText: View {
+    let name: String
+    let address: URL
+
+    var body: some View {
+        if TasksApp.isTaskAddress(address) {
+            Text("Open \(name) in Tasks")
+        } else {
+            Text("Open \(name) in the browser")
+        }
     }
 }
 

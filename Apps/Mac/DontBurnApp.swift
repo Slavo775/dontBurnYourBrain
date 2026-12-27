@@ -127,13 +127,14 @@ struct DontBurnApp: App {
     }
 
     /// The trackers' connections of this launch, see
-    /// ``TrackerConnections/current(sampleData:trelloStandIn:jiraStandIn:sampleState:)``.
+    /// ``TrackerConnections/current(sampleData:trelloStandIn:jiraStandIn:tasksFolder:sampleState:)``.
     /// With the sample data and `-DontBurnJiraAddress`, the sample Jira
     /// account of `container` moves to the stand-in.
     private static func trackers(sampleData: Bool, container: ModelContainer?) -> TrackerConnections? {
         let trackers = TrackerConnections.current(
             sampleData: sampleData, trelloStandIn: launchArgument("DontBurnTrelloAddress"),
-            jiraStandIn: launchArgument("DontBurnJiraAddress"), sampleState: launchArgument("DontBurnTrackerState"),
+            jiraStandIn: launchArgument("DontBurnJiraAddress"), tasksFolder: launchArgument("DontBurnTasksFolder"),
+            sampleState: launchArgument("DontBurnTrackerState"),
         )
         if sampleData, let context = container?.mainContext {
             trackers?.useJiraStandIn(in: context)

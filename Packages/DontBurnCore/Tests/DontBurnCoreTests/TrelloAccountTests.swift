@@ -289,8 +289,8 @@ func `a Trello account stored with another address still talks only to Trello's 
 // MARK: - The kinds
 
 @Test func `a kind with accounts is named by its brand, own tasks by none, and only Jira's scope ids are known`() {
-    #expect(TrackerKind.allCases.map(\.name) == ["Jira", "Trello", ""])
-    #expect(TrackerKind.allCases.map(\.hasReadableScopeIDs) == [true, false, false])
+    #expect(TrackerKind.allCases.map(\.name) == ["Jira", "Trello", "Tasks app", ""])
+    #expect(TrackerKind.allCases.map(\.hasReadableScopeIDs) == [true, false, false, false])
 }
 
 // MARK: - The sample trackers

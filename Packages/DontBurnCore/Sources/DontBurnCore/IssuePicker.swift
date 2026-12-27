@@ -15,7 +15,7 @@ public enum IssueLoad: Sendable {
 /// an entry.
 ///
 /// With nothing typed it lists the current issue's actions: opening its
-/// address, only when it is `https`, and taking it off. Then the earlier
+/// address, only when it is `https` or a task's in the Tasks app, and taking it off. Then the earlier
 /// issues, then the tracker's issues assigned to the user. With text typed,
 /// it first offers to use the key the text names, then the earlier and the
 /// assigned issues whose key or title holds the text, then what the tracker
@@ -54,7 +54,8 @@ public final class IssuePicker {
     public enum Row: Hashable, Sendable {
         /// The name of a part.
         case heading(Section)
-        /// Opens the current issue, `key`, at `address` in the browser.
+        /// Opens the current issue, `key`, at `address`, in the browser or in
+        /// the Tasks app, see ``Issue/openAddress``.
         case open(key: String, address: URL)
         /// Takes the current issue, `key`, off.
         case takeOff(key: String)
@@ -207,11 +208,11 @@ public final class IssuePicker {
         }
         if typed.isEmpty, let current {
             rows.append(.heading(.current))
-            if let address = current.browserAddress {
+            if let address = current.openAddress {
                 rows.append(.open(key: current.key, address: address))
             }
             rows.append(.takeOff(key: current.key))
-        } else if hasTypedKeys, let issue = Self.typedIssue(typed) {
+        } else if names(typed), let issue = Self.typedIssue(typed) {
             shown.insert(issue.key)
             rows.append(.use(knownIssue(issue.key) ?? issue))
         }
@@ -295,7 +296,7 @@ public final class IssuePicker {
         }
         let answer: IssueLoad
         do {
-            let issues = looksUp(text)
+            let issues = names(text)
                 ? try await adapter.issue(for: text).map { [$0] } ?? []
                 : try await adapter.search(text)
             answer = .loaded(issues.map(\.withCheckedTitle))
@@ -354,7 +355,7 @@ public final class IssuePicker {
     /// Whether the tracker can answer about `text`: look it up when it is a
     /// key or an address, otherwise search for it.
     private func canFind(_ text: String) -> Bool {
-        adapter?.capabilities.contains(looksUp(text) ? .lookUp : .search) == true
+        adapter?.capabilities.contains(names(text) ? .lookUp : .search) == true
     }
 
     /// Whether people name the issues by typed keys: with no tracker, or
@@ -363,10 +364,11 @@ public final class IssuePicker {
         tracker?.kind.hasTypedKeys ?? true
     }
 
-    /// Whether `text` is looked up rather than searched for: a key or an
-    /// address, for a tracker whose issues are named by typed keys.
-    private func looksUp(_ text: String) -> Bool {
-        hasTypedKeys && Self.isReference(text)
+    /// Whether `text` names an issue, so it is looked up rather than searched
+    /// for: a key or an address, for a tracker whose issues are named by
+    /// typed keys, and one of its own, see ``TrackerKind/canBeNamed(by:)``.
+    private func names(_ text: String) -> Bool {
+        hasTypedKeys && Self.isReference(text) && tracker?.kind.canBeNamed(by: text) != false
     }
 
     /// Whether `text` names an issue, by its key or by an address, rather

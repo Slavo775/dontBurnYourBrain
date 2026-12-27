@@ -153,6 +153,8 @@ targets:
       - Apps/Mac/ShownName.swift
       - Apps/Mac/BlockLength.swift
       - Apps/Mac/TrackerConnections.swift
+      - Apps/Mac/TrackerMessages.swift
+      - Apps/Mac/TasksAppProgram.swift
       - Apps/Mac/BuildInfo+Current.swift
       - Apps/Mac/CommandBarModel.swift
     dependencies:

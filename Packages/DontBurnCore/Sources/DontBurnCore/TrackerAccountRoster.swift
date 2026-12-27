@@ -102,6 +102,37 @@ public struct TrackerAccountRoster {
         return try add(account, keeping: signIn)
     }
 
+    /// Connects the tasks at `address`, see
+    /// ``TasksAppTracker/address(through:)``, and returns their account,
+    /// named after the app. There is at most one, and nothing of it goes to
+    /// the Keychain.
+    ///
+    /// An account of other tasks gives way to it, as when the owner connects
+    /// again on another Mac: its projects take the new one, each with its
+    /// scope when that is among `scopes`, the projects there now. Its links
+    /// stay with no account, because their numbers name the other tasks.
+    @discardableResult
+    public func connectTasksApp(at address: String, scopes: [TrackerScope]) throws -> TrackerAccount {
+        guard TasksApp.folder(inAddress: address) != nil else { throw TrackerAccountError.invalidSiteAddress }
+        try Task.checkCancellation()
+        let before = try context.fetch(FetchDescriptor<TrackerAccount>()).filter { $0.kind == .tasksApp }
+        if let same = before.first(where: { $0.baseAddress == address }) {
+            return same
+        }
+        let account = TrackerAccount(kind: .tasksApp, baseAddress: address, displayName: TrackerKind.tasksApp.name)
+        context.insert(account)
+        for old in before {
+            for project in old.projects ?? [] {
+                let scope = project.trackerScope
+                project.useTracker(account)
+                project.trackerScope = scopes.contains { $0.id == scope } ? scope : nil
+            }
+            context.delete(old)
+        }
+        try context.save()
+        return account
+    }
+
     /// Keeps `signIn` in `account`'s Keychain item, then saves the account.
     /// When either fails, nothing of the account is left.
     private func add(_ account: TrackerAccount, keeping signIn: some Encodable) throws -> TrackerAccount {
@@ -128,13 +159,16 @@ public struct TrackerAccountRoster {
         try secrets.save(kept, for: account.keychainItemID)
     }
 
-    /// Removes `account`: its Keychain item first, then the account. Its
-    /// projects lose it and their scope, and its issue links lose it.
+    /// Removes `account`: its Keychain item first, if its kind has one, then
+    /// the account. Its projects lose it and their scope, and its issue links
+    /// lose it.
     ///
     /// When the item cannot be removed, the account and its projects stay as
     /// they were, so it can be removed again.
     public func remove(_ account: TrackerAccount) throws {
-        try secrets.removeSecret(for: account.keychainItemID)
+        if account.kind.hasSignIn {
+            try secrets.removeSecret(for: account.keychainItemID)
+        }
         // The delete rule clears only the account, and a scope without it means nothing.
         for project in account.projects ?? [] {
             project.useTracker(nil)
@@ -182,10 +216,11 @@ public struct TrackerAccountRoster {
 
     /// The adapter for `account`, with listing and search in `scope`, or
     /// anywhere with `nil`, sending its requests through `transport` and
-    /// waiting on `clock`.
+    /// waiting on `clock`. The Tasks app is reached through `tasksApp`, or
+    /// not at all with `nil`, as on a Mac without it, see ``TasksAppError/notInstalled``.
     ///
-    /// Reads the account's sign-in, which only ever goes to the host it was
-    /// given for. A Jira account's goes to the site kept with it, and
+    /// Reads the account's sign-in, if its kind has one, which only ever goes
+    /// to the host it was given for. A Jira account's goes to the site kept with it, and
     /// ``TrackerAccountError/siteMismatch`` is thrown when the account's
     /// address is another. A Trello account's goes to `trelloAddress`,
     /// Trello's API unless the caller names a stand-in, whatever address is
@@ -193,7 +228,7 @@ public struct TrackerAccountRoster {
     /// for an account of own tasks, which has none.
     public func tracker(
         for account: TrackerAccount, scope: String?, trelloAddress: String = TrelloTracker.defaultAddress,
-        transport: any HTTPFetching, clock: any Clock<Duration>,
+        transport: any HTTPFetching, clock: any Clock<Duration>, tasksApp: (any TasksAppCalling)? = nil,
     ) throws -> any IssueTracking {
         switch account.kind {
         case .jira:
@@ -211,6 +246,9 @@ public struct TrackerAccountRoster {
             return try TrelloTracker(
                 address: trelloAddress, signIn: signIn, board: scope, transport: transport, clock: clock,
             )
+        case .tasksApp:
+            guard let tasksApp else { throw TasksAppError.notInstalled }
+            return try TasksAppTracker(address: account.baseAddress, project: scope, program: tasksApp)
         case .ownTasks:
             // No account is of own tasks, which live in the app: one that
             // says so has no sign-in to reach anything with.

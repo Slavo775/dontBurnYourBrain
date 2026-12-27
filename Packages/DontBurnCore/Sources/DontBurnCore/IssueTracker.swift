@@ -6,6 +6,8 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     case jira
     /// Trello.
     case trello
+    /// The Tasks app, another app on this Mac, see ``TasksApp``.
+    case tasksApp
     /// A project's own tasks, which live in the app, see ``OwnTask``.
     case ownTasks
 
@@ -17,6 +19,7 @@ public enum TrackerKind: String, CaseIterable, Sendable {
         switch self {
         case .jira: "Jira"
         case .trello: "Trello"
+        case .tasksApp: "Tasks app"
         case .ownTasks: ""
         }
     }
@@ -25,8 +28,17 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     /// Settings offers to add one. Own tasks live in the app and have none.
     public var hasAccounts: Bool {
         switch self {
-        case .jira, .trello: true
+        case .jira, .trello, .tasksApp: true
         case .ownTasks: false
+        }
+    }
+
+    /// Whether an account of this kind signs in with a secret, which the
+    /// Keychain keeps. The Tasks app is on this Mac and asks for none.
+    public var hasSignIn: Bool {
+        switch self {
+        case .jira, .trello: true
+        case .tasksApp, .ownTasks: false
         }
     }
 
@@ -36,14 +48,23 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     /// so text typed for own tasks is searched, a reference included.
     public var hasTypedKeys: Bool {
         switch self {
-        case .jira, .trello: true
+        case .jira, .trello, .tasksApp: true
         case .ownTasks: false
         }
     }
 
+    /// Whether `text`, a typed key or address, can name one of this tracker's
+    /// issues. A task of the Tasks app is named by its number alone, such as
+    /// `T-42`. A ticket's key or address is searched for there, because the
+    /// task made for that ticket holds it.
+    public func canBeNamed(by text: String) -> Bool {
+        self != .tasksApp || TasksApp.key(in: text) != nil
+    }
+
     /// Whether people know this tracker's scopes by their ids, as Jira
     /// projects by their keys, so a scope is shown with its id. Trello's
-    /// board ids mean nothing to them.
+    /// board ids mean nothing to them, and the Tasks app shows its projects
+    /// by name.
     public var hasReadableScopeIDs: Bool {
         self == .jira
     }
@@ -54,7 +75,7 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     public var capabilities: Set<TrackerCapability> {
         switch self {
         case .jira: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes]
-        case .trello: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
+        case .trello, .tasksApp: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
         case .ownTasks: [.listMyIssues, .search, .lookUp, .linkTime, .createAndEdit]
         }
     }
@@ -90,6 +111,13 @@ public struct Issue: Hashable, Sendable {
         webAddress.flatMap { IssueReport.isBrowserAddress($0) ? $0 : nil }
     }
 
+    /// Where the owner can open this issue, or `nil` for nowhere: a task of
+    /// the Tasks app in that app, and any other issue at its
+    /// ``browserAddress``, also a ticket of a project on the Tasks app.
+    public var openAddress: URL? {
+        (trackerKind == .tasksApp ? TasksApp.address(ofTask: key) : nil) ?? browserAddress
+    }
+
     /// This issue, from a tracker, with its title held to the agent's rule,
     /// ``IssueReport/shownTitle(_:)``: trimmed, and empty when it is refused.
     public var withCheckedTitle: Issue {
@@ -100,8 +128,8 @@ public struct Issue: Hashable, Sendable {
 /// Something an issue tracker's adapter can do. A view asks for one, never
 /// for a tracker by name.
 public enum TrackerCapability: CaseIterable, Sendable {
-    /// List the issues assigned to the user, or for own tasks, the
-    /// project's open tasks.
+    /// List the issues assigned to the user, or for own tasks and the Tasks
+    /// app, the project's open tasks.
     case listMyIssues
     /// Search issues by text.
     case search
@@ -210,8 +238,8 @@ public protocol IssueTracking: Sendable {
     /// ``TrackerCapability/listScopes``.
     func scopes() async throws -> [TrackerScope]
 
-    /// The issues assigned to the user, or for own tasks, the project's open
-    /// tasks. Needs ``TrackerCapability/listMyIssues``.
+    /// The issues assigned to the user, or for own tasks and the Tasks app,
+    /// the project's open tasks. Needs ``TrackerCapability/listMyIssues``.
     func myIssues() async throws -> [Issue]
 
     /// The issues that match `text`, as the tracker searches. Needs

@@ -183,6 +183,8 @@ func `a kind can do what its adapter and its sample tracker can, so asking needs
             address: TrelloTracker.defaultAddress, signIn: TrelloSignIn(key: "acmekey1", token: "acmetoken1"),
             board: nil, transport: FakeJira(), clock: SkippingClock(),
         )
+    case .tasksApp:
+        try StandInTasksApp().tracker()
     case .ownTasks:
         OwnTaskTracker(tasks: [])
     }

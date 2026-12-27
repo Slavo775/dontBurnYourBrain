@@ -266,8 +266,8 @@ extension SessionColumn {
         let project = sessionProjects[id]
         let tracker = project?.trackerAccount.flatMap { trackers?.pickerTracker(for: $0, scope: project?.trackerScope) }
         picker = IssuePicker(
-            title: row.name, current: row.issue?.issue, earlier: row.earlierIssues.map(\.issue), tracker: tracker,
-            clock: ContinuousClock(),
+            title: row.name, current: row.issue?.issue(in: project), earlier: row.earlierIssues.map(\.issue),
+            tracker: tracker, clock: ContinuousClock(),
         )
         pickerSessionID = id
     }
@@ -301,10 +301,10 @@ extension SessionColumn {
     }
 
     /// Opens the current issue of the session `id` in the default browser,
-    /// when its address is `https`, and the panel closes.
+    /// when its address is `https`, or in the Tasks app, when it is a task
+    /// there, and the panel closes.
     func openIssueAddress(of id: AgentSession.ID) {
-        guard let address = monitor?.currentSessions().first(where: { $0.id == id })?.issues?.current?.browserAddress
-        else { return }
+        guard let address = list.rows.first(where: { $0.id == id })?.openAddress else { return }
         open(address)
     }
 
@@ -376,8 +376,9 @@ extension SessionColumn {
         }
     }
 
-    /// Opens `address`, an `https` one, in the default browser, only ever
-    /// because the owner asked, and the panel closes, as after a Focus.
+    /// Opens `address`, an `https` one in the default browser or a task's in
+    /// the Tasks app, only ever because the owner asked, and the panel
+    /// closes, as after a Focus.
     func open(_ address: URL) {
         NSWorkspace.shared.open(address)
         onOpenedAddress?()

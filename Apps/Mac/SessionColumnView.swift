@@ -241,8 +241,8 @@ private struct SessionRow: View {
             }
             Button("Choose an issue", action: chooseIssue)
             if let issue = row.issue {
-                if issue.browserAddress != nil {
-                    Button("Open \(issue.key) in the browser", action: openIssue)
+                if let address = row.openAddress {
+                    Button(action: openIssue) { OpenIssueText(name: issue.key, address: address) }
                 }
                 Button("Take \(issue.key) off", action: takeIssueOff)
             }

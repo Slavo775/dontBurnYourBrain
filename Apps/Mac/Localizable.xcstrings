@@ -1370,10 +1370,22 @@
     "Comment for the tracker" : {
 
     },
+    "Connect" : {
+
+    },
+    "Connect again" : {
+
+    },
     "Connect calendars" : {
 
     },
     "Connected" : {
+
+    },
+    "Connected, a project can take its tasks from the Tasks app on this Mac, for blocks, entries, plans and sessions. This app only reads them." : {
+
+    },
+    "Connecting again gives your projects the tasks that are here now. Issues you linked before keep their number and title." : {
 
     },
     "Copy" : {
@@ -1719,6 +1731,9 @@
 
     },
     "Its issue comes from another account than the project's, so it is not sent." : {
+
+    },
+    "Its projects lose their tracker, and linked issues keep their key and title." : {
 
     },
     "Its sign-in is deleted from the Keychain. Its projects lose their tracker, and linked issues keep their key and title." : {
@@ -2136,6 +2151,9 @@
     "On a break, then back to work" : {
 
     },
+    "On this Mac. It has no address and no sign-in." : {
+
+    },
     "One issue" : {
 
     },
@@ -2143,6 +2161,9 @@
 
     },
     "Open" : {
+
+    },
+    "Open %@ in Tasks" : {
 
     },
     "Open %@ in the browser" : {
@@ -2934,6 +2955,9 @@
     "Tasks %@" : {
 
     },
+    "Tasks app" : {
+
+    },
     "Teal" : {
 
     },
@@ -2974,6 +2998,30 @@
 
     },
     "The Keychain refused (error %lld). Try again." : {
+
+    },
+    "The Tasks app can't read one of its files. Open it to see which one." : {
+
+    },
+    "The Tasks app did not answer, so it may have taken the change. Look there, then try again." : {
+
+    },
+    "The Tasks app did not answer. Try again." : {
+
+    },
+    "The Tasks app has no such task any more." : {
+
+    },
+    "The Tasks app is busy. Try again in a moment." : {
+
+    },
+    "The Tasks app is not on this Mac. Install it, then try again." : {
+
+    },
+    "The Tasks app needs Node.js, version 22.13 or newer. Install it from nodejs.org." : {
+
+    },
+    "The Tasks app sent an answer this app can't read. Update both apps, then try again." : {
 
     },
     "The account could not be removed" : {
@@ -3213,6 +3261,9 @@
     "The window lists what agents worked on, plus your time." : {
 
     },
+    "These are not the tasks this app was connected to, so nothing is read or written. Connect again in Settings, Trackers." : {
+
+    },
     "These entries let the agent run the commands without asking each time. Add them under permissions.allow in the profile's settings.json." : {
 
     },
@@ -3226,6 +3277,9 @@
 
     },
     "This account's address isn't the one its sign-in was saved for, so nothing was sent. Remove the account and add it again." : {
+
+    },
+    "This app is switched off in the Tasks app. Switch it on there, in Settings." : {
 
     },
     "This block has no workspace" : {
@@ -3274,6 +3328,9 @@
 
     },
     "This tracker can't do that." : {
+
+    },
+    "This version of the Tasks app is too old. Update it to 0.4.0 or newer." : {
 
     },
     "This week" : {
