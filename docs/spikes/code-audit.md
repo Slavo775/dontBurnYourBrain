@@ -20,24 +20,24 @@ Severity, then the fix card. 6 security findings, 9 performance findings and 16 
 | S4 | LOW | "Commands from outside" is a defaults key any program running as the user can turn on. **Fixed by #259** | #259 |
 | S5 | LOW | The hook channel is always open, with no rate limit, and queues every datagram on the main thread. **Fixed by #259** | #259 |
 | S6 | LOW | A hook install keeps a full copy of the profile's settings file until uninstall. **Fixed by #259** | #259 |
-| P1 | HIGH | Today, Time review and History redraw every second, and keep doing so after the window closes | #253 |
-| P2 | MEDIUM | Every key typed in a Time review comment saves, and every save re-reads the window's sidebar | #256 |
-| P3 | MEDIUM | Each issue picker reads every entry its project ever had | #257 |
-| P4 | MEDIUM | Every hook event of a working session reads all projects and folders on the main thread | #258 |
-| P5 to P8 | LOW | Defaults-change refresh, panel list replacement, day scan with no index, issue-title cache | #264 |
-| P9 | LOW | The hook tool is 13 MB in Debug because it links all of `DontBurnCore` | #260 (with C1) |
-| C1 | LOW until measured | The same issue as P9, seen from the code side | #260 |
-| C2 | MEDIUM | Frozen schema snapshots, the largest repeated code | #261 |
-| C3 | MEDIUM | Jira and Trello each have their own HTTP layer | #265 |
-| C4 | MEDIUM | AlertCenter checks the notification permission and posts by hand ten times | #262 |
-| C5 to C15 | LOW | Repeated view scaffolds and small repeats, Dev-only code in Release, one test-only function, long view bodies | #266 |
-| C16 | LOW | Tests copy their setup | #267 |
+| P1 | HIGH | Today, Time review and History redraw every second, and keep doing so after the window closes. **Fixed by #253** | #253 |
+| P2 | MEDIUM | Every key typed in a Time review comment saves, and every save re-reads the window's sidebar. **Fixed by #256** | #256 |
+| P3 | MEDIUM | Each issue picker reads every entry its project ever had. **Fixed by #257** | #257 |
+| P4 | MEDIUM | Every hook event of a working session reads all projects and folders on the main thread. **Fixed by #258** | #258 |
+| P5 to P8 | LOW | Defaults-change refresh, panel list replacement, day scan with no index, issue-title cache. **Fixed by #264** | #264 |
+| P9 | LOW | The hook tool is 13 MB in Debug because it links all of `DontBurnCore`. **Fixed by #260** | #260 (with C1) |
+| C1 | LOW until measured | The same issue as P9, seen from the code side. **Fixed by #260** | #260 |
+| C2 | MEDIUM | Frozen schema snapshots, the largest repeated code. **Fixed by #261** | #261 |
+| C3 | MEDIUM | Jira and Trello each have their own HTTP layer. **Fixed by #265** | #265 |
+| C4 | MEDIUM | AlertCenter checks the notification permission and posts by hand ten times. **Fixed by #262** | #262 |
+| C5 to C15 | LOW | Repeated view scaffolds and small repeats, Dev-only code in Release, one test-only function, long view bodies. **Fixed by #266** | #266 |
+| C16 | LOW | Tests copy their setup. **Fixed by #267** | #267 |
 
 Notes on this table:
 
 - **One severity for the hook tool's size.** The two files first rated it differently, P9 LOW and C1 MEDIUM. It is LOW until the Release tool is measured, as P9's own condition says: the fix is "worth doing only if the Release tool is still several MB". Card #260 decides after that measurement.
-- **P4 was read from code only.** Its cost per event was not measured, because the sample sessions send no hook events. The fix card should time it first.
-- **C2 waits for the owner** to name the oldest store version that must still upgrade.
+- **P4 was read from code only.** Its cost per event was not measured, because the sample sessions send no hook events. The fix card should time it first. Card #258 made the fix without that figure, so the time of a burst is still to be measured on a Mac.
+- **C2 needed the owner's answer:** the oldest store that must still open is 0.5.0's. An older one opens once with 0.5.4 and then with a newer app.
 
 ## How it was checked
 
@@ -185,6 +185,7 @@ The Keychain service derives from the bundle identifier, so Dev never reads Rele
 - **Evidence:** the benchmark's "window save" costs 2.2 ms with no history and 10.8 ms with a year, without the agent-time read that Proposed adds. Typing `abc` and clearing it is six saves. The run showed no lag with two days of data (every key reached the field in 54 to 157 ms). It matters on a busy main thread, such as alongside P1.
 - **When the part is not set up:** without trackers the comment field does not show. Without the hook or calendars the counts return at once.
 - **Fix, card #256:** save once when the field is left or after a pause, and read the sidebar's counts only on saves that touch what they count.
+- **Fixed by card #256.** A comment is saved half a second after the last key, and at once when the field or the page is left, before anything is sent and when the app quits. A save of a comment alone counts only Time review's waiting rows again.
 
 ### P3. MEDIUM: each issue picker reads every entry its project ever had
 
@@ -192,6 +193,7 @@ The Keychain service derives from the bundle identifier, so Dev never reads Rele
 - **Evidence:** benchmark, 0.04, 6.5, 20.7, 43.8 and 93.3 ms for 0, 30, 90, 180 and 365 days, about 45 µs per entry, on the main thread at each opening.
 - **When the part is not set up:** a project whose time is not tracked offers no earlier issues, so it reads nothing. Without trackers the picker still reads.
 - **Fix, card #257:** fetch the newest linked entries in pages with a limit, and find a titled issue by key with a predicate.
+- **Fixed by card #257.** A list reads the project's newest 64 entries with an issue, and 512 when those name too few issues, so an issue used only before that is found by its key and no longer offered. The benchmark was not run again.
 
 ### P4. MEDIUM: every hook event of a working session reads all projects and folders
 
@@ -199,10 +201,11 @@ The Keychain service derives from the bundle identifier, so Dev never reads Rele
 - **Evidence:** read in the code only. The cost per event was not measured, because the sample sessions send no hook events. Nothing grows without bound: sessions, stretches and files are pruned or capped. With S5 it makes a busy agent a steady load on the main thread. The card should time `record` and the project lookup first.
 - **When the part is not set up:** without the hook installed no event comes and none of this runs.
 - **Fix, card #258:** keep each session's project by session ID, run the expiry once a minute, and encode and save at most once a second.
+- **Fixed by card #258,** as said. A session's project is looked up again after a save that changes projects or folders and when the session's folder changes. The cost of a burst before and after was not measured, because that needs a Mac.
 
 ### P5 to P9. LOW
 
-All LOW, all read in the code, none measured in the run. The fix card is #264, except P9 (#260).
+All LOW, all read in the code, none measured in the run. The fix card is #264, except P9 (#260). **Both are fixed,** each in the way its line names, except that P7 has one fetch per range and no index, and P8 keeps the latest 500 answers.
 
 - **P5.** `MenuBarItem.swift:209-216` refreshes the whole countdown on any change to any defaults key, and AppKit writes the window's frame there. Fix: observe only the keys it reads.
 - **P6.** `MenuBarItem.swift:342-386`: while the panel is open, each second replaces the workspace and preset lists, so the panel redraws them. Fix: assign only when they differ.
@@ -213,6 +216,8 @@ All LOW, all read in the code, none measured in the run. The fix card is #264, e
 ## Cleanup findings
 
 The code has little duplication. Production is 36,787 normalised lines. Exact 8-line copies cover 697 lines (1.9 %), of which 408 are redundant. Counting copies with different names, 8.5 % at most, with many false matches. Launch arguments (24 read, 24 documented), settings keys and the string catalog (999 keys) have nothing unused. There is no `fatalError`, `try!`, forced cast or force unwrap in production code. The schema snapshots, which are copies on purpose, are left out of these counts.
+
+Every line of this table is fixed by the card it names. The lines and file names are those of the audit, before the fixes.
 
 | # | Severity | Where, and the evidence | Fix card |
 |---|---|---|---|
@@ -235,6 +240,8 @@ The code has little duplication. Production is 36,787 normalised lines. Exact 8-
 
 **Does it lower the bundle?** Not much, unless C1 or C2 is done. All merges in C3 to C12 together remove about 450 to 500 source lines, 1.2 to 1.4 % of the production lines and tens of kilobytes in Release. Dead code is 3 lines. C13 is up to 4 % of the core in Debug and probably less in Release. C2 is about 1.6 MB of 20.3 MB of Debug objects, the largest code item. C1 is the only duplicate that can move the bundle by megabytes, and the Release measurement decides how much of it stays.
 
+Since then the hook tool links a small module of its own (#260), and the schemas before 0.5.0 are gone (#261). Neither saving was measured, because the fixes were written without a Mac. `./scripts/check` prints the tool's size.
+
 ## Repeating the run
 
 Notes for whoever runs the README for a fix card:
@@ -247,7 +254,8 @@ Notes for whoever runs the README for a fix card:
 ## What stays open
 
 - A run of a few hours with the window closed would show whether P1's cost per minute keeps rising.
-- P4's cost per event was not measured.
+- P4's cost per event was not measured, before the fix or after it (#258).
 - The Release app and hook tool were not measured (P9, C1, C13), because agents build Debug only. The owner or the Release master measures once.
 - Whether History's redraw costs what the benchmark says was not seen in a run.
-- C2 waits for the owner to name the oldest store version that must still upgrade.
+- What the fixes save in size, for the hook tool (#260), the old schemas (#261) and the sample data in Release (#266).
+- Whether a paid team ends the Keychain prompts, as S3 expects (#263).
