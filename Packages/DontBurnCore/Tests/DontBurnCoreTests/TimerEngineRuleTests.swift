@@ -25,7 +25,6 @@ import Testing
     #expect(throws: refused) { try desk.engine.endBreak(at: nine) }
     #expect(throws: refused) { try desk.engine.extend(at: nine) }
     #expect(throws: refused) { try desk.engine.end(at: nine) }
-    #expect(throws: refused) { try desk.engine.switchTo(desk.globex, at: nine) }
     #expect(try blocks(desk.context).isEmpty)
     #expect(try entries(desk.context).isEmpty)
 }
@@ -59,7 +58,7 @@ import Testing
     try desk.engine.start(desk.acme, at: nine)
     #expect(throws: TimerEngineError.invalidMinutes) { try desk.engine.startBreak(minutes: 0, at: at(10)) }
     #expect(throws: TimerEngineError.invalidMinutes) { try desk.engine.extend(by: -15, at: at(10)) }
-    #expect(throws: TimerEngineError.invalidMinutes) { try desk.engine.switchTo(desk.personal, at: at(10)) }
+    #expect(throws: TimerEngineError.invalidMinutes) { try desk.engine.start(desk.personal, at: at(10)) }
 
     #expect(try blocks(desk.context).count == 1)
     #expect(try blocks(desk.context).first?.plannedMinutes == 60)
@@ -78,7 +77,7 @@ import Testing
         try desk.engine.start(desk.acme, project: dataPlatform, at: at(5))
     }
     #expect(throws: ProjectAssignmentError.notTimeTracked) {
-        try desk.engine.switchTo(desk.acme, project: reading, at: at(5))
+        try desk.engine.start(desk.acme, project: reading, at: at(5))
     }
 
     #expect(try blocks(desk.context).count == 1)
@@ -157,7 +156,7 @@ import Testing
     try engine.pause(at: at(40))
     try engine.resume(at: at(45))
     try engine.extend(at: at(50))
-    try engine.switchTo(desk.globex, at: at(70))
+    try engine.start(desk.globex, at: at(70))
     try engine.startBreak(minutes: 10, at: at(100))
     try engine.pause(at: at(105))
     try engine.resume(at: at(106))
@@ -239,7 +238,6 @@ import Testing
     try desk.engine.start(desk.acme, at: nine)
     #expect(try desk.engine.settle(at: at(90)) == .idle)
 
-    #expect(throws: TimerEngineError.notAllowed(.idle)) { try desk.engine.switchTo(desk.globex, at: at(50)) }
     try desk.engine.start(desk.globex, at: at(50))
 
     #expect(try blocks(desk.context).last?.plannedStart == at(60))

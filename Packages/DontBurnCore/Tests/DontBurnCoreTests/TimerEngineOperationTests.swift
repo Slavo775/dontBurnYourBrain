@@ -214,11 +214,11 @@ import Testing
     #expect(try desk.engine.settle(at: at(21)).plannedEnd == at(85))
 }
 
-@Test func `switch ends the block and starts one for the other workspace at its default length`() throws {
+@Test func `a start while a block runs ends it and starts one for the other workspace at its length`() throws {
     let desk = try Desk()
     try desk.engine.start(desk.acme, minutes: 120, at: nine)
 
-    try desk.engine.switchTo(desk.globex, at: at(30))
+    try desk.engine.start(desk.globex, at: at(30))
 
     let all = try blocks(desk.context)
     #expect(all.map(\.state) == [.done, .running])
@@ -228,13 +228,13 @@ import Testing
     #expect(try desk.engine.settle(at: at(30)).plannedEnd == at(75))
 }
 
-@Test func `switch works while paused and on a break`() throws {
+@Test func `a start switches from a paused block and from a break`() throws {
     let desk = try Desk()
     try desk.engine.start(desk.acme, at: nine)
     try desk.engine.pause(at: at(10))
-    try desk.engine.switchTo(desk.globex, at: at(15))
+    try desk.engine.start(desk.globex, at: at(15))
     try desk.engine.startBreak(at: at(20))
-    try desk.engine.switchTo(desk.personal, at: at(22))
+    try desk.engine.start(desk.personal, at: at(22))
 
     #expect(try blocks(desk.context).map(\.state) == [.done, .done, .running])
     try expectHistoryKeepsRules(desk.context)

@@ -325,7 +325,7 @@ func `a later change of project keeps the link it was given`(kind: IssueOwnerKin
     desk.context.insert(account)
 
     try desk.engine.start(desk.acme, project: mobileApp, at: nine)
-    try desk.engine.switchTo(desk.acme, project: webShop, at: at(30))
+    try desk.engine.start(desk.acme, project: webShop, at: at(30))
     try desk.engine.end(at: at(60))
 
     #expect(try blocks(desk.context).map { $0.project?.name } == ["Mobile app", "Web shop"])

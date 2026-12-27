@@ -89,7 +89,7 @@ func `an Undo of a block started at a return after a long pause gives back its p
 @Test func `an Undo after a switch or an end changes nothing and says the block no longer runs`() throws {
     let (desk, acme) = try plannedAcme()
     let undo = try desk.engine.start(planned: acme, byPlanAt: monday(11))
-    try desk.engine.switchTo(desk.globex, at: monday(11, 2))
+    try desk.engine.start(desk.globex, at: monday(11, 2))
 
     #expect(throws: PlanStartUndoError.notRunning) { try desk.engine.undo(undo, at: monday(11, 3)) }
     #expect(acme.state == .done)

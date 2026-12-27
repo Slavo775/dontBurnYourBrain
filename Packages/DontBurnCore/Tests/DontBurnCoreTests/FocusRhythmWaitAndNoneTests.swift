@@ -144,7 +144,7 @@ private func phaseOneStatuses(on desk: Desk) throws -> [TimerStatus] {
     try desk.engine.start(desk.globex, at: nine)
     #expect(try desk.engine.rhythm(at: at(10)) == nil)
 
-    try desk.engine.switchTo(desk.acme, at: at(10))
+    try desk.engine.start(desk.acme, at: at(10))
 
     #expect(try checkedRhythm(desk.engine, at: at(10)) == FocusRhythm(
         current: focus(10, 70), isBreakDue: false, nextBreak: nil, nextBreakMinutes: nil,

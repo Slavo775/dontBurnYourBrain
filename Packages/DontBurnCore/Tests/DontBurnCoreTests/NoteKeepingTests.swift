@@ -106,7 +106,7 @@ private func noteLines(_ context: ModelContext) throws -> [String] {
     let desk = try Desk()
     try desk.engine.start(desk.acme, note: "Review the checkout PR", at: nine)
 
-    try desk.engine.switchTo(desk.globex, at: at(20))
+    try desk.engine.start(desk.globex, at: at(20))
 
     let all = try entries(desk.context)
     #expect(all.map { $0.workspace?.name } == ["Acme", "Globex"])

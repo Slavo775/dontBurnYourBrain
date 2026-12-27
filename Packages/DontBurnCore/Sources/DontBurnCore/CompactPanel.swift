@@ -173,8 +173,8 @@ public struct CompactPanel: Equatable, Sendable {
 }
 
 /// One of the quick actions that the panel's buttons, its keys and the
-/// right-click menu share. Switch and End block are separate, see
-/// ``TimerEngine/switchTo(_:project:at:)`` and ``TimerEngine/end(at:)``.
+/// right-click menu share. Switch, a start while a block runs, and End block
+/// are separate, see ``TimerEngine/end(at:)``.
 public enum QuickAction: CaseIterable, Sendable {
     /// Pause while working or on a break in a block, Resume while paused.
     case pauseOrResume
