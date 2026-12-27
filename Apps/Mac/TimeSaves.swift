@@ -24,7 +24,7 @@ private struct TimeSaves: ViewModifier {
             // Before the save, while the context still says what changed. The counts are read after it.
             .onReceive(NotificationCenter.default.publisher(for: ModelContext.willSave, object: context)) { _ in
                 guard let context else { return }
-                let changed = context.insertedModelsArray + context.changedModelsArray + context.deletedModelsArray
+                let changed = context.modelsToSave
                 isReviewOnly = !changed.isEmpty && TimeReview.holdsAll(changed)
             }
             .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in

@@ -21,8 +21,9 @@ final class SessionMonitor {
         HookEvent.handledNames + [HookEvent.issueReportName, HookEvent.topicReportName],
     )
 
-    /// Called after each event that was received, with the event.
-    @ObservationIgnored var onEvent: ((HookEvent) -> Void)?
+    /// Called after each event that was received, with the event and whether
+    /// it changed a session, which the end of a working session's tool does not.
+    @ObservationIgnored var onEvent: ((_ event: HookEvent, _ isChange: Bool) -> Void)?
 
     /// Whether these are the sample sessions, which no event joins. Only
     /// with a folder for their agent time do they take the events and
@@ -57,6 +58,12 @@ final class SessionMonitor {
     @ObservationIgnored private var recorded: AgentTimeLog
     /// When ``agentTime`` was last shown and saved, or tried to be.
     @ObservationIgnored private var agentTimeSavedAt = Date.distantPast
+    /// Old agent time is dropped at most once a minute, however many events come.
+    @ObservationIgnored private var dropping = Pace(atMostEvery: 60)
+    /// The sessions are saved at most once a second, however many events change them.
+    @ObservationIgnored private var saving = Pace(atMostEvery: 1)
+    /// Saves the sessions once the second after the last save is over, or `nil` while nothing waits.
+    @ObservationIgnored private var waitingSave: Task<Void, Never>?
     @ObservationIgnored private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "sessions")
 
     /// Loads the sessions and the agents' time saved in `directory`, if any,
@@ -126,6 +133,7 @@ final class SessionMonitor {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.receiver?.stop()
+                self?.saveNow()
                 self?.saveAgentTime(at: .now)
             }
         }
@@ -210,10 +218,11 @@ final class SessionMonitor {
         record(event, at: arrival)
         prune()
         // A tool's end outside a wait changes nothing, and comes with every tool.
-        if store != before {
+        let isChange = store != before
+        if isChange {
             save()
         }
-        onEvent?(event)
+        onEvent?(event, isChange)
     }
 
     /// Records `event`, and shows and saves a stretch that began or ended at
@@ -222,7 +231,8 @@ final class SessionMonitor {
         // While proposals are off no session is passed in, so the open stretches end and none begins.
         let sessions = proposals.isOn ? store.sessions : []
         let reshaped = recorded.record(
-            event, sessions: sessions, at: arrival, project: project, keepsTimeWithoutIssue: keepsTimeWithoutIssue,
+            event, sessions: sessions, at: arrival, dropsExpired: dropping.take(at: arrival),
+            project: project, keepsTimeWithoutIssue: keepsTimeWithoutIssue,
         )
         if reshaped || arrival.timeIntervalSince(agentTimeSavedAt) >= 60 {
             saveAgentTime(at: arrival)
@@ -251,13 +261,35 @@ final class SessionMonitor {
         }
     }
 
+    /// Saves the sessions now, or, less than a second after the last save,
+    /// once that second is over, with every change made by then.
     private func save() {
+        guard directory != nil, waitingSave == nil else { return }
+        let wait = saving.wait(at: .now)
+        guard wait > 0 else { return write() }
+        waitingSave = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            // By ``saveNow()``, which saved.
+            guard !Task.isCancelled else { return }
+            self?.saveNow()
+        }
+    }
+
+    /// Saves the sessions at once when a save waits, as the app does when it quits.
+    func saveNow() {
+        guard let waitingSave else { return }
+        waitingSave.cancel()
+        self.waitingSave = nil
+        write()
+    }
+
+    private func write() {
         guard let directory else { return }
+        _ = saving.take(at: .now)
         do {
             // The file never holds more than a load reads. Dropping what does
             // not fit here too keeps the sessions in memory the ones saved.
-            try store.fitFile()
-            try store.save(in: directory)
+            try SessionStore.write(store.fitFile(), in: directory)
         } catch {
             // The error's description holds the path, so only its code is logged.
             log.error("The sessions could not be saved, error \((error as NSError).code)")

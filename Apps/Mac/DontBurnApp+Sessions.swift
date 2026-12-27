@@ -71,8 +71,9 @@ extension DontBurnApp {
         _ monitor: SessionMonitor?, focus: TerminalFocus, stores: (synced: ModelContainer?, local: ModelContainer?),
         trackers: TrackerConnections?, hooks: (sample: SessionScenario?, setup: HookSetup),
     ) -> SessionColumn {
-        monitor?.project = { sessionProject($0, in: stores) }
-        monitor?.keepsTimeWithoutIssue = { projectKeepsTimeWithoutIssue($0, in: stores.synced, trackers: trackers) }
+        let projects = SessionProjects(stores: stores) { trackers?.keepsTime($0) == true }
+        monitor?.project = { projects.project(of: $0) }
+        monitor?.keepsTimeWithoutIssue = { projects.keepsTimeWithoutIssue($0) }
         if let sample = hooks.sample, let context = stores.synced?.mainContext {
             // Without the sample projects there is no sample agent time, and nothing else changes.
             let projects = (try? context.fetch(FetchDescriptor<Project>())) ?? []
@@ -84,41 +85,6 @@ extension DontBurnApp {
         ) {
             // With the sample data no profile is read, not even in a stand-in folder.
             hooks.sample?.hooks ?? hooks.setup.currentStatuses()
-        }
-    }
-
-    /// Whether the project with the identifier `id` in `store` keeps agent
-    /// time without an issue, its tracker's through `trackers`, or `false`
-    /// when there is no such project, or the store cannot be read.
-    private static func projectKeepsTimeWithoutIssue(
-        _ id: UUID, in store: ModelContainer?, trackers: TrackerConnections?,
-    ) -> Bool {
-        guard let context = store?.mainContext else { return false }
-        do {
-            let project = try context.fetch(FetchDescriptor<Project>(predicate: #Predicate { $0.id == id })).first
-            return project?.keepsAgentTimeWithoutIssue { trackers?.keepsTime($0) == true } == true
-        } catch {
-            // As for a session's project, only the error's code is logged. Without an answer no stretch is kept.
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "sessions")
-                .error("A project's tracker could not be read, error \((error as NSError).code)")
-            return false
-        }
-    }
-
-    /// The identifier of the project whose folder in `stores` holds
-    /// `session`'s folder, or `nil` for none, or when the stores cannot be read.
-    private static func sessionProject(
-        _ session: AgentSession, in stores: (synced: ModelContainer?, local: ModelContainer?),
-    ) -> UUID? {
-        guard let projects = stores.synced?.mainContext, let folders = stores.local?.mainContext else { return nil }
-        do {
-            let all = try projects.fetch(FetchDescriptor<Project>())
-            return try session.project(in: ProjectFolders(context: folders), among: all)?.id
-        } catch {
-            // The error may name a path, so only its code is logged. With no project no stretch is kept.
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "sessions")
-                .error("A session's project could not be read, error \((error as NSError).code)")
-            return nil
         }
     }
 }

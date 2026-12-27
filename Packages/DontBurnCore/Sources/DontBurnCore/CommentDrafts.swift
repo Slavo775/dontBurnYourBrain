@@ -106,6 +106,13 @@ extension TimeReview.Row {
     }
 }
 
+public extension ModelContext {
+    /// What its next save writes: the models added, changed and deleted.
+    var modelsToSave: [any PersistentModel] {
+        insertedModelsArray + changedModelsArray + deletedModelsArray
+    }
+}
+
 public extension TimeReview {
     /// Whether a save of `models` changes no more than how the review's rows
     /// stand: his choices on them, and what the app keeps of a send. Then it

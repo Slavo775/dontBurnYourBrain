@@ -109,11 +109,15 @@ final class SessionColumn {
         trackers = projects.flatMap { context in tracker.map { SessionTrackers(make: $0, context: context) } }
         self.fixedTime = fixedTime
         self.readHooks = readHooks
-        monitor?.onEvent = { [weak self] event in
+        monitor?.onEvent = { [weak self] event, isChange in
+            // An event that changes no session comes with every tool of a working one, and nothing is read or
+            // drawn again for it. The column's own timer follows what only time changes.
+            let isReport = event.name == HookEvent.issueReportName
+            guard isChange || isReport else { return }
             // Every report the session took is looked up again, also of the same
             // key, so a lookup that failed before is asked again. One that came
             // from another process was refused, and asks nothing.
-            if event.name == HookEvent.issueReportName, self?.monitor?.currentSessions().contains(where: {
+            if isReport, self?.monitor?.currentSessions().contains(where: {
                 $0.id == event.sessionID && $0.processID == event.processID
             }) == true {
                 self?.lookedUpKeys[event.sessionID] = nil

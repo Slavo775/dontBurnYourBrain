@@ -157,6 +157,8 @@ targets:
       - Apps/Mac/SessionList+RowText.swift
       - Apps/Mac/SessionTrackers.swift
       - Apps/Mac/SessionMonitor.swift
+      - Apps/Mac/SessionProjects.swift
+      - Apps/Mac/SaveWatch.swift
       - Apps/Mac/HookSocket.swift
       - Apps/Mac/TerminalFocus.swift
       - Apps/Mac/AppleEvents.swift

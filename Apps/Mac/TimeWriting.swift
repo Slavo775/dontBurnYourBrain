@@ -100,8 +100,7 @@ final class TimeWriting {
     /// Notes what the save changes, unless it is one of the sender's own or changes no row.
     private func storeWillSave() {
         guard setting.since != nil, !sender.isSaving else { return }
-        let models = context.insertedModelsArray + context.changedModelsArray + context.deletedModelsArray
-        if let days = TimeReview.days(changedBy: models, now: now(), calendar: .current) {
+        if let days = TimeReview.days(changedBy: context.modelsToSave, now: now(), calendar: .current) {
             note(days)
         }
     }

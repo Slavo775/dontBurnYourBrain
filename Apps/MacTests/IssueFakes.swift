@@ -206,9 +206,10 @@ struct IssueDesk {
         column.monitor?.currentSessions().first { $0.id == id }?.issues?.current
     }
 
-    /// The sessions as saved in the temporary folder.
+    /// The sessions as saved in the temporary folder, with what still waits for its save.
     func saved() -> SessionStore {
-        SessionStore.load(in: folder)
+        column.monitor?.saveNow()
+        return SessionStore.load(in: folder)
     }
 }
 

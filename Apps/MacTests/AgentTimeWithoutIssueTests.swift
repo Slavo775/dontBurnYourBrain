@@ -84,6 +84,8 @@ struct AgentTimeWithoutIssueTests {
         #expect(AgentDesk.lines(sample.agentTime) == ["- 30–40", "- 40–100"])
         #expect(sample.agentTime.stretches.map(\.summary) == [nil, "Fix the checkout redirect loop"])
         #expect(AgentTimeLog.load(in: folder) == sample.agentTime)
+        // The sessions are saved at most once a second, so the last change may still wait.
+        sample.saveNow()
         #expect(SessionStore.load(in: folder).sessions.first { $0.id == Sample.acme }?.topic != nil)
     }
 }
