@@ -113,7 +113,7 @@ private struct EditArguments: Encodable {
 }
 
 /// One entry of a task's time log.
-private struct TimeRecord: Decodable {
+struct TimeRecord: Decodable {
     let id: String
     let day: String
     let start: String?

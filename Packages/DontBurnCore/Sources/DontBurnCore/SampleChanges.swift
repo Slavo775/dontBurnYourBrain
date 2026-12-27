@@ -16,6 +16,11 @@ final class SampleChanges: Sendable {
         state.withLock { $0.created.map(\.issue) }
     }
 
+    /// The issue made for the draft `id`, or `nil`.
+    func issue(for id: UUID) -> Issue? {
+        state.withLock { state in state.created.first { $0.draft == id }?.issue }
+    }
+
     /// The issue of `draft`, made now with the number after those of
     /// `others` and the ones made before, or the one made for it already.
     func create(_ draft: IssueDraft, after others: [Issue]) -> Issue {

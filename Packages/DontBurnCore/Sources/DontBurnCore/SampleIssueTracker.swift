@@ -18,7 +18,7 @@ public struct SampleIssueTracker: IssueTracking {
     /// The scopes it lists.
     public let listedScopes: [TrackerScope]
     private let worklogs: SampleWorklogs
-    private let changes = SampleChanges()
+    let changes = SampleChanges()
 
     /// A sample tracker that can do what `capabilities` holds, by default
     /// everything but creating and editing, since its issues are fixed, and
@@ -26,7 +26,7 @@ public struct SampleIssueTracker: IssueTracking {
     /// issue key.
     public init(
         capabilities: Set<TrackerCapability> = Set(TrackerCapability.allCases)
-            .subtracting([.createAndEdit, .createIssue, .listOpenIssues, .finishIssue, .addNote]),
+            .subtracting([.createAndEdit, .createIssue, .listOpenIssues, .finishIssue, .addNote, .takeTasks]),
         issues: [Issue] = SampleData.issues,
         others: [Issue] = [],
         scopes: [TrackerScope] = SampleData.trackerScopes,
@@ -169,7 +169,7 @@ public struct SampleIssueTracker: IssueTracking {
         }
     }
 
-    private func require(_ capability: TrackerCapability) throws(IssueTrackerError) {
+    func require(_ capability: TrackerCapability) throws(IssueTrackerError) {
         guard capabilities.contains(capability) else { throw .unsupported(capability) }
     }
 }

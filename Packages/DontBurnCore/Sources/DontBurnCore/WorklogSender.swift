@@ -42,6 +42,8 @@ public final class WorklogSender {
         case sending
         /// Brings up to date what goes by itself.
         case writing
+        /// Moves a project's own tasks and their time, see ``OwnTaskMove``.
+        case moving
     }
 
     /// What it does now, or `nil` while it waits for him.
@@ -74,7 +76,8 @@ public final class WorklogSender {
 
     /// Whether it saves what the trackers answered right now. Such a save is no change of his.
     @ObservationIgnored public private(set) var isSaving = false
-    let context: ModelContext
+    /// The store it sends from.
+    public let context: ModelContext
     let timeZone: TimeZone
     private let tracker: (TrackerAccount) throws -> any IssueTracking
     /// Each account's tracker, or why it could not be made, by the account's
@@ -106,6 +109,8 @@ public final class WorklogSender {
     public func prepare(_ review: TimeReview) async throws -> [WorklogStep] {
         try start(.checking)
         defer { work = nil }
+        // Its rows read what it finds from the store.
+        _ = try await recount(review)
         var steps: [WorklogStep] = []
         for row in review.rows where !row.isLeftToApp {
             for part in row.parts where row.action(of: part) != nil {
@@ -174,10 +179,10 @@ public final class WorklogSender {
         case let .success(worklogID?):
             push.record(step, worklogID: worklogID, at: now())
         case .success(nil):
-            context.delete(push)
+            forget(push)
         case .failure(IssueTrackerError.notFound) where step.action != .add:
             // Gone in the tracker: nothing is left to change or remove.
-            context.delete(push)
+            forget(push)
         case let .failure(error):
             push.fail(WorklogFailure(error), of: step.action)
             if !push.isOutcomeUnknown {
@@ -208,7 +213,7 @@ public final class WorklogSender {
     /// call makes its trackers afresh, so a refusal in one call is asked
     /// again in the next.
     func start(_ next: Work) throws {
-        guard work == nil, next != .writing || !isAsking else { throw WorklogSenderError.busy }
+        guard work == nil, ![.writing, .moving].contains(next) || !isAsking else { throw WorklogSenderError.busy }
         work = next
         made = [:]
     }
@@ -248,10 +253,12 @@ public final class WorklogSender {
 
     /// The tracker of `account`, made at most once in the call that runs,
     /// or the failure that making it threw the first time. Every call to a
-    /// tracker takes it from here, so while it writes by itself none reaches
-    /// one that others read, whatever a row says.
+    /// tracker takes it from here, so while it writes by itself, or moves tasks,
+    /// none reaches one that others read, whatever a row says.
     func tracker(for account: TrackerAccount) throws -> any IssueTracking {
-        guard work != .writing || !account.kind.isShared else { throw WorklogSenderError.needsHisClick }
+        guard work != .writing && work != .moving || !account.kind.isShared else {
+            throw WorklogSenderError.needsHisClick
+        }
         if let result = made[account.id] {
             return try result.get()
         }

@@ -9,14 +9,15 @@ import Synchronization
 struct TasksAppClient: Sendable {
     /// A call of the program, by the name it has there.
     enum Operation: String, Encodable {
-        case hello, projects, list, search, get, stamp, logTime, editTime, create, update, comment
+        case hello, stamp, projects, list, get, search
+        case create, update, comment, addProject, logTime, editTime
 
         /// Whether the call changes something there, so one without an
         /// answer may have been done.
         var isWrite: Bool {
             switch self {
-            case .hello, .projects, .list, .search, .get, .stamp: false
-            case .logTime, .editTime, .create, .update, .comment: true
+            case .hello, .stamp, .projects, .list, .get, .search: false
+            case .create, .update, .comment, .addProject, .logTime, .editTime: true
             }
         }
     }
@@ -74,14 +75,15 @@ struct TasksAppClient: Sendable {
     /// The arguments of a call that takes none.
     struct NoArguments: Encodable {}
 
-    /// The error `code` means. A code this app does not know, and one for a
-    /// mistake in the call, mean that the two do not fit together.
+    /// The error `code` means. A code this app does not know means that the
+    /// two do not fit together.
     private static func error(for code: String?) -> any Error {
         switch code {
         case "missing": IssueTrackerError.notFound
         case "busy": IssueTrackerError.busy
         case "disconnected": TasksAppError.disconnected
         case "broken": TasksAppError.broken
+        case "invalid", "length", "day", "clock", "future": IssueTrackerError.refused
         default: IssueTrackerError.unexpectedResponse
         }
     }

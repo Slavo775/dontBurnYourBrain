@@ -91,6 +91,17 @@ extension WorklogPush {
         triedComment = step.comment
     }
 
+    /// Forgets the worklog, and nothing of what is there from elsewhere.
+    func clear() {
+        worklogID = nil
+        isOutcomeUnknown = false
+        (triedSeconds, triedComment) = (nil, nil)
+        failure = nil
+        sentSeconds = 0
+        sentComment = ""
+        isCommentOffered = false
+    }
+
     /// Keeps `failure`, of `action` when that went out. What it sent may be
     /// there all the same, so the next try looks first, unless `failure`
     /// proves that it is not.

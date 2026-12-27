@@ -37,6 +37,15 @@ public struct TaskTally: Equatable, Sendable {
         }
     }
 
+    /// Adds `time`, the agents' or measured.
+    mutating func add(_ time: TimeInterval, isAgents: Bool) {
+        if isAgents {
+            fromAI += time
+        } else {
+            tracked += time
+        }
+    }
+
     /// Adds `other`'s numbers.
     mutating func add(_ other: TaskTally) {
         tracked += other.tracked

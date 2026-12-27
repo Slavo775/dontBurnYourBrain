@@ -291,11 +291,8 @@ struct TimeReviewView: View {
             refusals[row.id] = String(
                 localized: "This time includes a block that is still running. Change its issue after the block ends.",
             )
-        } catch TimeReviewError.inTracker {
-            // Says how: unticking and sending removes the worklog, then the issue can change.
-            refusals[row.id] = String(
-                localized: "This time is in the tracker. Untick the row and send to remove it, then change the issue.",
-            )
+        } catch let error as TimeReviewError {
+            refusals[row.id] = error.message
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
                 .error("Could not change a row's issue: \(error.localizedDescription)")

@@ -33,8 +33,10 @@ public extension TimeReview.Row {
     ///
     /// Nothing changes for a row whose time is in the tracker, see
     /// ``TimeReviewError/inTracker``, unless it goes there by itself, see
-    /// ``goesByItself``: then the app takes the time off the issue before. A
-    /// failed send of the row is forgotten, since it named the issue before.
+    /// ``goesByItself``: then the app takes the time off the issue before. It
+    /// never takes off what is there from elsewhere, so a row with such time
+    /// keeps its issue, see ``TimeReviewError/thereFromElsewhere``. A failed
+    /// send of the row is forgotten, since it named the issue before.
     ///
     /// Every entry is checked first, and nothing changes when one is refused:
     /// with ``EntryChangeError/runningBlock`` when it runs or its block runs,
@@ -52,7 +54,7 @@ public extension TimeReview.Row {
     func relink(to issue: Issue?, in context: ModelContext, at now: Date) throws {
         guard issue?.key != self.issue?.key else { return }
         let pushes = [sent.push, sentAgents.push].compactMap(\.self)
-        guard goesByItself || !pushes.contains(where: \.mayHoldWorklog) else { throw TimeReviewError.inTracker }
+        try checkRelinkable(with: pushes)
         try TimerEngine(context: context).settle(at: now)
         for entry in entries {
             guard !EntryEditor.isNoteOnly(entry) else { throw EntryChangeError.runningBlock }
@@ -91,16 +93,29 @@ public extension TimeReview.Row {
 }
 
 extension TimeReview.Row {
+    /// Throws a ``TimeReviewError`` when the tracker holds time of the row,
+    /// by `pushes`, that can't follow it to another issue.
+    private func checkRelinkable(with pushes: [WorklogPush]) throws(TimeReviewError) {
+        guard !pushes.contains(where: { $0.elsewhereSeconds > 0 }) else { throw .thereFromElsewhere }
+        guard goesByItself || !pushes.contains(where: \.mayHoldWorklog) else { throw .inTracker }
+    }
+
     /// Applies `edit` to the row's stored change, made first when it has
     /// none, and saves it.
     func change(in context: ModelContext, _ edit: (ReviewChange) -> Void) throws {
+        try edited(in: context, edit)
+        try context.save()
+    }
+
+    /// Applies `edit` to the row's stored change, made first when it has
+    /// none, and leaves the save to the caller.
+    func edited(in context: ModelContext, _ edit: (ReviewChange) -> Void) throws {
         let change = try stored(id, in: context) ?? {
             let change = ReviewChange(day: day, projectID: project.id, issueKey: issue?.key)
             context.insert(change)
             return change
         }()
         edit(change)
-        try context.save()
     }
 
     /// The stored change of the row `id` on the row's day, or `nil` for none.

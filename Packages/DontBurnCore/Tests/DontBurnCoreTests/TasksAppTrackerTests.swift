@@ -164,6 +164,7 @@ func `a folder's name that is not plain letters and digits makes no address`(fol
     ("busy", IssueTrackerError.busy as any Error), ("missing", IssueTrackerError.notFound),
     ("disconnected", TasksAppError.disconnected), ("broken", TasksAppError.broken),
     ("refused", IssueTrackerError.unexpectedResponse), ("failed", IssueTrackerError.unexpectedResponse),
+    ("invalid", IssueTrackerError.refused), ("length", IssueTrackerError.refused),
     ("something new", IssueTrackerError.unexpectedResponse),
 ])
 func `each code has its own error`(code: String, expected: any Error) async throws {

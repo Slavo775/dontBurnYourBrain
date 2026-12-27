@@ -65,7 +65,7 @@ struct TasksAppDesk {
         let accepted = AcceptedProposal(day: prague.startOfDay(for: nine), projectID: project.id, issueKey: key)
         accepted.minutes = minutes
         accepted.start = at(start)
-        accepted.trackerAccountID = project.trackerAccount?.acceptedID
+        accepted.trackerAccountID = UUID(uuidString: key) == nil ? project.trackerAccount?.acceptedID : nil
         context.insert(accepted)
         try context.save()
         return accepted

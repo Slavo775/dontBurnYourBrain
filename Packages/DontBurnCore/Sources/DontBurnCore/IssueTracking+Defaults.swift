@@ -63,4 +63,24 @@ public extension IssueTracking {
     func holdsNote(_: IssueNote, on _: String) async throws -> Bool {
         throw IssueTrackerError.unsupported(.addNote)
     }
+
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker takes no own tasks.
+    func makeScope(named _: String, isPrivate _: Bool) async throws -> TrackerScope {
+        throw IssueTrackerError.unsupported(.takeTasks)
+    }
+
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker takes no own tasks.
+    func places(of _: MovedTask) async throws -> [TaskPlace] {
+        throw IssueTrackerError.unsupported(.takeTasks)
+    }
+
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker takes no own tasks.
+    func take(_: MovedTask, into _: String, as _: String?) async throws -> TaskPlace {
+        throw IssueTrackerError.unsupported(.takeTasks)
+    }
+
+    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker takes no own tasks.
+    func time(on _: String) async throws -> [TaskPlace.Stretch] {
+        throw IssueTrackerError.unsupported(.takeTasks)
+    }
 }

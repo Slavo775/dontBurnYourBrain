@@ -22,41 +22,62 @@ public extension WorklogSender {
     func write(_ days: [Date], since: Date, calendar: Calendar, at now: () -> Date) async throws {
         try start(.writing)
         defer { work = nil }
+        _ = try await bring(days, since: since, calendar: calendar, at: now) { $0.goesByItself }
+    }
+}
+
+extension WorklogSender {
+    /// Brings the rows of `days` that are `meant` up to date, as
+    /// ``write(_:since:calendar:at:)`` says, whose work or a move's it is
+    /// part of, and gives what failed. The last failure ended it when it is
+    /// not about its row alone, see ``WorklogFailure/isOfOneRow``.
+    func bring(
+        _ days: [Date], since: Date?, calendar: Calendar, at now: () -> Date, meant: (TimeReview.Row) -> Bool,
+    ) async throws -> [WorklogFailure] {
+        var failures: [WorklogFailure] = []
         for day in days {
             // Reads a day at a time, so two weeks of them never hold up the window.
             await Task.yield()
             var tried: Set<WorklogStep.StepID> = []
+            var isCounted = false
             while !Task.isCancelled {
                 guard !isWaitedFor else { throw WorklogSenderError.busy }
                 let review = try TimeReview(
                     day: day, in: context, now: now(), calendar: calendar, writesSince: since, isFinished: true,
                     keepsTime: { $0.kind.capabilities.contains(.keepTime) },
                 )
-                guard let (row, part) = review.nextToWrite(after: tried) else { break }
+                if !isCounted {
+                    isCounted = true
+                    // Read again when less is there than was kept.
+                    guard try await !recount(review) else { continue }
+                }
+                guard let (row, part) = review.nextToWrite(after: tried, meant: meant) else { break }
                 let id = WorklogStep.StepID(row: row.id, isAgents: part.isAgents)
                 let isOver = row.isGone && !review.running.contains(row.id)
                 tried.insert(id)
                 if let step = await step(for: part, of: row, byItself: true) {
                     try await send(step, at: now)
                 }
-                let push = try push(of: id, on: day)
-                if isOver, push == nil {
-                    try forgetNumber(of: id.row, on: day)
+                let failure = try push(of: id, on: day)?.failure
+                if isOver {
+                    try forgetOver(id, on: day)
                 }
                 try save()
-                if let failure = push?.failure, !failure.isOfOneRow {
-                    return
+                if let failure {
+                    failures.append(failure)
+                    guard failure.isOfOneRow else { return failures }
                 }
             }
         }
+        return failures
     }
 }
 
 private extension TimeReview {
-    /// The first part of a row that is to be written by itself and was not
+    /// The first part of a row that is `meant` to be written and was not
     /// `tried`, one to remove before any other, as in ``WorklogSender/send(_:at:)``.
-    func nextToWrite(after tried: Set<WorklogStep.StepID>) -> (row: Row, part: Part)? {
-        let left: [(row: Row, part: Part)] = rows.filter(\.goesByItself).flatMap { row in
+    func nextToWrite(after tried: Set<WorklogStep.StepID>, meant: (Row) -> Bool) -> (row: Row, part: Part)? {
+        let left: [(row: Row, part: Part)] = rows.filter(meant).flatMap { row in
             row.parts.filter { part in
                 row.action(of: part) != nil && !tried.contains(.init(row: row.id, isAgents: part.isAgents))
             }.map { (row, $0) }
@@ -65,12 +86,12 @@ private extension TimeReview {
     }
 }
 
-private extension WorklogFailure {
+extension WorklogFailure {
     /// Whether it says something of its own row alone, so another row may
     /// still go: a file that can't be read may be that task's only.
     var isOfOneRow: Bool {
         switch self {
-        case .unknownIssue, .changedThere, .noPermission, .appIsBroken, .unexpectedResponse: true
+        case .unknownIssue, .changedThere, .noPermission, .appIsBroken, .refused, .unexpectedResponse: true
         default: false
         }
     }

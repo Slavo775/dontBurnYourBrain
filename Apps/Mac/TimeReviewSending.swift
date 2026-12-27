@@ -86,8 +86,8 @@ struct ReviewFooter: View {
         switch work {
         case .checking: String(localized: "Checking the tracker…")
         case .sending: String(localized: "Sending…")
-        // What goes by itself takes a moment and asks nothing of him.
-        case .writing, nil:
+        // What goes by itself takes a moment and asks nothing of him, and a move has a sheet of its own.
+        case .writing, .moving, nil:
             if let waiting {
                 waiting.shown
             } else if review.rows.contains(where: { $0.isLeftToApp && $0.pendingAction != nil }) {
@@ -163,6 +163,25 @@ extension WorklogFailure {
             Connect again in Settings, Trackers.
             """)
         case .appIsBroken: String(localized: "The Tasks app can't read one of its files. Nothing went out.")
+        case .refused: String(localized: "The tracker did not take this time, so it was not written.")
+        }
+    }
+}
+
+extension TimeReviewError {
+    /// Why the row keeps its issue, and how to change it all the same.
+    var message: String {
+        switch self {
+        case .inTracker:
+            // Unticking and sending removes the worklog, then the issue can change.
+            String(
+                localized: "This time is in the tracker. Untick the row and send to remove it, then change the issue.",
+            )
+        case .thereFromElsewhere:
+            String(localized: """
+            The tracker has this time from elsewhere, such as a file, and the app leaves it as it is. Remove it \
+            there, then change the entry's issue in History.
+            """)
         }
     }
 }

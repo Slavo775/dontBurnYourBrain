@@ -41,10 +41,29 @@ extension WorklogSender {
         }
     }
 
-    /// Forgets the number he typed for `row` on `day`, once its time is gone,
-    /// so it does not stand for what he tracks on the issue later that day.
-    func forgetNumber(of row: TimeReview.RowID, on day: Date) throws {
-        try reviewChange(of: row, on: day)?.minutes = nil
+    /// Forgets the worklog of `push`, which the tracker holds no longer, and
+    /// gives what is left of it: `nil`, or the record of what is there from elsewhere.
+    @discardableResult
+    func forget(_ push: WorklogPush) -> WorklogPush? {
+        guard push.elsewhereSeconds > 0 else {
+            context.delete(push)
+            return nil
+        }
+        push.clear()
+        return push
+    }
+
+    /// Forgets what is kept of the row of `id` on `day`, whose time is gone,
+    /// once its tracker holds nothing of it that was sent, also the number he
+    /// typed, so it does not stand for what he tracks on the issue later that
+    /// day. What is there from elsewhere is still there, and stays kept.
+    func forgetOver(_ id: WorklogStep.StepID, on day: Date) throws {
+        let push = try push(of: id, on: day)
+        guard push?.mayHoldWorklog != true, push?.failure == nil else { return }
+        if let push {
+            forget(push)
+        }
+        try reviewChange(of: id.row, on: day)?.minutes = nil
     }
 
     /// The stored change of `row` on `day`, or `nil` for none.

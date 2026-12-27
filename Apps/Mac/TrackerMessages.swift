@@ -50,6 +50,13 @@ extension Error {
             String(localized: """
             The Tasks app did not answer, so it may have taken the change. Look there, then try again.
             """)
+        case IssueTrackerError.refused:
+            String(localized: "The Tasks app did not take this. A link that has a secret in it is one reason.")
+        case IssueTrackerError.scopeNotPrivate:
+            String(localized: """
+            The Tasks app has a project of that name already, and agents in other projects see its tasks. \
+            Nothing went there. Choose that project, or make it private there first.
+            """)
         case IssueTrackerError.unexpectedResponse, TrackerAccountError.invalidSiteAddress:
             String(localized: "The Tasks app sent an answer this app can't read. Update both apps, then try again.")
         default: trackerMessage
@@ -101,6 +108,9 @@ private extension IssueTrackerError {
         case .unreachable:
             String(localized: "The site could not be reached. Check the network and the site address, then try again.")
         case .busy: String(localized: "The site is busy. Try again in a few minutes.")
+        case .refused: String(localized: "The tracker did not take this. Change it, then try again.")
+        case .scopeNotPrivate:
+            String(localized: "The tracker has a project of that name already, and it is not private.")
         case .noAnswer:
             String(
                 localized: "The site did not answer, so it may have taken the change. Check it there, then try again.",

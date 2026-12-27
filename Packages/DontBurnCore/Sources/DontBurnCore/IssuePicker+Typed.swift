@@ -7,7 +7,7 @@ extension IssuePicker {
     /// capitals, or `#31`, or an `https` address whose path holds such a
     /// key, which goes with it. `nil` for any other text, which the tracker
     /// searches for.
-    public static func typedIssue(_ text: String) -> Issue? {
+    public nonisolated static func typedIssue(_ text: String) -> Issue? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let key = key(in: text) {
             return Issue(trackerKind: nil, key: key, title: "")

@@ -60,14 +60,14 @@ extension WorklogStep {
     /// stays so when it goes `byItself`, or went so before.
     init(
         _ action: WorklogAction, for part: TimeReview.Part, of row: TimeReview.Row, in account: TrackerAccount,
-        over push: WorklogPush?, trackerHas: Worklog? = nil, timeZone: TimeZone, byItself: Bool,
+        over push: WorklogPush?, trackerHas: Worklog? = nil, start: Date? = nil, timeZone: TimeZone, byItself: Bool,
     ) {
         let sends = action != .remove
         self.init(
             action: action, day: row.day, projectID: row.project.id, issueKey: row.issue?.key ?? "",
             isAgents: part.isAgents, accountID: account.id, trackerKind: account.kind, site: account.baseAddress,
             seconds: sends ? part.seconds : push?.sentSeconds ?? 0,
-            comment: sends ? part.comment : push?.sentComment ?? "", trackerHas: trackerHas, start: part.start,
+            comment: sends ? part.comment : push?.sentComment ?? "", trackerHas: trackerHas, start: start ?? part.start,
             timeZone: timeZone, trackedSeconds: part.isAgents ? 0 : Int(row.time.tracked), worklogID: push?.worklogID,
             isCommentOffered: row.isCommentOffered && (byItself || push?.isCommentOffered == true),
         )

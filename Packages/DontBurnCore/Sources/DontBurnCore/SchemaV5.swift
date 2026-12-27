@@ -117,6 +117,8 @@ public enum WorklogFailure: String, Sendable {
     case appHasOtherTasks
     /// The Tasks app can't read a file of its own. See ``TasksAppError/broken``.
     case appIsBroken
+    /// The tracker did not take the time. See ``IssueTrackerError/refused``.
+    case refused
 
     /// The failure `error` means.
     init(_ error: any Error) {
@@ -127,16 +129,24 @@ public enum WorklogFailure: String, Sendable {
     private init(tracker error: any Error) {
         self = switch error {
         case IssueTrackerError.notFound: .unknownIssue
-        case IssueTrackerError.signInRefused: .signInRefused
-        case TrackerAccountError.signInMissing, TrackerAccountError.invalidSiteAddress: .signInMissing
-        case TrackerAccountError.siteMismatch: .siteMismatch
-        case is SecretStoreError: .keychainRefused
-        case IssueTrackerError.noPermission: .noPermission
+        case IssueTrackerError.refused: .refused
         case IssueTrackerError.unreachable: .unreachable
         case IssueTrackerError.busy: .busy
         // A cancelled request may have gone out already.
         case IssueTrackerError.noAnswer, is CancellationError: .noAnswer
-        default: .unexpectedResponse
+        default: Self(signIn: error) ?? .unexpectedResponse
+        }
+    }
+
+    /// The failure `error` means when the sign-in or its rights are the reason, else `nil`.
+    private init?(signIn error: any Error) {
+        switch error {
+        case IssueTrackerError.signInRefused: self = .signInRefused
+        case TrackerAccountError.signInMissing, TrackerAccountError.invalidSiteAddress: self = .signInMissing
+        case TrackerAccountError.siteMismatch: self = .siteMismatch
+        case is SecretStoreError: self = .keychainRefused
+        case IssueTrackerError.noPermission: self = .noPermission
+        default: return nil
         }
     }
 

@@ -109,7 +109,7 @@ public enum TrackerKind: String, CaseIterable, Sendable {
         case .jira: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes]
         case .tasksApp: [
                 .listMyIssues, .search, .lookUp, .linkTime, .keepTime, .keepAgentTime, .listScopes, .listOpenIssues,
-                .createIssue, .finishIssue, .addNote,
+                .createIssue, .finishIssue, .addNote, .takeTasks,
             ]
         case .trello: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
         case .ownTasks: [.listMyIssues, .search, .lookUp, .linkTime, .createAndEdit]
@@ -198,21 +198,9 @@ public enum TrackerCapability: CaseIterable, Sendable {
     /// Add a note to an issue, which may say that something went wrong, as
     /// the panel offers for the issue of a block.
     case addNote
-}
-
-/// One place in a tracker that a project's issues can come from, such as a
-/// Jira project or a Trello board.
-public struct TrackerScope: Hashable, Sendable {
-    /// What ``SchemaV3/Project/trackerScope`` stores, such as the Jira project key `ACM`.
-    public let id: String
-    /// The name the tracker shows.
-    public let name: String
-
-    /// The scope `id`, named `name`.
-    public init(id: String, name: String) {
-        self.id = id
-        self.name = name
-    }
+    /// Take over a project's own tasks with their past, into a scope that is
+    /// there or is made for them, see ``OwnTaskMove``.
+    case takeTasks
 }
 
 /// Why an issue tracker could not do what was asked.
@@ -231,6 +219,12 @@ public enum IssueTrackerError: Error, Equatable, Sendable {
     case unreachable
     /// The tracker asked to wait, and kept asking, or asked for longer than the app waits.
     case busy
+    /// The tracker did not take what was sent, as the Tasks app takes no link
+    /// with a key in it. Nothing changed there.
+    case refused
+    /// There is a scope of that name already, whose issues others see, so it
+    /// is not the private one that was asked for. Nothing changed there.
+    case scopeNotPrivate
     /// The tracker's answer was too large, of a shape or status the app does not expect.
     case unexpectedResponse
     /// A change went out and no answer came, as when the connection dropped
@@ -378,4 +372,24 @@ public protocol IssueTracking: Sendable {
     /// Whether his last note on the issue `issueKey` is `note`, for one whose
     /// answer was lost. Needs ``TrackerCapability/addNote``.
     func holdsNote(_ note: IssueNote, on issueKey: String) async throws -> Bool
+
+    /// Makes a scope named `name`, private or not, or gives the one of that
+    /// name as it is. Needs ``TrackerCapability/takeTasks``.
+    func makeScope(named name: String, isPrivate: Bool) async throws -> TrackerScope
+
+    /// The issue that `task` is already, alone, or else each one of any
+    /// scope that may be its, with the time it holds: those with its ticket,
+    /// then those with its title. None for one with no time, which becomes a
+    /// new issue. Changes nothing. Needs ``TrackerCapability/takeTasks``.
+    func places(of task: MovedTask) async throws -> [TaskPlace]
+
+    /// Takes `task` over and gives the issue it is from now on, with the time
+    /// that holds: the one it is already, or `key`, while that is nobody's,
+    /// or a new one in `scope`. Taken again, it is the same issue, and
+    /// nothing changes. Needs ``TrackerCapability/takeTasks``.
+    func take(_ task: MovedTask, into scope: String, as key: String?) async throws -> TaskPlace
+
+    /// All time that the issue `issueKey` holds, also what this app did not
+    /// send. None once it is gone. Needs ``TrackerCapability/takeTasks``.
+    func time(on issueKey: String) async throws -> [TaskPlace.Stretch]
 }

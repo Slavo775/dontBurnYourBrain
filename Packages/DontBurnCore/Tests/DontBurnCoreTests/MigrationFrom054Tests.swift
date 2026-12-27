@@ -60,7 +60,7 @@ private func write054Store(in folder: URL) throws -> (sent: [String], task: UUID
             #expect(pushes.map { push in
                 "\(push.id) \(push.issueKey) \(push.worklogID ?? "-") \(push.sentSeconds) \(push.trackerAccountID)"
             }.sorted() == kept.sent)
-            #expect(pushes.allSatisfy { !$0.isAgents && !$0.isCommentOffered })
+            #expect(pushes.allSatisfy { !$0.isAgents && !$0.isCommentOffered && $0.elsewhereSeconds == 0 })
             let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>())
             #expect(!accepted.isEmpty)
             #expect(accepted.allSatisfy { $0.trackerAccountID == nil })

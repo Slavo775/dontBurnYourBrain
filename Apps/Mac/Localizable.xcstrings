@@ -749,6 +749,29 @@
     "%lld more today, open Today" : {
 
     },
+    "%lld new" : {
+
+    },
+    "%lld new, %lld there already" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld new, %2$lld there already"
+          }
+        }
+      }
+    },
+    "%lld of them are in other projects there already, such as “%@” in “%@”. They stay there, and their hours go there too, unless you move them in the Tasks app." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of them are in other projects there already, such as “%2$@” in “%3$@”. They stay there, and their hours go there too, unless you move them in the Tasks app."
+          }
+        }
+      }
+    },
     "%lld proposed" : {
 
     },
@@ -773,6 +796,9 @@
           }
         }
       }
+    },
+    "%lld there already" : {
+
     },
     "%lld waiting" : {
 
@@ -1085,6 +1111,9 @@
     "Agent" : {
 
     },
+    "Agents in other projects don't see its tasks." : {
+
+    },
     "Agents' time" : {
 
     },
@@ -1092,6 +1121,9 @@
 
     },
     "All %lld" : {
+
+    },
+    "All of it is there already, so no hours go. Move links your time here to these tasks and switches own tasks off." : {
 
     },
     "All projects" : {
@@ -1367,6 +1399,9 @@
     "Clear proposed time for %@" : {
 
     },
+    "Close" : {
+
+    },
     "Collapse the panel" : {
 
     },
@@ -1439,6 +1474,9 @@
     "Counted for %@" : {
 
     },
+    "Counting…" : {
+
+    },
     "Create a preset" : {
 
     },
@@ -1470,6 +1508,9 @@
 
     },
     "Day off, no reminders today" : {
+
+    },
+    "Days" : {
 
     },
     "Default block" : {
@@ -1957,10 +1998,22 @@
     "More than one project of %@ uses Jira. Type the whole key." : {
 
     },
+    "Move" : {
+
+    },
     "Move earlier" : {
 
     },
     "Move later" : {
+
+    },
+    "Move the tasks of %@ to the Tasks app?" : {
+
+    },
+    "Move them to the %@…" : {
+
+    },
+    "Moving…" : {
 
     },
     "Name" : {
@@ -1985,6 +2038,9 @@
 
     },
     "New workspace" : {
+
+    },
+    "New: %@" : {
 
     },
     "Next day" : {
@@ -2521,6 +2577,9 @@
     "Previous week" : {
 
     },
+    "Private in Tasks" : {
+
+    },
     "Problem noted on %@" : {
 
     },
@@ -2528,6 +2587,9 @@
 
     },
     "Project" : {
+
+    },
+    "Project there" : {
 
     },
     "Projects" : {
@@ -2850,6 +2912,9 @@
     "Slate" : {
 
     },
+    "Some of their time could not be written. It waits in Time review, which says why." : {
+
+    },
     "Something went wrong. Try again." : {
 
     },
@@ -3015,6 +3080,12 @@
     "Stays out until you choose an issue." : {
 
     },
+    "Stop" : {
+
+    },
+    "Stopped." : {
+
+    },
     "Summary: %@" : {
 
     },
@@ -3115,6 +3186,12 @@
 
     },
     "The Tasks app did not answer. Try again." : {
+
+    },
+    "The Tasks app did not take this. A link that has a secret in it is one reason." : {
+
+    },
+    "The Tasks app has a project of that name already, and agents in other projects see its tasks. Nothing went there. Choose that project, or make it private there first." : {
 
     },
     "The Tasks app has no such task any more." : {
@@ -3322,6 +3399,9 @@
     "The tasks could not be read" : {
 
     },
+    "The tasks of %@ are in the Tasks app" : {
+
+    },
     "The time could not be accepted." : {
 
     },
@@ -3335,6 +3415,12 @@
 
     },
     "The tracker could not be reached. Nothing went out. Try again." : {
+
+    },
+    "The tracker did not take this time, so it was not written." : {
+
+    },
+    "The tracker did not take this. Change it, then try again." : {
 
     },
     "The tracker doesn't know this issue, so it was not sent." : {
@@ -3366,7 +3452,13 @@
     "The tracker has %@ now, changed there since it was sent. Yours replaces it." : {
 
     },
+    "The tracker has a project of that name already, and it is not private." : {
+
+    },
     "The tracker has other time here now, or none, changed there since it was sent. Nothing was written over it. Send puts yours in its place." : {
+
+    },
+    "The tracker has this time from elsewhere, such as a file, and the app leaves it as it is. Remove it there, then change the entry's issue in History." : {
 
     },
     "The tracker refused the sign-in. Check the account in Settings." : {
@@ -3378,16 +3470,25 @@
     "The window lists what agents worked on, plus your time." : {
 
     },
+    "Their time is there too. This project works with the Tasks app from now on." : {
+
+    },
     "These are not the tasks this app was connected to, so nothing is read or written. Connect again in Settings, Trackers." : {
 
     },
     "These are not the tasks this app was connected to, so nothing went out. Connect again in Settings, Trackers." : {
 
     },
+    "These days have time there already, so only what is missing goes:" : {
+
+    },
     "These entries let the agent run the commands without asking each time. Add them under permissions.allow in the profile's settings.json." : {
 
     },
     "These lines change. Nothing else in the file does." : {
+
+    },
+    "They go there open and done, with their notes and their hours. What your entries say, also a meeting's title, goes with the hours. Your time stays here as it is, and no task is deleted here. Nothing is written until you press Move." : {
 
     },
     "This account can't see the project chosen for it, or it is gone. Choose another one." : {
@@ -3481,6 +3582,9 @@
 
     },
     "Time for a break" : {
+
+    },
+    "Time is being written now. Try again in a moment." : {
 
     },
     "Time off" : {
@@ -3702,6 +3806,9 @@
     "What to keep" : {
 
     },
+    "What was moved stays moved. Move again goes on from there, and nothing is there twice." : {
+
+    },
     "When a block ends" : {
 
     },
@@ -3820,6 +3927,9 @@
 
     },
     "Your plan started it. Undo works for 5 minutes." : {
+
+    },
+    "Your time" : {
 
     },
     "Your time from %@ on goes there a few seconds after you worked, and so does each change of it." : {
@@ -4192,6 +4302,32 @@
           }
         }
       }
+    },
+    "“%@” has time on the same days in “%@” there, as from a file. Choose that project, or it is there twice." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” has time on the same days in “%2$@” there, as from a file. Choose that project, or it is there twice."
+          }
+        }
+      }
+    },
+    "“%@” is in “%@” there already. It stays in that project, and its hours go there too, unless you move it in the Tasks app." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” is in “%2$@” there already. It stays in that project, and its hours go there too, unless you move it in the Tasks app."
+          }
+        }
+      }
+    },
+    "“%@” waits, since a block on it runs. Move again once the block ended." : {
+
+    },
+    "“%@” waits, since a block on it runs. Own tasks stay on for this project until it moved too: end the block, then move again." : {
+
     }
   },
   "version" : "1.0"

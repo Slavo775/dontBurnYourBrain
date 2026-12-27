@@ -52,10 +52,7 @@ public struct TasksAppTracker: IssueTracking {
     /// The app's projects, by name.
     public func scopes() async throws -> [TrackerScope] {
         let found: ProjectList = try await connected().call(.projects)
-        return found.projects.compactMap(\.value)
-            // The app keeps at most 60 letters, of any alphabet.
-            .filter { !$0.slug.isEmpty && $0.slug.utf8.count <= 240 && !$0.slug.holdsSpaceOrControl }
-            .map { TrackerScope(id: $0.slug, name: $0.name) }
+        return found.projects.compactMap(\.value?.scope)
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
@@ -93,6 +90,15 @@ public struct TasksAppTracker: IssueTracking {
     /// typed since.
     public func createIssue(_ draft: IssueDraft) async throws -> Issue {
         let isLink = TasksApp.isLink(draft.reference)
+        do {
+            return try await createIssue(draft, isLink: isLink)
+        } catch IssueTrackerError.refused where isLink {
+            // It takes no link with a key in it. From a text it leaves the key out.
+            return try await createIssue(draft, isLink: false)
+        }
+    }
+
+    private func createIssue(_ draft: IssueDraft, isLink: Bool) async throws -> Issue {
         let client = try await connected()
         var made: TaskAnswer = try await client.call(.create, CreateArguments(
             title: draft.title, project: project, links: isLink ? [draft.reference] : nil,
@@ -177,9 +183,22 @@ private struct ProjectList: Decodable {
 }
 
 /// One of the app's projects.
-private struct ProjectRecord: Decodable {
+struct ProjectRecord: Decodable {
     let slug: String
     let name: String
+    /// Whether its tasks stay hidden from agents that work elsewhere.
+    let isPrivate: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case slug, name
+        case isPrivate = "private"
+    }
+
+    /// The project as a scope, or `nil` when its short name is none.
+    var scope: TrackerScope? {
+        // The app keeps at most 60 letters, of any alphabet.
+        slug.isEmpty || slug.utf8.count > 240 || slug.holdsSpaceOrControl ? nil : TrackerScope(id: slug, name: name)
+    }
 }
 
 private struct TaskList: Decodable {

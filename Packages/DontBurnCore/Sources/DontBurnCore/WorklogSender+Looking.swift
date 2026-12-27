@@ -22,26 +22,28 @@ extension WorklogSender {
         guard let key = row.issue?.key else { return nil }
         var push = part.sent.push
         if let lost = push, lost.isOutcomeUnknown, let account = part.sent.account {
-            guard let isThere = await find(lost, of: row, in: account) else { return nil }
-            push = isThere ? lost : nil
+            guard let isThere = await find(lost, in: account, while: row.models) else { return nil }
+            push = isThere ? lost : forget(lost)
         }
         if let sent = push, sent.worklogID != nil, let account = part.sent.account {
             switch await look(at: sent, in: account, for: part, of: row, byItself: byItself) {
             case let .held(step): return step
-            case .gone: push = nil
+            case .gone: push = forget(sent)
             }
         }
         return await add(part, of: row, key: key, over: push, byItself: byItself)
     }
 
-    /// Looks for the worklog of `lost`, an add of `row` whose answer was
-    /// lost, and takes it as sent when `account`'s tracker holds it, else
-    /// forgets it. Returns whether it is there, or `nil` when that is not
-    /// known, which `lost` then keeps.
-    private func find(_ lost: WorklogPush, of row: TimeReview.Row, in account: TrackerAccount) async -> Bool? {
+    /// Looks for the worklog of `lost`, an add whose answer was lost, and
+    /// takes it as sent when `account`'s tracker holds it. Returns whether it
+    /// is there, or `nil` when that is not known, which `lost` then keeps, or
+    /// when one of `models` is gone meanwhile.
+    func find(
+        _ lost: WorklogPush, in account: TrackerAccount, while models: [any PersistentModel] = [],
+    ) async -> Bool? {
         let (draft, key) = (lost.draft(in: timeZone), lost.issueKey)
         let accountID = account.id
-        switch await answer(while: row.models + [lost, account], to: {
+        switch await answer(while: models + [lost, account], to: {
             // One that another row holds is not the lost one.
             let held = try held(on: key, in: account, at: draft.start)
             let found = try await tracker(for: account).worklog(matching: draft, on: key, besides: held)
@@ -50,9 +52,7 @@ extension WorklogSender {
         case let .success(found?):
             lost.adopt(found)
             return true
-        case .success(nil):
-            context.delete(lost)
-            return false
+        case .success(nil): return false
         case let .failure(error):
             lost.fail(WorklogFailure(error))
             return nil
@@ -81,7 +81,7 @@ extension WorklogSender {
                 if let found {
                     sent.settle(as: found, for: part, of: row, byItself: byItself)
                 } else {
-                    context.delete(sent)
+                    forget(sent)
                 }
                 return .held(nil)
             }
@@ -90,10 +90,7 @@ extension WorklogSender {
                 sent.fail(.changedThere)
                 return .held(nil)
             }
-            guard let found else {
-                context.delete(sent)
-                return .gone
-            }
+            guard let found else { return .gone }
             if isOwn {
                 sent.holds(found)
             }
@@ -128,10 +125,14 @@ extension WorklogSender {
         else { return nil }
         let models = row.models + [account] + (push.map { [$0] } ?? [])
         let failure: WorklogFailure
-        switch await answer(while: models, to: { try await tracker(for: account).issue(for: key) }) {
-        case .success(.some):
+        switch await answer(while: models, to: { () -> Date? in
+            let tracker = try tracker(for: account)
+            return try await tracker.issue(for: key) == nil ? nil : freeStart(of: part, on: key, in: tracker)
+        }) {
+        case let .success(start?):
             return WorklogStep(
-                .add, for: part, of: row, in: account, over: push, timeZone: timeZone, byItself: byItself,
+                .add, for: part, of: row, in: account, over: push, start: start, timeZone: timeZone,
+                byItself: byItself,
             )
         case .success(nil): failure = .unknownIssue
         // A lookup that failed says nothing about the key.
@@ -144,5 +145,24 @@ extension WorklogSender {
         failed.trackerAccountID = account.id
         failed.fail(failure)
         return nil
+    }
+
+    /// When `part` starts in `tracker`: as here, unless time that is there
+    /// from elsewhere has the same start and length. That time is no part of
+    /// what goes, and a tracker that keeps a stretch once would only give it
+    /// back, so `part` then starts at the first minute after it that is free.
+    private func freeStart(
+        of part: TimeReview.Part, on key: String, in tracker: any IssueTracking,
+    ) async throws -> Date {
+        guard part.sent.elsewhere > 0 else { return part.start }
+        var start = part.start
+        for _ in 0 ..< 5 {
+            let draft = WorklogDraft(
+                seconds: part.seconds, start: start, timeZone: timeZone, comment: part.comment, isAgents: part.isAgents,
+            )
+            guard try await tracker.worklog(matching: draft, on: key, besides: []) != nil else { return start }
+            start += 60
+        }
+        return start
     }
 }

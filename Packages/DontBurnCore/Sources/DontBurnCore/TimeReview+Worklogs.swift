@@ -139,4 +139,7 @@ public enum TimeReviewError: Error, Equatable, Sendable {
     /// The row's time is in its tracker, or may be, as a worklog the tracker
     /// cannot move to another issue. Removing the worklog comes first.
     case inTracker
+    /// The tracker holds time of the row that this app did not send, as from
+    /// a file. The app leaves that as it is, so it can't follow the row.
+    case thereFromElsewhere
 }

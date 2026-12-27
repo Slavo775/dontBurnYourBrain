@@ -23,9 +23,16 @@ extension TimeReview {
             account = mayHoldWorklog ? accounts.first { $0.id == push?.trackerAccountID } : nil
         }
 
-        /// The seconds that were sent.
+        /// The seconds the tracker holds in worklogs this app did not send,
+        /// see ``SchemaV19/WorklogPush/elsewhereSeconds``.
+        var elsewhere: Int {
+            push?.elsewhereSeconds ?? 0
+        }
+
+        /// The seconds the tracker holds, as far as the app knows: what was
+        /// sent, and what is there from elsewhere.
         var seconds: Int {
-            push?.sentSeconds ?? 0
+            (mayHoldWorklog ? push?.sentSeconds ?? 0 : 0) + elsewhere
         }
 
         /// Whether the tracker holds it, or may, see ``WorklogPush/mayHoldWorklog``.
@@ -39,14 +46,19 @@ extension TimeReview {
     struct Part {
         /// Whether it is the agents' part.
         let isAgents: Bool
-        /// The seconds that go to the tracker.
-        let seconds: Int
+        /// The seconds of it here.
+        let whole: Int
         /// The comment that goes with them, as the tracker keeps it.
         let comment: String
         /// When it started.
         let start: Date
         /// What was sent of it.
         let sent: Sent
+
+        /// The seconds that go to the tracker: what is not there from elsewhere.
+        var seconds: Int {
+            max(0, whole - sent.elsewhere)
+        }
 
         /// Whether its hours or comment differ from what `push` holds, or
         /// may, as after a change whose answer was lost.
@@ -69,11 +81,11 @@ extension TimeReview.Row {
     /// rest is his. A number he typed changes his part, and theirs stays. A
     /// smaller number than theirs leaves him nothing, and theirs is the
     /// number. His comment goes with his part, or with theirs when it is the
-    /// only one.
+    /// only one. Of each part goes what is not there from elsewhere.
     var parts: [TimeReview.Part] {
         let (total, comment) = (Int(toTracker), account?.kind.worklogComment(comment) ?? comment)
         guard account?.kind.capabilities.contains(.keepAgentTime) == true else {
-            return [TimeReview.Part(isAgents: false, seconds: total, comment: comment, start: start, sent: sent)]
+            return [TimeReview.Part(isAgents: false, whole: total, comment: comment, start: start, sent: sent)]
         }
         // With no time left at all, each part goes with what was sent of it, unless the row goes by itself.
         let accepted = isGone && !goesByItself ? sentAgents.seconds : Int(proposed ?? 0)
@@ -81,11 +93,11 @@ extension TimeReview.Row {
         let isAgentsAlone = total - agents < 60
         return [
             TimeReview.Part(
-                isAgents: false, seconds: total - agents, comment: isAgentsAlone ? "" : comment, start: start,
+                isAgents: false, whole: total - agents, comment: isAgentsAlone ? "" : comment, start: start,
                 sent: sent,
             ),
             TimeReview.Part(
-                isAgents: true, seconds: agents, comment: isAgentsAlone ? comment : "", start: agentStart,
+                isAgents: true, whole: agents, comment: isAgentsAlone ? comment : "", start: agentStart,
                 sent: sentAgents,
             ),
         ].filter { $0.seconds >= 60 || $0.sent.push != nil }
@@ -160,7 +172,8 @@ public extension TimeReview.Row {
         if toTracker < 60 {
             return .nothingToSend
         }
-        return failure.map(WorklogState.failed) ?? .toSend
+        // All of it may be there from elsewhere.
+        return pendingAction == nil ? .sent : failure.map(WorklogState.failed) ?? .toSend
     }
 
     /// Why the last try of something that is still to do failed, or `nil`.
