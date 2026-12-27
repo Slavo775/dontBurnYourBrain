@@ -130,7 +130,9 @@ targets:
     sources:
       - Tools/dontburn-hook
     dependencies:
+      # Only the hook's own module: Claude Code starts the tool at every event.
       - package: DontBurnCore
+        product: DontBurnHook
     settings:
       base:
         PRODUCT_NAME: dontburn-hook

@@ -106,6 +106,23 @@ DerivedData/Build/Products/Debug/dontburn-hook $hook
 EOF
 }
 
+# The hook tool inside the app must start, say this build's version, and link
+# nothing of DontBurnCore: Claude Code starts it at every event of every session,
+# so it takes the hook's own module alone. Prints its size.
+hook() {
+    local app=DerivedData/Build/Products/Debug/DontBurn.app tool version said
+    tool=$app/Contents/Helpers/dontburn-hook
+    version=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist") || return 1
+    said=$("$tool" --version) || { echo "$tool --version failed."; return 1; }
+    [[ "$said" == "dontburn-hook $version ("* ]] || { echo "$tool says '$said', not version $version."; return 1; }
+    # A Swift symbol names its module after the name's length.
+    if [ "$(nm "$tool" | grep -c 12DontBurnCore)" != 0 ]; then
+        echo "$tool links DontBurnCore. It may link only DontBurnHook, see project.yml."
+        return 1
+    fi
+    echo "$said, $(($(stat -f %z "$tool") / 1024)) KB"
+}
+
 # Runs Xcode's own catalog sync, as a build in the Xcode app does, on a copy fed
 # the strings this build extracted, and fails when the copy differs from the
 # tracked catalog. The build system deletes the .stringsdata of a source that is
@@ -224,6 +241,7 @@ run generate generate
 run build build
 run variant variant
 run signature signature
+run hook hook
 run catalog catalog
 run tests tests
 run "app tests" apptests

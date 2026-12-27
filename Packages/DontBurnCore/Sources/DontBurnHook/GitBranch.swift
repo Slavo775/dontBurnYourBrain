@@ -12,11 +12,11 @@ public enum GitBranch {
     /// The longest name taken, in bytes of UTF-8.
     public static let maximumLength = 255
     /// How many folders are searched for `.git`, the session's own first.
-    static let maximumLevels = 32
+    package static let maximumLevels = 32
     /// The most bytes read from `HEAD` or from a `.git` file. A larger file names no branch.
-    static let maximumReadSize = 2048
+    package static let maximumReadSize = 2048
     /// The names of a repository's main line, which say nothing about the work.
-    static let mainLines: Set = ["main", "master", "develop", "trunk"]
+    package static let mainLines: Set = ["main", "master", "develop", "trunk"]
 
     /// The branch checked out in the repository that holds `folder`, an
     /// absolute file URL, or `nil` for none.

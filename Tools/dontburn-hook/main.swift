@@ -1,5 +1,5 @@
 import Darwin
-import DontBurnCore
+import DontBurnHook
 import Foundation
 
 // Claude Code runs this tool as a hook, with one event on standard input. It

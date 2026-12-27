@@ -71,7 +71,7 @@ public struct IssueReport: Codable, Equatable, Sendable {
 
     /// `text` as an address a report takes, or `nil` when the report would
     /// refuse it: see ``IssueReportError/address``.
-    static func address(from text: String) -> URL? {
+    package static func address(from text: String) -> URL? {
         // A refused address is no address, which is all the caller needs to know.
         try? checkedAddress(text)
     }
@@ -79,7 +79,7 @@ public struct IssueReport: Codable, Equatable, Sendable {
     /// Whether `address` may be opened in the browser: `https`, with a host
     /// and without a user name or a password, which could make it read as
     /// another host's.
-    static func isBrowserAddress(_ address: URL) -> Bool {
+    package static func isBrowserAddress(_ address: URL) -> Bool {
         address.scheme?.lowercased() == "https" && address.host()?.isEmpty == false
             && address.user() == nil && address.password() == nil
     }
