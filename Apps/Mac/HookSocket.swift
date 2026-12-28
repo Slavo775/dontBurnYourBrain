@@ -70,12 +70,15 @@ final class HookSocket: HookMessageReceiving {
     var onRequest: ((Data) -> Data)?
 
     private let path: String
+    /// The time a message comes at.
+    private let now: @Sendable () -> Date
     private var source: (any DispatchSourceRead)?
     /// The open socket, which the source closes once it is cancelled.
     private var socket: Int32 = -1
 
-    /// The socket at `url`, which ``start(receiving:)`` opens.
-    init(url: URL) {
+    /// The socket at `url`, which ``start(receiving:)`` opens, whose messages come at the time `now` gives.
+    init(url: URL, now: @escaping @Sendable () -> Date = { .now }) {
+        self.now = now
         path = url.path(percentEncoded: false)
     }
 
@@ -111,7 +114,7 @@ final class HookSocket: HookMessageReceiving {
             unlink(path)
             throw error
         }
-        let source = Self.readSource(of: socket, receive: receive) { [weak self] message, sender in
+        let source = Self.readSource(of: socket, at: now, receive: receive) { [weak self] message, sender in
             self?.answer(message, to: sender)
         }
         source.resume()
@@ -171,6 +174,7 @@ final class HookSocket: HookMessageReceiving {
     /// run on that queue.
     private nonisolated static func readSource(
         of socket: Int32,
+        at now: @escaping @Sendable () -> Date,
         receive: @escaping @MainActor (HookEvent, Date) -> Void,
         request: @escaping @MainActor (Data, UnixSocketAddress) -> Void,
     ) -> any DispatchSourceRead {
@@ -190,7 +194,7 @@ final class HookSocket: HookMessageReceiving {
                 }
                 // Until the socket is empty, which a non-blocking recvfrom reports as EAGAIN.
                 guard count >= 0 else { return }
-                let arrival = Date.now
+                let arrival = now()
                 let (passes, dropped) = limit.withLock { ($0.take(at: arrival), $0.dropped) }
                 guard passes else {
                     // The first one waits a second for the rest, so a flood writes one line a second.

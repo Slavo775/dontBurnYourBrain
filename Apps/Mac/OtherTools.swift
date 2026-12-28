@@ -137,18 +137,20 @@ struct OpenSessionButtons: View {
 }
 
 /// The right-click menu of a session's row, with ``OpenSessionButtons``. While
-/// none of the tools has something to show for it, there is no menu.
+/// none of the tools has something to show for it, the menu is empty, and
+/// macOS shows none. It is always attached, so the row stays the same view
+/// when a tool comes or goes.
 struct OpenSessionMenu: ViewModifier {
     let row: SessionList.Row
     let tools: OtherTools?
 
     func body(content: Content) -> some View {
-        if let tools, tools.here.contains(where: { $0.address(ofSession: row.id, in: row.folder) != nil }) {
-            content
-                .contentShape(.rect)
-                .contextMenu { OpenSessionButtons(row: row, tools: tools) }
-        } else {
-            content
-        }
+        content
+            .contentShape(.rect)
+            .contextMenu {
+                if let tools {
+                    OpenSessionButtons(row: row, tools: tools)
+                }
+            }
     }
 }
