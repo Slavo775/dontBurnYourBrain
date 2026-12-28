@@ -46,12 +46,33 @@ public struct KeychainSecrets: SecretStoring {
 
     /// Whether this app may use the data protection keychain for `service`.
     ///
-    /// Asks for an item that never exists, so nothing is read and nothing
-    /// prompts. Only the answer that the signature lacks the keychain group
-    /// says no. Any other, also a failure, comes from a keychain the app may use.
+    /// Reads the app's own signature, so nothing is asked of a keychain and
+    /// nothing prompts. A keychain's answer would not do: macOS 27 tells a
+    /// program without a keychain group that an item is not there, as it does
+    /// one that has the group, and refuses only when something is saved.
     public static func canProtect(service: String) -> Bool {
-        let query = KeychainSecrets(service: service, isProtected: true).query(for: "none")
-        return SecItemCopyMatching(query as CFDictionary, nil) != errSecMissingEntitlement
+        #if os(macOS)
+        let groups = SecTaskCreateFromSelf(nil).flatMap {
+            SecTaskCopyValueForEntitlement($0, "keychain-access-groups" as CFString, nil)
+        }
+        return canProtect(service: service, groups: groups as? [String] ?? [])
+        #else
+        // The only keychain there is.
+        return true
+        #endif
+    }
+
+    /// Whether an app whose signature names the keychain `groups` may use the
+    /// data protection keychain for `service`: one of them is the app's own,
+    /// a team's prefix and the bundle identifier that `service` begins with.
+    /// Anything else is a no, because a wrong yes makes every save fail, and
+    /// a wrong no only leaves the sign-ins in the login keychain.
+    static func canProtect(service: String, groups: [String]) -> Bool {
+        groups.contains { group in
+            let parts = group.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return false }
+            return service.hasPrefix("\(parts[1]).")
+        }
     }
 
     /// The secret kept under `reference`, or `nil` when there is none.
