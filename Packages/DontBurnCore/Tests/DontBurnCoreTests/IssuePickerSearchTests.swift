@@ -150,6 +150,92 @@ func `a key or an address is looked up, and the typed key's line takes what was 
     #expect(picker.rows.first == .use(acmeIssue(450, "")))
 }
 
+@MainActor
+@Test(arguments: ["ACM-500", "https://acme.example/browse/ACM-500"])
+func `a ticket or its address lists the task of the Tasks app made for it, whose title and key name neither`(
+    text: String,
+) async {
+    let tracker = CountingTracker(OneAnswerTracker(answer: retries))
+    let picker = IssuePicker(
+        title: "Data platform", current: nil, earlier: [],
+        tracker: IssuePicker.Tracker(name: "Tasks app", kind: .tasksApp, adapter: .success(tracker)),
+        clock: SkippingClock(),
+    )
+
+    await picker.loadAssigned()
+    picker.text = text
+    await picker.search()
+
+    #expect(tracker.calls == ["myIssues", "search \(text)"])
+    #expect(picker.rows == [.heading(.found), .issue(retries)])
+}
+
+@MainActor
+@Test func `a card's address lists the card, though neither its number nor its title is in it`() async {
+    let card = DontBurnCore.Issue(trackerKind: .trello, key: "#31", title: "Book the venue")
+    let address = "https://trello.com/c/aB3dE5fG"
+    let tracker = CountingTracker(OneAnswerTracker(answer: card))
+    let picker = IssuePicker(
+        title: "Side project", current: nil, earlier: [],
+        tracker: IssuePicker.Tracker(name: "Personal Trello", kind: .trello, adapter: .success(tracker)),
+        clock: SkippingClock(),
+    )
+
+    await picker.loadAssigned()
+    picker.text = address
+    await picker.search()
+
+    #expect(tracker.calls == ["myIssues", "issue \(address)"])
+    #expect(picker.rows == [.heading(.found), .issue(card)])
+}
+
+@MainActor
+@Test func `what is found and also earlier, assigned or current shows once, never again under found`() async {
+    #expect(await foundLines(earlier: [retries]) == ["#earlier", "T-2"])
+    #expect(await foundLines(mine: [retries]) == ["#assigned", "T-2"])
+    #expect(await foundLines(earlier: [retries], mine: [retries]) == ["#earlier", "T-2"])
+    #expect(await foundLines(current: retries) == ["no match"])
+}
+
+/// The picker's lines once the Tasks app found the task for "retries".
+@MainActor
+private func foundLines(
+    current: DontBurnCore.Issue? = nil, earlier: [DontBurnCore.Issue] = [], mine: [DontBurnCore.Issue] = [],
+) async -> [String] {
+    let tracker = OneAnswerTracker(answer: retries, mine: mine)
+    let picker = IssuePicker(
+        title: "Data platform", current: current, earlier: earlier,
+        tracker: IssuePicker.Tracker(name: "Tasks app", kind: .tasksApp, adapter: .success(tracker)),
+        clock: SkippingClock(),
+    )
+    await picker.loadAssigned()
+    picker.text = "retries"
+    await picker.search()
+    return picker.lines
+}
+
+/// A task of the Tasks app made for the ticket ACM-500, which its key and title do not say.
+private let retries = DontBurnCore.Issue(trackerKind: .tasksApp, key: "T-2", title: "Checkout retries")
+
+/// A tracker that finds `answer` for whatever it is asked.
+private struct OneAnswerTracker: EmptyTracker {
+    let capabilities: Set<TrackerCapability> = [.listMyIssues, .search, .lookUp]
+    var answer: DontBurnCore.Issue
+    var mine: [DontBurnCore.Issue] = []
+
+    func myIssues() async throws -> [DontBurnCore.Issue] {
+        mine
+    }
+
+    func search(_: String) async throws -> [DontBurnCore.Issue] {
+        [answer]
+    }
+
+    func issue(for _: String) async throws -> DontBurnCore.Issue? {
+        answer
+    }
+}
+
 /// Holds the picker a tracker's search changes while it is asked.
 @MainActor
 private final class SearchProbe {

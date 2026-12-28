@@ -23,6 +23,15 @@ private let scopes = [TrackerScope(id: "acme-web", name: "Acme web")]
     #expect(secrets.log.isEmpty)
 }
 
+@Test func `a project there is shown by its name, and by its short name while the name is unknown or blank`() {
+    let scopes = scopes + [TrackerScope(id: "side-project", name: " \n")]
+
+    #expect(scopes.shownName(of: "acme-web") == "Acme web")
+    #expect(scopes.shownName(of: "data-platform") == "data-platform")
+    #expect(scopes.shownName(of: "side-project") == "side-project")
+    #expect([TrackerScope]().shownName(of: "acme-web") == "acme-web")
+}
+
 @Test(arguments: ["", "https://acme.example", "tasks-app://", "tasks-app://a b", "3d7a90c2e15b4f68"])
 func `an address that names no folder of tasks connects nothing`(address: String) throws {
     let container = try ModelStore.inMemory()

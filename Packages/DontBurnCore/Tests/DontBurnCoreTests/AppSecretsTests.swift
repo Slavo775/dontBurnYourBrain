@@ -136,6 +136,30 @@ func `a removal one store refuses still reaches the other, and says that it fail
     #expect(current.log == ["remove acme-jira"])
 }
 
+// The signature decides, never a keychain's answer: on macOS 27 a keychain
+// tells an app without a group that an item is not there, and refuses only a save.
+
+private let devApp = "io.github.slavo775.dontburn.dev"
+
+@Test func `an app signed with a keychain group of its own may use the protected keychain`() {
+    #expect(KeychainSecrets.canProtect(service: "\(devApp).trackers", groups: ["TEAM123456.\(devApp)"]))
+    #expect(KeychainSecrets.canProtect(
+        service: "\(devApp).trackers", groups: ["TEAM123456.example.other", "TEAM123456.\(devApp)"],
+    ))
+}
+
+@Test(arguments: [
+    [], ["TEAM123456.example.other"], ["TEAM123456.io.github.slavo775.dontburn.de"], [devApp], ["TEAM123456"],
+    [".\(devApp)"], ["TEAM123456."], [""], ["."],
+])
+func `without a keychain group of its own an app may not`(groups: [String]) {
+    #expect(!KeychainSecrets.canProtect(service: "\(devApp).trackers", groups: groups))
+}
+
+@Test func `a program whose signature names no group, as this test, may not`() {
+    #expect(!KeychainSecrets.canProtect(service: "\(devApp).trackers"))
+}
+
 /// A store that says it kept a secret and gives none back.
 private struct ForgetfulSecrets: SecretStoring {
     func secret(for _: String) -> String? {
