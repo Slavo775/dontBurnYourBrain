@@ -119,7 +119,8 @@ struct TimeCopySwitch: View {
 
 /// Says from which day on a project has time that waited to be copied to
 /// the Tasks app when that became the project's own tracker, so it never got
-/// there, or nothing when there is none. See
+/// there, or nothing when there is none. It holds its own space above, so it
+/// leaves no gap while it is empty. See
 /// ``DontBurnCore/TimeCopyRoster/firstDayLeftOut(of:in:now:calendar:)``.
 struct TimeLeftOutNote: View {
     let project: Project
@@ -137,7 +138,8 @@ struct TimeLeftOutNote: View {
     }
 
     var body: some View {
-        Group {
+        // Not a group: with nothing in it, SwiftUI would never run the task.
+        VStack(alignment: .leading, spacing: 0) {
             if let day {
                 Text("""
                 Time from \(day.formatted(.dateTime.day().month(.wide))) on never got to the Tasks app, and time \
@@ -146,6 +148,7 @@ struct TimeLeftOutNote: View {
                 .font(.callout)
                 .foregroundStyle(Color.warn)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6)
             }
         }
         .task(id: Look(

@@ -84,7 +84,7 @@ struct ProjectForm: View {
             }
             GridRow {
                 label("Tracker")
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
                     ProjectTrackerPicker(
                         project: project, accounts: accounts, connections: connections,
                         isMovingTasks: $isMovingTasks,
