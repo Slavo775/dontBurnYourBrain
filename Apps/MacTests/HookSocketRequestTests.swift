@@ -1,6 +1,7 @@
 import Darwin
 import DontBurnCore
 import Foundation
+import Synchronization
 import Testing
 
 /// Card #139: the hook socket answers a request from the hook tool's `run`
@@ -16,6 +17,8 @@ struct HookSocketRequestTests {
     private let dev: HookSocket
     private let releaseAddress: UnixSocketAddress
     private let devAddress: UnixSocketAddress
+    /// The time messages come at, for both sockets.
+    private let clock = CountedClock()
     /// What reached either socket, in the order it was handed on.
     private let arrivals = AsyncStream<String>.makeStream()
 
@@ -27,8 +30,8 @@ struct HookSocketRequestTests {
         let devURL = HookChannel.url(bundleIdentifier: "com.example.dontburn.dev", applicationSupport: support)
         releaseAddress = try UnixSocketAddress(path: releaseURL.path(percentEncoded: false))
         devAddress = try UnixSocketAddress(path: devURL.path(percentEncoded: false))
-        release = HookSocket(url: releaseURL)
-        dev = HookSocket(url: devURL)
+        release = HookSocket(url: releaseURL, now: clock.now)
+        dev = HookSocket(url: devURL, now: clock.now)
         for (name, socket) in [("release", release), ("dev", dev)] {
             let arrivals = arrivals.continuation
             socket.onRequest = { message in
@@ -122,31 +125,61 @@ struct HookSocketRequestTests {
         #expect(await next.next() == "dev event Stop acme")
     }
 
-    @Test func `a flood brings no more events than a second takes, and a later one still comes`() async throws {
+    @Test func `a flood brings no more events than a second takes, and a later one still comes`() async {
         defer { close() }
         let unbound = socket(AF_UNIX, SOCK_DGRAM, 0)
         defer { Darwin.close(unbound) }
         let flood = stopEvent(of: "flood")
-        let sentAt = ContinuousClock.now
+        let count = 2 * HookSocket.mostPerSecond
+        clock.moveOn(after: count)
 
-        for _ in 0 ..< 5 * HookSocket.mostPerSecond {
-            // One the socket has no room for is lost, as the hook tool's would be.
-            _ = flood.withUnsafeBytes { bytes in
+        var sent = 0
+        while sent < count {
+            // One the socket has no room for goes again once it read some.
+            let size = flood.withUnsafeBytes { bytes in
                 devAddress.withSocketAddress { sendto(unbound, bytes.baseAddress, bytes.count, MSG_DONTWAIT, $0, $1) }
             }
+            if size == flood.count {
+                sent += 1
+            } else {
+                await Task.yield()
+            }
         }
-        // Past the second the last of them came in, however long the sending took.
-        try await Task.sleep(for: .milliseconds(1100))
+        while !clock.hasMovedOn {
+            await Task.yield()
+        }
         send(stopEvent(of: "later"), from: unbound, to: devAddress)
         var next = arrivals.stream.makeAsyncIterator()
         var flooded = 0
         while let arrival = await next.next(), arrival != "dev event Stop later" {
             flooded += 1
         }
+        #expect(flooded == HookSocket.mostPerSecond)
+    }
+}
 
-        // The seconds that began while they were sent and read, each with its own limit.
-        let seconds = Int((ContinuousClock.now - sentAt).components.seconds) + 1
-        #expect(flooded > 0)
-        #expect(flooded <= seconds * HookSocket.mostPerSecond)
+/// A clock that stands still, and is a second later once it was read so many
+/// times. A socket reads it once for each message.
+private final class CountedClock: Sendable {
+    private let readsLeft = Mutex(Int.max)
+
+    /// Moves on by a second after `count` more reads.
+    func moveOn(after count: Int) {
+        readsLeft.withLock { $0 = count }
+    }
+
+    /// Whether the next message comes a second later.
+    var hasMovedOn: Bool {
+        readsLeft.withLock { $0 == 0 }
+    }
+
+    var now: @Sendable () -> Date {
+        { [self] in
+            readsLeft.withLock { left in
+                guard left > 0 else { return Date(timeIntervalSince1970: 1) }
+                left -= 1
+                return Date(timeIntervalSince1970: 0)
+            }
+        }
     }
 }
