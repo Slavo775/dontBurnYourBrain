@@ -39,7 +39,9 @@ struct TimeCopyDay {
 
     /// The time in `log` for each of `places`, but those whose day he
     /// switched it on is later, whose project's time is not tracked, or
-    /// whose project or account is gone.
+    /// whose project or account is gone. An account that was connected again
+    /// has its places from before only once it is the project's own tracker,
+    /// so time is taken back there and none is added.
     static func read(_ log: DayLog, to places: [TimeCopyPlace], in context: ModelContext) throws -> [Self] {
         let day = log.day
         let projects = try context.fetch(FetchDescriptor<Project>())
@@ -50,7 +52,10 @@ struct TimeCopyDay {
             // Gone while a tracker answered.
             guard place.modelContext != nil, day >= place.since,
                   let project = projects.first(where: { $0.id == place.projectID }), project.isTimeTracked,
-                  let account = accounts.first(where: { $0.id == place.trackerAccountID })
+                  let account = accounts.first(where: { account in
+                      place.trackerAccountID == account.id
+                          || project.trackerAccount?.id == account.id && TimeCopyRoster.tookCopies(place, in: account)
+                  })
             else { return nil }
             var parts = try Parts(of: project, in: context, besides: account.id)
             parts.add(log)
