@@ -20,15 +20,15 @@ public enum IssueLoad: Sendable {
 /// issues, then the tracker's issues assigned to the user. With text typed,
 /// it first offers to use the key the text names, then the earlier and the
 /// assigned issues whose key or title holds the text, then what the tracker
-/// finds for it. An own task's key is its identifier, which nobody types, so
-/// in every picker an own task matches by its title alone. An issue shows
-/// once, in its first part, and the current one never shows as an issue. A
-/// part with nothing left is left out, unless it is the tracker's and is
-/// loading or failed. For a tracker whose issues nobody names by a typed
+/// finds for it, whole, as it matches more than the picker sees, such as the
+/// ticket a task of the Tasks app was made for or a Trello card's address.
+/// An own task's key is its identifier, which nobody types, so in every
+/// picker an own task matches by its title alone. An issue shows once, in its
+/// first part, and the current one never shows as an issue. A part with
+/// nothing left is left out, unless it is the tracker's and is loading or
+/// failed. For a tracker whose issues nobody names by a typed
 /// key, as own tasks, see ``TrackerKind/hasTypedKeys``, typed text is never
-/// offered as a key: it is searched for, a key or an address too, and what
-/// the tracker finds shows whole, as it matches more than the picker sees,
-/// such as a task's reference.
+/// offered as a key: it is searched for, a key or an address too.
 ///
 /// A slow or failing tracker never holds the list back: each tracker part
 /// keeps its own state, and the rest shows at once. Nothing reads the clock
@@ -211,7 +211,9 @@ public final class IssuePicker {
         var rows: [Row] = referenced.map(Row.issue)
         var shown = Set(referenced.map(\.key) + (current.map { [$0.key] } ?? []))
         func add(_ section: Section, _ issues: [Issue]) {
-            let isMatched = section == .found && !hasTypedKeys
+            // The tracker matched what it found, by more than shows here, such as a task's ticket or a card's
+            // address. An answer to an earlier text is never here: a change of the text drops it.
+            let isMatched = section == .found
             let left = issues.filter { issue in
                 (isMatched || Self.issue(issue, matches: typed)) && shown.insert(issue.key).inserted
             }
