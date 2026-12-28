@@ -279,7 +279,7 @@ struct MainWindowView: View {
                 OtherToolRows(tools: tools)
             }
         }
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .bottom, spacing: 0) {
             if let context = container?.mainContext {
                 LastWeekTotals(context: context, fixedTime: fixedTime)
             }

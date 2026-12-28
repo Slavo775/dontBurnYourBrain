@@ -49,8 +49,11 @@ struct LastWeekTotals: View {
             }
         }
         .padding(.horizontal, 20)
+        .padding(.top, 8)
         .padding(.bottom, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // In a low window the sidebar's rows scroll beneath it.
+        .background(Color.sunken)
         .onTimeSave(in: context) { changedAt = .now }
         // The week turns only at a midnight. Foundation posts this then, and on
         // wake when the day changed during sleep, when a timer would be late.
