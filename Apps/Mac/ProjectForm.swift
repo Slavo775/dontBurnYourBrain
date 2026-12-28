@@ -84,10 +84,15 @@ struct ProjectForm: View {
             }
             GridRow {
                 label("Tracker")
-                ProjectTrackerPicker(
-                    project: project, accounts: accounts, connections: connections,
-                    isMovingTasks: $isMovingTasks,
-                )
+                VStack(alignment: .leading, spacing: 6) {
+                    ProjectTrackerPicker(
+                        project: project, accounts: accounts, connections: connections,
+                        isMovingTasks: $isMovingTasks,
+                    )
+                    if let account = project.trackerAccount {
+                        TimeLeftOutNote(project: project, account: account)
+                    }
+                }
             }
             if project.trackerAccount != nil {
                 GridRow {

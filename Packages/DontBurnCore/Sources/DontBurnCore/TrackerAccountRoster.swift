@@ -127,8 +127,10 @@ public struct TrackerAccountRoster {
                 project.useTracker(account)
                 project.trackerScope = scopes.contains { $0.id == scope } ? scope : nil
             }
+            try TimeCopyRoster(context: context).leave(old)
             context.delete(old)
         }
+        try TimeCopyRoster(context: context).takeUp(for: account)
         try context.save()
         return account
     }
@@ -163,8 +165,9 @@ public struct TrackerAccountRoster {
     /// the account. Its projects lose it and their scope, and its issue links
     /// lose it.
     ///
-    /// When the item cannot be removed, the account and its projects stay as
-    /// they were, so it can be removed again.
+    /// When the item cannot be removed, the account and its projects stay, so
+    /// it can be removed again. Its sign-in may be gone by then: an app with a
+    /// team tries both keychains, see ``MovingSecrets/removeSecret(for:)``.
     public func remove(_ account: TrackerAccount) throws {
         if account.kind.hasSignIn {
             try secrets.removeSecret(for: account.keychainItemID)
@@ -173,6 +176,7 @@ public struct TrackerAccountRoster {
         for project in account.projects ?? [] {
             project.useTracker(nil)
         }
+        try TimeCopyRoster(context: context).leave(account)
         context.delete(account)
         try context.save()
     }

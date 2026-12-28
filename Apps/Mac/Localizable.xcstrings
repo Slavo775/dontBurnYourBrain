@@ -3642,6 +3642,9 @@
     "Time for a break" : {
 
     },
+    "Time from %@ on never got to the Tasks app, and time without a task no longer goes there. Give its entries a task there, and it can go." : {
+
+    },
     "Time is being written now. Try again in a moment." : {
 
     },

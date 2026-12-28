@@ -117,6 +117,54 @@ struct TimeCopySwitch: View {
     }
 }
 
+/// Says from which day on a project has time that waited to be copied to
+/// the Tasks app when that became the project's own tracker, so it never got
+/// there, or nothing when there is none. See
+/// ``DontBurnCore/TimeCopyRoster/firstDayLeftOut(of:in:now:calendar:)``.
+struct TimeLeftOutNote: View {
+    let project: Project
+    let account: TrackerAccount
+
+    @Environment(\.modelContext) private var context
+    @Query private var places: [TimeCopyPlace]
+    @State private var day: Date?
+
+    /// What it looks again after.
+    private struct Look: Equatable {
+        let projectID: UUID
+        let accountID: UUID
+        let waitsSince: Date?
+    }
+
+    var body: some View {
+        Group {
+            if let day {
+                Text("""
+                Time from \(day.formatted(.dateTime.day().month(.wide))) on never got to the Tasks app, and time \
+                without a task no longer goes there. Give its entries a task there, and it can go.
+                """)
+                .font(.callout)
+                .foregroundStyle(Color.warn)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .task(id: Look(
+            projectID: project.id, accountID: account.id,
+            waitsSince: TimeCopyRoster.place(of: project, in: account, among: places)?.waitsSince,
+        )) {
+            do {
+                day = try TimeCopyRoster(context: context).firstDayLeftOut(
+                    of: project, in: account, now: DontBurnApp.fixedTime ?? .now, calendar: .current,
+                )
+            } catch {
+                day = nil
+                Logger.app("workspaces")
+                    .error("Could not read what never got to the second tracker: \(error.localizedDescription)")
+            }
+        }
+    }
+}
+
 extension TrackerConnections {
     /// The choice of where in `account` the time of `project` also goes, kept in `context`.
     func choice(

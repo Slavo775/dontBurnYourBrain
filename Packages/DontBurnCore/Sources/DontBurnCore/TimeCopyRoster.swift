@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SwiftData
 
@@ -46,6 +47,41 @@ public struct TimeCopyRoster {
         !place.isPrivate && project.trackerAccount?.kind.isLikelyCompanys == true
     }
 
+    /// The first day with time of `project` that never got to `account`,
+    /// which is the project's own tracker by now: it waited to be copied when
+    /// that changed, and nothing more is copied. Its days go up to `now` in
+    /// `calendar`. `nil` for none, and once all of it is there or got an issue
+    /// of the account.
+    ///
+    /// ponytail: the store does not keep when the tracker changed, so time
+    /// without an issue since then counts too while the copies wait, and
+    /// nothing is told once a write got through. A date on the place, a schema
+    /// change, would tell the two apart.
+    public func firstDayLeftOut(
+        of project: Project, in account: TrackerAccount, now: Date, calendar: Calendar,
+    ) throws -> Date? {
+        let today = calendar.startOfDay(for: now)
+        guard project.trackerAccount?.id == account.id,
+              let place = try Self.place(of: project, in: account, among: places(of: project)),
+              // From today on nothing waits: the last write got through.
+              place.waitsSince < today
+        else { return nil }
+        let (projectID, first) = (project.id, place.waitsSince)
+        let entries = try context.fetch(FetchDescriptor<TimeEntry>(
+            predicate: #Predicate { $0.project?.id == projectID && $0.start >= first },
+        ))
+        let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(
+            predicate: #Predicate { $0.projectID == projectID && $0.day >= first },
+        ))
+        let days = Set((entries.map(\.start) + accepted.map(\.day)).map(calendar.startOfDay(for:)))
+        return try days.filter { $0 <= today }.sorted().first { day in
+            let log = try DayLog(day: day, in: context, now: now, calendar: calendar)
+            return try TimeCopyDay.read(log, to: [place], in: context).flatMap(\.items).contains { item in
+                item.seconds >= 60 && item.seconds > item.record?.mostSeconds ?? 0
+            }
+        }
+    }
+
     /// The days whose time is looked at for `places` with `days`, today
     /// first: each one since the first that waits until `now`, see
     /// ``SchemaV20/TimeCopyPlace/waitsSince``. None before all of them were switched on.
@@ -87,6 +123,34 @@ public struct TimeCopyRoster {
     public func stop(_ project: Project) throws {
         try places(of: project).forEach(context.delete)
         try context.save()
+    }
+
+    /// Keeps of which tasks the copies in `account` are, which goes now, so
+    /// ``takeUp(for:)`` finds them. The caller saves.
+    func leave(_ account: TrackerAccount) throws {
+        try name(copiesOf: account.id, as: Self.leftID(account))
+    }
+
+    /// Gives `account`, new now, the copies that were made in the same tasks
+    /// while another account stood for them, so what is there of a day is
+    /// brought up to date and not written a second time. The caller saves.
+    func takeUp(for account: TrackerAccount) throws {
+        try name(copiesOf: Self.leftID(account), as: account.id)
+    }
+
+    private func name(copiesOf accountID: UUID, as newID: UUID) throws {
+        for copy in try context.fetch(FetchDescriptor<TimeCopy>(
+            predicate: #Predicate { $0.trackerAccountID == accountID },
+        )) {
+            copy.trackerAccountID = newID
+        }
+    }
+
+    /// What stands for an account that is gone: always the same for the same address.
+    private static func leftID(_ account: TrackerAccount) -> UUID {
+        SHA256.hash(data: Data(account.baseAddress.utf8)).withUnsafeBytes {
+            UUID(uuid: $0.loadUnaligned(as: uuid_t.self))
+        }
     }
 
     private func places(of project: Project) throws -> [TimeCopyPlace] {

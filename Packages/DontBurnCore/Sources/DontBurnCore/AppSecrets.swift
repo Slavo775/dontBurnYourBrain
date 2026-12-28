@@ -63,7 +63,10 @@ public struct MovingSecrets: SecretStoring {
         try? older.removeSecret(for: reference)
     }
 
-    /// Removes the secret kept under `reference` from both stores, from each also when the other refuses.
+    /// Removes the secret kept under `reference` from both stores, from each
+    /// also when the other refuses. So it can be gone although this throws:
+    /// the older store had it alone, and the new one refused. He asked for
+    /// the removal, and another try ends it.
     public func removeSecret(for reference: String) throws {
         let removal = Result { try older.removeSecret(for: reference) }
         try current.removeSecret(for: reference)
