@@ -227,7 +227,7 @@ private struct PlanOfMove: View {
 
     /// The name of the project `scope` there.
     private func name(of scope: String) -> String {
-        move.scopes.first { $0.id == scope }?.name ?? scope
+        move.scopes.shownName(of: scope)
     }
 
     private var tasks: LocalizedStringKey {

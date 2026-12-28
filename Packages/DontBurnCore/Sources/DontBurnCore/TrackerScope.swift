@@ -32,6 +32,13 @@ extension TrackerScope {
     }
 }
 
+public extension [TrackerScope] {
+    /// The name of the scope `id` among these, or `id` while it is not here or has no name.
+    func shownName(of id: String) -> String {
+        first { $0.id == id && !$0.name.isBlank }?.name ?? id
+    }
+}
+
 extension String {
     /// Whether it is the title `other`, whatever its case and its accents.
     func isSameTitle(as other: String) -> Bool {

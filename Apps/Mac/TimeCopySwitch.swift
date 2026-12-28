@@ -21,6 +21,8 @@ struct TimeCopySwitch: View {
     private var failed: [TimeCopy]
     /// Whether the sheet that asks where to shows.
     @State private var isChoosing = false
+    /// The projects there, whose names it shows, or none before they are known.
+    @State private var scopes: [TrackerScope] = []
 
     private var place: TimeCopyPlace? {
         TimeCopyRoster.place(of: project, in: account, among: places)
@@ -48,7 +50,7 @@ struct TimeCopySwitch: View {
                 if let place {
                     Text("""
                     Its time from \(place.since.formatted(.dateTime.day().month(.wide))) on goes there too, \
-                    to \(place.scope).
+                    to \(scopes.shownName(of: place.scope)).
                     """)
                 } else {
                     Text("Also writes its time there, so its report has all your work.")
@@ -61,6 +63,11 @@ struct TimeCopySwitch: View {
             }
         }
         .font(.callout)
+        .task(id: place?.scope) {
+            guard place != nil else { return }
+            // Without an answer it goes on showing the short name. What keeps the time from going is said below.
+            scopes = await (try? connections.tracker(for: account, in: context).scopes()) ?? scopes
+        }
         .sheet(isPresented: $isChoosing) {
             TimeCopySheet(
                 choice: connections.choice(forTimeOf: project, into: account, in: context),
