@@ -32,7 +32,8 @@ struct TimeCopyDay {
     let place: TimeCopyPlace
     let account: TrackerAccount
     /// Whether time still goes there. Once the project's own tracker is that
-    /// one, time is only taken back, as when it got an issue of that tracker.
+    /// one, time is only taken back, all of it or the part that got an issue
+    /// of that tracker, whose time goes there as the issue's.
     let isOpen: Bool
     let items: [Item]
 
@@ -85,11 +86,19 @@ struct TimeCopyDay {
         if isGone || isOpen && record.scope != place.scope {
             return .remove
         }
-        guard isOpen else { return nil }
+        guard isOpen else { return item.seconds < record.mostSeconds ? .update : nil }
         if record.worklogID == nil {
             return .add
         }
         return item.differs(from: record) || record.failure != nil ? .update : nil
+    }
+}
+
+extension TimeCopy {
+    /// The most seconds the tracker may hold of it: what the app knows of,
+    /// or what an add or a change sent whose answer was lost.
+    var mostSeconds: Int {
+        mayHoldWorklog ? max(sentSeconds, triedSeconds ?? 0) : 0
     }
 }
 

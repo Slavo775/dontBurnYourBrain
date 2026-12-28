@@ -80,13 +80,19 @@ extension WorklogSender {
     /// Takes `copy` back from `account`'s tracker and forgets it, unless it
     /// was changed there by hand. Returns whether it is gone. If not, `copy` keeps why.
     func takeBack(_ copy: TimeCopy, from account: TrackerAccount) async throws -> Bool {
+        try await bring(copy, to: nil, in: account)
+    }
+
+    /// Brings what is there of `copy` to `item`, or removes it for `nil`, as
+    /// ``takeBack(_:from:)`` says. One that never got there is forgotten, not sent.
+    private func bring(_ copy: TimeCopy, to item: TimeCopyDay.Item?, in account: TrackerAccount) async throws -> Bool {
         // Whether it is there at all must be known first.
         guard try await settle(copy, in: account) else { return false }
         guard copy.worklogID != nil else {
             context.delete(copy)
             return true
         }
-        return try await change(copy, to: nil, in: account)
+        return try await change(copy, to: item, in: account)
     }
 
     /// Brings the copies of `day` in `places` up to date, and returns whether
@@ -152,7 +158,7 @@ extension WorklogSender {
         let isDone = switch action {
         case .remove: try await takeBack(copy, from: day.account)
         case .add: try await add(item, as: copy, to: day.account)
-        case .update: try await change(copy, to: item, in: day.account)
+        case .update: try await bring(copy, to: item, in: day.account)
         }
         return isDone || copy.modelContext == nil ? nil : copy.failure
     }
