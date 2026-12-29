@@ -76,6 +76,12 @@ public final class WorklogSender {
 
     /// Whether it saves what the trackers answered right now. Such a save is no change of his.
     @ObservationIgnored public private(set) var isSaving = false
+    /// The account of each project's own tracker, by the project's identifier,
+    /// whose copies there were all looked at since the app started, so only
+    /// those of days that change are left to look at, see ``ownCopyDays(_:calendar:at:)``.
+    @ObservationIgnored var lookedAtCopies: [UUID: UUID] = [:]
+    /// The days whose copies in the project's own tracker may still hold too much.
+    @ObservationIgnored var ownCopyDaysLeft: Set<Date> = []
     /// The store it sends from.
     public let context: ModelContext
     let timeZone: TimeZone

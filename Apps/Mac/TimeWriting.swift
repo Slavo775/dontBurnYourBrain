@@ -111,7 +111,7 @@ final class TimeWriting {
     private func noteSetting(_ days: Set<Date>) {
         if days.isEmpty, setting.since != nil {
             do {
-                try TimeCopyRoster(context: context).lookAgain()
+                try sender.lookAgain()
             } catch {
                 Self.log.error("Could not keep that time waited for the switch: \(error.localizedDescription)")
             }

@@ -24,14 +24,24 @@ public extension WorklogSender {
     func write(_ days: [Date], since: Date, calendar: Calendar, at now: () -> Date) async throws {
         try start(.writing)
         defer { work = nil }
+        let own = try await ownCopyDays(days, calendar: calendar, at: now)
+        // What left a copy is written with it, however old the day is.
         let failures = try await bring(
-            days.filter { $0 >= since }, since: since, calendar: calendar, at: now,
+            own.union(days).filter { $0 >= since }.sorted(by: >), since: since, calendar: calendar, at: now,
         ) { $0.goesByItself }
         // The same program takes the copies, so they would only fail after it.
         guard failures.last?.isOfOneRow != false else {
             return try leaveCopies(of: days, calendar: calendar, now: now())
         }
-        try await copy(days, calendar: calendar, at: now)
+        try await copy(days, own: own, calendar: calendar, at: now)
+    }
+
+    /// Has all time that is, or goes, to a second tracker looked at again by
+    /// the next write, as after "Write time by itself" was off, when no
+    /// change was noted.
+    func lookAgain() throws {
+        lookedAtCopies = [:]
+        try TimeCopyRoster(context: context).lookAgain()
     }
 }
 

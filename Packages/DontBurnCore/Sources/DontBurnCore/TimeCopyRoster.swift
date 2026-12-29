@@ -61,7 +61,7 @@ public struct TimeCopyRoster {
         of project: Project, in account: TrackerAccount, now: Date, calendar: Calendar,
     ) throws -> Date? {
         let today = calendar.startOfDay(for: now)
-        guard project.trackerAccount?.id == account.id,
+        guard project.isTimeTracked, project.trackerAccount?.id == account.id,
               let place = try Self.place(of: project, in: account, among: places(of: project)),
               // From today on nothing waits: the last write got through.
               place.waitsSince < today
@@ -76,7 +76,7 @@ public struct TimeCopyRoster {
         let days = Set((entries.map(\.start) + accepted.map(\.day)).map(calendar.startOfDay(for:)))
         return try days.filter { $0 <= today }.sorted().first { day in
             let log = try DayLog(day: day, in: context, now: now, calendar: calendar)
-            return try TimeCopyDay.read(log, to: [place], in: context).flatMap(\.items).contains { item in
+            return try TimeCopyDay(log, of: project, in: account, at: nil, context).items.contains { item in
                 item.seconds >= 60 && item.seconds > item.record?.mostSeconds ?? 0
             }
         }
@@ -96,15 +96,13 @@ public struct TimeCopyRoster {
     }
 
     /// Has the time of `project` also go to `scope`, private or not, of
-    /// `account`, from the day of `now` in `calendar` on. A place it had there
-    /// before gives way, and what was written there stays. One in other tasks,
-    /// whose account is gone, is kept for when they are connected again.
+    /// `account`, from the day of `now` in `calendar` on. A place it had
+    /// before gives way, and what was written there stays.
     public func start(
         _ project: Project, in scope: String, isPrivate: Bool = false, of account: TrackerAccount, at now: Date,
         calendar: Calendar,
     ) throws {
-        try places(of: project).filter { $0.trackerAccountID == account.id || Self.tookCopies($0, in: account) }
-            .forEach(context.delete)
+        try places(of: project).forEach(context.delete)
         context.insert(TimeCopyPlace(
             projectID: project.id, trackerAccountID: account.id, scope: scope, isPrivate: isPrivate,
             since: calendar.startOfDay(for: now),
@@ -112,8 +110,8 @@ public struct TimeCopyRoster {
         try context.save()
     }
 
-    /// Has all time that also goes to a second tracker looked at again, as
-    /// after "Write time by itself" was off, when no change was noted.
+    /// Has all time that also goes to a second tracker looked at again. See
+    /// ``WorklogSender/lookAgain()``.
     public func lookAgain() throws {
         for place in try context.fetch(FetchDescriptor<TimeCopyPlace>()) {
             place.waitsSince = place.since
@@ -127,36 +125,24 @@ public struct TimeCopyRoster {
         try context.save()
     }
 
-    /// Keeps of which tasks the copies and the places in `account` are, which
-    /// goes now, so they are found again once it is connected. The caller saves.
+    /// Keeps of which tasks the copies in `account` are, which goes now, so
+    /// ``takeUp(for:)`` finds them. No time goes there any more. The caller saves.
     func leave(_ account: TrackerAccount) throws {
-        let (accountID, leftID) = (account.id, Self.leftID(account))
-        try name(copiesOf: accountID, as: leftID)
-        for place in try context.fetch(FetchDescriptor<TimeCopyPlace>(
+        let accountID = account.id
+        try context.fetch(FetchDescriptor<TimeCopyPlace>(
             predicate: #Predicate { $0.trackerAccountID == accountID },
-        )) {
-            place.trackerAccountID = leftID
-        }
+        )).forEach(context.delete)
+        try name(whatIsOf: accountID, as: Self.leftID(account))
     }
 
     /// Gives `account`, new now, the copies that were made in the same tasks
     /// while another account stood for them, so what is there of a day is
     /// brought up to date and not written a second time. The caller saves.
-    ///
-    /// The places stay as they were left: no time goes there again before he
-    /// switches it on, see ``tookCopies(_:in:)``.
     func takeUp(for account: TrackerAccount) throws {
-        try name(copiesOf: Self.leftID(account), as: account.id)
+        try name(whatIsOf: Self.leftID(account), as: account.id)
     }
 
-    /// Whether `place` is one in the tasks of `account` from before it was
-    /// connected again. Nothing more goes to it, but what is there is still
-    /// taken back once `account` is the project's own tracker.
-    static func tookCopies(_ place: TimeCopyPlace, in account: TrackerAccount) -> Bool {
-        place.trackerAccountID == leftID(account)
-    }
-
-    private func name(copiesOf accountID: UUID, as newID: UUID) throws {
+    private func name(whatIsOf accountID: UUID, as newID: UUID) throws {
         for copy in try context.fetch(FetchDescriptor<TimeCopy>(
             predicate: #Predicate { $0.trackerAccountID == accountID },
         )) {

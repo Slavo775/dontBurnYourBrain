@@ -29,44 +29,62 @@ struct TimeCopyDay {
     }
 
     let day: Date
-    let place: TimeCopyPlace
+    /// Where time still goes, or `nil` once the project's own tracker is the
+    /// account's. Time is then only taken back, all of it or the part that got
+    /// an issue of that tracker, whose time goes there as the issue's.
+    let place: TimeCopyPlace?
     let account: TrackerAccount
-    /// Whether time still goes there. Once the project's own tracker is that
-    /// one, time is only taken back, all of it or the part that got an issue
-    /// of that tracker, whose time goes there as the issue's.
-    let isOpen: Bool
     let items: [Item]
 
     /// The time in `log` for each of `places`, but those whose day he
     /// switched it on is later, whose project's time is not tracked, or
-    /// whose project or account is gone. An account that was connected again
-    /// has its places from before only once it is the project's own tracker,
-    /// so time is taken back there and none is added.
+    /// whose project or account is gone.
+    ///
+    /// Once the account is the project's own tracker, what was copied says by
+    /// itself what is there: it is read wherever and whenever it was copied,
+    /// whatever place is left, and time is only taken back.
     static func read(_ log: DayLog, to places: [TimeCopyPlace], in context: ModelContext) throws -> [Self] {
         let day = log.day
-        let projects = try context.fetch(FetchDescriptor<Project>())
+        let projects = try context.fetch(FetchDescriptor<Project>()).filter(\.isTimeTracked)
         let accounts = try context.fetch(FetchDescriptor<TrackerAccount>())
-        let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(predicate: #Predicate { $0.day == day }))
         let records = try context.fetch(FetchDescriptor<TimeCopy>(predicate: #Predicate { $0.day == day }))
-        return try places.compactMap { place in
+        let copied = try places.compactMap { place -> Self? in
             // Gone while a tracker answered.
             guard place.modelContext != nil, day >= place.since,
-                  let project = projects.first(where: { $0.id == place.projectID }), project.isTimeTracked,
-                  let account = accounts.first(where: { account in
-                      place.trackerAccountID == account.id
-                          || project.trackerAccount?.id == account.id && TimeCopyRoster.tookCopies(place, in: account)
-                  })
+                  let project = projects.first(where: { $0.id == place.projectID }),
+                  let account = accounts.first(where: { $0.id == place.trackerAccountID }),
+                  project.trackerAccount?.id != account.id
             else { return nil }
-            var parts = try Parts(of: project, in: context, besides: account.id)
-            parts.add(log)
-            try parts.add(accepted)
-            let mine = records.filter { $0.projectID == project.id && $0.trackerAccountID == account.id }
-            try parts.add(mine)
-            return Self(
-                day: day, place: place, account: account, isOpen: project.trackerAccount?.id != account.id,
-                items: parts.items(over: mine, for: account.kind),
-            )
+            return try Self(log, of: project, in: account, at: place, context)
         }
+        let own = try projects.compactMap { project -> Self? in
+            guard let account = project.trackerAccount,
+                  records.contains(where: { $0.projectID == project.id && $0.trackerAccountID == account.id })
+            else { return nil }
+            return try Self(log, of: project, in: account, at: nil, context)
+        }
+        return own + copied
+    }
+
+    /// The time of `project` in `log` that is not on issues of `account`, to
+    /// go to `place` there, or to be taken back at most with `nil`.
+    init(
+        _ log: DayLog, of project: Project, in account: TrackerAccount, at place: TimeCopyPlace?,
+        _ context: ModelContext,
+    ) throws {
+        let (day, projectID, accountID) = (log.day, project.id, account.id)
+        let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(predicate: #Predicate { $0.day == day }))
+        let mine = try context.fetch(FetchDescriptor<TimeCopy>(
+            predicate: #Predicate { $0.day == day && $0.projectID == projectID && $0.trackerAccountID == accountID },
+        ))
+        var parts = try Parts(of: project, in: context, besides: accountID)
+        parts.add(log)
+        try parts.add(accepted)
+        try parts.add(mine)
+        self.day = day
+        self.place = place
+        self.account = account
+        items = parts.items(over: mine, for: account.kind)
     }
 
     /// The first item that is to be taken back, when `removing`, or else to be
@@ -80,6 +98,11 @@ struct TimeCopyDay {
         return nil
     }
 
+    /// Whether something is left to do.
+    var isLeft: Bool {
+        items.contains { action(for: $0) != nil }
+    }
+
     /// What is left to do for `item`, or `nil` for nothing. A record that
     /// holds nothing, and is only why a try failed, is removed with its time.
     /// What went to another place is taken back there before it goes here.
@@ -87,11 +110,11 @@ struct TimeCopyDay {
     /// differs any longer, so it does not say so for ever.
     func action(for item: Item) -> WorklogAction? {
         let isGone = item.seconds < 60
-        guard let record = item.record else { return isGone || !isOpen ? nil : .add }
-        if isGone || isOpen && record.scope != place.scope {
+        guard let record = item.record else { return isGone || place == nil ? nil : .add }
+        if isGone || place.map({ $0.scope != record.scope }) == true {
             return .remove
         }
-        guard isOpen else { return item.seconds < record.mostSeconds ? .update : nil }
+        guard place != nil else { return item.seconds < record.mostSeconds ? .update : nil }
         if record.worklogID == nil {
             return .add
         }

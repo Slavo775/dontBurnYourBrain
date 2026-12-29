@@ -17,29 +17,80 @@ extension WorklogSender {
     /// however old they are by the next one. A day kept at another midnight
     /// is left out, see ``TimeReview/isKeptAtOtherMidnight(_:in:calendar:)``.
     ///
+    /// The copies of a project whose own tracker holds them by now are only
+    /// taken back, on the days `own`, see ``ownCopyDays(_:calendar:at:)``.
+    ///
     /// What is taken back goes first, for all projects: the tracker keeps a
     /// stretch once, so one that is for something else now would only be
     /// given back, and be gone with its old record.
-    func copy(_ days: [Date], calendar: Calendar, at now: () -> Date) async throws {
+    func copy(_ days: [Date], own: Set<Date>, calendar: Calendar, at now: () -> Date) async throws {
         let places = try context.fetch(FetchDescriptor<TimeCopyPlace>())
-        let days = TimeCopyRoster.daysToCopy(with: days, to: places, now: now(), calendar: calendar)
-        guard let today = days.first, let oldest = days.last else { return }
+        let waiting = TimeCopyRoster.daysToCopy(with: days, to: places, now: now(), calendar: calendar)
         // Nothing else looks at such a day again, so a quit on the way must not lose it.
-        if !TimeReview.isLookedAt(oldest, now: now(), calendar: calendar) {
+        if let oldest = waiting.last, !TimeReview.isLookedAt(oldest, now: now(), calendar: calendar) {
             try keep(places, waitingSince: oldest)
         }
-        for day in days where try !TimeReview.isKeptAtOtherMidnight(day, in: context, calendar: calendar) {
+        let all = own.union(waiting).sorted(by: >)
+        for day in all where try !TimeReview.isKeptAtOtherMidnight(day, in: context, calendar: calendar) {
             // Reads a day at a time, so months of them never hold up the window.
             await Task.yield()
             guard try await copy(day, to: places, calendar: calendar, at: now) else {
-                return try keep(places, waitingSince: oldest)
+                if let oldest = waiting.last {
+                    try keep(places, waitingSince: oldest)
+                }
+                return
             }
         }
+        ownCopyDaysLeft = []
         // Today goes on, and a quit may come before the next change is written.
-        try keep(places) { max($0.since, today) }
+        if let today = waiting.first {
+            try keep(places) { max($0.since, today) }
+        }
     }
 
-    /// Keeps that the copies of `days` wait, since nothing got through, as ``copy(_:calendar:at:)`` does.
+    /// The days whose copies are in the project's own tracker by now and may
+    /// hold too much: those of `days`, those left by a write that ended early,
+    /// and those that could not be taken back.
+    ///
+    /// The records alone tell, so it is no matter when and where to he had the
+    /// time copied, or whether it still was. All of them take a look at each
+    /// day that was ever copied, so that is done once after the app started,
+    /// and again once a project's tracker changed or after ``lookAgain()``.
+    func ownCopyDays(_ days: [Date], calendar: Calendar, at now: () -> Date) async throws -> Set<Date> {
+        let owners = try context.fetch(FetchDescriptor<Project>()).reduce(into: [UUID: UUID]()) { owners, project in
+            guard project.isTimeTracked, let account = project.trackerAccount,
+                  account.kind.capabilities.contains(.keepAnyTime)
+            else { return }
+            owners[project.id] = account.id
+        }
+        let looksAtAll = owners != lookedAtCopies
+        guard !owners.isEmpty else {
+            (lookedAtCopies, ownCopyDaysLeft) = ([:], [])
+            return []
+        }
+        let copies = try context.fetch(FetchDescriptor<TimeCopy>(
+            predicate: #Predicate { looksAtAll || $0.failureRaw != nil || days.contains($0.day) },
+        )).filter { owners[$0.projectID] == $0.trackerAccountID }
+        // One he changed there by hand is left as it is, so it is not asked for over and over.
+        ownCopyDaysLeft.formUnion(copies.filter {
+            days.contains($0.day) || $0.failure != nil && !$0.isChangedThere
+        }.map(\.day))
+        if looksAtAll {
+            for day in Set(copies.map(\.day)).subtracting(ownCopyDaysLeft) {
+                // Reads a day at a time, as the copies do, and makes way for his click.
+                await Task.yield()
+                guard !isWaitedFor else { throw WorklogSenderError.busy }
+                let log = try DayLog(day: day, in: context, now: now(), calendar: calendar)
+                if try TimeCopyDay.read(log, to: [], in: context).contains(where: \.isLeft) {
+                    ownCopyDaysLeft.insert(day)
+                }
+            }
+            lookedAtCopies = owners
+        }
+        return ownCopyDaysLeft
+    }
+
+    /// Keeps that the copies of `days` wait, since nothing got through, as ``copy(_:own:calendar:at:)`` does.
     func leaveCopies(of days: [Date], calendar: Calendar, now: Date) throws {
         let places = try context.fetch(FetchDescriptor<TimeCopyPlace>())
         let days = TimeCopyRoster.daysToCopy(with: days, to: places, now: now, calendar: calendar)
@@ -150,11 +201,15 @@ extension WorklogSender {
     private func carryOut(
         _ action: WorklogAction, for item: TimeCopyDay.Item, in day: TimeCopyDay,
     ) async throws -> WorklogFailure? {
-        let copy = item.record ?? {
-            let copy = TimeCopy(day: day.day, topicKey: item.id.topicKey, isAgents: item.id.isAgents, place: day.place)
+        let copy: TimeCopy
+        if let record = item.record {
+            copy = record
+        } else {
+            // Only what goes to a place is ever new there.
+            guard let place = day.place else { return nil }
+            copy = TimeCopy(day: day.day, topicKey: item.id.topicKey, isAgents: item.id.isAgents, place: place)
             context.insert(copy)
-            return copy
-        }()
+        }
         let isDone = switch action {
         case .remove: try await takeBack(copy, from: day.account)
         case .add: try await add(item, as: copy, to: day.account)
