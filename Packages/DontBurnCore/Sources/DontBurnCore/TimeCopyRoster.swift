@@ -125,8 +125,9 @@ public struct TimeCopyRoster {
         try context.save()
     }
 
-    /// Keeps of which tasks the copies in `account` are, which goes now, so
-    /// ``takeUp(for:)`` finds them. No time goes there any more. The caller saves.
+    /// Keeps of which tasks the copies in `account` and the agents' time he
+    /// accepted onto its issues are, which goes now, so ``takeUp(for:)`` finds
+    /// them. No time goes there any more. The caller saves.
     func leave(_ account: TrackerAccount) throws {
         let accountID = account.id
         try context.fetch(FetchDescriptor<TimeCopyPlace>(
@@ -136,8 +137,9 @@ public struct TimeCopyRoster {
     }
 
     /// Gives `account`, new now, the copies that were made in the same tasks
-    /// while another account stood for them, so what is there of a day is
-    /// brought up to date and not written a second time. The caller saves.
+    /// while another account stood for them, and the agents' time he accepted
+    /// onto them, so what is there of a day is brought up to date and not
+    /// written a second time. The caller saves.
     func takeUp(for account: TrackerAccount) throws {
         try name(whatIsOf: Self.leftID(account), as: account.id)
     }
@@ -147,6 +149,11 @@ public struct TimeCopyRoster {
             predicate: #Predicate { $0.trackerAccountID == accountID },
         )) {
             copy.trackerAccountID = newID
+        }
+        for accepted in try context.fetch(FetchDescriptor<AcceptedProposal>(
+            predicate: #Predicate { $0.trackerAccountID == accountID },
+        )) {
+            accepted.trackerAccountID = newID
         }
     }
 
