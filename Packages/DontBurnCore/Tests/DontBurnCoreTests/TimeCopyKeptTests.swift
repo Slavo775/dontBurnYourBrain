@@ -175,9 +175,8 @@ func `after other tasks were connected in between, the first ones have each minu
     #expect(desk.app.change { state in state.tasks.flatMap(\.time).map(\.minutes).sorted() } == [30, 30, 50])
 }
 
-/// Known limit: switched off, what was written stays, and nothing of it is looked at again.
 @MainActor
-@Test func `copies switched off before the Tasks app was removed stay as they are`() async throws {
+@Test func `copies switched off before the Tasks app was removed are there once too`() async throws {
     let desk = try CopyDesk()
     let entries = try await desk.copyTwo()
     try desk.roster.stop(desk.webShop)
@@ -186,10 +185,10 @@ func `after other tasks were connected in between, the first ones have each minu
     try desk.close()
     try desk.give(entries.first, TasksAppDesk.footer)
     try await desk.writeTwice()
-    #expect(desk.hours() == ["T-1 30", "T-6 60"])
+    #expect(desk.hours() == ["T-1 30", "T-6 30"])
 }
 
-// MARK: - What a kept place does not do
+// MARK: - No time goes there before he switches it on again
 
 @MainActor
 @Test func `connected again, nothing is copied before he switches it on`() async throws {
@@ -198,7 +197,7 @@ func `after other tasks were connected in between, the first ones have each minu
     try desk.disconnect()
     let account = try desk.connect()
     #expect(try TimeCopyRoster.place(of: desk.webShop, in: account, among: desk.places()) == nil)
-    #expect(try desk.places().count == 1)
+    #expect(try desk.places().isEmpty)
 
     try desk.entry(120, 140, on: nil)
     entries.first.end = at(10)
@@ -223,15 +222,12 @@ func `after other tasks were connected in between, the first ones have each minu
         try await desk.writeTwice()
 
         #expect(desk.hours() == ["T-6 60"])
-        let places = try desk.places()
-        #expect(places.count { $0.trackerAccountID == account.id } == 1)
-        // The other folder's is kept, and only once.
-        #expect(places.count == 2)
+        #expect(try desk.places().map(\.trackerAccountID) == [account.id])
     }
 }
 
 @MainActor
-@Test func `a kept place holds no day back, and other projects' time goes on`() async throws {
+@Test func `what was copied before holds no day back, and other projects' time goes on`() async throws {
     let desk = try CopyDesk()
     _ = try await desk.copyTwo()
     let mobile = Project(name: "Mobile app", workspace: desk.webShop.workspace)
@@ -247,7 +243,7 @@ func `after other tasks were connected in between, the first ones have each minu
 
     try await desk.desk.write(at: later)
     let today = prague.startOfDay(for: later)
-    #expect(try desk.places().map(\.waitsSince) == [today, today])
+    #expect(try desk.places().map(\.waitsSince) == [today])
     #expect(try TimeCopyRoster.daysToCopy(with: [], to: desk.places(), now: later, calendar: prague) == [today])
     #expect(desk.app.change { state in state.tasks.flatMap(\.time).map(\.minutes).sorted() } == [20, 60])
 }
