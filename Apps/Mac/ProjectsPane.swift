@@ -1,5 +1,4 @@
 import DontBurnCore
-import os
 import SwiftData
 import SwiftUI
 
@@ -61,6 +60,7 @@ struct ProjectsPane: View {
     @State private var archiveCandidate: Project?
     /// The project whose name field takes the focus next, set on create.
     @State private var nameFocusRequest: Project.ID?
+    @State private var changes = SettingsChanges("projects")
 
     private var roster: ProjectRoster {
         ProjectRoster(context: context)
@@ -91,12 +91,15 @@ struct ProjectsPane: View {
                 // The workspace list's pattern in a smaller, bordered box
                 // under the switch: list, divider, form.
                 let box = RoundedRectangle(cornerRadius: 10)
-                HStack(spacing: 0) {
+                SettingsList(width: 160) {
                     list
-                        .frame(width: 160)
-                    Divider()
+                } bar: {
+                    ListBarButton(.add, "Add a project", action: create)
+                        .disabled(workspace.isArchived)
+                    ListBarButton(.remove, "Archive this project") { archiveCandidate = selected }
+                        .disabled(workspace.isArchived || (selected.map(\.isArchived) ?? true))
+                } detail: {
                     detail
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .clipShape(box)
                 .overlay { box.strokeBorder(.separator) }
@@ -104,6 +107,7 @@ struct ProjectsPane: View {
                 .padding([.horizontal, .bottom], 20)
             }
         }
+        .saysWhatFailed(changes)
         .onAppear {
             if selection == nil {
                 selection = active.first?.id ?? archived.first?.id
@@ -111,7 +115,7 @@ struct ProjectsPane: View {
         }
         .confirmationDialog(
             "Archive “\(archiveCandidateName)”?",
-            isPresented: Binding { archiveCandidate != nil } set: { _ in archiveCandidate = nil },
+            isPresented: $archiveCandidate.isPresent,
             presenting: archiveCandidate,
         ) { project in
             Button("Archive") { archive(project) }
@@ -139,40 +143,6 @@ struct ProjectsPane: View {
                 }
             }
         }
-        .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                Divider()
-                bar
-            }
-        }
-        .clipped()
-    }
-
-    /// + and − under the list.
-    private var bar: some View {
-        HStack(spacing: 0) {
-            Button(action: create) {
-                Image(systemName: "plus")
-                    .frame(width: 30, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Add a project")
-            .disabled(workspace.isArchived)
-            Button {
-                archiveCandidate = selected
-            } label: {
-                Image(systemName: "minus")
-                    .frame(width: 30, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Archive this project")
-            .disabled(workspace.isArchived || (selected.map(\.isArchived) ?? true))
-            Spacer()
-        }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
     }
 
     @ViewBuilder
@@ -195,7 +165,7 @@ struct ProjectsPane: View {
     }
 
     private func create() {
-        perform("create a project") {
+        changes.perform("create a project") {
             let project = try roster.create(baseName: String(localized: "New project"), in: workspace)
             selection = project.id
             nameFocusRequest = project.id
@@ -203,14 +173,14 @@ struct ProjectsPane: View {
     }
 
     private func move(fromOffsets offsets: IndexSet, toOffset destination: Int) {
-        perform("move a project") {
+        changes.perform("move a project") {
             try roster.move(in: workspace, fromOffsets: offsets, toOffset: destination)
         }
     }
 
     private func archive(_ project: Project) {
         let index = active.firstIndex { $0.id == project.id } ?? 0
-        perform("archive a project") {
+        changes.perform("archive a project") {
             try roster.archive(project)
             let rest = active.filter { $0.id != project.id }
             selection = rest.isEmpty ? project.id : rest[min(index, rest.count - 1)].id
@@ -218,26 +188,15 @@ struct ProjectsPane: View {
     }
 
     private func restore(_ project: Project) {
-        perform("restore a project") {
+        changes.perform("restore a project") {
             try roster.restore(project)
             selection = project.id
         }
     }
 
     private func save() {
-        perform("save a project") {
+        changes.perform("save a project") {
             try context.save()
-        }
-    }
-
-    /// Runs `body`, and logs it when it fails. The action is public in the
-    /// log, since it is always a literal here. The error stays private.
-    private func perform(_ action: StaticString, _ body: () throws -> Void) {
-        do {
-            try body()
-        } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "projects")
-                .error("Could not \(action.description, privacy: .public): \(error.localizedDescription)")
         }
     }
 }
@@ -248,111 +207,6 @@ private struct ProjectRow: View {
 
     var body: some View {
         Text(verbatim: project.name.shownName)
-    }
-}
-
-/// The chosen project's settings. Read-only while it or its workspace is archived.
-private struct ProjectForm: View {
-    @Bindable var project: Project
-    let isWorkspaceArchived: Bool
-    /// Every project of every workspace.
-    let projects: [Project]
-    let localContainer: ModelContainer?
-    @Binding var nameFocusRequest: Project.ID?
-    let save: () -> Void
-    let restore: () -> Void
-
-    @FocusState private var isNameFocused: Bool
-    /// The trackers, or `nil` when they cannot be used, which leaves out an account's scope.
-    @Environment(TrackerConnections.self) private var connections: TrackerConnections?
-    @Query(sort: \TrackerAccount.displayName) private var accounts: [TrackerAccount]
-
-    var body: some View {
-        // Scrolls rather than grows: the window keeps its size, however many folders.
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if isWorkspaceArchived {
-                    Label("Read-only while the workspace is archived.", systemImage: "archivebox")
-                        .foregroundStyle(.secondary)
-                } else if project.isArchived {
-                    HStack {
-                        Label("Archived", systemImage: "archivebox")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Restore", action: restore)
-                    }
-                }
-                // The workspace form's family: muted, right-aligned labels,
-                // 16 pt between columns and rows, large controls. The label
-                // column is as wide as its widest label, as 130 pt does not
-                // fit beside the project list.
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 16) {
-                    GridRow {
-                        label("Name")
-                        TextField("Name", text: $project.name)
-                            .labelsHidden()
-                            .accessibilityLabel("Name")
-                            .focused($isNameFocused)
-                    }
-                    GridRow {
-                        label("Track time")
-                        VStack(alignment: .leading, spacing: 6) {
-                            // The prototype's switch is small, as in General; large is too heavy here.
-                            Toggle("Track time", isOn: $project.isTimeTracked)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .controlSize(.small)
-                            Text("Its entries stay when this is off.")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    GridRow {
-                        label("Tracker")
-                        ProjectTrackerPicker(project: project, accounts: accounts, connections: connections)
-                    }
-                    if project.trackerAccount != nil {
-                        GridRow {
-                            label("Own tasks")
-                            OwnTasksSwitch(project: project)
-                        }
-                    }
-                    GridRow {
-                        label("Folders")
-                        if let localContainer {
-                            ProjectFolderList(project: project, projects: projects)
-                                .modelContainer(localContainer)
-                        } else {
-                            Text("The folders could not be opened.")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .controlSize(.large)
-                .disabled(isWorkspaceArchived || project.isArchived)
-            }
-            .padding(16)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .onChange(of: project.name) { save() }
-        .onChange(of: project.isTimeTracked) { save() }
-        .onChange(of: project.trackerAccount?.id) { save() }
-        .onChange(of: project.trackerScope) { save() }
-        .onChange(of: project.usesOwnTasks) { save() }
-        .onChange(of: nameFocusRequest, initial: true) {
-            guard nameFocusRequest == project.id else { return }
-            nameFocusRequest = nil
-            // A turn later, as in the workspace form: the form is being
-            // swapped in, and focus set now ends on the list.
-            Task { isNameFocused = true }
-        }
-    }
-
-    private func label(_ title: LocalizedStringKey) -> some View {
-        Text(title)
-            .foregroundStyle(.secondary)
-            .gridColumnAlignment(.trailing)
     }
 }
 
@@ -374,6 +228,7 @@ private struct NoProjectsView: View {
     }
 }
 
+#if DEBUG
 /// The Projects page of the sample Acme, with the sample folders or without a local store.
 @MainActor
 private func projectsPreview(withLocalStore: Bool) -> some View {
@@ -398,3 +253,4 @@ private func projectsPreview(withLocalStore: Bool) -> some View {
 #Preview("No local store") {
     projectsPreview(withLocalStore: false)
 }
+#endif

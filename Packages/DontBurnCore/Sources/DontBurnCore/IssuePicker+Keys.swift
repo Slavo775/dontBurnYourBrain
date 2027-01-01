@@ -32,36 +32,26 @@ public extension IssuePicker {
         if newTask != nil {
             return pressOnNewTask(key)
         }
-        switch key.keyCode {
-        case 53:
+        if key.isEscape {
             return .close
-        // ↑
-        case 126:
-            moveSelection(by: -1)
-            return .used
-        // ↓
-        case 125:
-            moveSelection(by: 1)
-            return .used
-        case 36, 76:
-            guard !key.isRepeat, let row = selectedRow.flatMap(choose) else { return .used }
-            return .take(row)
-        default:
-            return Self.typedOutcome(of: key)
         }
+        if let step = key.listStep {
+            moveSelection(by: step)
+            return .used
+        }
+        guard key.isReturn else { return Self.typedOutcome(of: key) }
+        guard !key.isRepeat, let row = selectedRow.flatMap(choose) else { return .used }
+        return .take(row)
     }
 
     /// Presses `key` on the New task page.
     private func pressOnNewTask(_ key: PressedKey) -> KeyOutcome {
-        switch key.keyCode {
-        case 53:
+        if key.isEscape {
             closeNewTask()
             return .used
-        case 36, 76:
-            return key.isRepeat ? .used : .addNewTask
-        default:
-            return Self.typedOutcome(of: key)
         }
+        guard key.isReturn else { return Self.typedOutcome(of: key) }
+        return key.isRepeat ? .used : .addNewTask
     }
 
     /// A key the picker does not act on: it types into a field without ⌘ or

@@ -90,14 +90,7 @@ enum TaskColumns {
             Text("Total").frame(width: time, alignment: .trailing)
             Text("Last worked").frame(width: lastWorked, alignment: .trailing)
         }
-        .lineLimit(2)
-        .fixedSize(horizontal: false, vertical: true)
-        .font(.callout.weight(.semibold))
-        .foregroundStyle(Color.muted)
-        .padding(.bottom, 6)
-        .frame(minHeight: 30, alignment: .bottom)
-        // Each row names its columns for VoiceOver.
-        .accessibilityHidden(true)
+        .columnHeadStyle()
     }
 }
 
@@ -184,6 +177,7 @@ enum IntervalColumns {
     }
 }
 
+#if DEBUG
 #Preview {
     let context = ModelContainer.sample?.mainContext
     let now = Date(timeIntervalSince1970: 1_768_466_490)
@@ -198,3 +192,4 @@ enum IntervalColumns {
     .padding(.horizontal, 28)
     .frame(width: 391)
 }
+#endif

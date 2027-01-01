@@ -5,9 +5,11 @@ import os
 
 /// The agent sessions on this Mac, kept up to date from the hook tool's events.
 ///
-/// Without the hook installed no event comes, so the store stays empty and
-/// nothing else changes. A channel that cannot be opened is logged, and the
-/// app runs on without sessions and without commands from outside.
+/// Its channel is open only while a hook can send to it or commands from
+/// outside are on, see ``listen(_:)``. While it is closed no event comes, so
+/// no session is listed and nothing else changes. A channel that cannot be
+/// opened is logged, and the app runs on without sessions and without
+/// commands from outside.
 ///
 /// It also keeps what the agents worked on, ``agentTime``, from the same
 /// events, for the window's proposals, and whether he wants them, ``proposals``.
@@ -21,8 +23,11 @@ final class SessionMonitor {
         HookEvent.handledNames + [HookEvent.issueReportName, HookEvent.topicReportName],
     )
 
-    /// Called after each event that was received, with the event.
-    @ObservationIgnored var onEvent: ((HookEvent) -> Void)?
+    /// Called after each event that was received, with the event and whether
+    /// it changed a session, which the end of a working session's tool does not.
+    @ObservationIgnored var onEvent: ((_ event: HookEvent, _ isChange: Bool) -> Void)?
+    /// Called after the channel closed, which leaves no session.
+    @ObservationIgnored var onClose: (() -> Void)?
 
     /// Whether these are the sample sessions, which no event joins. Only
     /// with a folder for their agent time do they take the events and
@@ -53,11 +58,23 @@ final class SessionMonitor {
     @ObservationIgnored private let directory: URL?
     /// The channel, or `nil` for none.
     @ObservationIgnored private let receiver: (any HookMessageReceiving)?
+    /// Whether the channel is open.
+    @ObservationIgnored private(set) var isListening = false
+    /// Whether the saved sessions are not in ``store``, because the channel was closed.
+    @ObservationIgnored private var isEmptied = false
+    /// Closes the channel and saves what waits when the app quits, once the channel was open.
+    @ObservationIgnored private var quitObserver: (any NSObjectProtocol)?
     /// What the agents worked on up to the latest event, which ``agentTime`` shows from time to time.
     @ObservationIgnored private var recorded: AgentTimeLog
     /// When ``agentTime`` was last shown and saved, or tried to be.
     @ObservationIgnored private var agentTimeSavedAt = Date.distantPast
-    @ObservationIgnored private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "sessions")
+    /// Old agent time is dropped at most once a minute, however many events come.
+    @ObservationIgnored private var dropping = Pace(atMostEvery: 60)
+    /// The sessions are saved at most once a second, however many events change them.
+    @ObservationIgnored private var saving = Pace(atMostEvery: 1)
+    /// Saves the sessions once the second after the last save is over, or `nil` while nothing waits.
+    @ObservationIgnored private var waitingSave: Task<Void, Never>?
+    @ObservationIgnored private let log = Logger.app("sessions")
 
     /// Loads the sessions and the agents' time saved in `directory`, if any,
     /// and drops the sessions whose `claude` process is gone and the agents'
@@ -108,27 +125,62 @@ final class SessionMonitor {
         recorded = agentTime
     }
 
-    /// Opens the channel, and closes and removes it when the app quits.
+    /// Opens the channel when `isWanted`, and closes it otherwise. Asked
+    /// again with each change of a hook or of the switch for commands from
+    /// outside, so a channel that could not be opened is tried again then.
+    func listen(_ isWanted: Bool) {
+        if isWanted {
+            start()
+        } else {
+            stop()
+        }
+    }
+
+    /// Opens the channel, and closes and removes it when the app quits. After
+    /// a while closed, the saved sessions that still run are back.
     func start() {
-        guard let receiver else { return }
+        guard let receiver, !isListening else { return }
         do {
-            try receiver.start { [weak self] message, arrival in self?.receive(message, at: arrival) }
+            try receiver.start { [weak self] event, arrival in self?.receive(event, at: arrival) }
         } catch {
             log.error("The hook channel could not be opened: \(String(describing: error), privacy: .public)")
-            // Without events the saved sessions would keep their last state for ever. The file stays.
-            if !isSample {
-                store = SessionStore()
-            }
+            forgetAll()
             return
         }
-        NotificationCenter.default.addObserver(
+        isListening = true
+        if isEmptied, let directory {
+            isEmptied = false
+            store = SessionStore.load(in: directory)
+            prune()
+        }
+        quitObserver = quitObserver ?? NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main,
         ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.receiver?.stop()
-                self?.saveAgentTime(at: .now)
-            }
+            MainActor.assumeIsolated { self?.closeChannel() }
         }
+    }
+
+    /// Closes and removes the channel, and lists no session from then on.
+    func stop() {
+        closeChannel()
+        forgetAll()
+        onClose?()
+    }
+
+    private func closeChannel() {
+        guard isListening else { return }
+        isListening = false
+        receiver?.stop()
+        saveNow()
+        saveAgentTime(at: .now)
+    }
+
+    /// Takes every session off the list, because no event tells how it goes
+    /// on: it would keep its last state for ever. The file stays.
+    private func forgetAll() {
+        guard !isSample else { return }
+        store = SessionStore()
+        isEmptied = true
     }
 
     /// Closes the proposal `id`, which he accepted or dismissed, for good.
@@ -188,16 +240,10 @@ final class SessionMonitor {
         }
     }
 
-    private func receive(_ message: Data, at arrival: Date) {
-        guard !isSample || directory != nil else { return }
+    private func receive(_ event: HookEvent, at arrival: Date) {
+        // One that was on its way when the channel closed is late.
+        guard isListening, !isSample || directory != nil else { return }
         let before = store
-        let event: HookEvent
-        do {
-            event = try HookEvent.decode(message)
-        } catch {
-            log.error("Refused a hook message: \(String(describing: error), privacy: .public)")
-            return
-        }
         // The sample sessions take only their own messages, so no real session joins them.
         guard !isSample || store.sessions.contains(where: {
             $0.id == event.sessionID && $0.processID == event.processID
@@ -210,10 +256,11 @@ final class SessionMonitor {
         record(event, at: arrival)
         prune()
         // A tool's end outside a wait changes nothing, and comes with every tool.
-        if store != before {
+        let isChange = store != before
+        if isChange {
             save()
         }
-        onEvent?(event)
+        onEvent?(event, isChange)
     }
 
     /// Records `event`, and shows and saves a stretch that began or ended at
@@ -222,7 +269,8 @@ final class SessionMonitor {
         // While proposals are off no session is passed in, so the open stretches end and none begins.
         let sessions = proposals.isOn ? store.sessions : []
         let reshaped = recorded.record(
-            event, sessions: sessions, at: arrival, project: project, keepsTimeWithoutIssue: keepsTimeWithoutIssue,
+            event, sessions: sessions, at: arrival, dropsExpired: dropping.take(at: arrival),
+            project: project, keepsTimeWithoutIssue: keepsTimeWithoutIssue,
         )
         if reshaped || arrival.timeIntervalSince(agentTimeSavedAt) >= 60 {
             saveAgentTime(at: arrival)
@@ -251,13 +299,35 @@ final class SessionMonitor {
         }
     }
 
+    /// Saves the sessions now, or, less than a second after the last save,
+    /// once that second is over, with every change made by then.
     private func save() {
+        guard directory != nil, waitingSave == nil else { return }
+        let wait = saving.wait(at: .now)
+        guard wait > 0 else { return write() }
+        waitingSave = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            // By ``saveNow()``, which saved.
+            guard !Task.isCancelled else { return }
+            self?.saveNow()
+        }
+    }
+
+    /// Saves the sessions at once when a save waits, as the app does when it quits.
+    func saveNow() {
+        guard let waitingSave else { return }
+        waitingSave.cancel()
+        self.waitingSave = nil
+        write()
+    }
+
+    private func write() {
         guard let directory else { return }
+        _ = saving.take(at: .now)
         do {
             // The file never holds more than a load reads. Dropping what does
             // not fit here too keeps the sessions in memory the ones saved.
-            try store.fitFile()
-            try store.save(in: directory)
+            try SessionStore.write(store.fitFile(), in: directory)
         } catch {
             // The error's description holds the path, so only its code is logged.
             log.error("The sessions could not be saved, error \((error as NSError).code)")

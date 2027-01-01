@@ -215,6 +215,7 @@ private func heldLines(of meeting: CalendarEvent, in context: ModelContext) thro
 
 /// A worklog of Web shop's `ACM-412` on nine's day: sent as `id`, lost
 /// with no answer when `isUnknown`, or failed with neither.
+@discardableResult
 private func push(_ issues: IssueDesk, id: String?, isUnknown: Bool = false) throws -> WorklogPush {
     let push = WorklogPush(
         day: prague.startOfDay(for: nine), projectID: issues.webShop.id, issueKey: issue412.key,
@@ -277,6 +278,23 @@ func `a sent worklog is named, kept, and the piece that becomes work keeps its p
     try issues.context.save()
 
     #expect(try issues.engine.trackedTime(of: review, in: prague)?.wasSent == false)
+}
+
+@Test func `a worklog that stays in Jira is named, also once the project is on the Tasks app`() throws {
+    let issues = try reviewTakenFromWebShop()
+    try push(issues, id: "10001")
+    let tasks = TrackerAccount(kind: .tasksApp, baseAddress: "tasks-app://acme", displayName: "Tasks app")
+    issues.context.insert(tasks)
+    issues.webShop.useTracker(tasks)
+    try issues.context.save()
+    let day = prague.startOfDay(for: nine)
+    #expect(try issues.engine.trackedTime(of: review, in: prague, writesSince: day)?.wasSent == true)
+
+    // One that went there is taken back by itself, so it is not named.
+    try #require(issues.context.fetch(FetchDescriptor<WorklogPush>()).first).trackerAccountID = tasks.id
+    try issues.context.save()
+    #expect(try issues.engine.trackedTime(of: review, in: prague, writesSince: day)?.wasSent == false)
+    #expect(try issues.engine.trackedTime(of: review, in: prague)?.wasSent == true)
 }
 
 @Test func `removing a meeting that holds nothing changes nothing`() throws {

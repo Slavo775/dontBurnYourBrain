@@ -190,8 +190,7 @@ struct ProposedView: View {
                 keepsTime: { trackers?.keepsTime($0) == true },
             )
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not read the proposals: \(error.localizedDescription)")
+            Logger.app("review").error("Could not read the proposals: \(error.localizedDescription)")
             return nil
         }
     }
@@ -202,8 +201,7 @@ struct ProposedView: View {
             try proposal.accept(in: context)
             close(proposal)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not accept a proposal: \(error.localizedDescription)")
+            Logger.app("review").error("Could not accept a proposal: \(error.localizedDescription)")
         }
     }
 
@@ -259,14 +257,7 @@ enum ProposalColumns {
                 Color.clear.frame(width: actions, height: 1)
             }
         }
-        .lineLimit(2)
-        .fixedSize(horizontal: false, vertical: true)
-        .font(.callout.weight(.semibold))
-        .foregroundStyle(Color.muted)
-        .padding(.bottom, 6)
-        .frame(minHeight: 30, alignment: .bottom)
-        // Each row names what its numbers are.
-        .accessibilityHidden(true)
+        .columnHeadStyle()
     }
 }
 
@@ -308,8 +299,7 @@ struct ClearProposedButton: View {
             do {
                 try row.clearProposed(in: context)
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                    .error("Could not clear a row's proposed time: \(error.localizedDescription)")
+                Logger.app("review").error("Could not clear a row's proposed time: \(error.localizedDescription)")
             }
         } label: {
             // Underlined in muted rather than the accent's blue, so the workspace keeps the one color.
@@ -324,6 +314,7 @@ struct ClearProposedButton: View {
     }
 }
 
+#if DEBUG
 /// A sample monitor with the sample agents' time at `now`, for the preview.
 @MainActor
 private func sampleMonitor(projects: [Project], now: Date) -> SessionMonitor {
@@ -344,3 +335,4 @@ private func sampleMonitor(projects: [Project], now: Date) -> SessionMonitor {
         .frame(width: 900, height: 400)
     }
 }
+#endif

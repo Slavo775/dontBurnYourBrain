@@ -120,8 +120,14 @@ extension OwnTask {
     /// Every link to the task, of entries, of blocks and of neither: those
     /// of the kind of own tasks whose key is the task's identifier.
     func links(in context: ModelContext) throws -> [IssueLink] {
-        let kind: String? = TrackerKind.ownTasks.rawValue
-        let key = id.uuidString
+        try IssueLink.links(to: id.uuidString, of: .ownTasks, in: context)
+    }
+}
+
+extension IssueLink {
+    /// Every link to the issue `key` of a tracker of `kind`, of entries, of blocks and of neither.
+    static func links(to key: String, of kind: TrackerKind, in context: ModelContext) throws -> [IssueLink] {
+        let kind: String? = kind.rawValue
         return try context.fetch(FetchDescriptor<IssueLink>(
             predicate: #Predicate { $0.trackerKindRaw == kind && $0.key == key },
         ))

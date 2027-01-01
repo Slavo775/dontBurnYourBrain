@@ -36,7 +36,7 @@ func `an issue keeps an https or http address in any case`(address: String) thro
 }
 
 @Test func `the stored tracker kinds keep their names`() {
-    #expect(TrackerKind.allCases.map(\.rawValue) == ["jira", "trello", "ownTasks"])
+    #expect(TrackerKind.allCases.map(\.rawValue) == ["jira", "trello", "tasksApp", "ownTasks"])
 }
 
 // MARK: - The sample tracker
@@ -54,7 +54,11 @@ private let withoutKeepTime = Set(TrackerCapability.allCases).subtracting([.keep
     ]
 
     #expect(trackers.map(keepsTime) == [true, false, false])
-    #expect(SampleIssueTracker().capabilities == Set(TrackerCapability.allCases).subtracting([.createAndEdit]))
+    // Its issues are fixed, so it changes none.
+    #expect(SampleIssueTracker().capabilities == Set(TrackerCapability.allCases).subtracting([
+        .createAndEdit, .createIssue, .listOpenIssues, .finishIssue, .addNote, .takeTasks,
+        .keepAnyTime,
+    ]))
 }
 
 @Test(arguments: [Set(TrackerCapability.allCases), withoutKeepTime])

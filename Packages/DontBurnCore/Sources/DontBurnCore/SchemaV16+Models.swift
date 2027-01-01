@@ -2,7 +2,9 @@ import Foundation
 import SwiftData
 
 // The models of version 16 that come after ``SchemaV16/TimeBlock``, copied
-// from version 15 unchanged, and the new ``SchemaV16/OwnTask``, in a file of
+// from version 15 unchanged, the new ``SchemaV16/OwnTask``, and two that are
+// the same in every version a store can come from, so the older versions list
+// them too: ``SchemaV16/ReviewChange`` and ``SchemaV16/TimeOff``. In a file of
 // their own only for the length of SchemaV16.swift. The extension declares
 // the conformance, so it takes no access level of its own and each class
 // says `public` itself, as the @Model macro needs.
@@ -14,7 +16,7 @@ extension SchemaV16: VersionedSchema {
         /// The entry's own identifier, kept across devices.
         public var id = UUID()
         /// When the entry started, as an absolute instant.
-        public var start = SchemaV1.unsetDate
+        public var start = ModelDefaults.unsetDate
         /// When the entry ended, or `nil` while it runs.
         public var end: Date?
         /// The stored form of ``kind``.
@@ -260,6 +262,91 @@ extension SchemaV16: VersionedSchema {
             self.reference = reference
             self.note = note
             self.project = project
+        }
+    }
+
+    /// What he changed in one row of the time review: one project's time on
+    /// one issue, or on none, on one day.
+    ///
+    /// The project is named by its identifier, not by a relationship, so no
+    /// other model changes. A change whose project is gone names
+    /// nothing any longer and is never shown. Change it through
+    /// ``TimeReview/Row``.
+    @Model
+    public final class ReviewChange {
+        /// The change's own identifier, kept across devices.
+        public var id = UUID()
+        /// Midnight at the start of the day reviewed.
+        public internal(set) var day = ModelDefaults.unsetDate
+        /// The identifier of the project the row is for, see ``SchemaV16/Project/id``.
+        public internal(set) var projectID = UUID()
+        /// The key of the row's issue, or `nil` for the project's time without one.
+        public internal(set) var issueKey: String?
+        /// His own number of minutes for the tracker, or `nil` while he has
+        /// not changed the rounded one. Stored time is never rounded.
+        public internal(set) var minutes: Int?
+        /// His comment for the tracker.
+        public internal(set) var comment = ""
+        /// Whether he left the row out of what goes to the tracker.
+        public internal(set) var isLeftOut = false
+
+        /// No change yet to the row of `projectID`'s time on `issueKey` on `day`.
+        init(day: Date, projectID: UUID, issueKey: String?) {
+            self.day = day
+            self.projectID = projectID
+            self.issueKey = issueKey
+        }
+    }
+
+    /// Time a workspace, or every workspace, is off: a day off taken by
+    /// hand, or the mark that he worked anyway during an Out of office entry
+    /// of a calendar.
+    ///
+    /// An Out of office entry itself is never stored: it is read from the
+    /// calendar each time, as meetings are, so one removed there takes its
+    /// mark with it. Only "worked anyway" is kept for one, for the one day
+    /// he worked, with the entry's hours on that day, and that record stays
+    /// when the entry is removed. Only those times, its workspace and its
+    /// key are kept, never its title or its calendar. The workspace is
+    /// named by its identifier, not by a relationship, so no other
+    /// model changes, and a sync can never drop the link and leave one
+    /// workspace's day off reading as every workspace's. Time off is never
+    /// an entry and never time worked. Change it through ``TimeOffPlanner``.
+    @Model
+    public final class TimeOff {
+        /// The record's own identifier, kept across devices.
+        public var id = UUID()
+        /// When the time off starts, as an absolute instant.
+        public internal(set) var start = ModelDefaults.unsetDate
+        /// When the time off ends, as an absolute instant.
+        public internal(set) var end = ModelDefaults.unsetDate
+        /// The identifier of the workspace that is off, see
+        /// ``SchemaV16/Workspace/id``, or `nil` when every workspace is,
+        /// which only a day off taken by hand can be.
+        public internal(set) var workspaceID: UUID?
+        /// The stored form of ``source``.
+        public internal(set) var sourceRaw = TimeOffSource.manual.rawValue
+        /// Whether he worked anyway. The time stays off.
+        public internal(set) var isWorkedAnyway = false
+        /// The ``CalendarEvent/key`` of the Out of office entry the record
+        /// marks, or `nil` for a day off taken by hand.
+        public internal(set) var calendarEventKey: String?
+
+        /// Where the time off came from, or by hand when the stored value is unknown.
+        public var source: TimeOffSource {
+            TimeOffSource(rawValue: sourceRaw) ?? .manual
+        }
+
+        /// Time off from `start` to `end` in the workspace `workspaceID`, or
+        /// every workspace, from `source`.
+        init(
+            workspaceID: UUID?, start: Date, end: Date, source: TimeOffSource, calendarEventKey: String? = nil,
+        ) {
+            self.workspaceID = workspaceID
+            self.start = start
+            self.end = end
+            sourceRaw = source.rawValue
+            self.calendarEventKey = calendarEventKey
         }
     }
 }

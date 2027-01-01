@@ -44,7 +44,9 @@ extension PressedKey {
 
 extension PanelKeys {
     /// Every page the panel shows.
-    static let pages: [PanelPage] = [.main, .switching, .customBlock, .breakLength, .issue, .confirmStart]
+    static let pages: [PanelPage] = [
+        .main, .switching, .customBlock, .breakLength, .issue, .issueStep, .confirmStart,
+    ]
 
     /// Every state of the timer, `nil` while nothing runs.
     static let timerStates: [TimerState?] = [nil] + TimerState.allCases

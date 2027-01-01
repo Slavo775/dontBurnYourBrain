@@ -82,8 +82,7 @@ extension MeetingsPicking {
                 // As picked, so the form after it shows the title too. Only the key is kept for the month.
                 try calendars.pick(MeetingsIssue(projectID: project?.id, picked: issue), on: prompt, then: log)
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                    .error("Could not keep a month's meetings issue: \(error.localizedDescription)")
+                Logger.app("calendars").error("Could not keep a month's meetings issue: \(error.localizedDescription)")
             }
         }
     }
@@ -137,17 +136,14 @@ struct MeetingsIssueSheet: View {
     /// Does what `row` of the picker offers: opens the current issue's
     /// address, or takes the chosen issue or none, and closes.
     private func take(_ row: IssuePicker.Row) {
-        switch row {
-        case let .open(_, address):
+        switch row.choice {
+        case let .open(address):
             // Only an `https` address, and only because the owner asked.
             NSWorkspace.shared.open(address)
-        case .takeOff:
-            close()
-            picking.take(nil, project)
-        case let .use(issue), let .issue(issue):
+        case let .take(issue):
             close()
             picking.take(issue, project)
-        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask:
+        case nil:
             break
         }
     }
@@ -183,6 +179,7 @@ extension SessionColumn {
     }
 }
 
+#if DEBUG
 #Preview {
     if let container = ModelContainer.sample {
         let projects = ((try? container.mainContext.fetch(FetchDescriptor<Workspace>(
@@ -198,3 +195,4 @@ extension SessionColumn {
         ) {}
     }
 }
+#endif

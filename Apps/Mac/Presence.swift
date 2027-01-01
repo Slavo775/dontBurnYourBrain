@@ -38,7 +38,6 @@ final class Presence {
     private var awayMark = Date.distantPast
     private var isAsleep = false
     private var timer: Timer?
-    private var observers: [any NSObjectProtocol] = []
 
     /// A presence reading `idleTime`, away from `threshold` seconds without
     /// input on, and while `isLocked` says the screen is locked.
@@ -49,15 +48,11 @@ final class Presence {
         self.idleTime = idleTime
         self.threshold = threshold
         self.isLocked = isLocked
-        let center = NSWorkspace.shared.notificationCenter
-        observers = [
-            center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.macWillSleep() }
-            },
-            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.macDidWake() }
-            },
-        ]
+        SleepWatch.start { [weak self] in
+            self?.macWillSleep()
+        } didWake: { [weak self] in
+            self?.macDidWake()
+        }
     }
 
     /// When he came back, read now: his first input after his last time

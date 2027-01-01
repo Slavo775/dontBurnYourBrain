@@ -83,12 +83,7 @@ public extension DayPlanner {
             settle(group, meetings: reading.meetings, plan: reading.plan, into: &adjustment)
         }
         guard adjustment.changed else { return nil }
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
-        }
+        try context.saveOrRollBack()
         guard !adjustment.meetings.isEmpty else { return nil }
         return RoomAdjustment(
             meetings: adjustment.meetings.values.sorted { $0.start < $1.start }, before: adjustment.before,

@@ -49,8 +49,7 @@ extension Countdown {
             return true
         } catch {
             // The error alone, never an Out of office entry's title.
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "countdown")
-                .error("Could not \(what): \(error.localizedDescription)")
+            Logger.app("countdown").error("Could not \(what): \(error.localizedDescription)")
             return false
         }
     }

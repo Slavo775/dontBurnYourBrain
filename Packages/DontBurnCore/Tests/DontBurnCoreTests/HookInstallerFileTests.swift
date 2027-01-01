@@ -27,7 +27,7 @@ private func permissions(_ path: String) throws -> Int {
 }
 
 @Test(arguments: [0o600, 0o644, 0o664])
-func `the backup and the record are for this user alone, and the settings file keeps its mode`(mode: Int) throws {
+func `the record is for this user alone, and the settings file keeps its mode`(mode: Int) throws {
     try withTemporaryFolder { temporary in
         let desk = try HookDesk(temporary)
         let file = try desk.profile(".claude-acme", settings: SettingsSample.otherHook)
@@ -36,7 +36,7 @@ func `the backup and the record are for this user alone, and the settings file k
         try desk.install(file)
 
         #expect(try permissions(file) == mode)
-        #expect(desk.records.count == 2)
+        #expect(desk.records.count == 1)
         for name in desk.records {
             #expect(try permissions(temporary.path("support/HookInstalls/\(name)")) == 0o600, "\(name)")
         }
@@ -44,12 +44,9 @@ func `the backup and the record are for this user alone, and the settings file k
         let changed = try SettingsSample.setting("model", to: .string("sonnet"), in: desk.read(file))
         try changed.write(to: URL(filePath: file))
         let result = try desk.installer.uninstall(settingsFile: file)
-        let backup = try #require(result.keptBackup)
 
         #expect(!result.isIdentical)
-        #expect(desk.records == [(backup as NSString).lastPathComponent])
-        #expect(try permissions(backup) == 0o600)
-        #expect(try desk.read(backup) == SettingsSample.otherHook)
+        #expect(desk.records.isEmpty)
         #expect(try permissions(file) == mode)
         #expect(try desk.files(in: ".claude-acme") == ["settings.json"])
     }
@@ -144,7 +141,7 @@ func `the backup and the record are for this user alone, and the settings file k
         #expect(!result.isIdentical)
         #expect(!result.wasReplaced)
         #expect(result.differingKeys == ["hooks"])
-        #expect(result.keptBackup != nil)
+        #expect(desk.records.isEmpty)
         #expect(left.map(\.key) == ["Stop", "PreToolUse"])
         #expect(left["PreToolUse"] == .array([HookSettings.group(command: desk.command)]))
         #expect(HookSettings.commands(in: after) == ["~/bin/acme-notify", desk.command])

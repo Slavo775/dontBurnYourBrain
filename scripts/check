@@ -56,19 +56,21 @@ generate() { xcodegen generate --quiet; }
 
 # Signed to run locally whatever team Local.xcconfig names, so the check never
 # needs a certificate or a profile, and passes the same on every machine.
-local_signing=(CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
+local_signing=(CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= DONTBURN_ENTITLEMENTS=Apps/Mac/DontBurn.entitlements)
 
 build() {
     xcodebuild -project DontBurn.xcodeproj -scheme DontBurn -configuration Debug \
         -derivedDataPath DerivedData "${local_signing[@]}" build 2>&1 | xcbeautify --quiet
 }
 
-# The built Dev app must carry its variant and this commit. BuildInfo reads a
-# missing variant as Release, so nothing else would fail when the keys are lost.
+# The built Dev app must carry its variant, this commit and its own address.
+# BuildInfo reads a missing variant as Release, so nothing else would fail when
+# the keys are lost. With Release's scheme, Dev would answer for the daily copy.
 variant() {
-    local plist=DerivedData/Build/Products/Debug/DontBurn.app/Contents/Info.plist found commit
+    local plist=DerivedData/Build/Products/Debug/DontBurn.app/Contents/Info.plist found commit scheme
     found=$(plutil -extract DontBurnVariant raw -o - "$plist" 2>/dev/null)
     commit=$(plutil -extract DontBurnCommit raw -o - "$plist" 2>/dev/null)
+    scheme=$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw -o - "$plist" 2>/dev/null)
     if [ "$found" != Dev ]; then
         echo "The Dev build's Info.plist has DontBurnVariant '${found:-none}', not Dev."
         return 1
@@ -77,6 +79,54 @@ variant() {
         echo "The Dev build's Info.plist has DontBurnCommit '${commit:-none}', not $(git rev-parse --short HEAD)."
         return 1
     fi
+    if [ "$scheme" != dontburn-dev ]; then
+        echo "The Dev build's Info.plist has the address scheme '${scheme:-none}', not dontburn-dev."
+        return 1
+    fi
+}
+
+# The app must hold no dylib. An ad-hoc one, such as DontBurn.debug.dylib, has no
+# team, so library validation stops the app at launch, though every signature
+# reads right. ENABLE_DEBUG_DYLIB in project.yml keeps it out.
+no_dylib() {
+    local found
+    found=$(find "$1" -name '*.dylib') || return 1
+    [ -z "$found" ] || { echo "$1 holds a dylib, which the hardened runtime refuses to load at launch: $found"; return 1; }
+}
+
+# The built Dev app and both copies of the hook tool must run with the hardened
+# runtime and carry exactly these entitlements, sorted. See project.yml.
+signature() {
+    local app=DerivedData/Build/Products/Debug/DontBurn.app file keys flags found
+    local hook="com.apple.application-identifier com.apple.security.get-task-allow"
+    no_dylib "$app" || return 1
+    while read -r file keys; do
+        flags=$(codesign -dv "$file" 2>&1 | sed -n 's/^CodeDirectory .*flags=[^(]*(\([^)]*\)).*/\1/p')
+        found=$(codesign -d --entitlements - --xml "$file" 2>/dev/null | plutil -convert json -o - - 2>/dev/null | jq -r 'keys | join(" ")')
+        [[ ",$flags," == *,runtime,* ]] || { echo "$file is signed without the hardened runtime, flags '${flags:-none}'."; return 1; }
+        [ "$found" = "$keys" ] || { echo "$file has the entitlements '${found:-none}', not '$keys'."; return 1; }
+    done <<EOF
+$app com.apple.security.automation.apple-events com.apple.security.get-task-allow com.apple.security.personal-information.calendars
+$app/Contents/Helpers/dontburn-hook $hook
+DerivedData/Build/Products/Debug/dontburn-hook $hook
+EOF
+}
+
+# The hook tool inside the app must start, say this build's version, and link
+# nothing of DontBurnCore: Claude Code starts it at every event of every session,
+# so it takes the hook's own module alone. Prints its size.
+hook() {
+    local app=DerivedData/Build/Products/Debug/DontBurn.app tool version said
+    tool=$app/Contents/Helpers/dontburn-hook
+    version=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist") || return 1
+    said=$("$tool" --version) || { echo "$tool --version failed."; return 1; }
+    [[ "$said" == "dontburn-hook $version ("* ]] || { echo "$tool says '$said', not version $version."; return 1; }
+    # A Swift symbol names its module after the name's length.
+    if [ "$(nm "$tool" | grep -c 12DontBurnCore)" != 0 ]; then
+        echo "$tool links DontBurnCore. It may link only DontBurnHook, see project.yml."
+        return 1
+    fi
+    echo "$said, $(($(stat -f %z "$tool") / 1024)) KB"
 }
 
 # Runs Xcode's own catalog sync, as a build in the Xcode app does, on a copy fed
@@ -196,6 +246,8 @@ run lint lint
 run generate generate
 run build build
 run variant variant
+run signature signature
+run hook hook
 run catalog catalog
 run tests tests
 run "app tests" apptests

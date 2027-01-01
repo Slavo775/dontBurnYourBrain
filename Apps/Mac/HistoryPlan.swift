@@ -36,8 +36,7 @@ struct PastDay {
         do {
             return try PastPlan(meetingDay(of: log), log: log, workingHours: workingHours, in: context, now: now)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
-                .error("Could not read a past day's plan: \(error.localizedDescription)")
+            Logger.app("plan").error("Could not read a past day's plan: \(error.localizedDescription)")
             return nil
         }
     }
@@ -52,8 +51,7 @@ struct PastDay {
                 calendar: .current, workingHours: workingHours,
             )
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read a past day's timeline: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not read a past day's timeline: \(error.localizedDescription)")
             return nil
         }
     }
@@ -87,15 +85,7 @@ struct HistoryPlanView: View {
             // As Today's summary: beside the timeline, or below it under a hairline.
             if past.compares {
                 rail
-                    .padding(isNarrow ? EdgeInsets(top: 14, leading: 20, bottom: 16, trailing: 28)
-                        : EdgeInsets(top: 10, leading: 16, bottom: 20, trailing: 28))
-                    .frame(width: isNarrow ? nil : PlanSummaryRail.width + 16 + 28, alignment: .topLeading)
-                    .frame(maxWidth: isNarrow ? .infinity : nil, alignment: .leading)
-                    .overlay(alignment: .top) {
-                        if isNarrow {
-                            Color.line.frame(height: 1)
-                        }
-                    }
+                    .planRailPlacement(isNarrow: isNarrow)
             }
         }
         .onGeometryChange(for: Bool.self) { $0.size.width < 620 } action: { isNarrow = $0 }
@@ -142,17 +132,7 @@ struct ComparisonRail: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Spacer(minLength: 0)
-                Text("done")
-                    .frame(width: PlanSummaryRail.column, alignment: .trailing)
-                Text("plan")
-                    .frame(width: PlanSummaryRail.column, alignment: .trailing)
-            }
-            .font(.system(size: 12))
-            .foregroundStyle(Color.muted)
-            .frame(minHeight: 22)
-            .accessibilityHidden(true)
+            PlanTableHead()
             ForEach(comparison.workspaces) { time in
                 PlanTimeRow(
                     name: time.workspace.name.shownName, color: time.workspace.color.color, done: time.done,
@@ -210,13 +190,7 @@ struct PastPlannedItem: View {
                             }
                         }
                     }
-                    .font(.system(size: height < 14 ? 9 : 11))
-                    .lineLimit(1)
-                    .padding(.leading, 10)
-                    .padding(.trailing, 8)
-                    .padding(.top, isCentred ? 0 : 6)
-                    .frame(width: TodayTimeline.pastStrip, alignment: .leading)
-                    .padding(.trailing, CGFloat(stripsAfter) * TodayTimeline.pastStrip)
+                    .pastStripWords(height: height, stripsAfter: stripsAfter)
                 }
             }
             .help(spokenLabel)
@@ -340,6 +314,7 @@ extension TodayTimeline {
     }
 }
 
+#if DEBUG
 /// The sample's planned day of `-DontBurnSamplePlan history`, seven days
 /// before the fixed time, with every sample calendar counted.
 @MainActor
@@ -369,3 +344,4 @@ private func historyPlanPreview() -> some View {
 #Preview {
     historyPlanPreview()
 }
+#endif

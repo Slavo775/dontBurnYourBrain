@@ -4,7 +4,7 @@ import Foundation
 public enum SessionFilter: Hashable, Sendable {
     /// Every session.
     case all
-    /// The sessions in the projects of the workspace with this ``SchemaV3/Workspace/id``.
+    /// The sessions in the projects of the workspace with this ``SchemaV16/Workspace/id``.
     case workspace(UUID)
     /// The sessions in no project's folder.
     case other
@@ -80,8 +80,13 @@ public struct SessionList: Equatable, Sendable {
         /// The issue the session works on: its key, title and address, who
         /// set it, and whether the tracker knows no such key. `nil` for none.
         public let issue: SessionIssue?
+        /// Where the owner can open ``issue``, only when he asks, or `nil` for
+        /// nowhere: see ``Issue/openAddress``.
+        public let openAddress: URL?
         /// The issues the session worked on before, newest first.
         public let earlierIssues: [SessionIssue]
+        /// The working folder the session started in, or empty when no event named one.
+        public let folder: String
 
         /// ``idleMinutes`` in the largest unit that fits.
         public var idleTime: IdleTime? {
@@ -280,7 +285,9 @@ public struct SessionList: Equatable, Sendable {
                 idleMinutes: group == .idle ? idle : nil,
                 canFocus: session.focusHandle.map { !automationDenied.contains($0.terminal) } ?? false,
                 issue: session.issues?.current,
+                openAddress: session.issues?.current?.issue(in: project).openAddress,
                 earlierIssues: session.issues?.earlier ?? [],
+                folder: session.folder,
             )
         }
 

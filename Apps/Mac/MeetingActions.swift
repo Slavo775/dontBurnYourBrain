@@ -60,7 +60,7 @@ extension MeetingActions {
     /// without the form. The marks go to `calendars`, on this Mac only, at
     /// once. `onChange` follows each step he took, done or not.
     init(
-        context: ModelContext, calendars: CalendarConnection?, now: @escaping () -> Date,
+        context: ModelContext, calendars: CalendarConnection?, writesSince: Date?, now: @escaping () -> Date,
         confirm: @escaping (TrackedMeeting) -> Void, ask: @escaping (MeetingStep, MeetingOffer) -> Void,
         prompt: @escaping (MeetingsPicking) -> Void, form: @escaping (CalendarEvent, UUID, MeetingsIssue?) -> Void,
         onChange: @escaping () -> Void,
@@ -69,8 +69,7 @@ extension MeetingActions {
             do {
                 try step(TimerEngine(context: context))
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                    .error("Could not \(doing, privacy: .public): \(error.localizedDescription)")
+                Logger.app("entries").error("Could not \(doing, privacy: .public): \(error.localizedDescription)")
             }
             onChange()
         }
@@ -90,11 +89,12 @@ extension MeetingActions {
             },
             remove: { meeting in
                 do {
-                    if let tracked = try TimerEngine(context: context).trackedTime(of: meeting, in: .current) {
+                    let engine = TimerEngine(context: context)
+                    if let tracked = try engine.trackedTime(of: meeting, in: .current, writesSince: writesSince) {
                         confirm(tracked)
                     }
                 } catch {
-                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
+                    Logger.app("entries")
                         .error("Could not read a meeting's tracked time: \(error.localizedDescription)")
                 }
             },
@@ -103,8 +103,7 @@ extension MeetingActions {
                 do {
                     try calendars?.mark(attendance, meeting)
                 } catch {
-                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                        .error("Could not mark a meeting: \(error.localizedDescription)")
+                    Logger.app("calendars").error("Could not mark a meeting: \(error.localizedDescription)")
                 }
                 onChange()
             },
@@ -122,14 +121,12 @@ extension MeetingActions {
         do {
             try TimerEngine(context: context).removeFromTrackedTime(tracked.meeting, at: now)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not remove a meeting from tracked time: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not remove a meeting from tracked time: \(error.localizedDescription)")
         }
         do {
             try calendars?.reskip()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                .error("Could not read the meetings marked Not going: \(error.localizedDescription)")
+            Logger.app("calendars").error("Could not read the meetings marked Not going: \(error.localizedDescription)")
         }
         onChange()
     }
@@ -181,7 +178,8 @@ struct MeetingDesk: ViewModifier {
     /// The window's steps, which ask through the dialogs and the sheet here.
     private var actions: MeetingActions {
         MeetingActions(
-            context: context, calendars: calendars, now: { fixedTime ?? .now }, confirm: { removing = $0 },
+            context: context, calendars: calendars, writesSince: trackers?.writesTime.since,
+            now: { fixedTime ?? .now }, confirm: { removing = $0 },
             ask: { asking = Asking(step: $0, offer: $1) }, prompt: { sheet = .prompt($0) },
             form: { meeting, workspaceID, issue in
                 sheet = .form(MeetingAdding(
@@ -200,11 +198,7 @@ struct MeetingDesk: ViewModifier {
             .sheet(item: $sheet, content: sheetContent)
             .confirmationDialog(
                 "Remove from tracked time?",
-                isPresented: Binding(get: { removing != nil }, set: {
-                    if !$0 {
-                        removing = nil
-                    }
-                }),
+                isPresented: $removing.isPresent,
                 presenting: removing,
             ) { tracked in
                 Button("Remove", role: .destructive) {
@@ -218,11 +212,7 @@ struct MeetingDesk: ViewModifier {
             .confirmationDialog(
                 asking?.step == .count
                     ? Text("Count for which workspace?") : Text("Add as meeting in which workspace?"),
-                isPresented: Binding(get: { asking != nil }, set: {
-                    if !$0 {
-                        asking = nil
-                    }
-                }),
+                isPresented: $asking.isPresent,
                 presenting: asking,
             ) { asking in
                 ForEach(asking.offer.choices) { workspace in
@@ -261,8 +251,7 @@ struct MeetingDesk: ViewModifier {
                 adding.meeting, in: adding.workspaceID, issue: issue, note: note, at: fixedTime ?? .now,
             )
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not add a meeting: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not add a meeting: \(error.localizedDescription)")
         }
         onChange()
     }

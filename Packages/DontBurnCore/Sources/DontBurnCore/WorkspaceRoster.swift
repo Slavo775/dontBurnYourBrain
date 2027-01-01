@@ -5,7 +5,7 @@ import SwiftData
 ///
 /// A workspace is never deleted: its blocks and entries would go with it.
 /// Removing one archives it instead. The active workspaces keep a dense
-/// ``SchemaV3/Workspace/sortOrder`` from 0, which is also the order of quick
+/// ``SchemaV16/Workspace/sortOrder`` from 0, which is also the order of quick
 /// start and its number keys. Every operation saves the context.
 public struct WorkspaceRoster {
     /// The default block length of a new workspace, in minutes.
@@ -149,16 +149,5 @@ public struct WorkspaceRoster {
         let destination = min(max(destination, 0), items.count)
         rest.insert(contentsOf: moving, at: destination - offsets.count(in: 0 ..< destination))
         return rest
-    }
-}
-
-public extension String {
-    /// Whether this name counts as none: it is empty or holds only whitespace,
-    /// such as spaces, tabs and line breaks.
-    ///
-    /// The name of a workspace, a project or a preset is stored as typed.
-    /// Only where it is shown does a blank one read as a name that is missing.
-    var isBlank: Bool {
-        allSatisfy(\.isWhitespace)
     }
 }

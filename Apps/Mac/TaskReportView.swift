@@ -265,8 +265,7 @@ struct TaskReportView: View {
                 calendar: .current,
             )
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
-                .error("Could not read the report: \(error.localizedDescription)")
+            Logger.app("tasks").error("Could not read the report: \(error.localizedDescription)")
             return nil
         }
     }
@@ -281,6 +280,7 @@ struct TaskReportView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     @Previewable @State var period: ReportPeriod?
     @Previewable @State var filter = OwnTaskList.Filter.all
@@ -293,3 +293,4 @@ struct TaskReportView: View {
         .frame(width: 650, height: 500)
     }
 }
+#endif

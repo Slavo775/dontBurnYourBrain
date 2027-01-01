@@ -103,41 +103,49 @@ struct RangeChart: View {
         .chartOverlay { proxy in
             GeometryReader { geometry in
                 if let frame = proxy.plotFrame {
-                    let plot = geometry[frame]
-                    let column = plot.width / CGFloat(max(totals.bars.count, 1))
                     ForEach(totals.bars) { bar in
                         let height = bar.total.tracked / 3600
                         if let center = proxy.position(forX: label(bar)), let barTop = proxy.position(forY: height) {
-                            // The total 6 pt above the bar. The bar's button reads it to VoiceOver.
-                            Text(verbatim: MenuBarLabel.hoursAndMinutes(bar.total.tracked))
-                                .font(.callout.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(bar.total.tracked > 0 ? Color.ink : Color.muted)
-                                .fixedSize()
-                                .position(x: plot.minX + center, y: plot.minY + barTop - 14)
-                                .accessibilityHidden(true)
-                            let marks = marks(of: bar)
-                            BarButton(
-                                bar: bar, span: totals.range.span, name: spokenName(bar),
-                                timeOff: spokenTimeOff(of: bar),
-                            ) {
-                                open(bar)
-                            }
-                            // A day or week still to come has nothing to open.
-                            .disabled(bar.start > now)
-                            .frame(width: column, height: plot.height)
-                            .position(x: plot.minX + center, y: plot.midY)
-                            if !marks.isEmpty {
-                                let height = CGFloat(marks.count) * (Self.markHeight + Self.markGap) - Self.markGap
-                                VStack(spacing: Self.markGap) {
-                                    ForEach(marks) { TimeOffTag(note: $0, height: Self.markHeight) }
-                                }
-                                .frame(maxWidth: column - 8)
-                                .position(x: plot.minX + center, y: geometry.size.height + 6 + height / 2)
-                            }
+                            over(
+                                bar, center: center, top: barTop, plot: geometry[frame], height: geometry.size.height,
+                            )
                         }
                     }
                 }
             }
+        }
+    }
+
+    /// What lies over `bar`, whose middle is `center` and whose top is `top`
+    /// in `plot`: its total above it, its button, and its marks of time off
+    /// under the chart, which is `height` tall.
+    @ViewBuilder
+    private func over(
+        _ bar: RangeTotals.Bar, center: CGFloat, top: CGFloat, plot: CGRect, height: CGFloat,
+    ) -> some View {
+        let column = plot.width / CGFloat(max(totals.bars.count, 1))
+        // The total 6 pt above the bar. The bar's button reads it to VoiceOver.
+        Text(verbatim: MenuBarLabel.hoursAndMinutes(bar.total.tracked))
+            .font(.callout.weight(.semibold).monospacedDigit())
+            .foregroundStyle(bar.total.tracked > 0 ? Color.ink : Color.muted)
+            .fixedSize()
+            .position(x: plot.minX + center, y: plot.minY + top - 14)
+            .accessibilityHidden(true)
+        BarButton(bar: bar, span: totals.range.span, name: spokenName(bar), timeOff: spokenTimeOff(of: bar)) {
+            open(bar)
+        }
+        // A day or week still to come has nothing to open.
+        .disabled(bar.start > now)
+        .frame(width: column, height: plot.height)
+        .position(x: plot.minX + center, y: plot.midY)
+        let marks = marks(of: bar)
+        if !marks.isEmpty {
+            let marksHeight = CGFloat(marks.count) * (Self.markHeight + Self.markGap) - Self.markGap
+            VStack(spacing: Self.markGap) {
+                ForEach(marks) { TimeOffTag(note: $0, height: Self.markHeight) }
+            }
+            .frame(maxWidth: column - 8)
+            .position(x: plot.minX + center, y: height + 6 + marksHeight / 2)
         }
     }
 

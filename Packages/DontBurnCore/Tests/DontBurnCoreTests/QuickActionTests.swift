@@ -142,7 +142,7 @@ private func intervals(_ context: ModelContext) throws -> [Span] {
     let desk = try Desk()
     try desk.engine.start(desk.acme, minutes: 120, at: nine)
 
-    try desk.engine.switchTo(desk.globex, at: at(20))
+    try desk.engine.start(desk.globex, at: at(20))
 
     let all = try blocks(desk.context)
     #expect(all.count == 2)
@@ -165,7 +165,7 @@ private func intervals(_ context: ModelContext) throws -> [Span] {
     try desk.engine.start(desk.acme, at: nine)
     try QuickAction.pauseOrResume.perform(with: desk.engine, at: at(10))
 
-    try desk.engine.switchTo(desk.personal, at: at(30))
+    try desk.engine.start(desk.personal, at: at(30))
 
     let block = try #require(try desk.engine.runningBlock())
     #expect(block.workspace === desk.personal)

@@ -339,6 +339,12 @@ public struct SessionStore: Codable, Equatable, Sendable {
         sessions.removeAll(where: isDropped)
     }
 
+    /// Whether sessions were ever saved in `directory`, which only a hook's events bring about.
+    public static func isSaved(in directory: URL) -> Bool {
+        let url = directory.appending(path: fileName, directoryHint: .notDirectory)
+        return FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+    }
+
     /// The sessions saved in ``fileName`` inside `directory`, or none when
     /// the file is missing, larger than ``maximumFileSize`` or cannot be decoded.
     ///
@@ -362,9 +368,15 @@ public struct SessionStore: Codable, Equatable, Sendable {
     /// it back. Creates `directory` when it is missing.
     public func save(in directory: URL) throws {
         var fitted = self
-        let data = try fitted.fitFile()
+        try Self.write(fitted.fitFile(), in: directory)
+    }
+
+    /// Writes `data`, the text ``fitFile()`` returned, to ``fileName`` inside
+    /// `directory`, as ``save(in:)`` does, so a caller that keeps what fits
+    /// encodes the sessions once.
+    public static func write(_ data: Data, in directory: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appending(path: Self.fileName, directoryHint: .notDirectory)
+        let url = directory.appending(path: fileName, directoryHint: .notDirectory)
         try data.write(to: url, options: .atomic)
     }
 }

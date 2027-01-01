@@ -8,7 +8,8 @@ import SwiftUI
 /// time, rounded by each workspace's rule. Each row takes his hours, his
 /// comment and another issue, or is left out. The footer's button sends the
 /// day, only after a sheet that lists each step and its site, through
-/// ``DontBurnCore/WorklogSender``.
+/// ``DontBurnCore/WorklogSender``. Rows that go by themselves, see
+/// ``TimeWriting``, wait for no click and are in no sheet.
 ///
 /// It opens on today, and goes back with previous, next and a picker, never
 /// past today. Opened from a day, it opens on that day with "Back to" it,
@@ -48,6 +49,8 @@ struct TimeReviewView: View {
     @State private var confirming: Confirming?
     /// Whether the rows are narrower than ``ReviewColumns/wideFrom``, so each takes two lines.
     @State private var isNarrow = false
+    /// The comments being typed.
+    @State private var drafts: CommentDrafts
 
     /// The review of the day that holds `day`, or of today, narrowed to the
     /// row `narrowedTo` or whole with `nil`, with `back` to the day view it
@@ -62,6 +65,7 @@ struct TimeReviewView: View {
         self.back = back
         _day = State(initialValue: Calendar.current.startOfDay(for: day ?? fixedTime ?? .now))
         _narrowing = State(initialValue: row)
+        _drafts = State(initialValue: CommentDrafts(savingIn: context))
     }
 
     var body: some View {
@@ -93,6 +97,7 @@ struct TimeReviewView: View {
         // shows in the row with the same issue on the next day.
         .id(day)
         .onChange(of: day) {
+            drafts.leaveAll()
             refusals = [:]
             // Another day has another row on the issue, or none.
             narrowing = nil
@@ -101,37 +106,8 @@ struct TimeReviewView: View {
         }
         .navigationTitle("Time review")
         .navigationSubtitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-        .toolbar {
-            // The prototype's subtitle at the right of the header, as plain text. With narrow rows the
-            // toolbar has no room for it beside the day's buttons, so it stands above the rows.
-            if !isNarrow {
-                ToolbarItem {
-                    Text("Rounding and breaks follow each workspace")
-                        .foregroundStyle(Color.muted)
-                        .fixedSize()
-                        .padding(.trailing, 8)
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
-            ToolbarItemGroup {
-                Button("Previous day", systemImage: "chevron.left") {
-                    day = DayLog.day(before: day, calendar: .current)
-                }
-                DatePicker(
-                    "Day",
-                    selection: Binding(get: { day }, set: { day = Calendar.current.startOfDay(for: $0) }),
-                    in: ...now,
-                    displayedComponents: .date,
-                )
-                .labelsHidden()
-                Button("Next day", systemImage: "chevron.right") {
-                    if let next = TimeReview.day(after: day, now: now, calendar: .current) {
-                        day = next
-                    }
-                }
-                .disabled(TimeReview.day(after: day, now: now, calendar: .current) == nil)
-            }
-        }
+        .toolbar { ReviewToolbar(day: $day, now: now, isNarrow: isNarrow) }
+        .savesComments(of: drafts)
         .sheet(item: $picking) { picking in
             IssuePickerView(
                 picker: picking.picker, close: closePicker, take: { take($0, for: picking.row) },
@@ -143,6 +119,10 @@ struct TimeReviewView: View {
         }
         .sheet(item: $confirming) { confirming in
             SendSheet(steps: confirming.steps, cancel: { self.confirming = nil }, send: { send(confirming.steps) })
+                // Only while it shows, so what goes by itself goes on once it is closed in any way, and is
+                // never held up for a sheet that a closed page no longer showed.
+                .onAppear { sender()?.isAsking = true }
+                .onDisappear { sender()?.isAsking = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
             savedAt = .now
@@ -171,7 +151,7 @@ struct TimeReviewView: View {
     @ViewBuilder
     private func content(now: Date, savedAt _: Date, work: ReviewWork?) -> some View {
         // A failed read shows a note instead of the rows; the log has the reason.
-        if let review = review(at: now).map({ review in narrowing.map(review.narrowed(to:)) ?? review }) {
+        if let review = shownReview(at: now) {
             if review.workspaces.isEmpty {
                 ContentUnavailableView(
                     "Nothing to review",
@@ -204,7 +184,7 @@ struct TimeReviewView: View {
                                     ReviewRow(
                                         row: row, title: titles?.title(of: row) ?? row.issue?.title,
                                         workspace: workspace.workspace, refusal: refusals[row.id],
-                                        meetings: row.meetings, isNarrow: isNarrow, context: context,
+                                        meetings: row.meetings, isNarrow: isNarrow, context: context, drafts: drafts,
                                     ) {
                                         openPicker(for: row)
                                     }
@@ -228,16 +208,17 @@ struct TimeReviewView: View {
         }
     }
 
+    /// The day's review at `now`, only the row of ``narrowing`` while it is set, or `nil` as ``review(at:)`` is.
+    private func shownReview(at now: Date) -> TimeReview? {
+        review(at: now).map { review in narrowing.map(review.narrowed(to:)) ?? review }
+    }
+
     /// The day's review at `now`, or `nil` once the reason it could not be read is logged.
     private func review(at now: Date) -> TimeReview? {
         do {
-            return try TimeReview(
-                day: day, in: context, now: now, calendar: .current,
-                keepsTime: { trackers?.keepsTime($0) == true },
-            )
+            return try trackers?.review(of: day, in: context, at: now)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not read a day's review: \(error.localizedDescription)")
+            Logger.app("review").error("Could not read a day's review: \(error.localizedDescription)")
             return nil
         }
     }
@@ -259,18 +240,16 @@ struct TimeReviewView: View {
         picking = nil
     }
 
-    /// Does what `choice` of the picker offers for `row`: opens the current
+    /// Does what `line` of the picker offers for `row`: opens the current
     /// issue's address, or links the row to the chosen issue or to none.
-    private func take(_ choice: IssuePicker.Row, for row: TimeReview.Row) {
-        switch choice {
-        case let .open(_, address):
+    private func take(_ line: IssuePicker.Row, for row: TimeReview.Row) {
+        switch line.choice {
+        case let .open(address):
             // Only an `https` address, and only because the owner asked.
             NSWorkspace.shared.open(address)
-        case .takeOff:
-            relink(row, to: nil)
-        case let .use(issue), let .issue(issue):
+        case let .take(issue):
             relink(row, to: issue)
-        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask:
+        case nil:
             break
         }
     }
@@ -278,6 +257,8 @@ struct TimeReviewView: View {
     /// Links `row`'s entries to `issue`, or says why not under the row.
     private func relink(_ row: TimeReview.Row, to issue: Issue?) {
         picking = nil
+        // What he typed moves with the row.
+        drafts.saveAll()
         do {
             try row.relink(to: issue, in: context, at: fixedTime ?? .now)
             refusals[row.id] = nil
@@ -291,14 +272,10 @@ struct TimeReviewView: View {
             refusals[row.id] = String(
                 localized: "This time includes a block that is still running. Change its issue after the block ends.",
             )
-        } catch TimeReviewError.inTracker {
-            // Says how: unticking and sending removes the worklog, then the issue can change.
-            refusals[row.id] = String(
-                localized: "This time is in the tracker. Untick the row and send to remove it, then change the issue.",
-            )
+        } catch let error as TimeReviewError {
+            refusals[row.id] = error.message
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not change a row's issue: \(error.localizedDescription)")
+            Logger.app("review").error("Could not change a row's issue: \(error.localizedDescription)")
             refusals[row.id] = String(localized: "The issue could not be changed.")
         }
     }
@@ -315,6 +292,8 @@ struct TimeReviewView: View {
     /// the sheet. When nothing is left to send, each row says why.
     private func prepare(_ review: TimeReview) {
         guard let sender = sender(), sender.work == nil else { return }
+        // A comment typed a moment ago goes along, though the rows drawn have it only after its save.
+        let review = drafts.saveAll() ? shownReview(at: fixedTime ?? .now) ?? review : review
         // A refusal answered an earlier relink. From here each row's state
         // speaks, so a failure's reason is never hidden behind it.
         refusals = [:]
@@ -325,26 +304,23 @@ struct TimeReviewView: View {
                 let steps = try await sender.prepare(review)
                 confirming = steps.isEmpty ? nil : Confirming(steps: steps)
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                    .error("Could not get the day ready to send: \(error.localizedDescription)")
+                Logger.app("review").error("Could not get the day ready to send: \(error.localizedDescription)")
             }
         }
     }
 
     /// Sends `steps`, which he confirmed, one at a time.
     private func send(_ steps: [WorklogStep]) {
-        confirming = nil
         guard let sender = sender() else { return }
         // Not the view's task, which a closed window would cancel: once he
         // confirmed, the steps go out, and each result is kept as it comes.
         Task {
+            confirming = nil
             do {
                 try await sender.send(steps) { fixedTime ?? .now }
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                    .info("Sent \(steps.count) worklog steps")
+                Logger.app("review").info("Sent \(steps.count) worklog steps")
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                    .error("Could not keep what was sent: \(error.localizedDescription)")
+                Logger.app("review").error("Could not keep what was sent: \(error.localizedDescription)")
             }
             onChange()
         }
@@ -377,6 +353,7 @@ private extension View {
     }
 }
 
+#if DEBUG
 #Preview {
     if let container = ModelContainer.sample {
         TimeReviewView(
@@ -396,3 +373,4 @@ private extension View {
         .frame(width: 391, height: 600)
     }
 }
+#endif

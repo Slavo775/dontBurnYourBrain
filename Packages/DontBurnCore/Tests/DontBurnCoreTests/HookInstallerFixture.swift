@@ -47,7 +47,7 @@ struct HookDesk {
         return file
     }
 
-    /// The names of the records and backups in the app's own folder.
+    /// The names of the records in the app's own folder.
     var records: [String] {
         // No folder yet means no record yet.
         let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path("support/HookInstalls"))

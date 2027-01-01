@@ -189,11 +189,14 @@ extension ProposedTime.Proposal {
         case .summary(nil, _): String(localized: "No summary")
         }
     }
+}
 
+#if DEBUG
+@MainActor
+extension ProposedTime.Proposal {
     /// Web shop's sample time under the summary "Fix the checkout redirect
     /// loop", read from the sample data in `context`, for previews, or `nil`
     /// when it could not be read.
-    @MainActor
     static func sample(in context: ModelContext) -> Self? {
         let now = Date(timeIntervalSince1970: 1_768_466_490)
         let projects = (try? context.fetch(FetchDescriptor<Project>())) ?? []
@@ -226,3 +229,4 @@ extension ProposedTime.Proposal {
         }
     }
 }
+#endif

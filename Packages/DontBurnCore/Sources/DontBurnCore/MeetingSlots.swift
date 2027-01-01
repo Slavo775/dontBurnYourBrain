@@ -62,7 +62,8 @@ public struct TrackedMeeting: Identifiable {
     /// slot's, or `nil` for none.
     public let workspace: Workspace?
     /// Whether one of its meeting entries was already sent as a worklog,
-    /// or may have been. Nothing is taken back from the tracker.
+    /// or may have been, and nothing is taken back from the tracker. Time
+    /// that goes there by itself is, so it does not count.
     public let wasSent: Bool
 
     /// The meeting's key.
@@ -101,8 +102,10 @@ public extension TimerEngine {
     /// for its confirmation, or `nil` when no meeting entry and no slot
     /// carries its key. A meeting entry counts as sent when its day's row
     /// of the time review, its project and issue, holds a worklog or may,
-    /// read in `calendar`.
-    func trackedTime(of meeting: CalendarEvent, in calendar: Calendar) throws -> TrackedMeeting? {
+    /// read in `calendar`, unless the row goes by itself, from `writesSince` on.
+    func trackedTime(
+        of meeting: CalendarEvent, in calendar: Calendar, writesSince: Date? = nil,
+    ) throws -> TrackedMeeting? {
         guard !meeting.key.isEmpty else { return nil }
         let entries = try entries(of: meeting)
         let slots = try slots(of: meeting)
@@ -110,7 +113,7 @@ public extension TimerEngine {
         return try TrackedMeeting(
             meeting: meeting,
             workspace: entries.first?.workspace ?? MeetingSlots.merged(slots)[meeting.key]?.workspace,
-            wasSent: entries.contains { try wasSent($0, in: calendar) },
+            wasSent: entries.contains { try wasSent($0, in: calendar, writesSince: writesSince) },
         )
     }
 
@@ -186,13 +189,20 @@ public extension TimerEngine {
     }
 
     /// Whether a row of the time review that holds `entry` keeps a worklog,
-    /// or may: its project and issue, on a day it touches in `calendar`.
-    private func wasSent(_ entry: TimeEntry, in calendar: Calendar) throws -> Bool {
+    /// or may, and does not go by itself, from `writesSince` on: its project
+    /// and issue, on a day it touches in `calendar`.
+    private func wasSent(_ entry: TimeEntry, in calendar: Calendar, writesSince: Date?) throws -> Bool {
         guard let projectID = entry.project?.id, let issueKey = entry.issueLink?.key else { return false }
         let from = calendar.startOfDay(for: entry.start)
         let until = max(entry.end ?? entry.start, from.addingTimeInterval(1))
+        // The account that holds it, which need not be the project's by now.
+        let accounts = try context.fetch(FetchDescriptor<TrackerAccount>())
         return try context.fetch(FetchDescriptor<WorklogPush>(predicate: #Predicate {
             $0.projectID == projectID && $0.issueKey == issueKey && $0.day >= from && $0.day < until
-        })).contains { $0.worklogID != nil || $0.isOutcomeUnknown }
+        })).contains { push in
+            let account = accounts.first { $0.id == push.trackerAccountID }
+            return !push.isAgents && push.mayHoldWorklog
+                && !TimeReview.goesByItself(account, on: push.day, since: writesSince)
+        }
     }
 }

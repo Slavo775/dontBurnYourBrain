@@ -8,18 +8,28 @@ import Testing
 
 /// A hook channel that opens nothing: the test hands the monitor each message.
 final class FakeChannel: HookMessageReceiving {
-    private var receive: (@MainActor (Data, Date) -> Void)?
+    private var receive: (@MainActor (HookEvent, Date) -> Void)?
+    /// Whether the monitor holds it open.
+    private(set) var isOpen = false
+    /// How often it was opened.
+    private(set) var openings = 0
 
-    func start(receiving receive: @escaping @MainActor (Data, Date) -> Void) throws {
+    func start(receiving receive: @escaping @MainActor (HookEvent, Date) -> Void) throws {
         self.receive = receive
+        isOpen = true
+        openings += 1
     }
 
-    func stop() {}
+    func stop() {
+        isOpen = false
+    }
 
-    /// Hands `message` to the monitor, as the hook tool's message arrives.
+    /// Hands `message` to the monitor at `time`, as the hook tool's message
+    /// arrives: one the app refuses gets no further than the channel.
     @MainActor
-    func send(_ message: Data) {
-        receive?(message, Sample.start)
+    func send(_ message: Data, at time: Date = Sample.start) {
+        guard let event = try? HookEvent.decode(message) else { return }
+        receive?(event, time)
     }
 }
 
@@ -28,7 +38,7 @@ final class FakeChannel: HookMessageReceiving {
 /// each key it was asked about, and those whose lookup was cancelled. The
 /// first lookup waits on the first of `holds` until the test lets it go on,
 /// the second on the second, and those past the last go on at once.
-final class LookUpTracker: IssueTracking {
+final class LookUpTracker: EmptyTracker {
     let capabilities: Set<TrackerCapability> = [.lookUp]
     private let found: [String: DontBurnCore.Issue]
     private let failure: IssueTrackerError?
@@ -62,20 +72,6 @@ final class LookUpTracker: IssueTracking {
     /// How many lookups have answered, or failed.
     var ended: Int {
         log.withLock { $0.ended }
-    }
-
-    func checkSignIn() async throws {}
-
-    func scopes() async throws -> [TrackerScope] {
-        []
-    }
-
-    func myIssues() async throws -> [DontBurnCore.Issue] {
-        []
-    }
-
-    func search(_: String) async throws -> [DontBurnCore.Issue] {
-        []
     }
 
     func issue(for reference: String) async throws -> DontBurnCore.Issue? {
@@ -206,9 +202,10 @@ struct IssueDesk {
         column.monitor?.currentSessions().first { $0.id == id }?.issues?.current
     }
 
-    /// The sessions as saved in the temporary folder.
+    /// The sessions as saved in the temporary folder, with what still waits for its save.
     func saved() -> SessionStore {
-        SessionStore.load(in: folder)
+        column.monitor?.saveNow()
+        return SessionStore.load(in: folder)
     }
 }
 

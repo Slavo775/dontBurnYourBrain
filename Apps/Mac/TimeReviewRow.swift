@@ -24,6 +24,8 @@ struct ReviewRow: View {
     var meetings: TimeInterval?
     var isNarrow = false
     let context: ModelContext
+    /// The comments being typed.
+    let drafts: CommentDrafts
     let chooseIssue: () -> Void
 
     var body: some View {
@@ -43,8 +45,7 @@ struct ReviewRow: View {
             if let note = refusal ?? stateNote {
                 Text(note)
                     .font(.system(size: 12))
-                    // A gone account is no error he can fix, so it stays as quiet as its state.
-                    .foregroundStyle(refusal == nil && row.worklogState == .accountGone ? Color.muted : Color.bad)
+                    .foregroundStyle(refusal == nil ? stateNoteColor : .bad)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, ReviewColumns.check + ReviewColumns.spacing)
             }
@@ -84,7 +85,7 @@ struct ReviewRow: View {
     private var commentColumn: some View {
         Group {
             if let issue = row.issue {
-                CommentField(key: issue.key, text: comment)
+                CommentField(row: row, key: issue.key, drafts: drafts)
             } else {
                 Text("Stays out until you choose an issue.")
                     .foregroundStyle(Color.muted)
@@ -210,7 +211,7 @@ struct ReviewRow: View {
                 difference
                     .opacity(row.isLeftOut ? 0.5 : 1)
             }
-            ReviewState(state: row.worklogState)
+            ReviewState(state: row.worklogState, isLeftToApp: row.isLeftToApp)
             if row.proposed != nil {
                 ClearProposedButton(row: row, context: context)
             }
@@ -226,6 +227,17 @@ struct ReviewRow: View {
         case .accountGone:
             String(localized: "The account this worklog went to is gone, so it can't be changed or removed here.")
         default: nil
+        }
+    }
+
+    /// The color of ``stateNote``: red, but muted for a gone account, which
+    /// is no error he can fix, and amber for time he changed in the tracker,
+    /// which only waits for his click.
+    private var stateNoteColor: Color {
+        switch row.worklogState {
+        case .accountGone: .muted
+        case .failed(.changedThere): .warn
+        default: .bad
         }
     }
 
@@ -245,83 +257,13 @@ struct ReviewRow: View {
         }
     }
 
-    /// His comment, kept as he types and cut to what the tracker takes.
-    /// The field writes its text back as the focus comes and goes, with no
-    /// key pressed. Keeping the notes the row offers keeps nothing, so that
-    /// is no change, and every key still reaches the store: a guard here
-    /// would compare with a row that has not caught up with fast typing.
-    private var comment: Binding<String> {
-        Binding(get: { row.comment }, set: { text in save { try row.keep(comment: text, in: context) } })
-    }
-
     /// Runs `change`, which saves, and logs why it failed.
     private func save(_ change: () throws -> Void) {
         do {
             try change()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not keep a change to a row: \(error.localizedDescription)")
+            Logger.app("review").error("Could not keep a change to a row: \(error.localizedDescription)")
         }
-    }
-}
-
-/// The row's state in its tracker under its number, after a dot of its
-/// color: amber while something waits, green once it is in the tracker, red
-/// when it failed, and muted when nothing goes.
-private struct ReviewState: View {
-    let state: WorklogState
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .frame(width: 7, height: 7)
-                .accessibilityHidden(true)
-            Text(label)
-        }
-        .font(.system(size: 12))
-        .foregroundStyle(color)
-    }
-
-    private var label: String {
-        switch state {
-        case .toSend: String(localized: "to send")
-        case .leftOut, .noIssue: String(localized: "left out")
-        case .nothingToSend: String(localized: "nothing to send")
-        case .otherAccount: String(localized: "not sent")
-        case .sent: String(localized: "in the tracker")
-        // Short enough for one line in the 170 pt column, as the prototype's "changed, Jira has 3:15".
-        case let .changed(seconds):
-            String(localized: "changed, tracker has \(MenuBarLabel.hoursAndMinutes(TimeInterval(seconds)))")
-        case .toRemove: String(localized: "to remove")
-        case .failed: String(localized: "failed")
-        case .accountGone: String(localized: "account gone")
-        }
-    }
-
-    private var color: Color {
-        switch state {
-        case .toSend, .changed, .toRemove: .warn
-        case .sent: .good
-        case .failed, .otherAccount: .bad
-        case .leftOut, .noIssue, .nothingToSend, .accountGone: .muted
-        }
-    }
-}
-
-/// The comment for the tracker in the prototype's outlined field.
-private struct CommentField: View {
-    let key: String
-    @Binding var text: String
-
-    var body: some View {
-        TextField("Comment", text: $text, prompt: Text("Add a comment"))
-            .textFieldStyle(.plain)
-            .lineLimit(1)
-            .padding(.horizontal, 10)
-            .frame(height: 32)
-            .background(Color.surface, in: .rect(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.line))
-            .accessibilityLabel(Text("Comment for \(key)"))
     }
 }
 

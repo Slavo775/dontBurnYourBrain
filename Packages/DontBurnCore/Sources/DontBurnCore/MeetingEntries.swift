@@ -188,16 +188,7 @@ public extension TimerEngine {
     private func time(of meeting: CalendarEvent, at now: Date) throws -> (work: [TimeEntry], empty: [DateInterval]) {
         let start = meeting.start
         let end = meeting.end
-        let entries = try context.fetch(FetchDescriptor<TimeEntry>(
-            predicate: #Predicate { entry in
-                if let entryEnd = entry.end {
-                    entry.start < end && entryEnd > start
-                } else {
-                    entry.start < end
-                }
-            },
-            sortBy: [SortDescriptor(\.start)],
-        ))
+        let entries = try context.fetch(TimeEntry.overlapping(from: start, to: end))
         var empty: [DateInterval] = []
         var cursor = start
         for entry in entries {

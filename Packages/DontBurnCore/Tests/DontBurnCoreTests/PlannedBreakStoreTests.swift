@@ -9,29 +9,6 @@ import Testing
 // lunch break, and `lunch` and `evening` change it. Each store lives in a
 // temporary folder that is removed afterwards.
 
-/// The migration plan up to version 9, as 0.5.0 knew it.
-private enum V9MigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [
-            SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
-            SchemaV8.self, SchemaV9.self,
-        ]
-    }
-
-    static var stages: [MigrationStage] {
-        [
-            .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
-            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
-            .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
-            .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
-            .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
-            .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
-            .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
-            .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self),
-        ]
-    }
-}
-
 /// A planned block of version 9 or of this version, as ``StoreLine`` reads it.
 private protocol StoredBlock {
     var id: UUID { get }
@@ -113,12 +90,7 @@ private func planLines(_ context: ModelContext) throws -> [String] {
 /// Globex block planned 19:00–20:00, a Personal block planned on Friday and never started, and
 /// Acme's day off by hand on Friday.
 private func writeV9Store(in folder: URL) throws -> [String] {
-    let schema = Schema(versionedSchema: SchemaV9.self)
-    let configuration = ModelConfiguration(
-        schema: schema, url: folder.appending(path: ModelStore.fileName), cloudKitDatabase: .none,
-    )
-    let container = try ModelContainer(for: schema, migrationPlan: V9MigrationPlan.self, configurations: configuration)
-    let context = ModelContext(container)
+    let context = try storeContext(SchemaV9.self, in: folder)
     let workspaces = ["Acme", "Globex", "Personal"].enumerated().map { index, name in
         SchemaV9.Workspace(name: name, color: .teal, sortOrder: index)
     }

@@ -3,7 +3,7 @@ import SwiftData
 
 /// Tracked time, and the part of it spent in breaks.
 ///
-/// What counts follows ``SchemaV3/TimeEntry/countsAsTracked``: work and
+/// What counts follows ``SchemaV16/TimeEntry/countsAsTracked``: work and
 /// meetings always, a break only when its workspace counts breaks. A break
 /// that does not count is in neither number.
 public struct Tally: Equatable, Sendable {
@@ -129,10 +129,13 @@ public struct RangeTotals {
     /// The totals of `range`, read from `context` as it stands at `now`.
     public init(_ range: HistoryRange, in context: ModelContext, now: Date, calendar: Calendar) throws {
         self.range = range
-        bars = try range.bars(calendar: calendar).map { days in
-            let logs = try days.map { try DayLog(day: $0, in: context, now: now, calendar: calendar) }
-            let (totals, total) = Self.tally(logs)
-            return Bar(days: logs, totals: totals, total: total)
+        let days = range.bars(calendar: calendar)
+        var logs = try DayLog.logs(of: days.flatMap(\.self), in: context, now: now, calendar: calendar)[...]
+        bars = days.map { days in
+            let ofBar = Array(logs.prefix(days.count))
+            logs = logs.dropFirst(days.count)
+            let (totals, total) = Self.tally(ofBar)
+            return Bar(days: ofBar, totals: totals, total: total)
         }
         (totals, total) = Self.tally(bars.flatMap(\.days))
     }

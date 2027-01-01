@@ -216,36 +216,10 @@ struct CustomBlockForm: View {
 
     private var rows: some View {
         VStack(spacing: 8) {
-            StartRow(key: nil) {
-                Text("Workspace")
-                    .foregroundStyle(Color.muted)
-                Spacer(minLength: 0)
-                Picker("Workspace", selection: $navigation.customWorkspace) {
-                    ForEach(countdown.workspaces) { workspace in
-                        Text(workspace.name.shownName).tag(Optional(workspace))
-                    }
-                }
-                .labelsHidden()
-                .buttonStyle(.borderless)
-                // As wide as the name, and cut off rather than wider than the panel.
-                .buttonSizing(.fitted)
-            }
+            workspaceRow
             let projects = navigation.customWorkspace.map(ProjectRoster.offered(in:)) ?? []
             if !projects.isEmpty {
-                StartRow(key: nil) {
-                    Text("Project")
-                        .foregroundStyle(Color.muted)
-                    Spacer(minLength: 0)
-                    Picker("Project", selection: projectChoice) {
-                        Text("None").tag(Project?.none)
-                        ForEach(projects) { project in
-                            Text(verbatim: project.name.shownName).tag(Optional(project))
-                        }
-                    }
-                    .labelsHidden()
-                    .buttonStyle(.borderless)
-                    .buttonSizing(.fitted)
-                }
+                projectRow(among: projects)
             }
             // Gone for a project untracked in Settings since it was chosen, which Start then drops.
             if Issue.isOffered(for: navigation.customProject) {
@@ -263,34 +237,9 @@ struct CustomBlockForm: View {
                 .accessibilityLabel("Issue")
                 .accessibilityValue(customIssueWords.map { Text(verbatim: $0.name) } ?? Text("None"))
             }
-            StartRow(key: nil) {
-                Text("Length")
-                    .foregroundStyle(Color.muted)
-                Spacer(minLength: 0)
-                Picker("Length", selection: $navigation.customMinutes) {
-                    ForEach(WorkspaceRoster.blockLengthChoices(including: navigation.customMinutes), id: \.self) {
-                        Text(blockLength($0)).tag($0)
-                    }
-                }
-                .labelsHidden()
-                .buttonStyle(.borderless)
-                .fixedSize()
-            }
+            lengthRow
             if !countdown.presets.isEmpty {
-                StartRow(key: nil) {
-                    Text("Rhythm")
-                        .foregroundStyle(Color.muted)
-                    Spacer(minLength: 0)
-                    Picker("Rhythm", selection: $navigation.customPreset) {
-                        Text("None").tag(FocusPreset.ID?.none)
-                        ForEach(countdown.presets) { preset in
-                            Text(verbatim: preset.name).tag(Optional(preset.id))
-                        }
-                    }
-                    .labelsHidden()
-                    .buttonStyle(.borderless)
-                    .buttonSizing(.fitted)
-                }
+                rhythmRow
             }
             // Last, so the rows above keep their places.
             StartRow(key: nil) {
@@ -299,6 +248,73 @@ struct CustomBlockForm: View {
                 NoteField(note: $navigation.customNote)
             }
             MeetingNote(now: countdown.now, minutes: navigation.customMinutes, dayOff: countdown.dayOff)
+        }
+    }
+
+    private var workspaceRow: some View {
+        StartRow(key: nil) {
+            Text("Workspace")
+                .foregroundStyle(Color.muted)
+            Spacer(minLength: 0)
+            Picker("Workspace", selection: $navigation.customWorkspace) {
+                ForEach(countdown.workspaces) { workspace in
+                    Text(workspace.name.shownName).tag(Optional(workspace))
+                }
+            }
+            .labelsHidden()
+            .buttonStyle(.borderless)
+            // As wide as the name, and cut off rather than wider than the panel.
+            .buttonSizing(.fitted)
+        }
+    }
+
+    private func projectRow(among projects: [Project]) -> some View {
+        StartRow(key: nil) {
+            Text("Project")
+                .foregroundStyle(Color.muted)
+            Spacer(minLength: 0)
+            Picker("Project", selection: projectChoice) {
+                Text("None").tag(Project?.none)
+                ForEach(projects) { project in
+                    Text(verbatim: project.name.shownName).tag(Optional(project))
+                }
+            }
+            .labelsHidden()
+            .buttonStyle(.borderless)
+            .buttonSizing(.fitted)
+        }
+    }
+
+    private var lengthRow: some View {
+        StartRow(key: nil) {
+            Text("Length")
+                .foregroundStyle(Color.muted)
+            Spacer(minLength: 0)
+            Picker("Length", selection: $navigation.customMinutes) {
+                ForEach(WorkspaceRoster.blockLengthChoices(including: navigation.customMinutes), id: \.self) {
+                    Text(blockLength($0)).tag($0)
+                }
+            }
+            .labelsHidden()
+            .buttonStyle(.borderless)
+            .fixedSize()
+        }
+    }
+
+    private var rhythmRow: some View {
+        StartRow(key: nil) {
+            Text("Rhythm")
+                .foregroundStyle(Color.muted)
+            Spacer(minLength: 0)
+            Picker("Rhythm", selection: $navigation.customPreset) {
+                Text("None").tag(FocusPreset.ID?.none)
+                ForEach(countdown.presets) { preset in
+                    Text(verbatim: preset.name).tag(Optional(preset.id))
+                }
+            }
+            .labelsHidden()
+            .buttonStyle(.borderless)
+            .buttonSizing(.fitted)
         }
     }
 
@@ -350,7 +366,7 @@ struct NoWorkspaces: View {
 
 /// The prototype's wide dark button (`m-btn go wide`): ink on the surface,
 /// so the panel keeps the workspace colour as its only strong one.
-private struct PanelWideButtonStyle: ButtonStyle {
+struct PanelWideButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {

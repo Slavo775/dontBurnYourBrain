@@ -10,28 +10,19 @@ public extension Project {
     /// key alone, such as a meeting's, blanks no title the project knows.
     /// Without `includingOwnTasks`, only its tracker's issues, as for a
     /// picker whose issue goes to Time review, which never shows an own task.
+    /// It looks back as far as ``LinkedIssues`` reads, about three months of
+    /// a busy project.
     func recentIssues(limit: Int = SessionIssues.earlierLimit, includingOwnTasks: Bool = true) -> [Issue] {
-        let issues = linkedIssues.filter { includingOwnTasks || $0.trackerKind != .ownTasks }
-        var keys: Set<String> = []
-        return issues.filter { keys.insert($0.key).inserted }.prefix(limit).map { issue in
-            issue.title.isEmpty ? issues.first { $0.key == issue.key && !$0.title.isEmpty } ?? issue : issue
-        }
+        var linked = LinkedIssues(of: self)
+        return linked.recent(limit: limit, includingOwnTasks: includingOwnTasks)
     }
 
     /// `key` as this project's latest entry with a title names it, with that
     /// entry's address, or `nil` when no entry it can still link names it
     /// with a title.
     func titledIssue(key: String) -> Issue? {
-        linkedIssues.first { $0.key == key && !$0.title.isEmpty }
-    }
-
-    /// The issues this project's entries named, the latest first, that it can
-    /// still link.
-    private var linkedIssues: [Issue] {
-        // ponytail: every entry of the project, sorted in memory. Fetch the
-        // newest with a limit if a project's entries ever make this slow.
-        let linked = (entries ?? []).filter { $0.issueLink != nil }.sorted { $0.start > $1.start }
-        return linked.compactMap(\.issueLink?.issue).filter { $0.linkable(for: self) != nil }
+        var linked = LinkedIssues(of: self)
+        return linked.titled(key: key)
     }
 
     /// The current issues of the `sessions` in this project that wait or

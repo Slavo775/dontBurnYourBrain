@@ -233,3 +233,35 @@ func `the row is saved as maybe sent before its add goes out, and reads to send 
     #expect(tracker.calls == ["match ACM-412 3600", "look up ACM-412", "add ACM-412 3600"])
     #expect(try desk.pushLines() == ["ACM-412 30001 60/60 -"])
 }
+
+@MainActor
+@Test(arguments: [false, true])
+func `a lost add never takes another row's worklog of the same issue, start and length`(isMade: Bool) async throws {
+    let desk = try ReviewDesk()
+    let tracker = WorklogTracker()
+    try desk.entry(0, 60, on: issue412)
+    try await desk.sendDay(through: tracker)
+    // The same hour on the same issue, of another project on the same Jira.
+    let other = desk.issues.mobileApp
+    other.useTracker(desk.webShop.trackerAccount)
+    let entry = try insert(desk.context, desk.acme, at(0), at(60), project: other)
+    try entry.link(fitting: issue412)
+    try desk.context.save()
+    if isMade {
+        tracker.loseAnswer(toAdd: "ACM-412")
+    } else {
+        tracker.fail("add ACM-412", with: IssueTrackerError.noAnswer)
+    }
+    try await desk.sendDay(through: tracker)
+    try await desk.sendDay(through: tracker)
+
+    #expect(try desk.pushLines().sorted() == ["ACM-412 30001 60/60 -", "ACM-412 30002 60/60 -"])
+    #expect(try await tracker.kept("30003", on: "ACM-412") == nil)
+
+    // The first one is still that row's, to change and to remove.
+    let row = try #require(try desk.review().rows.first { $0.project.id == desk.webShop.id })
+    try row.keep(isLeftOut: true, in: desk.context)
+    try await desk.sendDay(through: tracker)
+    #expect(tracker.calls.last == "remove ACM-412 30001")
+    #expect(try desk.pushLines() == ["ACM-412 30002 60/60 -"])
+}

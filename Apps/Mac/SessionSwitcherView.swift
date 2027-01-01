@@ -126,6 +126,7 @@ extension SessionList.Row {
     }
 }
 
+#if DEBUG
 @MainActor
 private func switcherStrip(_ scenario: SessionScenario, steps: Int = 0) -> some View {
     let strip = SwitcherStrip()
@@ -152,3 +153,4 @@ private func switcherStrip(_ scenario: SessionScenario, steps: Int = 0) -> some 
 #Preview("No sessions") {
     switcherStrip(.empty)
 }
+#endif

@@ -10,6 +10,9 @@ public enum PanelPage: Sendable {
     case breakLength
     /// The issue picker, for the custom block or the running block.
     case issue
+    /// The form that says something of the issue of the running block, or of
+    /// the one that ended last, see ``IssueStep``.
+    case issueStep
     /// The question before a start for a workspace that is off.
     case confirmStart
 }
@@ -26,7 +29,7 @@ public enum PanelPage: Sendable {
 ///
 /// Elsewhere Escape, with any modifier, goes back from the custom block form
 /// and closes the panel on every other page. ⌘N opens the custom block form
-/// while nothing runs and a workspace can start, outside the form, "Break
+/// while nothing runs and a workspace can start, outside every form, "Break
 /// for" and the issue picker. ⌘O opens the window, and ⌘E, without ⇧, widens
 /// and collapses the panel, on every page. In the wide panel, ⌘1 to ⌘9,
 /// without ⇧, focus the session listed at that place.
@@ -39,9 +42,10 @@ public enum PanelPage: Sendable {
 ///
 /// A key that acts does so once per press, and its repeats do nothing.
 /// Escape's are the exception, so a held Escape goes back and then closes.
-/// The keys of an open issue picker and ⌥⌘1 to ⌥⌘9 come before all of
-/// these, see ``IssuePicker/press(_:isComposing:)`` and
-/// ``SessionList/issueKeyIntent(of:)``.
+/// The keys of an open issue picker, of the form that says something of an
+/// issue and ⌥⌘1 to ⌥⌘9 come before all of these, see
+/// ``IssuePicker/press(_:isComposing:)``, ``IssueStep/press(_:isComposing:)``
+/// and ``SessionList/issueKeyIntent(of:)``.
 public struct PanelKeys: Equatable, Sendable {
     /// What a key asks of the panel.
     public enum Intent: Equatable, Sendable {
@@ -157,7 +161,8 @@ public struct PanelKeys: Equatable, Sendable {
     private func commandIntent(of key: PressedKey) -> Intent {
         switch key.charactersIgnoringModifiers.lowercased() {
         case "n":
-            guard timerState == nil, ![.customBlock, .breakLength, .issue].contains(page), workspaceCount > 0
+            guard timerState == nil, ![.customBlock, .breakLength, .issue, .issueStep].contains(page),
+                  workspaceCount > 0
             else { return .passOn }
             return key.isRepeat ? .nothing : .openCustomBlock(anyway: isDayOffQuiet)
         case "o":

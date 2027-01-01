@@ -4,6 +4,8 @@ import SwiftUI
 
 /// A project's tracker: none, a tracker account or own tasks, and below an
 /// account where in that tracker its issues come from, in the project's form.
+/// Changed from own tasks to a tracker that takes them, it offers to move
+/// them there, see ``MoveTasksSheet``.
 struct ProjectTrackerPicker: View {
     @Bindable var project: Project
     /// Every tracker account, to choose from.
@@ -11,6 +13,8 @@ struct ProjectTrackerPicker: View {
     /// The trackers, or `nil` when they cannot be used, which leaves out
     /// where the chosen account's issues come from.
     let connections: TrackerConnections?
+    /// Whether the sheet that moves its own tasks shows.
+    @Binding var isMovingTasks: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -34,15 +38,29 @@ struct ProjectTrackerPicker: View {
         Binding {
             project.trackerChoice
         } set: { choice in
+            let hadOwnTasks = project.trackerChoice == .ownTasks
             project.choose(choice, among: accounts)
+            isMovingTasks = hadOwnTasks && project.canMoveOwnTasks && connections != nil
         }
     }
 }
 
+extension Project {
+    /// Whether its own tasks can move into its tracker: it has some, they are
+    /// on, and the tracker takes tasks with their past.
+    var canMoveOwnTasks: Bool {
+        usesOwnTasks && ownTasks?.isEmpty == false
+            && trackerAccount?.kind.capabilities.contains(.takeTasks) == true
+    }
+}
+
 /// Whether a project with a tracker account has own tasks beside it, in the
-/// project's form, as its Track time switch shows.
+/// project's form, as its Track time switch shows, and, for a tracker that
+/// takes them, the button that moves them there.
 struct OwnTasksSwitch: View {
     @Bindable var project: Project
+    /// Whether the sheet that moves them shows.
+    @Binding var isMovingTasks: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -54,6 +72,9 @@ struct OwnTasksSwitch: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if project.canMoveOwnTasks, let kind = project.trackerAccount?.kind {
+                Button("Move them to the \(kind.name)…") { isMovingTasks = true }
+            }
         }
     }
 }

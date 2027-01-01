@@ -112,8 +112,7 @@ struct ProjectFolderList: View {
     /// Logs that `action` failed. The action is public in the log, since it
     /// is always a literal here. The error stays private: it can name a path.
     private func logFailure(to action: StaticString, _ error: any Error) {
-        Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "projects")
-            .error("Could not \(action.description, privacy: .public): \(error.localizedDescription)")
+        Logger.app("projects").error("Could not \(action.description, privacy: .public): \(error.localizedDescription)")
     }
 }
 
@@ -122,6 +121,7 @@ private func folderName(_ path: String) -> String {
     (path as NSString).lastPathComponent
 }
 
+#if DEBUG
 #Preview("Sample data") {
     let container = ModelContainer.sample
     if let container, let webShop = try? container.mainContext.fetch(FetchDescriptor<Project>(
@@ -133,3 +133,4 @@ private func folderName(_ path: String) -> String {
             .padding()
     }
 }
+#endif

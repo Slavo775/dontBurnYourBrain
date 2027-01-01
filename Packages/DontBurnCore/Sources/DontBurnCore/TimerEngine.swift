@@ -174,14 +174,6 @@ public struct TimerEngine {
         try context.save()
     }
 
-    /// Ends the running block and starts one for `workspace` at its default length.
-    ///
-    /// Allowed only while a block runs, paused or not.
-    public func switchTo(_ workspace: Workspace, project: Project? = nil, at now: Date) throws {
-        _ = try current(at: now, allowed: [.working, .paused, .onBreak])
-        try start(workspace, project: project, at: now)
-    }
-
     /// Ends the running entry. The block stays open and its end moves later
     /// until ``resume(at:)``. Allowed while working or on a break.
     public func pause(at now: Date) throws {

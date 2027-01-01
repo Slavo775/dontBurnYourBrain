@@ -143,7 +143,7 @@ func `with no calendar connected, the time away names no meeting and its split s
     try startedThenEdited(at: 35)
     try desk.engine.changeIssue(to: issue415, at: at(40))
     try startedThenEdited(at: 45)
-    try desk.engine.switchTo(desk.globex, at: at(50))
+    try desk.engine.start(desk.globex, at: at(50))
     let switched = try #require(try entries(desk.context).last)
     started.append(switched.note)
 

@@ -8,8 +8,9 @@ typealias ReviewWork = WorklogSender.Work
 /// The prototype's review footer: "Tracked h:mm, going to the tracker h:mm" under the
 /// last row, with where the day stands in its trackers below it, and beside
 /// them the button that sends the day, named after what it will do, such as
-/// "Send 2 worklogs (5:00)" or "Send 1 and update 1". Beside narrow rows,
-/// the button goes under the totals, at the rows' end.
+/// "Send 2 worklogs (5:00)" or "Send 1 and update 1". It counts only what
+/// waits for him, not what goes by itself. Beside narrow rows, the button
+/// goes under the totals, at the rows' end.
 struct ReviewFooter: View {
     let review: TimeReview
     let work: ReviewWork?
@@ -57,11 +58,11 @@ struct ReviewFooter: View {
 
     /// What sending does now, or `nil` when no row waits.
     private var waiting: (shown: String, spoken: String)? {
-        let actions = review.rows.compactMap { row in row.pendingAction.map { (row, $0) } }
-        let adds = actions.filter { $0.1 == .add }
-        let addTime = adds.reduce(0) { $0 + $1.0.toTracker }
-        let updates = actions.count { $0.1 == .update }
-        let removals = actions.count { $0.1 == .remove }
+        let steps = review.rows.filter { !$0.isLeftToApp }.flatMap(\.pendingSteps)
+        let adds = steps.filter { $0.action == .add }
+        let addTime = TimeInterval(adds.reduce(0) { $0 + $1.seconds })
+        let updates = steps.count { $0.action == .update }
+        let removals = steps.count { $0.action == .remove }
         let title = switch (adds.count, updates, removals) {
         case (0, 0, 0): nil as String?
         case let (add, 0, 0):
@@ -85,9 +86,12 @@ struct ReviewFooter: View {
         switch work {
         case .checking: String(localized: "Checking the tracker…")
         case .sending: String(localized: "Sending…")
-        case nil:
+        // What goes by itself takes a moment and asks nothing of him, and a move has a sheet of its own.
+        case .writing, .moving, nil:
             if let waiting {
                 waiting.shown
+            } else if review.rows.contains(where: { $0.isLeftToApp && $0.pendingAction != nil }) {
+                String(localized: "Goes by itself")
             } else if review.rows.contains(where: { $0.worklogState == .sent }) {
                 String(localized: "Everything is in the tracker")
             } else {
@@ -99,6 +103,10 @@ struct ReviewFooter: View {
     /// Where the day stands in its trackers, under the totals, or `nil` while
     /// a failure leaves it open.
     private var status: String? {
+        let rows = review.rows.filter { $0.issue != nil }
+        if !rows.isEmpty, rows.allSatisfy({ $0.goesByItself && !$0.waitsForHim }) {
+            return String(localized: "This time goes by itself. Change a number or untick a row, and that goes too.")
+        }
         var isOpen = false
         for row in review.rows {
             switch row.worklogState {
@@ -124,6 +132,11 @@ extension WorklogFailure {
         case .signInRefused: String(localized: "The tracker refused the sign-in. Check the account in Settings.")
         case .signInMissing:
             String(localized: "The account's sign-in is missing. Remove the account in Settings and add it again.")
+        case .siteMismatch:
+            String(localized: """
+            The account's address isn't the one its sign-in was saved for, so nothing was sent. \
+            Remove the account in Settings and add it again.
+            """)
         case .keychainRefused:
             String(localized: "The Keychain did not give this account's sign-in. Send again to be asked again.")
         case .noPermission: String(localized: "The account may not log time on this issue.")
@@ -132,12 +145,49 @@ extension WorklogFailure {
         case .noAnswer:
             String(localized: "No answer came, so the tracker may have it. Trying again looks for it first.")
         case .unexpectedResponse: String(localized: "The tracker's answer could not be read. Try again later.")
+        case .changedThere:
+            String(localized: """
+            The tracker has other time here now, or none, changed there since it was sent. \
+            Nothing was written over it. Send puts yours in its place.
+            """)
+        case .appMissing: String(localized: "The Tasks app is not on this Mac. Nothing went out.")
+        case .appTooOld:
+            String(localized: "This version of the Tasks app is too old. Update it to 0.4.0 or newer, then try again.")
+        case .appNeedsNode:
+            String(localized: "The Tasks app needs Node.js, version 22.13 or newer. Nothing went out.")
+        case .appDisconnected:
+            String(localized: "This app is switched off in the Tasks app, so nothing went out. Switch it on there.")
+        case .appHasOtherTasks:
+            String(localized: """
+            These are not the tasks this app was connected to, so nothing went out. \
+            Connect again in Settings, Trackers.
+            """)
+        case .appIsBroken: String(localized: "The Tasks app can't read one of its files. Nothing went out.")
+        case .refused: String(localized: "The tracker did not take this time, so it was not written.")
+        }
+    }
+}
+
+extension TimeReviewError {
+    /// Why the row keeps its issue, and how to change it all the same.
+    var message: String {
+        switch self {
+        case .inTracker:
+            // Unticking and sending removes the worklog, then the issue can change.
+            String(
+                localized: "This time is in the tracker. Untick the row and send to remove it, then change the issue.",
+            )
+        case .thereFromElsewhere:
+            String(localized: """
+            The tracker has this time from elsewhere, such as a file, and the app leaves it as it is. Remove it \
+            there, then change the entry's issue in History.
+            """)
         }
     }
 }
 
 /// The sheet that names every step before anything goes out: under its
-/// site's address, what each does with its issue's key and hours, and his
+/// site's address, or that it stays on this Mac, what each does with its issue's key and hours, and his
 /// comment. Where the tracker holds other values than were sent, those
 /// too, beside his. His values win. It follows the hook's install sheet.
 struct SendSheet: View {
@@ -149,13 +199,13 @@ struct SendSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Send to the tracker?")
                 .font(.headline)
-            Text("Nothing goes out until you press Send. Worklogs are seen by everyone who sees the issue.")
+            note
                 .foregroundStyle(Color.muted)
                 .fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(sites, id: \.self) { site in
-                        Text("To \(site)")
+                        heading(site)
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(Color.muted)
                             .padding(.top, 6)
@@ -191,6 +241,22 @@ struct SendSheet: View {
         .frame(width: 460)
     }
 
+    /// That nothing goes out by itself, and who sees it once it did.
+    private var note: Text {
+        steps.contains(where: \.trackerKind.isShared)
+            ? Text("Nothing goes out until you press Send. Worklogs are seen by everyone who sees the issue.")
+            : Text("Nothing goes out until you press Send.")
+    }
+
+    /// Where the steps of `site` go: its address, or for a tracker that
+    /// nobody else sees, which one it is.
+    private func heading(_ site: String) -> Text {
+        guard let kind = steps.first(where: { $0.site == site })?.trackerKind, !kind.isShared else {
+            return Text("To \(site)")
+        }
+        return Text("To the \(kind.name) on this Mac")
+    }
+
     /// The sites the steps go to, in the order of their first step.
     private var sites: [String] {
         steps.map(\.site).reduce(into: []) { sites, site in
@@ -202,8 +268,9 @@ struct SendSheet: View {
 }
 
 /// One step of the sheet: what it does with the issue's key on the left and
-/// its hours on the right, then the comment it sends, and what the tracker
-/// holds now when that differs from what was sent.
+/// its hours on the right, then that it is agents' time, for a tracker that
+/// keeps it apart, the comment it sends, and what the tracker holds now when
+/// that differs from what was sent.
 private struct StepLine: View {
     let step: WorklogStep
 
@@ -223,6 +290,11 @@ private struct StepLine: View {
                     .fontWeight(.semibold)
                     .monospacedDigit()
                     .accessibilityLabel(Text(verbatim: spokenTime(TimeInterval(step.seconds))))
+            }
+            if step.isAgents {
+                Text("Agents' time")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.muted)
             }
             // What goes out with it. A removal sends nothing.
             if step.action != .remove, !step.comment.isEmpty {
@@ -258,6 +330,7 @@ private struct StepLine: View {
     }
 }
 
+#if DEBUG
 // The sample review day with ACM-415 left out after it was sent, and
 // ACM-398 changed in the tracker since: an update with the tracker's values
 // in amber, two adds and a removal, as the sender works them out.
@@ -282,3 +355,4 @@ private struct StepLine: View {
             steps = await (try? sender.prepare(review())) ?? []
         }
 }
+#endif

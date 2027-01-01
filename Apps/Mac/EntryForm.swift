@@ -149,24 +149,9 @@ struct EntryForm: View {
                     .foregroundStyle(Color.bad)
             }
         }
-        .formStyle(.grouped)
-        // An inset rather than a row under the form, so the form's background
-        // runs on under the buttons, with no seam in dark.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                Button(entry == nil ? "Add" : "Save") {
-                    save()
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-            .padding()
+        .formSheet {
+            SheetButtons(entry == nil ? "Add" : "Save", action: save)
         }
-        .frame(width: 440)
         .navigationTitle(title)
     }
 
@@ -234,17 +219,14 @@ struct EntryForm: View {
     /// address, takes it off, or takes the chosen or typed issue. Saving the
     /// form stores it.
     private func take(_ row: IssuePicker.Row) {
-        switch row {
-        case let .open(_, address):
+        switch row.choice {
+        case let .open(address):
             // Only an `https` address, and only because the owner asked.
             NSWorkspace.shared.open(address)
-        case .takeOff:
-            draft.issue = nil
-            picker = nil
-        case let .use(issue), let .issue(issue):
+        case let .take(issue):
             draft.issue = issue
             picker = nil
-        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask:
+        case nil:
             break
         }
     }
@@ -276,8 +258,7 @@ struct EntryForm: View {
         } catch ProjectAssignmentError.notTimeTracked {
             refusal = String(localized: "This project's time is not tracked, so an entry can't name it.")
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not save an entry: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not save an entry: \(error.localizedDescription)")
             refusal = String(localized: "The entry could not be saved.")
         }
     }
@@ -364,12 +345,14 @@ extension EntryChangeError {
     }
 }
 
+#if DEBUG
 #Preview {
     if let container = ModelContainer.sample {
         let now = Date(timeIntervalSince1970: 1_768_466_490)
         EntryForm(mode: .add(day: now), context: container.mainContext, fixedTime: now, onChange: {})
     }
 }
+#endif
 
 /// `9:00–10:30` in the user's own format, times of day only. A part
 /// clipped at midnight reads `23:30–00:00`.

@@ -301,8 +301,7 @@ extension Countdown {
         } catch {
             // Never tried again, so a refusal does not come back at every refresh.
             planStarts.skip([item.timeBlock.id: item.plannedInterval.end], at: moment)
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
-                .error("Could not start a planned item by the plan: \(error.localizedDescription)")
+            Logger.app("plan").error("Could not start a planned item by the plan: \(error.localizedDescription)")
             return
         }
         // What ran out into it: a block, by its workspace's name, or a break with nothing running.

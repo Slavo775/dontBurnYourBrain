@@ -28,12 +28,6 @@ func onlyRecord(_ desk: HookDesk) throws -> (name: String, record: HookInstallRe
     return try (names[0], JSONDecoder().decode(HookInstallRecord.self, from: Data(contentsOf: url)))
 }
 
-/// The backup on file for `desk`.
-private func onlyBackup(_ desk: HookDesk) throws -> Data {
-    let name = try #require(desk.records.first { $0.hasSuffix(".backup") })
-    return try desk.read(desk.folder.path("support/HookInstalls/\(name)"))
-}
-
 /// `data` with every `old` tool path written as `new`.
 private func swapping(_ old: String, for new: String, in data: Data) -> Data {
     Data(SettingsSample.text(data).replacing(old, with: new).utf8)
@@ -136,7 +130,7 @@ func `the plan to install again takes out each old line and adds it back with th
     }
 }
 
-@Test func `installing again keeps the record's id and backup, with the new command and inode`() throws {
+@Test func `installing again keeps the record's id and what the file held, with the new command and inode`() throws {
     try withTemporaryFolder { temporary in
         let desk = try HookDesk(temporary)
         let file = try desk.profile(".claude-acme", settings: SettingsSample.otherHook)
@@ -147,9 +141,9 @@ func `the plan to install again takes out each old line and adds it back with th
         try moved.install(moved.plan(forSettingsFile: file))
         let after = try onlyRecord(desk)
 
-        #expect(desk.records.count == 2)
+        #expect(desk.records.count == 1)
         #expect(after.name == before.name)
-        #expect(try onlyBackup(desk) == SettingsSample.otherHook)
+        #expect(after.record.original == HookOriginal(SettingsSample.otherHook))
         #expect(after.record.command == moved.command.text)
         #expect(try after.record.inode == desk.inode(file))
         #expect(after.record.inode != before.record.inode)

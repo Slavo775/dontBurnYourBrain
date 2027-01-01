@@ -8,6 +8,16 @@ struct DontBurnApp: App {
     /// The frozen clock of `-DontBurnFixedTime`, or `nil` for the live one.
     static let fixedTime = launchArgument("DontBurnFixedTime").flatMap(FixedTime.date(from:))
 
+    /// The sample data of this launch, with `-DontBurnSampleData YES`, or
+    /// `nil` for the owner's own data. Always `nil` in Release, which carries none.
+    private static var sample: (any SampleLaunching)? {
+        #if DEBUG
+        SampleLaunch()
+        #else
+        nil
+        #endif
+    }
+
     /// The menu bar item, its panel and its menu. Kept for the life of the app.
     @State private var statusItem: StatusItemController
     /// The agent sessions, or `nil` without a bundle identifier. Kept for the life of the app.
@@ -27,8 +37,14 @@ struct DontBurnApp: App {
     /// sessions, or `nil` without a bundle identifier. With the sample data
     /// they never reach the Keychain or the network.
     @State private var trackers: TrackerConnections?
+    /// What brings time to the Tasks app by itself while its switch is on, or
+    /// `nil` without a store or the trackers. Kept for the life of the app.
+    @State private var timeWriting: TimeWriting?
     /// Commands from outside, whose switch Settings shows. Kept for the life of the app.
     @State private var outsideCommands: OutsideCommands
+    /// What shows the main window when another program opens the app's own
+    /// address, or `nil` without a bundle identifier. Kept for the life of the app.
+    @State private var addressListener: AppAddressListener?
     /// The working day's hours, the countdown's, which Today and Settings share.
     @State private var workingHours: WorkingHoursSetting
     /// The setting "Start planned blocks", the countdown's, which Settings shows.
@@ -38,47 +54,57 @@ struct DontBurnApp: App {
 
     /// The open store, or `nil` when it could not be opened.
     private let container: ModelContainer?
+    /// Why the store is not open, or `nil` while it is.
+    private let storeProblem: StoreProblem?
     /// The open local store, this Mac's own, or `nil` when it could not be opened.
     private let localContainer: ModelContainer?
 
     init() {
-        let sampleData = SampleData.isRequested(by: Self.launchArgument("DontBurnSampleData"))
-        // Ignored without the sample set, so it never changes the store on disk.
-        let scenario = sampleData ? TimerScenario(launchArgument: Self.launchArgument("DontBurnTimerState")) : nil
-        let sessionState = Self.launchArgument("DontBurnSessionState")
-        let sampleSessions = sampleData ? SessionScenario(launchArgument: sessionState) : nil
+        let sample = Self.sample
         let now = Self.fixedTime ?? .now
-        let container = Self.openStore(sampleData: sampleData, scenario: scenario, now: now)
-        let localContainer = Self.openLocalStore(sampleSessions: sampleSessions, sampleProjects: container)
+        let (container, storeProblem) = Self.openStore(sample: sample, now: now)
+        self.storeProblem = storeProblem
+        let localContainer = Self.openLocalStore(sample: sample, projects: container)
         self.container = container
         self.localContainer = localContainer
-        let calendars = CalendarConnection.followed(sampleData: sampleData, local: localContainer, synced: container)
+        let calendars = CalendarConnection.followed(sample: sample, local: localContainer, synced: container)
         let (countdown, awaySettings) = Self.countdown(
-            container: container, calendars: calendars, scenario: scenario, now: now, sampleData: sampleData,
+            container: container, calendars: calendars, sample: sample, now: now,
         )
         _awaySettings = State(initialValue: awaySettings)
         _workingHours = State(initialValue: countdown.workingHours)
         _startPlanned = State(initialValue: countdown.planStarts.setting)
-        let trackers = Self.trackers(sampleData: sampleData, container: container)
+        let trackers = Self.trackers(sample: sample, container: container)
         _trackers = State(initialValue: trackers)
-        let (sessions, outsideCommands) = Self.startSessions(sample: sampleSessions, now: now, countdown: countdown)
+        _timeWriting = State(initialValue: Self.timeWriting(container: container, trackers: trackers))
+        let (sessions, outsideCommands) = Self.startSessions(sample: sample, now: now, countdown: countdown)
         _outsideCommands = State(initialValue: outsideCommands)
+        let tools = OtherTools(
+            notInstalled: Self.launchArgument("DontBurnNotInstalled").map(OtherTool.notInstalled(from:)) ?? [],
+        )
         let mainWindow = MainWindowController(
             container: container, fixedTime: Self.fixedTime, trackers: trackers, countdown: countdown, agents: sessions,
+            tools: tools, storeProblem: storeProblem ?? .unreadable,
         )
+        _addressListener = State(initialValue: AppAddressListener { mainWindow.show() })
         let hookSetup = HookSetup.current(standIn: Self.launchArgument("DontBurnStandInHome"))
         let settings = SettingsNavigation()
         // The sample sessions' tabs are made up, so with them no Apple event is ever sent.
-        let terminalFocus = TerminalFocus(isSample: sampleData, notInstalled: Self.notInstalledStandIn)
+        let terminalFocus = TerminalFocus(isSample: sample != nil, notInstalled: Self.notInstalledStandIn)
         let sessionColumn = Self.sessionColumn(
             sessions, focus: terminalFocus, stores: (container, localContainer), trackers: trackers,
-            hooks: (sampleSessions, hookSetup),
+            hooks: (sample, hookSetup),
         )
-        let commandBar = Self.commandBar(countdown: countdown, container: container, sampleData: sampleData)
-        _sessionSwitcher = State(initialValue: Self.switcher(sessionColumn, after: commandBar, sampleData: sampleData))
+        let commandBar = Self.commandBar(
+            countdown: countdown, trackers: trackers, container: container, sample: sample,
+        )
+        // Once the column follows the sessions, so it hears of the first event too.
+        sessions?.listen(whileNeededBy: hookSetup, or: outsideCommands)
+        _sessionSwitcher = State(initialValue: Self.switcher(sessionColumn, after: commandBar, sample: sample))
         _statusItem = State(initialValue: StatusItemController(
             countdown: countdown, sessions: sessionColumn, mainWindow: mainWindow, settings: settings,
-            commandBar: commandBar, calendars: calendars,
+            commandBar: commandBar, calendars: calendars, trackers: trackers, outsideCommands: outsideCommands,
+            tools: tools,
         ))
         _sessions = State(initialValue: sessions)
         _hookSetup = State(initialValue: hookSetup)
@@ -88,24 +114,21 @@ struct DontBurnApp: App {
     }
 
     /// The countdown of this launch over `container` and `calendars`, at
-    /// `now`, with the sample timer's `scenario`, and the settings of its
+    /// `now`, in the state of the `sample` timer, and the settings of its
     /// question about time away. The sample data keeps its breaks, its break
     /// notes, the question's settings, the working hours, the setting "Start
     /// planned blocks" and the items that never start by themselves in
     /// memory, so a run with it leaves nothing in the defaults.
     /// `-DontBurnStartPlanned` sets that setting for one launch.
     private static func countdown(
-        container: ModelContainer?, calendars: CalendarConnection?, scenario: TimerScenario?, now: Date,
-        sampleData: Bool,
+        container: ModelContainer?, calendars: CalendarConnection?, sample: (any SampleLaunching)?, now: Date,
     ) -> (Countdown, AwaySettings) {
-        let defaults: UserDefaults? = sampleData ? nil : .standard
+        let defaults: UserDefaults? = sample == nil ? .standard : nil
         let awaySettings = AwaySettings(
             defaults: defaults,
             thresholdMinutes: launchArgument("DontBurnAwayMinutes").flatMap(AwayStandIn.thresholdMinutes(from:)),
         )
-        let idleCycle = launchArgument("DontBurnSimulatedIdle").flatMap(AwayStandIn.idleCycle(from:))
-        let idleTime: any IdleTimeReading = idleCycle.map { SimulatedIdleTime(launch: .now, cycle: $0) }
-            ?? SystemIdleTime()
+        let idleTime = idleTime
         let startPlanned = StartPlannedSetting(
             defaults: defaults,
             launchValue: AutoStart.Setting(launchArgument: launchArgument("DontBurnStartPlanned")),
@@ -116,67 +139,53 @@ struct DontBurnApp: App {
             container: container, fixedTime: fixedTime, calendars: calendars,
             alerts: AlertCenter(),
             defaults: defaults,
-            idleBreak: scenario?.idleBreak(at: now),
-            breakNotes: sampleData ? SampleData.breakNotes : [],
+            idleBreak: sample?.idleBreak(at: now),
+            breakNotes: sample?.breakNotes ?? [],
             awaySettings: awaySettings,
             idleTime: idleTime,
-            timeAway: scenario?.timeAway(at: now), meetingQuestion: scenario?.meetingQuestion(at: now),
+            timeAway: sample?.timeAway(at: now), meetingQuestion: sample?.meetingQuestion(at: now),
             planStarts: PlanStarts(setting: startPlanned, presence: presence, defaults: defaults),
         )
         return (countdown, awaySettings)
     }
 
-    /// The trackers' connections of this launch, see
-    /// ``TrackerConnections/current(sampleData:trelloStandIn:jiraStandIn:sampleState:)``.
-    /// With the sample data and `-DontBurnJiraAddress`, the sample Jira
-    /// account of `container` moves to the stand-in.
-    private static func trackers(sampleData: Bool, container: ModelContainer?) -> TrackerConnections? {
-        let trackers = TrackerConnections.current(
-            sampleData: sampleData, trelloStandIn: launchArgument("DontBurnTrelloAddress"),
-            jiraStandIn: launchArgument("DontBurnJiraAddress"), sampleState: launchArgument("DontBurnTrackerState"),
-        )
-        if sampleData, let context = container?.mainContext {
-            trackers?.useJiraStandIn(in: context)
+    /// The Mac's idle time, or the stand-in of `-DontBurnSimulatedIdle <seconds>`.
+    private static var idleTime: any IdleTimeReading {
+        #if DEBUG
+        if let cycle = launchArgument("DontBurnSimulatedIdle").flatMap(AwayStandIn.idleCycle(from:)) {
+            return SimulatedIdleTime(launch: .now, cycle: cycle)
         }
-        return trackers
+        #endif
+        return SystemIdleTime()
     }
 
-    /// The command bar over `countdown`, or `nil` without a store: with
-    /// nothing to act on there is no bar and no shortcut. The sample data
-    /// keeps the shortcut's settings in memory.
+    /// The command bar over `countdown` and `trackers`, or `nil` without a
+    /// store: with nothing to act on there is no bar and no shortcut. The
+    /// sample data keeps the shortcut's settings in memory.
     private static func commandBar(
-        countdown: Countdown, container: ModelContainer?, sampleData: Bool,
+        countdown: Countdown, trackers: TrackerConnections?, container: ModelContainer?,
+        sample: (any SampleLaunching)?,
     ) -> CommandBarController? {
         container.map { _ in
-            CommandBarController(countdown: countdown, shortcut: ShortcutSetting(
-                kind: .commandBar, defaults: sampleData ? nil : .standard, isOnByDefault: isShortcutOnByDefault,
+            CommandBarController(countdown: countdown, trackers: trackers, shortcut: ShortcutSetting(
+                kind: .commandBar, defaults: sample == nil ? .standard : nil, isOnByDefault: isShortcutOnByDefault,
             ))
         }
     }
 
     /// The session switcher over `sessions`, made after `commandBar`, so
     /// kept keys that are the bar's fall back to ⌥ Tab, and each shortcut
-    /// knows the other's keys. The sample data keeps its settings in memory.
-    ///
-    /// With the sample data, `-DontBurnShowSwitcher YES` shows the strip at
-    /// launch with the sessions of `-DontBurnSessionState`, and
-    /// `-DontBurnSwitcherStep <n>` steps it on n times, so it can be looked
-    /// at without the shortcut. It opens as the key window, until Escape or a
-    /// click elsewhere closes it.
+    /// knows the other's keys. The sample data keeps its settings in memory,
+    /// and may show the strip at launch, see ``SampleLaunching/show(_:)``.
     private static func switcher(
-        _ sessions: SessionColumn, after commandBar: CommandBarController?, sampleData: Bool,
+        _ sessions: SessionColumn, after commandBar: CommandBarController?, sample: (any SampleLaunching)?,
     ) -> SessionSwitcherController {
         let switcher = SessionSwitcherController(sessions: sessions, shortcut: ShortcutSetting(
-            kind: .sessionSwitcher, defaults: sampleData ? nil : .standard, isOnByDefault: isShortcutOnByDefault,
+            kind: .sessionSwitcher, defaults: sample == nil ? .standard : nil, isOnByDefault: isShortcutOnByDefault,
             other: commandBar?.shortcut,
         ))
         commandBar?.shortcut.other = switcher.shortcut
-        // Only with the sample data, and launch arguments are read only in a Debug build.
-        if sampleData, SampleData.isRequested(by: launchArgument("DontBurnShowSwitcher")) {
-            // At most three digits, so nothing longer is read.
-            let steps = launchArgument("DontBurnSwitcherStep").flatMap { $0.utf8.count <= 3 ? Int($0) : nil }
-            switcher.showForScreenshots(steps: max(steps ?? 0, 0))
-        }
+        sample?.show(switcher)
         return switcher
     }
 
@@ -202,9 +211,9 @@ struct DontBurnApp: App {
     /// as Release.
     private static var isShortcutOnByDefault: Bool {
         #if DEBUG
-            false
+        false
         #else
-            BuildInfo.current.variant == .release
+        BuildInfo.current.variant == .release
         #endif
     }
 
@@ -228,9 +237,9 @@ struct DontBurnApp: App {
     /// panel's screen, or a setting "Start planned blocks" that is not stored.
     static func launchArgument(_ name: String) -> String? {
         #if DEBUG
-            UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String
+        UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[name] as? String
         #else
-            nil
+        nil
         #endif
     }
 
@@ -244,44 +253,23 @@ struct DontBurnApp: App {
         return exists && isFolder.boolValue ? URL(filePath: raw, directoryHint: .isDirectory) : nil
     }
 
-    /// The sample set in memory with `-DontBurnSampleData YES`, seeded at
-    /// `now` with weeks of history before it, a day for the time review
-    /// with what was sent of it, and own tasks on two projects, one with
-    /// time by the timer, by hand and from AI, otherwise the store on disk in the folder named after the bundle
-    /// identifier, with the presets the app comes with, added once.
-    ///
-    /// With the sample set, `-DontBurnSampleWorkspaces <count>` adds workspaces
-    /// up to that count, see ``SampleWorkspaces``, and `scenario`, from
-    /// `-DontBurnTimerState <scenario>`, puts the timer into one of the
-    /// ``TimerScenario`` states.
+    /// The store in memory of `sample`, seeded at `now`, otherwise the store
+    /// on disk in the folder named after the bundle identifier, with the
+    /// presets the app comes with, added once.
     ///
     /// The sample data never touches the store on disk. A store that cannot be
-    /// opened is logged, and the app keeps running without one.
-    private static func openStore(sampleData: Bool, scenario: TimerScenario?, now: Date) -> ModelContainer? {
-        let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "store")
+    /// opened is logged, and the app keeps running without one, saying why.
+    private static func openStore(
+        sample: (any SampleLaunching)?, now: Date,
+    ) -> (container: ModelContainer?, problem: StoreProblem?) {
+        let log = Logger.app("store")
         do {
-            if sampleData {
-                let container = try ModelStore.inMemory()
-                try SampleData.seed(into: container.mainContext, now: now, calendar: .current)
-                try SampleData.seedHistory(into: container.mainContext, now: now, calendar: .current)
-                try SampleData.seedReview(into: container.mainContext, now: now, calendar: .current)
-                try SampleData.seedWorklogs(into: container.mainContext, now: now, calendar: .current)
-                try SampleData.seedOwnTasks(into: container.mainContext)
-                try SampleData.seedTaskSources(into: container.mainContext, now: now, calendar: .current)
-                if let count = launchArgument("DontBurnSampleWorkspaces").flatMap(SampleWorkspaces.count(from:)) {
-                    try SampleWorkspaces.seed(upTo: count, into: container.mainContext)
-                }
-                if let scenario {
-                    try scenario.apply(to: container.mainContext, now: now)
-                    log.info("Put the sample timer into the \(scenario.rawValue) state")
-                }
-                let count = try container.mainContext.fetchCount(FetchDescriptor<Workspace>())
-                log.info("Opened the sample data in memory, \(count) workspaces")
-                return container
+            if let sample {
+                return try (sample.makeStore(at: now), nil)
             }
             guard let bundleIdentifier = Bundle.main.bundleIdentifier else {
                 log.error("No bundle identifier, so the store has no folder of its own and is not opened")
-                return nil
+                return (nil, .unreadable)
             }
             let directory = StoreLocation.directory(
                 bundleIdentifier: bundleIdentifier,
@@ -299,46 +287,29 @@ struct DontBurnApp: App {
                 container.mainContext.rollback()
                 log.error("The focus presets could not be added: \(error.localizedDescription)")
             }
-            return container
+            return (container, nil)
         } catch {
             log.error("The store could not be opened: \(error.localizedDescription)")
-            return nil
+            return (nil, StoreProblem(error))
         }
     }
 
-    /// The local store in memory with `-DontBurnSampleData YES`, holding the
-    /// sample folders for the projects in `sampleProjects`, and those that
-    /// `sampleSessions` need, and the sample calendar choices, otherwise the
-    /// local store on disk next to the synced one.
+    /// The local store in memory of `sample`, for the projects in
+    /// `projects`, otherwise the local store on disk next to the synced one.
     ///
-    /// The sample folders are made below ``Foundation/Bundle/sampleRoot``, so no
-    /// real folder shows. A local store that cannot be opened is logged, and
-    /// the app keeps running without one: projects still work, without their
-    /// folders.
+    /// A local store that cannot be opened is logged, and the app keeps
+    /// running without one: projects still work, without their folders.
     private static func openLocalStore(
-        sampleSessions: SessionScenario?, sampleProjects: ModelContainer?,
+        sample: (any SampleLaunching)?, projects: ModelContainer?,
     ) -> ModelContainer? {
-        let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "store")
+        let log = Logger.app("store")
         guard let bundleIdentifier = Bundle.main.bundleIdentifier, let sampleRoot = Bundle.main.sampleRoot else {
             log.error("No bundle identifier, so the local store has no folder of its own and is not opened")
             return nil
         }
         do {
-            if let sampleSessions {
-                let container = try ModelStore.localInMemory()
-                if let sampleProjects {
-                    for folders in [SampleData.folders, sampleSessions.folders] {
-                        try SampleData.seedFolders(
-                            folders, into: container.mainContext, projects: sampleProjects.mainContext,
-                            root: sampleRoot,
-                        )
-                    }
-                    try SampleData.seedCalendarChoices(
-                        into: container.mainContext, workspaces: sampleProjects.mainContext,
-                    )
-                }
-                log.info("Opened the sample folders and calendar choices in memory")
-                return container
+            if let sample {
+                return try sample.makeLocalStore(projects: projects, root: sampleRoot)
             }
             let directory = StoreLocation.directory(
                 bundleIdentifier: bundleIdentifier,
@@ -364,6 +335,7 @@ struct DontBurnApp: App {
                 proposals: sessions?.proposals, navigation: settings, workingHours: workingHours,
                 startPlanned: startPlanned,
             )
+            .environment(\.storeProblem, storeProblem ?? .unreadable)
         }
     }
 }

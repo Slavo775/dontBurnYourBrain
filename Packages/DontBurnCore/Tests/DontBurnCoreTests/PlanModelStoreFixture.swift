@@ -8,28 +8,6 @@ import Testing
 // Monday 7 December 2026 in Prague, read at 11:30 around ``mondayMeetings``,
 // with Acme off all day by hand.
 
-/// The migration plan up to version 11, as the builds of card #153 knew it.
-private enum V11MigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        Array(DontBurnMigrationPlan.schemas.prefix(11))
-    }
-
-    static var stages: [MigrationStage] {
-        Array(DontBurnMigrationPlan.stages.prefix(10))
-    }
-}
-
-/// The migration plan up to version 12, the step on the way to version 13.
-enum V12MigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        Array(DontBurnMigrationPlan.schemas.prefix(12))
-    }
-
-    static var stages: [MigrationStage] {
-        Array(DontBurnMigrationPlan.stages.prefix(11))
-    }
-}
-
 /// One work entry of a sample block: from `start` to `end`, or running with none.
 struct V11Work {
     let start: Date
@@ -88,21 +66,10 @@ private func v11AcmeDayOff() -> TimeOff {
     TimeOff(workspaceID: v11WorkspaceIDs[0], start: monday(0), end: local(12, 8), source: .manual)
 }
 
-/// A container of `schema` on the store file in `folder`, moved along `plan`.
-func storeContainer(
-    _ schema: any VersionedSchema.Type, plan: any SchemaMigrationPlan.Type, in folder: URL,
-) throws -> ModelContainer {
-    let schema = Schema(versionedSchema: schema)
-    let configuration = ModelConfiguration(
-        schema: schema, url: folder.appending(path: ModelStore.fileName), cloudKitDatabase: .none,
-    )
-    return try ModelContainer(for: schema, migrationPlan: plan, configurations: configuration)
-}
-
 /// Writes the sample day into `folder` as a store of version 11, with version
 /// 11's own models, or only the workspaces when `isEmpty`.
 func writeV11Store(in folder: URL, isEmpty: Bool = false) throws {
-    let context = try ModelContext(storeContainer(SchemaV11.self, plan: V11MigrationPlan.self, in: folder))
+    let context = try storeContext(SchemaV11.self, in: folder)
     let workspaces = ["Acme", "Globex", "Personal"].enumerated().map { index, name in
         let workspace = SchemaV10.Workspace(name: name, color: .teal, sortOrder: index)
         workspace.id = v11WorkspaceIDs[index]

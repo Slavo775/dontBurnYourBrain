@@ -8,41 +8,35 @@ import Testing
 // tracker accounts, issue links, review changes, worklog pushes, a meeting
 // entry with its key, an accepted proposal, a day off and a plan with a block
 // started from it, opens with each of them intact, and yesterday's total,
-// today's plan and the review of a sent day read as before. The store reaches
-// version 9 the way 0.5.0 got the owner's: by migrating an older one. Each
-// store lives in a temporary folder that is removed afterwards.
+// today's plan and the review of a sent day read as before. 0.5.0 wrote the
+// oldest store the app opens. Each store lives in a temporary folder that is
+// removed afterwards.
 
-/// The migration plan up to version 8, as the Dev builds before 0.5.0 knew it.
-private enum V8Plan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [
-            SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
-            SchemaV8.self,
-        ]
+/// What a store holds, one line per model, sorted, to compare before and after.
+private func storeContents(_ context: ModelContext) throws -> [String] {
+    let workspaces = try context.fetch(FetchDescriptor<Workspace>()).map {
+        "workspace \($0.id) \($0.name) \($0.colorKey) \($0.sortOrder) \($0.isArchived)"
     }
-
-    static var stages: [MigrationStage] {
-        [
-            .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
-            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
-            .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
-            .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
-            .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
-            .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
-            .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
-        ]
+    let projects = try context.fetch(FetchDescriptor<Project>()).map {
+        "project \($0.id) \($0.name) \($0.workspace?.name ?? "-") \($0.trackerAccount?.displayName ?? "-")"
     }
-}
-
-/// The migration plan of 0.5.0, up to version 9.
-private enum V9Plan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        V8Plan.schemas + [SchemaV9.self]
+    let blockLines = try blocks(context).map {
+        "block \($0.id) \($0.plannedStart) \($0.plannedMinutes) \($0.state) \($0.workspace?.name ?? "-") "
+            + "\($0.project?.name ?? "-") \($0.issueLink?.key ?? "-")"
     }
-
-    static var stages: [MigrationStage] {
-        V8Plan.stages + [.lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self)]
+    let entryLines = try entries(context).map {
+        "entry \($0.id) \($0.start) \($0.end.map { "\($0)" } ?? "…") \($0.kind) \($0.source) "
+            + "\($0.workspace?.name ?? "-") \($0.project?.name ?? "-") \($0.block?.id.uuidString ?? "-") "
+            + "\($0.issueLink?.key ?? "-") \($0.note)"
     }
+    let changes = try context.fetch(FetchDescriptor<ReviewChange>()).map {
+        "change \($0.id) \($0.day) \($0.issueKey ?? "-") \($0.minutes.map(String.init) ?? "-") \($0.comment)"
+    }
+    let pushes = try context.fetch(FetchDescriptor<WorklogPush>()).map {
+        "push \($0.id) \($0.day) \($0.issueKey) \($0.worklogID ?? "-") \($0.sentSeconds) \($0.sentComment) "
+            + "\($0.isOutcomeUnknown) \($0.failureRaw ?? "-")"
+    }
+    return (workspaces + projects + blockLines + entryLines + changes + pushes).sorted()
 }
 
 /// What ``storeContents(_:)`` leaves out of the fields version 9 has, one line each, sorted.
@@ -122,12 +116,6 @@ private struct StoreReading: Equatable {
     }
 }
 
-/// A store at `url` in version `schema`, through `plan`.
-private func context(at url: URL, _ schema: Schema, _ plan: any SchemaMigrationPlan.Type) throws -> ModelContext {
-    let configuration = ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
-    return try ModelContext(ModelContainer(for: schema, migrationPlan: plan, configurations: configuration))
-}
-
 /// The sample set at `now` as a 0.5.0 store in `folder`, and what it holds, read in the
 /// models of today: the sample with its history, review and worklogs, the meeting entry
 /// keyed to its calendar event, Acme's day off by hand, one accepted proposal, and the
@@ -155,26 +143,7 @@ private func write050Store(in folder: URL, now: Date) throws -> StoreReading {
     try TimerEngine(context: sample).start(planned: planned, at: planned.plannedStart.addingTimeInterval(600))
     try sample.save()
 
-    let url = folder.appending(path: ModelStore.fileName)
-    do {
-        let older = try context(at: url, Schema(versionedSchema: SchemaV8.self), V8Plan.self)
-        try insertVersion6Copy(of: sample, into: older)
-        for old in try sample.fetch(FetchDescriptor<AcceptedProposal>()) {
-            let copy = AcceptedProposal(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
-            copy.id = old.id
-            copy.minutes = old.minutes
-            copy.start = old.start
-            older.insert(copy)
-        }
-        try older.save()
-    }
-    let released = try context(at: url, Schema(versionedSchema: SchemaV9.self), V9Plan.self)
-    let kept = try Dictionary(uniqueKeysWithValues: blocks(sample).map { ($0.id, $0) })
-    for block in try released.fetch(FetchDescriptor<SchemaV9.TimeBlock>()) {
-        block.keptPlannedStart = kept[block.id]?.keptPlannedStart
-        block.keptPlannedMinutes = kept[block.id]?.keptPlannedMinutes
-    }
-    try released.save()
+    try write050Copy(of: sample, in: folder)
     return try StoreReading(sample, now: now)
 }
 

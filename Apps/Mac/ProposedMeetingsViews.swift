@@ -54,8 +54,7 @@ extension ProposedView {
                 in: context, now: now, calendar: .current, keepsTime: { trackers?.keepsTime($0) == true },
             ).days
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not read the meetings to propose: \(error.localizedDescription)")
+            Logger.app("review").error("Could not read the meetings to propose: \(error.localizedDescription)")
             return []
         }
     }
@@ -92,8 +91,7 @@ struct ProposedMeetingDays: ViewModifier {
                 days = read
             } catch {
                 guard !Task.isCancelled else { return }
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                    .error("Could not read the meetings to propose: \(error.localizedDescription)")
+                Logger.app("calendars").error("Could not read the meetings to propose: \(error.localizedDescription)")
                 days = []
             }
         }
@@ -224,6 +222,7 @@ struct MeetingProposalRow: View {
     }
 }
 
+#if DEBUG
 /// The sample meetings of the days Proposed reads at `now`, with Acme team
 /// counted for Acme and Globex projects for Globex, for the preview. The
 /// sample history tracks the weekdays' meetings, so the weekends' show.
@@ -241,3 +240,4 @@ func sampleMeetingDays(in context: ModelContext, now: Date) -> [MeetingDay] {
         return MeetingDay(day.bounds.start, in: .current, events: events, choices: choices)
     }
 }
+#endif

@@ -7,7 +7,7 @@ import Foundation
 ///
 /// Only Jira is read. A whole key, such as `ACM-412` in any case, fits the
 /// workspace's one tracked Jira project that is not archived and whose
-/// ``SchemaV3/Project/trackerScope`` is the part before the dash, without
+/// ``SchemaV16/Project/trackerScope`` is the part before the dash, without
 /// regard to case. A bare number, such as `412`, fits only when the
 /// workspace has exactly one such project and it has a scope, which goes
 /// before the number: `ACM-412`. Anything else is refused with its reason.
@@ -18,9 +18,13 @@ public enum BarIssue: Equatable {
     /// A typed key that fits no project of the workspace, and why.
     case refused(BarRefusal)
     /// An open own task the typed text names, on its project, see
-    /// ``BarCommand/addingTaskStarts(for:in:to:dayOff:)``. Only the command
-    /// bar reads one.
+    /// ``BarCommand/addingTaskStarts(for:in:open:to:dayOff:)``. Only the
+    /// command bar reads one.
     case task(OwnTask)
+    /// An open issue of a tracker that gives them all, which the typed text
+    /// names, on the project that takes its issues from there, see
+    /// ``OpenIssueList``. Only the command bar reads one.
+    case open(Issue, project: Project)
 
     /// The project and the issue a start on it names, or `nil` for a
     /// refused key. A typed key is an issue typed by hand on its project,
@@ -30,6 +34,7 @@ public enum BarIssue: Equatable {
         switch self {
         case let .key(key, project): (project, Issue(trackerKind: nil, key: key, title: ""))
         case let .task(task): (task.project, task.issue)
+        case let .open(issue, project): (project, issue)
         case .refused: nil
         }
     }

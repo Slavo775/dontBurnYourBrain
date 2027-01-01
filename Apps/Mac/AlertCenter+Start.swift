@@ -72,24 +72,13 @@ extension AlertCenter {
         }
         enqueue { [self, gone] in
             center.removeDeliveredNotifications(withIdentifiers: gone)
-            guard shows else { return }
-            let status = await center.notificationSettings().authorizationStatus
-            guard status == .authorized || status == .provisional else { return }
-            let content = UNMutableNotificationContent()
-            (content.title, content.body) = notice.text
-            if notice.canUndo {
-                content.categoryIdentifier = Self.planStartCategoryID
-                content.userInfo = [Self.blockKey: notice.item.uuidString]
-            }
-            do {
-                // No trigger: it shows now.
-                try await center.add(UNNotificationRequest(
-                    identifier: Self.planStartIdentifier, content: content, trigger: nil,
-                ))
-            } catch {
-                log.error("Could not say what the plan started: \(error.localizedDescription)")
-            }
         }
+        guard shows else { return }
+        let note = AlertNote(
+            notice.text, category: notice.canUndo ? Self.planStartCategoryID : "",
+            info: notice.canUndo ? [Self.blockKey: notice.item.uuidString] : [:],
+        )
+        postNow(note, identifier: Self.planStartIdentifier, failure: "Could not say what the plan started")
     }
 
     /// Takes the notification of the last start by the plan off the screen, once it was undone.
@@ -101,40 +90,18 @@ extension AlertCenter {
     /// `reason`. Only when notifications are allowed, which they were for
     /// the Undo to be pressed. A new one replaces the last.
     func notifyNothingUndone(_ reason: String) {
-        enqueue { [self] in
-            let status = await center.notificationSettings().authorizationStatus
-            guard status == .authorized || status == .provisional else { return }
-            let content = UNMutableNotificationContent()
-            content.title = String(localized: "Nothing undone")
-            content.body = reason
-            let identifier = "\(Bundle.main.bundleIdentifier ?? "").planStartNotUndone"
-            do {
-                // No trigger: it shows now.
-                try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
-            } catch {
-                log.error("Could not say why a start was not undone: \(error.localizedDescription)")
-            }
-        }
+        postNow(
+            AlertNote((String(localized: "Nothing undone"), reason)),
+            identifier: "\(Bundle.main.bundleIdentifier ?? "").planStartNotUndone",
+            failure: "Could not say why a start was not undone",
+        )
     }
 
     /// Shows `alert` at once, an end that was not planned ahead because a
     /// planned item might have started there, when nothing started. It
     /// replaces any notification of its kind, as a planned one does.
     func notifyNow(_ alert: PlannedAlert) {
-        enqueue { [self] in
-            let status = await center.notificationSettings().authorizationStatus
-            guard status == .authorized || status == .provisional else { return }
-            let content = UNMutableNotificationContent()
-            (content.title, content.body) = alert.text
-            do {
-                // No trigger: it shows now.
-                try await center.add(UNNotificationRequest(
-                    identifier: alert.kind.identifier, content: content, trigger: nil,
-                ))
-            } catch {
-                log.error("Could not show a notification: \(error.localizedDescription)")
-            }
-        }
+        postNow(AlertNote(alert.text), identifier: alert.kind.identifier, failure: "Could not show a notification")
     }
 
     /// The category of a block's start by the plan, which offers Undo.

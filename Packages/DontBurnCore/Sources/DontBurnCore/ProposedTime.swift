@@ -317,14 +317,16 @@ public extension ProposedTime.Proposal {
     func accept(onto key: String, in context: ModelContext) throws {
         guard !key.hasPrefix(ProposalID.summaryPrefix) else { throw ProposalError.noPlaceChosen }
         let (day, projectID) = (id.day, id.projectID)
-        // ponytail: the first of several. Only sync can make a second one; merge them when it arrives.
-        if let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(predicate: #Predicate {
-            $0.day == day && $0.projectID == projectID && $0.issueKey == key
-        })).first {
+        // An own task's identifier says enough, whatever the project's tracker is.
+        let accountID = UUID(uuidString: key) == nil ? project.trackerAccount?.acceptedID : nil
+        if let accepted = try AcceptedProposal.stored(
+            day: day, projectID: projectID, key: key, accountID: accountID, in: context,
+        ) {
             accepted.minutes = min(accepted.minutes + Int(total / 60), Int(TimeReview.maximumTime / 60))
             accepted.start = min(accepted.start, start)
         } else {
             let accepted = AcceptedProposal(day: day, projectID: projectID, issueKey: key)
+            accepted.trackerAccountID = accountID
             accepted.minutes = Int(total / 60)
             accepted.start = start
             context.insert(accepted)
@@ -337,49 +339,5 @@ public extension ProposedTime.Proposal {
             change.isLeftOut = false
         }
         try context.save()
-    }
-}
-
-public extension TimeReview.Row {
-    /// Takes the time he accepted from a proposal off the row, and saves it.
-    /// The proposal does not come back. Nothing happens when there is none.
-    ///
-    /// A row in its tracker with no tracked time would go back to what was
-    /// sent, so nothing would change there. It keeps 0:00 as his number
-    /// instead, as a sent row whose time is deleted does, so the next send
-    /// removes the worklog.
-    func clearProposed(in context: ModelContext) throws {
-        guard let key = issue?.key, let accepted = try accepted(key, in: context) else { return }
-        context.delete(accepted)
-        if entries.isEmpty, let push, push.worklogID != nil || push.isOutcomeUnknown {
-            try keep(0, in: context)
-        }
-        try context.save()
-    }
-}
-
-extension TimeReview.Row {
-    /// Moves the time he accepted for the row's issue to `key`, as a relink
-    /// does. Onto what was accepted for that issue already, it is added, from
-    /// the earlier start. Taken off to no issue, it stays on the row's issue.
-    func moveAccepted(to key: String?, in context: ModelContext) throws {
-        guard let key, let from = issue?.key, let own = try accepted(from, in: context) else { return }
-        guard let other = try accepted(key, in: context) else {
-            own.issueKey = key
-            return
-        }
-        other.minutes = min(other.minutes + own.minutes, Int(TimeReview.maximumTime / 60))
-        other.start = min(other.start, own.start)
-        context.delete(own)
-    }
-
-    /// What was accepted for the project's row on `key` on the row's day, or `nil` for none.
-    func accepted(_ key: String, in context: ModelContext) throws -> AcceptedProposal? {
-        let (day, projectID) = (day, project.id)
-        // ponytail: the first of several. Only sync can make a second one;
-        // merge them when it arrives.
-        return try context.fetch(FetchDescriptor<AcceptedProposal>(predicate: #Predicate {
-            $0.day == day && $0.projectID == projectID && $0.issueKey == key
-        })).first
     }
 }

@@ -297,3 +297,41 @@ private final class FakeTimer {
         return takes
     }
 }
+
+/// Card #277: the open tasks of the Tasks app, which the bar reads when it opens.
+@MainActor
+struct CommandBarOpenTaskTests {
+    @Test func `the open tasks are read once for an opening, and a number typed then starts on one`() async throws {
+        // Kept for the whole test: SwiftData resets the models of a container that is gone.
+        let container = try ModelStore.inMemory()
+        let context = container.mainContext
+        try SampleData.seed(into: context, now: Sample.start)
+        let trackers = TrackerConnections(secrets: InMemorySecrets(), samples: SampleTrackers())
+        let account = try await trackers.connectTasksApp(in: context)
+        let project = try #require(try context.fetch(FetchDescriptor<Project>()).first { $0.name == "Data platform" })
+        project.useTracker(account)
+        project.trackerScope = "data-platform"
+        let countdown = Countdown(container: container, fixedTime: Sample.start)
+        let model = CommandBarModel(countdown: countdown, trackers: trackers)
+        model.text = "globex T-42"
+        // Until they are read, the number is a Jira key that no project of Globex uses, so no row starts on it.
+        let globex = try #require(countdown.workspaces.first { $0.name == "Globex" })
+        let minutes = globex.defaultBlockMinutes
+        let refusal = BarRefusal.noProject(prefix: "T")
+        #expect(model.results == [
+            BarResult(.start(globex, minutes: minutes, issue: .refused(refusal)), refusal: refusal),
+            BarResult(.startWithoutIssue(globex, minutes: minutes)),
+        ])
+
+        await model.readOpenIssues()
+
+        guard case let .start(workspace, _, .open(issue, found)?)? = model.results.first?.action else {
+            Testing.Issue.record("no start on the task: \(model.results.count) results")
+            return
+        }
+        #expect(workspace.name == "Globex")
+        #expect(issue == SampleData.tasksAppTasks[0])
+        #expect(found === project)
+        withExtendedLifetime(container) {}
+    }
+}

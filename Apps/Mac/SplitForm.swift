@@ -69,25 +69,9 @@ struct SplitForm: View {
                     .foregroundStyle(Color.bad)
             }
         }
-        .formStyle(.grouped)
-        // An inset rather than a row under the form, so the form's background
-        // runs on under the buttons, with no seam in dark.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                Button("Split") {
-                    split()
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-            .padding()
+        .formSheet {
+            SheetButtons("Split", action: split)
         }
-        // As wide as the entry form, so the two sheets match.
-        .frame(width: 440)
         .navigationTitle("Split entry")
     }
 
@@ -99,13 +83,13 @@ struct SplitForm: View {
         } catch let error as EntryChangeError {
             refusal = error.sentence
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not split an entry: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not split an entry: \(error.localizedDescription)")
             refusal = String(localized: "The entry could not be split.")
         }
     }
 }
 
+#if DEBUG
 #Preview {
     let context = ModelContainer.sample?.mainContext
     let entries = try? context?.fetch(FetchDescriptor<TimeEntry>(sortBy: [SortDescriptor(\.start)]))
@@ -113,3 +97,4 @@ struct SplitForm: View {
         SplitForm(entry: entry, context: context, fixedTime: nil, onChange: {})
     }
 }
+#endif

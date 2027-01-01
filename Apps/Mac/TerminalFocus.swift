@@ -117,7 +117,7 @@ struct TerminalTabFocus: TerminalFocusing {
     /// activated. The move ended 0.25 s after the script answered when measured.
     private static let spaceMoveLength = Duration.seconds(1)
 
-    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "focus")
+    private static let log = Logger.app("focus")
 
     /// Starts listening for a Space change, and notes Terminal's processes
     /// and the windows on screen. The wait it returns answers whether one
@@ -216,7 +216,7 @@ struct TerminalTabFocus: TerminalFocusing {
 /// An editor that is not running is sent nothing, so it is never started.
 struct EditorWindowFocus: TerminalFocusing {
     let terminal: TerminalApp
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "focus")
+    private let log = Logger.app("focus")
 
     func focus(_ session: AgentSession) async -> FocusOutcome {
         guard session.focusHandle == .editor(terminal) else { return .notSent }
@@ -289,7 +289,7 @@ final class TerminalFocus {
     /// Reads a terminal's permission without asking the user.
     private let readPermission: @Sendable (TerminalApp) async -> AutomationPermission
     private let isScreenLocked: () -> Bool
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "focus")
+    private let log = Logger.app("focus")
 
     /// `adapters`, `isInstalled`, `readPermission` and `isScreenLocked` reach
     /// the system, so a test passes fakes. The defaults are the real ones.

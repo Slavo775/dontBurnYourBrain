@@ -167,18 +167,14 @@ public struct CompactPanel: Equatable, Sendable {
     static func split(_ seconds: TimeInterval) -> (String, String) {
         let whole = MenuBarLabel.wholeSeconds(seconds)
         let hours = whole / 3600, minutes = whole % 3600 / 60
-        let large = hours > 0 ? "\(hours):" + twoDigits(minutes) : "\(minutes)"
-        return (large, ":" + twoDigits(whole % 60))
-    }
-
-    private static func twoDigits(_ value: Int) -> String {
-        value < 10 ? "0\(value)" : "\(value)"
+        let large = hours > 0 ? "\(hours):" + minutes.twoDigits : "\(minutes)"
+        return (large, ":" + (whole % 60).twoDigits)
     }
 }
 
 /// One of the quick actions that the panel's buttons, its keys and the
-/// right-click menu share. Switch and End block are separate, see
-/// ``TimerEngine/switchTo(_:project:at:)`` and ``TimerEngine/end(at:)``.
+/// right-click menu share. Switch, a start while a block runs, and End block
+/// are separate, see ``TimerEngine/end(at:)``.
 public enum QuickAction: CaseIterable, Sendable {
     /// Pause while working or on a break in a block, Resume while paused.
     case pauseOrResume

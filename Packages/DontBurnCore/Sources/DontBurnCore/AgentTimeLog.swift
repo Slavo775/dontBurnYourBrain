@@ -13,7 +13,7 @@ import Foundation
 public struct WorkStretch: Codable, Equatable, Sendable {
     /// The session's id.
     public let sessionID: String
-    /// The ``SchemaV3/Project/id`` of the project whose folder held the
+    /// The ``SchemaV16/Project/id`` of the project whose folder held the
     /// session's folder when the stretch began.
     public let projectID: UUID
     /// The issue's key, such as `ACM-412`, or `nil` when the session had no
@@ -65,7 +65,7 @@ public extension Project {
 public struct ProposalID: Codable, Hashable, Sendable {
     /// Midnight at the start of the day.
     public let day: Date
-    /// The ``SchemaV3/Project/id`` of the project.
+    /// The ``SchemaV16/Project/id`` of the project.
     public let projectID: UUID
     /// The issue's key, the own task's identifier, or, for time without an
     /// issue under a summary, ``summaryPrefix`` and the compared summary.
@@ -141,14 +141,17 @@ public struct AgentTimeLog: Codable, Equatable, Sendable {
     /// starts a stretch on it at `now`. An event from another process than
     /// the session's changes nothing of that session's.
     ///
+    /// With `dropsExpired` off it drops nothing, for a caller that did so a
+    /// moment ago: each drop looks at every stretch and day the log holds.
+    ///
     /// Returns whether a stretch began, ended or was dropped, so a caller
     /// can save such a change at once and a stretch that only went on later.
     @discardableResult
     public mutating func record(
-        _ event: HookEvent, sessions: [AgentSession], at now: Date, project: (AgentSession) -> UUID?,
-        keepsTimeWithoutIssue: (UUID) -> Bool = { _ in false },
+        _ event: HookEvent, sessions: [AgentSession], at now: Date, dropsExpired: Bool = true,
+        project: (AgentSession) -> UUID?, keepsTimeWithoutIssue: (UUID) -> Bool = { _ in false },
     ) -> Bool {
-        var changed = dropExpired(at: now)
+        var changed = dropsExpired && dropExpired(at: now)
         for index in stretches.indices where stretches[index].isOpen {
             let stretch = stretches[index]
             let isSilent = now.timeIntervalSince(stretch.end) >= Self.silenceLimit

@@ -282,7 +282,7 @@ func `a name is one line and at most 16 characters including the ellipsis`(name:
     #expect(try desk.engine.runningWorkspace() == nil)
     try desk.engine.start(desk.acme, at: nine)
     #expect(try desk.engine.runningWorkspace() === desk.acme)
-    try desk.engine.switchTo(desk.globex, at: at(10))
+    try desk.engine.start(desk.globex, at: at(10))
     #expect(try desk.engine.runningWorkspace() === desk.globex)
     try desk.engine.pause(at: at(20))
     #expect(try desk.engine.runningWorkspace() === desk.globex)

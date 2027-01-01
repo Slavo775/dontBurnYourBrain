@@ -42,14 +42,13 @@ func `only an https address with a host and no user name is opened in the browse
     let sessionIssue = SessionIssue(key: "ACM-412", address: address, origin: .agent)
 
     #expect((issue.browserAddress != nil) == opens)
-    #expect((sessionIssue.browserAddress != nil) == opens)
-    #expect(sessionIssue.browserAddress == issue.browserAddress)
+    #expect(sessionIssue.issue.openAddress == issue.browserAddress)
 }
 
 @Test func `an issue without an address has none to open, and a session's issue lists as a plain one`() {
     let issue = reported("ACM-413", title: nil)
 
-    #expect(issue.browserAddress == nil)
+    #expect(issue.issue.openAddress == nil)
     #expect(issue.issue == DontBurnCore.Issue(trackerKind: nil, key: "ACM-413", title: ""))
     #expect(reported("GLX-88", address: "https://globex.example/browse/GLX-88").issue.webAddress?.host() ==
         "globex.example")
@@ -281,8 +280,8 @@ func `a Trello tracker never sends a path a reference made up`(reference: String
     #expect(issues.map { $0?.current?.origin } == [nil, .agent, .owner, nil, .agent, .agent])
     #expect(issues.map { $0?.earlier.map(\.key) ?? [] } == [[], ["ACM-436"], ["ACM-412", "ACM-398"], [], [], []])
     #expect(issues.compactMap { $0?.current }.allSatisfy { !$0.isNotFound })
-    #expect(issues[2]?.current?.browserAddress == nil)
-    #expect(issues[4]?.current?.browserAddress?.host() == "globex.example")
+    #expect(issues[2]?.current?.issue.openAddress == nil)
+    #expect(issues[4]?.current?.issue.openAddress?.host() == "globex.example")
 }
 
 @Test(arguments: [("failing", SampleTrackerState.failing), ("loading", .loading)])

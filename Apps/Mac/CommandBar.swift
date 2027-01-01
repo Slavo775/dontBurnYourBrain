@@ -23,30 +23,19 @@ final class CommandBarController: NSObject, NSWindowDelegate {
     private var top: CGFloat = 0
 
     private lazy var panel: KeyPanel = {
-        let panel = KeyPanel(
-            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true,
-        )
-        panel.isFloatingPanel = true
-        panel.level = .popUpMenu
-        // The app is never active, so a panel that hides on deactivation would never show.
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = true
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
+        let panel = KeyPanel.floating()
         panel.contentView = content
         panel.delegate = self
         panel.onKey = { [weak self] event in self?.handleKey(event) ?? false }
         return panel
     }()
 
-    /// A bar over `countdown`, opened by `shortcut`, which it registers now
-    /// when it is on.
-    init(countdown: Countdown, shortcut: ShortcutSetting) {
+    /// A bar over `countdown`, with the open tasks of `trackers`, opened by
+    /// `shortcut`, which it registers now when it is on.
+    init(countdown: Countdown, trackers: TrackerConnections?, shortcut: ShortcutSetting) {
         self.countdown = countdown
         self.shortcut = shortcut
-        model = CommandBarModel(countdown: countdown)
+        model = CommandBarModel(countdown: countdown, trackers: trackers)
         super.init()
         shortcut.onPress = { [weak self] in self?.toggle() }
         shortcut.apply()
@@ -77,6 +66,8 @@ final class CommandBarController: NSObject, NSWindowDelegate {
         // Settle first, so the results fit the timer now.
         countdown.reschedule()
         model.clear()
+        // The bar never waits for it: the tasks it has show at once, and new ones as they come.
+        Task { await model.readOpenIssues() }
         panel.setContentSize(content.fittingSize)
         place()
         panel.makeKeyAndOrderFront(nil)
@@ -140,40 +131,6 @@ final class CommandBarController: NSObject, NSWindowDelegate {
         guard panel.isVisible else { return }
         panel.setFrameTopLeftPoint(NSPoint(x: panel.frame.minX, y: top))
         panel.invalidateShadow()
-    }
-}
-
-extension Countdown {
-    /// Takes `action` now, as the panel's buttons do, and returns whether it
-    /// was taken. The command bar and commands from outside take their rows this way.
-    func take(_ action: BarAction) -> Bool {
-        switch action {
-        case let .start(workspace, minutes, issue):
-            // A refused key is never taken, so a start names its issue's project and issue, or neither.
-            let named = issue?.named
-            start(workspace, minutes: minutes, presetID: workspace.focusPreset?.id, project: named?.project,
-                  issue: named?.issue)
-        case let .startWithoutIssue(workspace, minutes):
-            start(workspace, minutes: minutes, presetID: workspace.focusPreset?.id)
-        case .pause, .resume: perform(.pauseOrResume)
-        case let .startBreak(minutes): startBreak(minutes: minutes)
-        case let .plannedBreak(minutes): startPlannedBreak(minutes: minutes)
-        case .endBreak: perform(.breakOrEndBreak)
-        case .extend: perform(.extend)
-        case .endBlock: endBlock()
-        case .takeDayOff, .takeBackDayOff: return changeDayOff(by: action)
-        case let .startPlanned(block): start(planned: block)
-        }
-        return !lastStepFailed
-    }
-
-    /// Takes a day off by hand, or takes one back, and returns whether it changed.
-    private func changeDayOff(by action: BarAction) -> Bool {
-        switch action {
-        case let .takeDayOff(workspace): takeDayOff(for: workspace)
-        case let .takeBackDayOff(workspace): takeBackDayOff(for: workspace)
-        default: false
-        }
     }
 }
 

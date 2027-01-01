@@ -239,21 +239,6 @@ public enum HookSettings {
         return commands(in: members)
     }
 
-    /// The top-level keys whose value differs between the settings `data`
-    /// and `backup`, in the order of `data` and then of `backup`, or `nil`
-    /// when either is not a JSON object. Zero bytes count as an empty object.
-    public static func differingKeys(_ data: Data, from backup: Data) -> [String]? {
-        /// Text that cannot be read has no keys to compare.
-        func members(_ data: Data) -> [JSONMember]? {
-            data.isEmpty ? [] : (try? JSONValue(parsing: data))?.members
-        }
-        guard let now = members(data), let before = members(backup) else { return nil }
-        let keys = now.map(\.key) + before.map(\.key).filter { key in
-            !now.contains { $0.key.utf8.elementsEqual(key.utf8) }
-        }
-        return keys.filter { now[$0] != before[$0] }
-    }
-
     private static func commands(in members: [JSONMember]) -> [String] {
         (members["hooks"]?.members ?? []).flatMap { event in
             (event.value.values ?? []).flatMap { group in

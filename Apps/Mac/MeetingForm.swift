@@ -67,26 +67,12 @@ struct MeetingForm: View {
                     .accessibilityAddTraits(.isHeader)
             }
         }
-        .formStyle(.grouped)
-        // An inset rather than a row under the form, as the entry sheet's, so
-        // the form's background runs on under the buttons, with no seam in dark.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                Button("Add") {
-                    add(note)
-                    dismiss()
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canAdd)
+        .formSheet {
+            SheetButtons("Add", isDisabled: !canAdd) {
+                add(note)
+                dismiss()
             }
-            .padding()
         }
-        .frame(width: 440)
     }
 
     /// The workspace, the meeting's day when it is not today, and its time,
@@ -151,6 +137,7 @@ struct MeetingForm: View {
     }
 }
 
+#if DEBUG
 /// The moment the previews show: 15 January 2026, 10:01:30 UTC.
 private let previewNow = Date(timeIntervalSince1970: 1_768_471_290)
 
@@ -201,6 +188,7 @@ private let meetingsIssue = Issue(trackerKind: .jira, key: "ACM-100", title: "Me
 #Preview("Another day") {
     sampleForm(issue: meetingsIssue, day: previewNow.addingTimeInterval(-24 * 60 * 60))
 }
+#endif
 
 /// What "Add as meeting" asks about in its form: the meeting, the workspace
 /// it is added in, and the issue the form opens with, as the day view and
@@ -245,8 +233,7 @@ extension MeetingAdding {
             )
         } catch {
             // The form then opens with no issue, and Add still takes the meeting.
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read a meeting's issue: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not read a meeting's issue: \(error.localizedDescription)")
         }
         self.init(
             meeting: meeting, day: meeting.shownDay(at: now, in: .current), workspaceID: workspaceID,

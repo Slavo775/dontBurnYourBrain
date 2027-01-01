@@ -1,20 +1,24 @@
 import Foundation
 import SwiftData
 
-// Version 1 plus the user's choice for each calendar. Calendar identifiers
-// belong to one Mac, so the choices live here and never sync. The folders of
-// version 1 are listed as they are, unchanged, so a version 1 store opens
-// with its folders intact. Model and property names are permanent once a
-// user has the store.
+// What belongs to this Mac only, such as folder paths and calendar
+// identifiers, lives in a store of its own that never syncs. Nothing links it
+// to the synced store but identifiers, since SwiftData has no relationship
+// across two stores. Model and property names are permanent once a user has
+// the store.
+//
+// The oldest version the app still opens, as 0.5.0 wrote it. The one before
+// it, of folders alone, is gone since card #261.
 
-/// The second version of the local data model, kept on this Mac and never synced.
+/// The second version of the local data model, kept on this Mac and never
+/// synced, the oldest one kept.
 public enum LocalSchemaV2: VersionedSchema {
     /// The version number of this schema.
     public static let versionIdentifier = Schema.Version(2, 0, 0)
 
-    /// Every model of this version: those of version 1 and ``CalendarChoice``.
+    /// Every model of this version.
     public static var models: [any PersistentModel.Type] {
-        LocalSchemaV1.models + [CalendarChoice.self]
+        [ProjectFolder.self, CalendarChoice.self]
     }
 
     /// The user's choice for one calendar on this Mac: whether its meetings
@@ -31,7 +35,7 @@ public enum LocalSchemaV2: VersionedSchema {
         public var calendarID = ""
         /// Whether the calendar's meetings count.
         public var isCounted = false
-        /// The ``SchemaV3/Workspace/id`` of the workspace the calendar
+        /// The ``SchemaV16/Workspace/id`` of the workspace the calendar
         /// belongs to, or `nil` for none.
         public var workspaceID: UUID?
 

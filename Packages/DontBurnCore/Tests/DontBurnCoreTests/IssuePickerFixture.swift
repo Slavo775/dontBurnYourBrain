@@ -99,7 +99,7 @@ struct FailingTracker: IssueTracking {
 
 /// A tracker that can look issues up and cannot tell about any key, so its
 /// lookups are never asked. Every request it gets is kept, and found nothing.
-final class UnsureTracker: IssueTracking {
+final class UnsureTracker: EmptyTracker {
     let capabilities: Set<TrackerCapability> = [.lookUp]
     private let log = Mutex<[String]>([])
 
@@ -109,20 +109,6 @@ final class UnsureTracker: IssueTracking {
 
     func canLookUp(_: String) -> Bool {
         false
-    }
-
-    func checkSignIn() async throws {}
-
-    func scopes() async throws -> [TrackerScope] {
-        []
-    }
-
-    func myIssues() async throws -> [DontBurnCore.Issue] {
-        []
-    }
-
-    func search(_: String) async throws -> [DontBurnCore.Issue] {
-        []
     }
 
     func issue(for reference: String) async throws -> DontBurnCore.Issue? {
@@ -154,6 +140,8 @@ extension IssuePicker {
             switch row {
             case let .heading(section): "#\(section)"
             case let .open(key, _): "open \(key)"
+            case let .step(.finish, key): "finish \(key)"
+            case let .step(.note, key): "note on \(key)"
             case let .takeOff(key): "take \(key) off"
             case let .use(issue): "use \(issue.key)"
             case let .issue(issue): issue.key

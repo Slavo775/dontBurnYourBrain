@@ -37,9 +37,12 @@ public enum TicketNumber: Hashable, Sendable {
 
     /// Whether it is a key of `project`'s tracker that keeps time, as
     /// `keepsTime` says: its letters are the project's scope, the Jira
-    /// project key, in any case, or the project has no scope. `#123` never is.
+    /// project key, in any case, or the project has no scope. For the Tasks
+    /// app it is any task's number, such as `T-42`, because all of them begin
+    /// with the same letter. `#123` never is.
     func isTrackerKey(of project: Project, keepsTime: (TrackerAccount) -> Bool) -> Bool {
-        guard case let .key(key) = self, project.trackerAccount.map(keepsTime) == true else { return false }
+        guard case let .key(key) = self, let account = project.trackerAccount, keepsTime(account) else { return false }
+        guard account.kind != .tasksApp else { return TasksApp.key(in: key) != nil }
         guard let scope = project.trackerScope, !scope.isBlank else { return true }
         return key.split(separator: "-").first?.caseInsensitiveCompare(scope) == .orderedSame
     }
@@ -126,7 +129,8 @@ public extension ProposedTime {
     enum AcceptChoice: Hashable {
         /// The project's open task whose title is most like the summary.
         case suggested(OwnTask)
-        /// A new task of the project, with this title and reference to start from.
+        /// A new task of the project, with this title and reference to start
+        /// from: an own task, or, without own tasks, an issue its tracker creates.
         case newTask(title: String, reference: String)
         /// Another of the project's own tasks, from the picker.
         case otherTask
@@ -163,7 +167,9 @@ public extension ProposedTime {
     /// `number` found in it, in `project`, in order: with own tasks, the
     /// open task most like the summary, see ``SchemaV16/Project/ownTask(like:)``,
     /// a new task with the summary as its title and the number as its
-    /// reference, and another task; then, when its tracker keeps time, an issue.
+    /// reference, and another task; without them, the new task alone, when
+    /// its tracker creates one, see ``TrackerCapability/createIssue``; then,
+    /// when its tracker keeps time, an issue.
     internal static func choices(
         summary: String?, number: TicketNumber?, in project: Project, keepsTime: (TrackerAccount) -> Bool,
     ) -> [AcceptChoice] {
@@ -173,6 +179,8 @@ public extension ProposedTime {
                 choices.append(.suggested(task))
             }
             choices += [.newTask(title: summary ?? "", reference: number?.text ?? ""), .otherTask]
+        } else if project.trackerAccount?.kind.capabilities.contains(.createIssue) == true {
+            choices.append(.newTask(title: summary ?? "", reference: number?.text ?? ""))
         }
         if project.trackerAccount.map(keepsTime) == true {
             choices.append(.issue)

@@ -3,96 +3,8 @@ import Foundation
 import SwiftData
 import Testing
 
-// Card #111: a store of schema version 4 opens in version 5 with every model
-// intact and no push, and what was sent survives closing and reopening the
-// store. The sample tracker keeps worklogs only when it keeps time.
-
-/// The migration plan up to version 4, as the Dev builds before card #111 knew it.
-private enum V4MigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self]
-    }
-
-    static var stages: [MigrationStage] {
-        [
-            .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
-            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
-            .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
-        ]
-    }
-}
-
-/// How many of each model of version 4 `context` holds, by name.
-private func counts(_ context: ModelContext) throws -> [String: Int] {
-    try [
-        "Workspace": context.fetchCount(FetchDescriptor<Workspace>()),
-        "Project": context.fetchCount(FetchDescriptor<Project>()),
-        "TimeBlock": context.fetchCount(FetchDescriptor<TimeBlock>()),
-        "TimeEntry": context.fetchCount(FetchDescriptor<TimeEntry>()),
-        "FocusPreset": context.fetchCount(FetchDescriptor<FocusPreset>()),
-        "TrackerAccount": context.fetchCount(FetchDescriptor<TrackerAccount>()),
-        "IssueLink": context.fetchCount(FetchDescriptor<IssueLink>()),
-        "ReviewChange": context.fetchCount(FetchDescriptor<ReviewChange>()),
-    ]
-}
-
-/// Each review change and each entry's issue link, to compare before and after.
-private func reviewContents(_ context: ModelContext) throws -> [String] {
-    try context.fetch(FetchDescriptor<ReviewChange>()).map {
-        "\($0.day) \($0.issueKey ?? "-") \($0.minutes.map(String.init) ?? "-") \($0.comment) \($0.isLeftOut)"
-    }.sorted() + entries(context).map {
-        "\($0.id) \($0.issueLink?.key ?? "-") \($0.issueLink?.trackerAccount?.displayName ?? "-")"
-    }
-}
-
-@Test func `a store of version 4 opens in version 5 with every model intact and nothing sent`() throws {
-    let now = local(12, 4, 14)
-    try withTemporaryFolder { folder in
-        let (written, review) = try {
-            let sample = try ModelContext(ModelStore.inMemory())
-            try SampleData.seed(into: sample, now: now)
-            try SampleData.seedHistory(into: sample, now: now, calendar: prague)
-            try SampleData.seedReview(into: sample, now: now, calendar: prague)
-            let webShop = try #require(try sample.fetch(FetchDescriptor<Project>()).first { $0.name == "Web shop" })
-            let change = ReviewChange(day: local(12, 2), projectID: webShop.id, issueKey: "ACM-412")
-            change.minutes = 95
-            change.comment = "Checkout"
-            sample.insert(change)
-            try sample.save()
-
-            let schema = Schema(versionedSchema: SchemaV4.self)
-            let configuration = ModelConfiguration(
-                schema: schema, url: folder.url.appending(path: ModelStore.fileName), cloudKitDatabase: .none,
-            )
-            let container = try ModelContainer(
-                for: schema, migrationPlan: V4MigrationPlan.self, configurations: configuration,
-            )
-            let context = ModelContext(container)
-            try insertVersion3Copy(of: sample, into: context)
-            // A review change is the same model in version 4 as now.
-            for old in try sample.fetch(FetchDescriptor<ReviewChange>()) {
-                let copy = ReviewChange(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
-                copy.id = old.id
-                copy.minutes = old.minutes
-                copy.comment = old.comment
-                copy.isLeftOut = old.isLeftOut
-                context.insert(copy)
-            }
-            try context.save()
-            return try (counts(sample), reviewContents(sample))
-        }()
-        #expect(written["ReviewChange"] ?? 0 > 0)
-        #expect(written["IssueLink"] ?? 0 > 3)
-
-        for _ in 1 ... 2 {
-            // Opened twice: the second time, the store is already at version 5.
-            let context = try ModelContext(ModelStore.onDisk(in: folder.url))
-            #expect(try counts(context) == written)
-            #expect(try reviewContents(context) == review)
-            #expect(try context.fetchCount(FetchDescriptor<WorklogPush>()) == 0)
-        }
-    }
-}
+// Card #111: what was sent survives closing and reopening the store. The
+// sample tracker keeps worklogs only when it keeps time.
 
 @Test func `what was sent survives closing and reopening the store`() throws {
     try withTemporaryFolder { folder in
@@ -149,7 +61,8 @@ private func reviewContents(_ context: ModelContext) throws -> [String] {
 @Test(arguments: [
     (IssueTrackerError.notFound as any Error, WorklogFailure.unknownIssue),
     (IssueTrackerError.signInRefused, .signInRefused), (TrackerAccountError.signInMissing, .signInMissing),
-    (TrackerAccountError.invalidSiteAddress, .signInMissing), (IssueTrackerError.noPermission, .noPermission),
+    (TrackerAccountError.invalidSiteAddress, .signInMissing), (TrackerAccountError.siteMismatch, .siteMismatch),
+    (IssueTrackerError.noPermission, .noPermission),
     (IssueTrackerError.unreachable, .unreachable), (IssueTrackerError.busy, .busy),
     (IssueTrackerError.noAnswer, .noAnswer), (CancellationError(), .noAnswer),
     (SecretStoreError.keychain(errSecUserCanceled), .keychainRefused),

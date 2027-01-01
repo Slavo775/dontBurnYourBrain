@@ -10,6 +10,10 @@ struct PanelView: View {
     let settings: SettingsNavigation
     /// Today's meetings, or `nil` for none.
     var calendars: CalendarConnection?
+    /// The trackers its meetings ask whether time goes by itself, or `nil` for none.
+    var trackers: TrackerConnections?
+    /// The owner's other tools, which the sessions' rows open, or `nil` for none.
+    var tools: OtherTools?
     let openWindow: () -> Void
     /// Opens the window on Today, as "Today"'s "+N more" row does.
     var openToday: () -> Void = {}
@@ -26,6 +30,8 @@ struct PanelView: View {
             }
         }
         .environment(calendars)
+        .environment(\.trackers, trackers)
+        .environment(tools)
     }
 }
 
@@ -137,6 +143,7 @@ private struct ExpandedFooter: View {
     }
 }
 
+#if DEBUG
 @MainActor
 private func expandedPanel(_ scenario: TimerScenario, _ sessions: SessionScenario) -> some View {
     let navigation = PanelNavigation()
@@ -169,3 +176,4 @@ private func expandedPanel(_ scenario: TimerScenario, _ sessions: SessionScenari
 #Preview("No hook") {
     expandedPanel(.idle, .noHook)
 }
+#endif

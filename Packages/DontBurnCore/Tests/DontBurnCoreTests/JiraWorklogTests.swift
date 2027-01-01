@@ -164,6 +164,11 @@ func `a start is written on the Mac's clock with its offset, as Jira reads it`(s
     #expect(fake.query("startedAfter").last == String(started - 60000))
     #expect(fake.query("startedBefore").last == String(started + 60000))
     #expect(fake.query("maxResults").last == "100")
+
+    // One that another row holds is passed over for the next that fits.
+    let next = try await acmeJira(fake).worklog(matching: draft(), on: "ACM-412", besides: ["4", "1"])
+    #expect(next?.id == "5")
+    #expect(try await acmeJira(fake).worklog(matching: draft(), on: "ACM-412", besides: ["4", "5"]) == nil)
 }
 
 @Test func `no worklog that fits, or an issue that is gone, finds nothing`() async throws {

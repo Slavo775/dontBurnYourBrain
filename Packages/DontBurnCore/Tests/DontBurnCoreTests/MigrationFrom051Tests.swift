@@ -9,38 +9,6 @@ import Testing
 // and nothing of what version 15 adds. Each store lives in a temporary
 // folder that is removed afterwards.
 
-/// The migration plan of v0.5.1, which knew versions 1 to 14.
-private enum Released051Plan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [
-            SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self,
-            SchemaV8.self, SchemaV9.self, SchemaV10.self, SchemaV11.self, SchemaV12.self, SchemaV13.self,
-            SchemaV14.self,
-        ]
-    }
-
-    static var stages: [MigrationStage] {
-        [
-            .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
-            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
-            .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
-            .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
-            .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
-            .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
-            .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
-            .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self),
-            .lightweight(fromVersion: SchemaV9.self, toVersion: SchemaV10.self),
-            .lightweight(fromVersion: SchemaV10.self, toVersion: SchemaV11.self),
-            .lightweight(fromVersion: SchemaV11.self, toVersion: SchemaV12.self),
-            .custom(
-                fromVersion: SchemaV12.self, toVersion: SchemaV13.self, willMigrate: SchemaV12.foldBreaks(in:),
-                didMigrate: nil,
-            ),
-            .lightweight(fromVersion: SchemaV13.self, toVersion: SchemaV14.self),
-        ]
-    }
-}
-
 /// Copies every record of `source`, a context of the current version, into
 /// `context`, a context of version 14, field by field.
 private struct Version14Copy {
@@ -130,7 +98,7 @@ private struct Version14Copy {
         }
     }
 
-    func copyEntriesAndProposals() throws {
+    func copyEntriesAndTheRest() throws {
         for old in try source.fetch(FetchDescriptor<TimeEntry>()) {
             let copy = SchemaV14.TimeEntry(
                 workspace: nil, start: old.start, end: old.end, kind: old.kind, source: old.source, note: old.note,
@@ -146,16 +114,7 @@ private struct Version14Copy {
             copy.block = old.block.flatMap { blocks[$0.id] }
             copy.issueLink = linkCopy(of: old.issueLink)
         }
-        // A review change, a worklog push, a day off and an accepted proposal
-        // are the same models in version 14 as now.
-        try insertUnchangedCopies(of: source, into: context)
-        for old in try source.fetch(FetchDescriptor<AcceptedProposal>()) {
-            let copy = AcceptedProposal(day: old.day, projectID: old.projectID, issueKey: old.issueKey)
-            copy.id = old.id
-            copy.minutes = old.minutes
-            copy.start = old.start
-            context.insert(copy)
-        }
+        try insertUnlinkedCopies(of: source, into: context)
     }
 
     func linkCopy(of old: IssueLink?) -> SchemaV14.IssueLink? {
@@ -297,18 +256,12 @@ private func sample051(now: Date) throws -> ModelContext {
 /// version 14 by its own plan, and returns what the sample holds and shows.
 func write051Store(in folder: URL, now: Date) throws -> (records: [String], shown: [String]) {
     let sample = try sample051(now: now)
-    let schema = Schema(versionedSchema: SchemaV14.self)
-    let configuration = ModelConfiguration(
-        schema: schema, url: folder.appending(path: ModelStore.fileName), cloudKitDatabase: .none,
-    )
-    let released = try ModelContext(
-        ModelContainer(for: schema, migrationPlan: Released051Plan.self, configurations: configuration),
-    )
+    let released = try storeContext(SchemaV14.self, in: folder)
     var copy = Version14Copy(source: sample, context: released)
     try copy.copyAccountsAndPresets()
     try copy.copyWorkspacesAndProjects()
     try copy.copyBlocks()
-    try copy.copyEntriesAndProposals()
+    try copy.copyEntriesAndTheRest()
     try released.save()
     return try (storeRecordLines(sample), shownLines(sample, now: now))
 }

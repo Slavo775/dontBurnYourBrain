@@ -25,19 +25,19 @@ struct NewJiraAccountForm: View {
         VStack(alignment: .leading, spacing: 20) {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 16) {
                 GridRow {
-                    label("Site")
+                    accountLabel("Site")
                     TextField("Site", text: $site, prompt: Text(verbatim: "https://acme.atlassian.net"))
                         .labelsHidden()
                         .accessibilityLabel("Site address")
                 }
                 GridRow {
-                    label("Email")
+                    accountLabel("Email")
                     TextField("Email", text: $email)
                         .labelsHidden()
                         .accessibilityLabel("Email")
                 }
                 GridRow {
-                    label("API token")
+                    accountLabel("API token")
                     VStack(alignment: .leading, spacing: 6) {
                         SecureField("API token", text: $token)
                             .labelsHidden()
@@ -56,7 +56,7 @@ struct NewJiraAccountForm: View {
                     }
                 }
                 GridRow {
-                    label("Name")
+                    accountLabel("Name")
                     TextField("Name", text: $name, prompt: Text("The site's name if left empty"))
                         .labelsHidden()
                         .accessibilityLabel("Name")
@@ -75,10 +75,7 @@ struct NewJiraAccountForm: View {
                         }
                         CheckResult(state: check)
                         if let addError {
-                            Label(addError, systemImage: "exclamationmark.triangle.fill")
-                                .font(.callout)
-                                .foregroundStyle(Color.bad)
-                                .fixedSize(horizontal: false, vertical: true)
+                            ErrorLine(addError)
                         }
                     }
                 }
@@ -150,7 +147,7 @@ struct NewTrelloAccountForm: View {
         VStack(alignment: .leading, spacing: 20) {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 16) {
                 GridRow {
-                    label("API key")
+                    accountLabel("API key")
                     VStack(alignment: .leading, spacing: 6) {
                         // Prompts, so the two empty fields read as places to type.
                         TextField("API key", text: $key, prompt: Text("Paste your API key"))
@@ -163,7 +160,7 @@ struct NewTrelloAccountForm: View {
                     }
                 }
                 GridRow {
-                    label("Token")
+                    accountLabel("Token")
                     VStack(alignment: .leading, spacing: 6) {
                         SecureField("Token", text: $token, prompt: Text("Paste the token"))
                             .labelsHidden()
@@ -200,10 +197,7 @@ struct NewTrelloAccountForm: View {
                             }
                         }
                         if let addError {
-                            Label(addError, systemImage: "exclamationmark.triangle.fill")
-                                .font(.callout)
-                                .foregroundStyle(Color.bad)
-                                .fixedSize(horizontal: false, vertical: true)
+                            ErrorLine(addError)
                         }
                     }
                 }
@@ -253,27 +247,29 @@ struct TrackerAccountForm: View {
         VStack(alignment: .leading, spacing: 20) {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 16) {
                 GridRow {
-                    label("Name")
+                    accountLabel("Name")
                     TextField("Name", text: $account.displayName)
                         .labelsHidden()
                         .accessibilityLabel("Name")
                 }
                 GridRow {
-                    label("Site")
+                    accountLabel("Site")
                     Text(verbatim: account.baseAddress)
                         .textSelection(.enabled)
                 }
                 GridRow {
-                    label("Sign-in")
+                    accountLabel("Sign-in")
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Kept in the Keychain on this Mac.")
                             .foregroundStyle(.secondary)
-                        Text("""
-                        After each update, macOS asks once for your login password so the app can read the token. \
-                        Choose Always Allow.
-                        """)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        if connections.asksForPassword {
+                            Text("""
+                            After each update, macOS asks once for your login password so the app can read the token. \
+                            Choose Always Allow.
+                            """)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     // Measured at its full width, so the row is no taller than its lines.
@@ -313,7 +309,7 @@ struct TrackerAccountForm: View {
 }
 
 /// Where a Test of an account's sign-in stands.
-private enum CheckState: Equatable {
+enum CheckState: Equatable {
     case idle
     case checking
     case passed
@@ -321,7 +317,7 @@ private enum CheckState: Equatable {
 }
 
 /// The result of a Test, under its button, in the design's ok and bad colours.
-private struct CheckResult: View {
+struct CheckResult: View {
     let state: CheckState
 
     var body: some View {
@@ -337,21 +333,19 @@ private struct CheckResult: View {
                 .font(.callout)
                 .foregroundStyle(Color.good)
         case let .failed(message):
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.callout)
-                .foregroundStyle(Color.bad)
-                .fixedSize(horizontal: false, vertical: true)
+            ErrorLine(message)
         }
     }
 }
 
 /// A form's label: muted and right-aligned in a 130 pt column, as in the workspace form.
-private func label(_ title: LocalizedStringKey) -> some View {
+func accountLabel(_ title: LocalizedStringKey) -> some View {
     Text(title)
         .foregroundStyle(.secondary)
         .frame(width: 130, alignment: .trailing)
 }
 
+#if DEBUG
 #Preview("New Jira account") {
     if let container = ModelContainer.sample {
         NewJiraAccountForm(connections: .sample) { _ in }
@@ -376,3 +370,4 @@ private func label(_ title: LocalizedStringKey) -> some View {
             .frame(width: 539, height: 470)
     }
 }
+#endif

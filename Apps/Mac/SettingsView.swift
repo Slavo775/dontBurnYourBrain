@@ -75,11 +75,7 @@ struct SettingsView: View {
                     WorkspacesPane(localContainer: localContainer)
                         .modelContainer(container)
                 } else {
-                    ContentUnavailableView(
-                        "The data could not be opened",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text("Workspaces can't be shown or changed right now."),
-                    )
+                    StoreUnavailableView("Workspaces can't be shown or changed right now.")
                 }
             }
             Tab("Rhythm", systemImage: "clock", value: .rhythm) {
@@ -87,11 +83,7 @@ struct SettingsView: View {
                     RhythmPane()
                         .modelContainer(container)
                 } else {
-                    ContentUnavailableView(
-                        "The data could not be opened",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text("Presets can't be shown or changed right now."),
-                    )
+                    StoreUnavailableView("Presets can't be shown or changed right now.")
                 }
             }
             Tab("Sessions", systemImage: "terminal", value: .sessions) {
@@ -103,11 +95,7 @@ struct SettingsView: View {
                     TrackersPane(connections: trackers)
                         .modelContainer(container)
                 } else {
-                    ContentUnavailableView(
-                        "The data could not be opened",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text("Trackers can't be shown or changed right now."),
-                    )
+                    StoreUnavailableView("Trackers can't be shown or changed right now.")
                 }
             }
             // Not the prototype's day icon, whose lines read as Trackers' list.
@@ -116,11 +104,7 @@ struct SettingsView: View {
                     CalendarsPane(calendars: calendars)
                         .modelContainer(container)
                 } else {
-                    ContentUnavailableView(
-                        "The data could not be opened",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text("Calendars can't be shown or changed right now."),
-                    )
+                    StoreUnavailableView("Calendars can't be shown or changed right now.")
                 }
             }
             Tab("Shortcuts", systemImage: "keyboard", value: .shortcuts) {
@@ -373,6 +357,7 @@ struct WorkingHoursStepper: View {
     }
 }
 
+#if DEBUG
 #Preview("Sample data") {
     let container = ModelContainer.sample
     let local = ModelContainer.sampleFolders(for: container)
@@ -398,3 +383,4 @@ struct WorkingHoursStepper: View {
         proposals: ProposalSettings(defaults: nil), navigation: SettingsNavigation(),
     )
 }
+#endif

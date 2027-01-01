@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import SwiftData
 import Synchronization
@@ -296,3 +297,4 @@ public extension SampleData {
         }
     }
 }
+#endif

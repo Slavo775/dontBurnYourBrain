@@ -114,6 +114,7 @@ struct IssuePickerIntro: View {
     }
 }
 
+#if DEBUG
 /// The moment the previews show, in January, so the earlier month is December.
 private let previewNow = Date(timeIntervalSince1970: 1_768_466_490)
 
@@ -161,3 +162,4 @@ private let previewNow = Date(timeIntervalSince1970: 1_768_466_490)
     .padding(22)
     .frame(width: 440, height: 420)
 }
+#endif

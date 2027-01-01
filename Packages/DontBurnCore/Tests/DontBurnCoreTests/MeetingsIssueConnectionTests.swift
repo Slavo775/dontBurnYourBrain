@@ -246,20 +246,6 @@ func `a log in Ask each time, or in One issue with none chosen, logs at once wit
 
 // MARK: - A local store from 0.5.1
 
-/// The local migration plan of v0.5.1, which knew versions 1 to 3.
-private enum ReleasedLocalPlanV3: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] {
-        [LocalSchemaV1.self, LocalSchemaV2.self, LocalSchemaV3.self]
-    }
-
-    static var stages: [MigrationStage] {
-        [
-            .lightweight(fromVersion: LocalSchemaV1.self, toVersion: LocalSchemaV2.self),
-            .lightweight(fromVersion: LocalSchemaV2.self, toVersion: LocalSchemaV3.self),
-        ]
-    }
-}
-
 /// A calendar choice as a line with its identifier.
 private func choiceLine(_ id: UUID, _ calendarID: String, _ isCounted: Bool, _ workspaceID: UUID?) -> String {
     "choice \(id) \(calendarID) \(isCounted) \(workspaceID?.uuidString ?? "-")"
@@ -288,12 +274,7 @@ private func localLines(_ local: ModelContext) throws -> [String] {
 /// Returns what it wrote, as ``localLines(_:)``.
 private func writeV3LocalStore(in directory: URL, webShop: UUID) throws -> [String] {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let schema = Schema(versionedSchema: LocalSchemaV3.self)
-    let url = directory.appending(path: ModelStore.localFileName)
-    let configuration = ModelConfiguration("Local", schema: schema, url: url, cloudKitDatabase: .none)
-    let released = try ModelContext(
-        ModelContainer(for: schema, migrationPlan: ReleasedLocalPlanV3.self, configurations: configuration),
-    )
+    let released = try localStoreContext(LocalSchemaV3.self, in: directory)
     let folder = ProjectFolder(projectID: webShop, path: "~/code/acme-web")
     let choices = [
         LocalSchemaV2.CalendarChoice(calendarID: acmeTeam, isCounted: true, workspaceID: acmeWorkspace),

@@ -1,43 +1,7 @@
 @testable import DontBurnCore
 import Foundation
 import SwiftData
-import Synchronization
 import Testing
-
-/// Secrets in memory that keep every call, and refuse to save or to remove when told to.
-final class RecordingSecrets: SecretStoring {
-    struct Refusal: Error {}
-
-    private let kept = InMemorySecrets()
-    private let calls = Mutex([String]())
-    private let refusesSave: Bool
-    private let refusesRemoval: Bool
-
-    init(refusesSave: Bool = false, refusesRemoval: Bool = false) {
-        self.refusesSave = refusesSave
-        self.refusesRemoval = refusesRemoval
-    }
-
-    var log: [String] {
-        calls.withLock { $0 }
-    }
-
-    func secret(for reference: String) -> String? {
-        kept.secret(for: reference)
-    }
-
-    func save(_ secret: String, for reference: String) throws {
-        calls.withLock { $0.append("save \(reference)") }
-        guard !refusesSave else { throw Refusal() }
-        kept.save(secret, for: reference)
-    }
-
-    func removeSecret(for reference: String) throws {
-        calls.withLock { $0.append("remove \(reference)") }
-        guard !refusesRemoval else { throw Refusal() }
-        kept.removeSecret(for: reference)
-    }
-}
 
 func accounts(in container: ModelContainer) throws -> [TrackerAccount] {
     try ModelContext(container).fetch(FetchDescriptor<TrackerAccount>())
@@ -124,7 +88,9 @@ func `an account added without a name is named after its site's host`(name: Stri
 
     #expect(acme.keychainItemID != globex.keychainItemID)
     #expect(try roster.jiraSignIn(for: acme) == acmeSignIn)
-    #expect(try roster.jiraSignIn(for: globex) == JiraSignIn(email: globexEmail, token: "globex-made-up-token"))
+    #expect(try roster.jiraSignIn(for: globex) == JiraSignIn(
+        email: globexEmail, token: "globex-made-up-token", site: "https://globex.example",
+    ))
 }
 
 @Test func `a sign-in that is refused before saving leaves no item and no account`() throws {
@@ -179,7 +145,8 @@ func `an account added without a name is named after its site's host`(name: Stri
     try roster.remove(acme)
 
     #expect(secrets.secret(for: acme.keychainItemID) == nil)
-    #expect(try roster.jiraSignIn(for: globex) == acmeSignIn)
+    let globexSignIn = JiraSignIn(email: email, token: token, site: "https://globex.example")
+    #expect(try roster.jiraSignIn(for: globex) == globexSignIn)
     #expect(try accounts(in: container).map(\.baseAddress) == ["https://globex.example"])
 }
 

@@ -153,7 +153,7 @@ struct IssuePickerView: View {
         case .noIssues:
             Text(isForTasks ? "No open tasks." : isForSession ? "No issues in this session yet." : "No issues yet.")
                 .modifier(StatusLine())
-        case .open, .takeOff, .use, .issue, .newTask:
+        case .open, .step, .takeOff, .use, .issue, .newTask:
             Button {
                 if let row = picker.choose(row) {
                     take(row)
@@ -196,8 +196,8 @@ private struct StatusLine: ViewModifier {
     }
 }
 
-/// A line that does something: open the issue, take it off, use the typed
-/// key, or choose an issue by its key and title, an own task by its
+/// A line that does something: open the issue, say something of it, take it
+/// off, use the typed key, or choose an issue by its key and title, an own task by its
 /// reference, if any, and title, as ``DontBurnCore/Issue/words(in:)`` reads
 /// them. The selected one has the sunken background and the Return key.
 private struct ChoosableLine: View {
@@ -214,9 +214,15 @@ private struct ChoosableLine: View {
             case .newTask:
                 icon("plus")
                 Text("New task…")
-            case let .open(key, _):
+            case let .open(key, address):
                 icon("arrow.up.forward.square")
-                Text("Open \(current?.name ?? key) in the browser")
+                OpenIssueText(name: current?.name ?? key, address: address)
+            case let .step(.finish, key):
+                icon("checkmark.circle")
+                Text("Finish \(current?.name ?? key)…")
+            case let .step(.note, key):
+                icon("text.bubble")
+                Text("Note on \(current?.name ?? key)…")
             case let .takeOff(key):
                 icon("xmark.circle")
                 Text("Take \(current?.name ?? key) off")
@@ -262,12 +268,27 @@ private struct ChoosableLine: View {
     }
 }
 
+/// What opens the issue read as `name` at `address` says: in the browser, or
+/// in the Tasks app.
+struct OpenIssueText: View {
+    let name: String
+    let address: URL
+
+    var body: some View {
+        if TasksApp.isTaskAddress(address) {
+            Text("Open \(name) in Tasks")
+        } else {
+            Text("Open \(name) in the browser")
+        }
+    }
+}
+
 extension IssuePicker {
     /// A key while the picker is open, as ``DontBurnCore/IssuePicker/press(_:isComposing:)``
     /// says: `close` closes the picker, `take` takes a line, and the New task
     /// page's task is added with ``addNewTask(take:)``. Returns whether the
     /// key was used, or `nil` for a key with ⌘ or ⌃, which keeps its meaning.
-    func handle(_ event: NSEvent, close: () -> Void, take: (Row) -> Void) -> Bool? {
+    func handle(_ event: NSEvent, close: () -> Void, take: @escaping (Row) -> Void) -> Bool? {
         let isComposing = (event.window?.firstResponder as? NSTextView)?.hasMarkedText() == true
         switch press(PressedKey(event), isComposing: isComposing) {
         case .used: break
@@ -297,6 +318,7 @@ extension SessionColumn {
     }
 }
 
+#if DEBUG
 #Preview("Picker") {
     let tracker = IssuePicker.Tracker(name: "Acme Jira", kind: .jira, adapter: .success(SampleData.tracker(for: .jira)))
     return IssuePickerView(
@@ -331,3 +353,4 @@ extension SessionColumn {
         .panelSurface()
         .frame(width: 460, height: 460)
 }
+#endif

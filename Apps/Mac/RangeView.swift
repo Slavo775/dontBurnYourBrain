@@ -99,8 +99,7 @@ struct RangeView: View {
         do {
             return try RangeTotals(range, in: context, now: now, calendar: .current)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read a range's entries: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not read a range's entries: \(error.localizedDescription)")
             return nil
         }
     }
@@ -114,8 +113,7 @@ struct RangeView: View {
                 workingHours: countdown?.workingHours.hours ?? .standard, in: context, now: now, calendar: .current,
             )
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
-                .error("Could not read the range's plans: \(error.localizedDescription)")
+            Logger.app("plan").error("Could not read the range's plans: \(error.localizedDescription)")
             return nil
         }
     }

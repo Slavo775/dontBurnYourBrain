@@ -1,0 +1,99 @@
+import Foundation
+import SwiftData
+
+// Version 17 plus whether a sent comment was only offered from the notes, and
+// what a change whose answer was lost sent, for time the app brings to its
+// tracker by itself. ``WorklogPush`` is copied from version 17, as new fields
+// need, unchanged but those fields. The other models
+// of version 17 are listed as they are, so a version 17 store opens with its
+// data intact. The sync rules hold, and every name is permanent once
+// sync is live.
+
+/// The eighteenth version of the data model.
+public enum SchemaV18: VersionedSchema {
+    /// The version number of this schema.
+    public static let versionIdentifier = Schema.Version(18, 0, 0)
+
+    /// Every model of this version: those of version 17, with
+    /// ``WorklogPush/isCommentOffered``, ``WorklogPush/triedSeconds`` and ``WorklogPush/triedComment``.
+    public static var models: [any PersistentModel.Type] {
+        [
+            SchemaV16.Workspace.self, SchemaV16.Project.self, SchemaV16.TimeBlock.self, SchemaV16.TimeEntry.self,
+            SchemaV16.FocusPreset.self, SchemaV16.TrackerAccount.self, SchemaV16.IssueLink.self, ReviewChange.self,
+            WorklogPush.self, TimeOff.self, AcceptedProposal.self, SchemaV16.OwnTask.self,
+        ]
+    }
+
+    /// What one row of the time review sent to its tracker as a worklog, or
+    /// tried to: one project's time on one issue on one day, or, for a
+    /// tracker that keeps agents' time apart, the owner's part of it or the
+    /// agents'.
+    ///
+    /// The project and the tracker account are named by their identifiers,
+    /// not by relationships. Its comment is the user's own text, never
+    /// written to a log. Change it through ``WorklogSender``.
+    @Model
+    public final class WorklogPush {
+        /// The push's own identifier, kept across devices.
+        public var id = UUID()
+        /// Midnight at the start of the day reviewed.
+        public internal(set) var day = ModelDefaults.unsetDate
+        /// The identifier of the project the row is for, see ``SchemaV16/Project/id``.
+        public internal(set) var projectID = UUID()
+        /// The key of the row's issue.
+        public internal(set) var issueKey = ""
+        /// Whether it holds the agents' part of the row, which the tracker
+        /// keeps apart from the owner's, see ``TrackerCapability/keepAgentTime``.
+        public internal(set) var isAgents = false
+        /// The identifier of the tracker account the worklog went to, see
+        /// ``SchemaV16/TrackerAccount/id``. Changes and removals go there.
+        public internal(set) var trackerAccountID = UUID()
+        /// The tracker's id of the worklog, or `nil` while the tracker holds none the app knows of.
+        public internal(set) var worklogID: String?
+        /// The tracked seconds of the row when it was last sent.
+        public internal(set) var trackedSeconds = 0
+        /// The seconds the worklog holds, as far as the app knows, or that an
+        /// add whose outcome is unknown sent.
+        public internal(set) var sentSeconds = 0
+        /// The comment the worklog holds, as far as the app knows, or that an
+        /// add whose outcome is unknown sent.
+        public internal(set) var sentComment = ""
+        /// Whether ``sentComment`` is what the row offered from its entries'
+        /// notes, sent while the owner had written none of his own, as the
+        /// app does by itself. It then follows the notes.
+        public internal(set) var isCommentOffered = false
+        /// The seconds of a change that went out and whose answer did not come
+        /// yet, or was lost, so the worklog may hold these instead of
+        /// ``sentSeconds``. 0 for a removal, and `nil` for no such change.
+        public internal(set) var triedSeconds: Int?
+        /// The comment that went with ``triedSeconds``.
+        public internal(set) var triedComment: String?
+        /// The start the worklog was sent with.
+        public internal(set) var sentStart = ModelDefaults.unsetDate
+        /// Whether an add went out, or is going out, and no answer the app
+        /// could read came, so the tracker may hold a worklog the app does not
+        /// know the id of.
+        public internal(set) var isOutcomeUnknown = false
+        /// The stored form of ``failure``.
+        public internal(set) var failureRaw: String?
+        /// When the worklog was last added or changed, or `nil` before that.
+        public internal(set) var sentAt: Date?
+
+        /// Why the last try failed, or `nil` when it did not. An unknown
+        /// stored value reads as an answer the app could not read.
+        public var failure: WorklogFailure? {
+            get { failureRaw.map { WorklogFailure(rawValue: $0) ?? .unexpectedResponse } }
+            set { failureRaw = newValue?.rawValue }
+        }
+
+        /// Nothing sent yet for the row of `projectID`'s time on `issueKey` on
+        /// `day`, or for the agents' part of it, to the account `trackerAccountID`.
+        init(day: Date, projectID: UUID, issueKey: String, trackerAccountID: UUID, isAgents: Bool = false) {
+            self.day = day
+            self.projectID = projectID
+            self.issueKey = issueKey
+            self.trackerAccountID = trackerAccountID
+            self.isAgents = isAgents
+        }
+    }
+}

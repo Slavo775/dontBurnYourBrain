@@ -12,7 +12,8 @@ import Observation
 /// once per account for the run, at most ``mostAtOnce`` at once, and a key
 /// in flight is not asked again. A tracker that cannot look issues up, or
 /// cannot tell about the key, as ``IssueTracking/canLookUp(_:)`` says, is
-/// not asked. An answer, a title or no such issue, is kept for the run. A
+/// not asked. An answer, a title or no such issue, is kept for the run, the
+/// latest ``mostKept`` of them, so a run of months keeps no more. A
 /// lookup that gets none, as when it fails, leaves the key alone, and the
 /// next opening asks again.
 ///
@@ -23,6 +24,8 @@ import Observation
 public final class IssueTitles {
     /// The most lookups that run at once.
     public static let mostAtOnce = 4
+    /// The most answers that are kept, many times what a page lists.
+    static let mostKept = 500
 
     /// An issue key in one account.
     private struct Key: Hashable {
@@ -46,6 +49,8 @@ public final class IssueTitles {
     private var found: [Key: String] = [:]
     /// The keys whose lookup got an answer, with a title or none.
     @ObservationIgnored private var answered: Set<Key> = []
+    /// ``answered`` in the order the answers came, so the oldest is forgotten first.
+    @ObservationIgnored private var answers: [Key] = []
     /// The keys being looked up.
     @ObservationIgnored private var inFlight: Set<Key> = []
     @ObservationIgnored private let make: (TrackerAccount, String?) throws -> any IssueTracking
@@ -175,6 +180,12 @@ public final class IssueTitles {
         // No answer, as after a failure: the key stays alone until the next opening asks again.
         guard let answer else { return }
         answered.insert(lookup.key)
+        answers.append(lookup.key)
+        if answers.count > Self.mostKept {
+            let oldest = answers.removeFirst()
+            answered.remove(oldest)
+            found[oldest] = nil
+        }
         if !answer.isNotFound, let title = answer.title {
             found[lookup.key] = title
         }
@@ -220,7 +231,7 @@ extension IssueTitles.Wanted {
     /// project's, in its project's scope.
     init(_ row: TimeReview.Row) {
         self.init(
-            key: row.issue?.key, ownTitle: row.issue?.title, account: row.pushAccount ?? row.project.trackerAccount,
+            key: row.issue?.key, ownTitle: row.issue?.title, account: row.account,
             scope: row.project.trackerScope,
         )
     }

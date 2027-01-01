@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import SwiftData
 
@@ -74,3 +75,4 @@ public extension SampleData {
         try context.save()
     }
 }
+#endif

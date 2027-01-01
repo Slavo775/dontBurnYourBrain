@@ -128,6 +128,28 @@ func `a key the tracker knows no issue for is not asked again for the run`() asy
     #expect(desk.makes == ["Acme Jira ACM"])
 }
 
+/// Card #264: the answers of a run of months are not all kept.
+@MainActor
+@Test(.timeLimit(.minutes(1)))
+func `the latest 500 answers are kept, and the oldest is forgotten and asked again`() async throws {
+    let tracker = WorklogTracker()
+    let desk = TitleDesk(tracker)
+    let first = desk.row("ACM-436"), second = desk.row("ACM-999")
+    try await desk.open([first])
+    try await desk.open([second])
+    try await desk.open((1 ... IssueTitles.mostKept - 2).map { desk.row("GLX-\($0)") })
+    #expect(desk.titles.title(of: first) == paymentTitle)
+
+    try await desk.open([desk.row("GLX-\(IssueTitles.mostKept - 1)")])
+
+    #expect(desk.titles.title(of: first) == nil)
+    try await desk.open([second])
+    #expect(tracker.calls("look up").count == IssueTitles.mostKept + 1)
+    try await desk.open([first])
+    #expect(tracker.calls("look up").count == IssueTitles.mostKept + 2)
+    #expect(desk.titles.title(of: first) == paymentTitle)
+}
+
 @MainActor
 @Test(.timeLimit(.minutes(1)))
 func `a tracker that cannot look issues up, or cannot tell about the key, is not asked, and a later one is`(

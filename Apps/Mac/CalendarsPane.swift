@@ -118,7 +118,7 @@ struct CalendarsPane: View {
         }
     }
 
-    static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+    static let log = Logger.app("calendars")
 }
 
 /// Why the app asks for the calendars, and the button that asks.
@@ -289,6 +289,7 @@ private struct CalendarsFooter: View {
     }
 }
 
+#if DEBUG
 /// The Calendars tab with the sample calendars, or with none when `isEmpty`,
 /// the permission standing at `access`.
 @MainActor
@@ -323,3 +324,4 @@ private func calendarsPreview(_ access: CalendarAccess, isEmpty: Bool = false) -
 #Preview("Refused") {
     calendarsPreview(.refused)
 }
+#endif

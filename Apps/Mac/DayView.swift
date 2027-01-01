@@ -32,10 +32,7 @@ struct DayView: View {
     /// `nil` for no line under the heading and nothing to log, see ``DayReview``.
     var openReview: ((Date, TimeReview.RowID?) -> Void)?
 
-    @State private var form: EntryForm.Mode?
-    @State private var splitting: TimeEntry?
-    @State private var deleting: TimeEntry?
-    @State private var deleteError: EntryChangeError?
+    @State private var editing = EntryEditing()
     /// Whether the timeline or the list shows, see ``DayOpening``.
     @State private var opening = DayOpening()
     /// The day shown: today, a later day or an earlier one.
@@ -48,6 +45,8 @@ struct DayView: View {
     @State private var isNarrow = false
     /// When the store last saved, so an earlier day, which does not tick, shows each change.
     @State private var savedAt = Date.distantPast
+    /// The day the page last ticked into, so the toolbar, which does not tick, names the days around the new today.
+    @State private var drawnToday = Date.distantPast
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
     @Environment(Countdown.self) private var countdown: Countdown?
@@ -63,8 +62,7 @@ struct DayView: View {
         self.fixedTime = fixedTime
         self.onChange = onChange
         self.openReview = openReview
-        let shown = day.map { ShownDay(showing: $0, at: fixedTime ?? .now, in: .current) }
-        _shown = State(initialValue: shown ?? ShownDay())
+        _shown = State(initialValue: day.map { ShownDay(showing: $0, at: fixedTime ?? .now, in: .current) } ?? .init())
     }
 
     private var now: Date {
@@ -94,45 +92,14 @@ struct DayView: View {
         .onGeometryChange(for: Bool.self) { $0.size.width < 560 } action: { isNarrow = $0 }
         .modifier(LaterMeetings(day: shown.laterDay(at: now, in: .current), meetings: $laterMeetings))
         .modifier(MeetingDesk(context: context, fixedTime: fixedTime, onChange: onChange))
-        .sheet(item: $form) { mode in
-            EntryForm(mode: mode, context: context, fixedTime: fixedTime, onChange: onChange)
-        }
-        .sheet(item: $splitting) { entry in
-            SplitForm(entry: entry, context: context, fixedTime: fixedTime, onChange: onChange)
-        }
-        .confirmationDialog(
-            "Delete this entry?",
-            isPresented: Binding(get: { deleting != nil }, set: {
-                if !$0 {
-                    deleting = nil
-                }
-            }),
-            presenting: deleting,
-        ) { entry in
-            Button("Delete", role: .destructive) {
-                delete(entry)
-            }
-            // Return confirms, with Keyboard navigation off too, and Escape cancels. A destructive button
-            // takes the default only beside a Cancel of our own: with macOS's, the dialog has none.
-            .keyboardShortcut(.defaultAction)
-            Button("Cancel", role: .cancel) {}
-        } message: { entry in
-            let name = entry.workspace?.name.shownName ?? ""
-            Text("\(name) \(timeRange(entry.start, entry.end ?? now)) is removed for good.")
-        }
-        .alert(
-            "The entry was not deleted",
-            isPresented: Binding(get: { deleteError != nil }, set: {
-                if !$0 {
-                    deleteError = nil
-                }
-            }),
-            presenting: deleteError,
-        ) { _ in
-            Button("OK") {}
-        } message: { error in
-            Text(error.sentence)
-        }
+        .modifier(EntryEditingDialogs(
+            editing: $editing, context: context, fixedTime: fixedTime, question: "Delete this entry?",
+            loss: { entry in
+                let name = entry.workspace?.name.shownName ?? ""
+                return Text("\(name) \(timeRange(entry.start, entry.end ?? now)) is removed for good.")
+            },
+            delete: { try EntryEditor(context: context).delete($0, at: now) }, onChange: onChange,
+        ))
     }
 
     /// The shown day with its heading and toolbar, with `past` for an
@@ -151,6 +118,7 @@ struct DayView: View {
                 .environment(\.dayReview, review)
                 // The whole height, so the heading stays at the top over an empty day's line too.
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onChange(of: Calendar.current.startOfDay(for: now)) { drawnToday = $1 }
                 .navigationTitle(dayTitle(of: day, now: now))
                 // Today names its day once, large, in its heading, and the toolbar keeps its room for the buttons.
                 .toolbar(removing: .title)
@@ -187,7 +155,7 @@ struct DayView: View {
     private func toolbar(past: PastDay?) -> some ToolbarContent {
         // With no title in the toolbar, the buttons keep their place at its trailing edge.
         ToolbarSpacer(.flexible)
-        PlanDayButtons(shown: shown, press: press, now: now, isNarrow: isNarrow)
+        PlanDayButtons(shown: shown, press: press, now: max(now, drawnToday), isNarrow: isNarrow)
         TimelineListSwitch(
             showsList: Binding(
                 get: { !showsTimeline(at: now, hasPlan: hasPlan(on: shownDay(at: now), at: now, past: past)) },
@@ -198,7 +166,7 @@ struct DayView: View {
         ToolbarItem {
             Button("Add entry", systemImage: "plus") {
                 // On an earlier day, that day. Otherwise today, since an entry never lies ahead.
-                form = .add(day: min(shownDay(at: now), now))
+                editing.form = .add(day: min(shownDay(at: now), now))
             }
         }
     }
@@ -259,7 +227,8 @@ struct DayView: View {
         DayListView(
             list: list, log: log, planning: planning, now: now, context: context, fixedTime: fixedTime,
             entries: EntryActions(
-                edit: { form = .edit($0) }, split: { splitting = $0 }, delete: { deleting = $0 },
+                edit: { editing.form = .edit($0) }, split: { editing.splitting = $0 },
+                delete: { editing.deleting = $0 },
             ),
         ) {
             opening.notePlanChange(onList: true)
@@ -283,8 +252,7 @@ struct DayView: View {
             do {
                 return try PlanningDay(meetings, workingHours: hours, in: context, now: now)
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                    .error("Could not read the day's plan: \(error.localizedDescription)")
+                Logger.app("entries").error("Could not read the day's plan: \(error.localizedDescription)")
                 return nil
             }
         } timeline: { log in
@@ -295,23 +263,10 @@ struct DayView: View {
                     workingHours: hours,
                 )
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                    .error("Could not read the day's timeline: \(error.localizedDescription)")
+                Logger.app("entries").error("Could not read the day's timeline: \(error.localizedDescription)")
                 return nil
             }
         }
-    }
-
-    private func delete(_ entry: TimeEntry) {
-        do {
-            try EntryEditor(context: context).delete(entry, at: fixedTime ?? .now)
-        } catch let error as EntryChangeError {
-            deleteError = error
-        } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not delete an entry: \(error.localizedDescription)")
-        }
-        onChange()
     }
 }
 
@@ -326,8 +281,7 @@ private extension DayView {
         do {
             return try DayLog(day: day, in: context, now: now, calendar: .current)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read a day's entries: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not read a day's entries: \(error.localizedDescription)")
             return nil
         }
     }
@@ -341,13 +295,10 @@ private extension DayView {
         do {
             // ponytail: one review per draw, and today draws every second, each reading the day's entries,
             // changes and pushes again. Hand it the day's log if that ever shows in a profile.
-            let review = try TimeReview(
-                day: day, in: context, now: now, calendar: .current, keepsTime: { trackers.keepsTime($0) },
-            )
+            let review = try trackers.review(of: day, in: context, at: now)
             return DayReview(review: review) { openReview(day, $0) }
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "review")
-                .error("Could not read a day's review: \(error.localizedDescription)")
+            Logger.app("review").error("Could not read a day's review: \(error.localizedDescription)")
             return nil
         }
     }
@@ -358,8 +309,7 @@ private extension DayView {
         do {
             return try WorkspaceRoster(context: context).activeWorkspaces()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not read the workspaces: \(error.localizedDescription)")
+            Logger.app("entries").error("Could not read the workspaces: \(error.localizedDescription)")
             return []
         }
     }
@@ -392,9 +342,11 @@ private extension DayView {
     }
 }
 
+#if DEBUG
 #Preview {
     if let container = ModelContainer.sample {
         DayView(context: container.mainContext, fixedTime: Date(timeIntervalSince1970: 1_768_466_490), onChange: {})
             .frame(width: 700, height: 400)
     }
 }
+#endif

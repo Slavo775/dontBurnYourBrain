@@ -360,16 +360,7 @@ public struct EntryEditor {
     private func firstOverlap(
         from start: Date, to end: Date, excluding entry: TimeEntry?, at now: Date,
     ) throws -> (start: Date, end: Date)? {
-        let candidates = try context.fetch(FetchDescriptor<TimeEntry>(
-            predicate: #Predicate { other in
-                if let otherEnd = other.end {
-                    other.start < end && otherEnd > start
-                } else {
-                    other.start < end
-                }
-            },
-            sortBy: [SortDescriptor(\.start)],
-        ))
+        let candidates = try context.fetch(TimeEntry.overlapping(from: start, to: end))
         for other in candidates where other.persistentModelID != entry?.persistentModelID {
             let otherEnd = other.end ?? max(now, other.start)
             if other.start < otherEnd, other.start < end, otherEnd > start {

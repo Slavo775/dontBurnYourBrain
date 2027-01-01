@@ -77,25 +77,9 @@ struct TaskForm: View {
                     .foregroundStyle(Color.bad)
             }
         }
-        .formStyle(.grouped)
-        // An inset rather than a row under the form, so the form's background
-        // runs on under the buttons, with no seam in dark.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                Button(isNew ? "Add" : "Save") {
-                    save()
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-            .padding()
+        .formSheet {
+            SheetButtons(isNew ? "Add" : "Save", action: save)
         }
-        // As wide as the entry sheet, so the sheets match.
-        .frame(width: 440)
         .navigationTitle(isNew ? "New task" : "Edit task")
     }
 
@@ -129,13 +113,13 @@ struct TaskForm: View {
         } catch OwnTaskError.emptyTitle {
             refusal = String(localized: "A task needs a title.")
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
-                .error("Could not save a task: \(error.localizedDescription)")
+            Logger.app("tasks").error("Could not save a task: \(error.localizedDescription)")
             refusal = String(localized: "The task could not be saved.")
         }
     }
 }
 
+#if DEBUG
 #Preview("New") {
     let context = ModelContainer.sample?.mainContext
     // A preview that cannot read the sample shows nothing, so failing is fine here.
@@ -147,3 +131,4 @@ struct TaskForm: View {
         )
     }
 }
+#endif

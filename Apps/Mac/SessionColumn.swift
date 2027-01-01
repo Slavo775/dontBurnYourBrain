@@ -35,8 +35,8 @@ final class SessionColumn {
     @ObservationIgnored var onFocusStart: (() -> Void)?
     /// Called after Focus brought a tab forward.
     @ObservationIgnored var onFocused: (() -> Void)?
-    /// Called after each hook event and each Focus, once the column has
-    /// followed it, shown or not: the sessions may have changed.
+    /// Called after each hook event, each Focus and the channel's closing, once
+    /// the column has followed it, shown or not: the sessions may have changed.
     @ObservationIgnored var onChange: (() -> Void)?
 
     /// How long a row whose tab is gone says so before it leaves.
@@ -81,7 +81,7 @@ final class SessionColumn {
     @ObservationIgnored private var timer: Timer?
     /// When each row whose tab is gone leaves.
     @ObservationIgnored private var leaving: [AgentSession.ID: Date] = [:]
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "sessions")
+    private let log = Logger.app("sessions")
 
     /// The sessions of `monitor`, or none without it, with their projects from
     /// `container` and the folders in `localContainer`. Without either store
@@ -109,11 +109,19 @@ final class SessionColumn {
         trackers = projects.flatMap { context in tracker.map { SessionTrackers(make: $0, context: context) } }
         self.fixedTime = fixedTime
         self.readHooks = readHooks
-        monitor?.onEvent = { [weak self] event in
+        monitor?.onClose = { [weak self] in
+            self?.look()
+            self?.onChange?()
+        }
+        monitor?.onEvent = { [weak self] event, isChange in
+            // An event that changes no session comes with every tool of a working one, and nothing is read or
+            // drawn again for it. The column's own timer follows what only time changes.
+            let isReport = event.name == HookEvent.issueReportName
+            guard isChange || isReport else { return }
             // Every report the session took is looked up again, also of the same
             // key, so a lookup that failed before is asked again. One that came
             // from another process was refused, and asks nothing.
-            if event.name == HookEvent.issueReportName, self?.monitor?.currentSessions().contains(where: {
+            if isReport, self?.monitor?.currentSessions().contains(where: {
                 $0.id == event.sessionID && $0.processID == event.processID
             }) == true {
                 self?.lookedUpKeys[event.sessionID] = nil
@@ -266,8 +274,8 @@ extension SessionColumn {
         let project = sessionProjects[id]
         let tracker = project?.trackerAccount.flatMap { trackers?.pickerTracker(for: $0, scope: project?.trackerScope) }
         picker = IssuePicker(
-            title: row.name, current: row.issue?.issue, earlier: row.earlierIssues.map(\.issue), tracker: tracker,
-            clock: ContinuousClock(),
+            title: row.name, current: row.issue?.issue(in: project), earlier: row.earlierIssues.map(\.issue),
+            tracker: tracker, clock: ContinuousClock(),
         )
         pickerSessionID = id
     }
@@ -284,27 +292,27 @@ extension SessionColumn {
     /// is ignored.
     func take(_ row: IssuePicker.Row) {
         guard let id = pickerSessionID else { return }
-        switch row {
-        case let .open(_, address):
+        switch row.choice {
+        case let .open(address):
             open(address)
-        case .takeOff:
+        case .take(nil):
             takeIssueOff(of: id)
-        case let .use(issue), let .issue(issue):
+        case let .take(issue?):
             monitor?.choose(issue, for: id)
             lookedUpKeys[id] = nil
             closePicker()
             look()
             lookUpIssue(of: id)
-        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask:
+        case nil:
             break
         }
     }
 
     /// Opens the current issue of the session `id` in the default browser,
-    /// when its address is `https`, and the panel closes.
+    /// when its address is `https`, or in the Tasks app, when it is a task
+    /// there, and the panel closes.
     func openIssueAddress(of id: AgentSession.ID) {
-        guard let address = monitor?.currentSessions().first(where: { $0.id == id })?.issues?.current?.browserAddress
-        else { return }
+        guard let address = list.rows.first(where: { $0.id == id })?.openAddress else { return }
         open(address)
     }
 
@@ -376,8 +384,9 @@ extension SessionColumn {
         }
     }
 
-    /// Opens `address`, an `https` one, in the default browser, only ever
-    /// because the owner asked, and the panel closes, as after a Focus.
+    /// Opens `address`, an `https` one in the default browser or a task's in
+    /// the Tasks app, only ever because the owner asked, and the panel
+    /// closes, as after a Focus.
     func open(_ address: URL) {
         NSWorkspace.shared.open(address)
         onOpenedAddress?()

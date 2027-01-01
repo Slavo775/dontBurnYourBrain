@@ -32,6 +32,7 @@ public protocol CalendarPermission: Sendable {
     func requestAccess() async -> CalendarAccess
 }
 
+#if DEBUG
 /// A stand-in for the permission, for the sample data and tests. It never
 /// reaches macOS: asking turns "not asked" into "allowed", as if the user
 /// allowed it, and a refusal stays.
@@ -58,6 +59,7 @@ public final class StandInCalendarPermission: CalendarPermission {
         }
     }
 }
+#endif
 
 /// One calendar as Settings lists it, with the user's choice for it.
 public struct CalendarRow: Hashable, Sendable, Identifiable {
@@ -375,12 +377,7 @@ public final class CalendarConnection {
     /// Saves the local store, then reads ``choices`` again while the
     /// permission is allowed. When the save fails, nothing changes.
     func saveOrRollBack() throws {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
-        }
+        try context.saveOrRollBack()
         if access == .allowed {
             let kept = try context.fetch(FetchDescriptor<CalendarChoice>())
             choices = try CalendarChoices(kept, months: context.fetch(FetchDescriptor<MeetingsMonth>()))

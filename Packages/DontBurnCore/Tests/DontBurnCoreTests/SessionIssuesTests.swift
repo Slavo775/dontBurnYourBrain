@@ -18,23 +18,9 @@ private func ownersIssue(_ key: String, title: String = "Typed by hand") -> Dont
 }
 
 /// A tracker that can look issues up and answers every lookup with `answer`.
-private struct AnsweringTracker: IssueTracking {
+private struct AnsweringTracker: EmptyTracker {
     let answer: Result<DontBurnCore.Issue?, IssueTrackerError>
     let capabilities: Set<TrackerCapability> = [.lookUp]
-
-    func checkSignIn() async throws {}
-
-    func scopes() async throws -> [TrackerScope] {
-        []
-    }
-
-    func myIssues() async throws -> [DontBurnCore.Issue] {
-        []
-    }
-
-    func search(_: String) async throws -> [DontBurnCore.Issue] {
-        []
-    }
 
     func issue(for _: String) async throws -> DontBurnCore.Issue? {
         try answer.get()

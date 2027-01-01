@@ -81,8 +81,7 @@ struct MeetingQuestionView: View {
                 in: today, with: TimerEngine(context: context), at: countdown.now,
             )
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                .error("Could not read the meeting to ask about: \(error.localizedDescription)")
+            Logger.app("calendars").error("Could not read the meeting to ask about: \(error.localizedDescription)")
             return nil
         }
     }
@@ -127,6 +126,7 @@ extension Countdown {
     }
 }
 
+#if DEBUG
 #Preview("Meeting question") {
     let day = Date(timeIntervalSince1970: 1_768_466_490)
     // 11:40, so the sample meeting Acme design review ended during the block.
@@ -147,3 +147,4 @@ extension Countdown {
             try? await calendars?.reload()
         }
 }
+#endif

@@ -94,7 +94,7 @@ It needs a free Mac for about 65 minutes, and the Dev build only. It never waits
    /usr/bin/grep -E 'Physical footprint|nodes malloced|leaks? for|ROOT LEAK' "$OUT/leaks-start.txt" "$OUT/leaks-end.txt"
    ```
 
-8. **The app's size,** of the Debug build: `du -sh DerivedData/Build/Products/Debug/DontBurn.app`, `du -sh DerivedData/Build/Products/Debug/DontBurn.app/Contents/* DerivedData/Build/Products/Debug/DontBurn.app/Contents/*/*`, and `size -m DerivedData/Build/Products/Debug/DontBurn.app/Contents/MacOS/DontBurn.debug.dylib`.
+8. **The app's size,** of the Debug build: `du -sh DerivedData/Build/Products/Debug/DontBurn.app`, `du -sh DerivedData/Build/Products/Debug/DontBurn.app/Contents/* DerivedData/Build/Products/Debug/DontBurn.app/Contents/*/*`, and `size -m DerivedData/Build/Products/Debug/DontBurn.app/Contents/MacOS/DontBurn`. The numbers in [performance.md](performance.md) come from a build whose code was in `DontBurn.debug.dylib` beside it. Since card #254 a Debug build makes no such file, and the code is in the executable.
 
 9. **The benchmark** of the reads that grow with history is described in the appendix of [performance.md](performance.md): how to build it in a temporary folder, and the calls each column times. It is never added to the repository.
 

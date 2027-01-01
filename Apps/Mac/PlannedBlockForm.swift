@@ -109,11 +109,7 @@ struct PlannedBlockForm: View {
                     .foregroundStyle(Color.bad)
             }
         }
-        .formStyle(.grouped)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            buttons
-        }
-        .frame(width: 440)
+        .formSheet { buttons }
         .navigationTitle(draft.isBreak ? Text("Planned break") : Text("Planned block"))
         .confirmationDialog(
             "Start \(draft.workspace?.name.shownName ?? "") anyway?", isPresented: $asksToStart,
@@ -164,7 +160,6 @@ struct PlannedBlockForm: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding()
     }
 
     /// As the Start row: the value at the right, by its arrows. In the panel's
@@ -206,17 +201,14 @@ struct PlannedBlockForm: View {
 
     /// Does what `row` of the picker offers, as the entry sheet does. Saving stores it.
     private func take(_ row: IssuePicker.Row) {
-        switch row {
-        case let .open(_, address):
+        switch row.choice {
+        case let .open(address):
             // Only an `https` address, and only because the owner asked.
             NSWorkspace.shared.open(address)
-        case .takeOff:
-            draft.issue = nil
-            picker = nil
-        case let .use(issue), let .issue(issue):
+        case let .take(issue):
             draft.issue = issue
             picker = nil
-        case .heading, .loading, .failed, .noMatch, .noIssues, .newTask:
+        case nil:
             break
         }
     }
@@ -332,6 +324,7 @@ extension PlannedBlockForm {
     }
 }
 
+#if DEBUG
 /// The moment the previews show.
 private let previewNow = Date(timeIntervalSince1970: 1_768_466_490)
 
@@ -393,3 +386,4 @@ private func editForm(_ find: (ModelContext, PlanningDay) throws -> PlannedItem?
         ))
     }
 }
+#endif

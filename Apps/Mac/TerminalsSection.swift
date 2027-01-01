@@ -104,6 +104,7 @@ private struct TerminalRow: View {
     }
 }
 
+#if DEBUG
 #Preview("Sample data") {
     Form {
         TerminalsSection(terminalFocus: TerminalFocus(isSample: true))
@@ -124,3 +125,4 @@ private struct TerminalRow: View {
     .formStyle(.grouped)
     .frame(width: 760)
 }
+#endif

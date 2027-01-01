@@ -48,7 +48,7 @@ public extension JiraTracker {
     /// Asks Jira who is signed in, then lists the issue's worklogs that
     /// started within that minute. Nothing else is sent to Jira to tell a
     /// worklog apart, so it names nothing the sheet did not show.
-    func worklog(matching draft: WorklogDraft, on issueKey: String) async throws -> Worklog? {
+    func worklog(matching draft: WorklogDraft, on issueKey: String, besides ids: Set<String>) async throws -> Worklog? {
         let path = try worklogPath(issueKey)
         let user: JiraUser = try await answer("/rest/api/3/myself")
         let started = Int((draft.start.timeIntervalSince1970 * 1000).rounded())
@@ -64,7 +64,8 @@ public extension JiraTracker {
         }
         let formatter = Self.timeFormatter(draft.timeZone)
         let found = page.worklogs.first { worklog in
-            guard worklog.author?.accountId == user.accountId, worklog.timeSpentSeconds == draft.seconds,
+            guard !ids.contains(worklog.id), worklog.author?.accountId == user.accountId,
+                  worklog.timeSpentSeconds == draft.seconds,
                   let start = worklog.started.flatMap(formatter.date(from:))
             else { return false }
             return abs(start.timeIntervalSince(draft.start)) < 60
@@ -83,21 +84,6 @@ extension JiraTracker {
     /// Whether `text` is a worklog id: digits only, as Jira's are.
     static func isWorklogID(_ text: String) -> Bool {
         text.wholeMatch(of: /[0-9]{1,20}/) != nil
-    }
-
-    /// Whether a request that failed with `code` never reached the tracker:
-    /// no network, no such host, no connection or no secure one. Any other
-    /// failure, such as a timeout or a dropped connection, may come after the
-    /// tracker took the request.
-    static func sentNothing(_ code: URLError.Code) -> Bool {
-        let beforeSending: Set<URLError.Code> = [
-            .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
-            .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
-            .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected,
-            .clientCertificateRequired, .appTransportSecurityRequiresSecureConnection, .internationalRoamingOff,
-            .dataNotAllowed,
-        ]
-        return beforeSending.contains(code)
     }
 
     private static func timeFormatter(_ timeZone: TimeZone) -> DateFormatter {

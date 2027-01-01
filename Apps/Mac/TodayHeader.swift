@@ -15,6 +15,12 @@ import SwiftUI
 /// toolbar down to the smallest window.
 /// ``ShownDay`` holds the day they choose.
 struct PlanDayButtons: ToolbarContent {
+    /// What makes "Plan tomorrow" another toolbar item.
+    private struct PlanButtonID: Hashable {
+        let isNarrow: Bool
+        let next: Date
+    }
+
     let shown: ShownDay
     let press: DayPress
     /// The time the toolbar was drawn at, for the buttons and their names.
@@ -40,8 +46,8 @@ struct PlanDayButtons: ToolbarContent {
                         ? Text("Plan tomorrow") : Text("Plan \(next.formatted(.dateTime.weekday(.wide)))")
                     label(title, systemImage: "calendar.badge.plus")
                 }
-                // A new item when the width changes, since the toolbar keeps an item's first label.
-                .id(isNarrow)
+                // A new item when the width or the day it names changes, since the toolbar keeps an item's first label.
+                .id(PlanButtonID(isNarrow: isNarrow, next: DayPlan.nextWeekday(after: now, in: .current)))
             }
         }
         // Apart, so the arrows share no capsule with the button above, whose icon
@@ -272,14 +278,14 @@ struct LaterMeetings: ViewModifier {
                 meetings = read
             } catch {
                 guard !Task.isCancelled else { return }
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                    .error("Could not read a later day's meetings: \(error.localizedDescription)")
+                Logger.app("calendars").error("Could not read a later day's meetings: \(error.localizedDescription)")
                 meetings = nil
             }
         }
     }
 }
 
+#if DEBUG
 #Preview("Day heading") {
     // The sample data's Thursday: an earlier day, yesterday, today, tomorrow and a later day, wide and narrow.
     let now = Date(timeIntervalSince1970: 1_768_466_490)
@@ -292,3 +298,4 @@ struct LaterMeetings: ViewModifier {
     }
     .frame(width: 700)
 }
+#endif

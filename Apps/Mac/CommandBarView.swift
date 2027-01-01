@@ -149,8 +149,9 @@ private struct ResultRow: View {
     }
 
     /// The small line: why the row cannot be taken, otherwise the key of the
-    /// issue it starts on, an own task by its reference, else its title, and
-    /// when a planned block is, or `nil` for none.
+    /// issue it starts on, an own task by its reference, else its title, an
+    /// open issue by its number and title, and when a planned block is, or
+    /// `nil` for none.
     private var detail: String? {
         if let reason {
             return reason
@@ -165,6 +166,7 @@ private struct ResultRow: View {
         switch result.action {
         case let .start(_, _, .key(key, _)?): return key
         case let .start(_, _, .task(task)?): return task.issue.words(in: task.project).name
+        case let .start(_, _, .open(issue, _)?): return "\(issue.key) \(issue.title)"
         default: return nil
         }
     }
@@ -225,6 +227,11 @@ private struct ResultRow: View {
             String(localized: "More than one project of \(workspaceName) uses Jira. Type the whole key.")
         case let .noScope(project):
             String(localized: "Choose a Jira project for \(project.shownName) under Tracker in Settings.")
+        case let .noProjectForIssue(key): String(localized: "No tracked project of \(workspaceName) has \(key).")
+        case let .severalProjectsForIssue(key):
+            String(localized: """
+            More than one project of \(workspaceName) has \(key). Start it from the panel, where you choose the project.
+            """)
         case .offInCalendar:
             String(localized: "The day off comes from an Out of office entry. Change it in the calendar.")
         case .offForEveryWorkspace:
@@ -295,6 +302,7 @@ private struct BarLine: View {
     }
 }
 
+#if DEBUG
 @MainActor
 private func previewModel(_ text: String) -> CommandBarModel {
     let countdown = Countdown(container: .sample, fixedTime: Date(timeIntervalSince1970: 1_768_466_490))
@@ -330,3 +338,4 @@ private func previewModel(_ text: String) -> CommandBarModel {
 #Preview("No match") {
     CommandBarView(model: previewModel("xyz")) { _ in }
 }
+#endif

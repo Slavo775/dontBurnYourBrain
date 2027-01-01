@@ -242,6 +242,7 @@ private struct HourRow: View {
     }
 }
 
+#if DEBUG
 @MainActor
 private func timelinePreview() -> some View {
     let now = Date(timeIntervalSince1970: 1_768_466_490)
@@ -265,3 +266,4 @@ private func timelinePreview() -> some View {
 #Preview {
     timelinePreview()
 }
+#endif

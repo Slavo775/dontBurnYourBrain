@@ -181,8 +181,8 @@ func `only an https reference becomes the task's web address`(reference: String,
     #expect(!TrackerKind.trello.capabilities.contains(.createAndEdit))
 }
 
-@Test func `only Jira and Trello have accounts, so only they can be added`() {
-    #expect(TrackerKind.allCases.filter(\.hasAccounts) == [.jira, .trello])
+@Test func `every tracker but own tasks has accounts, so only they can be added`() {
+    #expect(TrackerKind.allCases.filter(\.hasAccounts) == [.jira, .trello, .tasksApp])
 }
 
 @Test func `the tracker needs no sign-in, and its scopes and worklogs are unsupported`() async throws {

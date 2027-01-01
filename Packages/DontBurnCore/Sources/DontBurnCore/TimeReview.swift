@@ -42,10 +42,12 @@ public struct TimeReview {
         /// The part of ``time`` its meeting entries hold, counted the same
         /// way, or `nil` when it holds none.
         public let meetings: TimeInterval?
-        /// ``time`` rounded to the nearest step of the workspace, see
+        /// ``time`` rounded to the nearest step of the workspace, or to whole
+        /// minutes for a tracker that takes them so, see
+        /// ``TrackerKind/takesRoundedTime`` and
         /// ``TimeReview/rounded(_:toStep:)``, with ``proposed`` added.
         public let rounded: TimeInterval
-        /// The agent time he accepted from a proposal, or `nil` for none. See ``SchemaV8/AcceptedProposal``.
+        /// The agent time he accepted from a proposal, or `nil` for none. See ``SchemaV17/AcceptedProposal``.
         public let proposed: TimeInterval?
         /// His own number, or `nil` while he has not changed the rounded one.
         public let ownTime: TimeInterval?
@@ -55,6 +57,12 @@ public struct TimeReview {
         public let comment: String
         /// Whether he left the row out.
         public let isLeftOut: Bool
+        /// Whether the app itself brings the row to its tracker, without his
+        /// click, see ``TimeReview/goesByItself(_:on:since:)``.
+        public let goesByItself: Bool
+        /// Whether the row's day is one the app looks at without a change of
+        /// it, see ``TimeReview/isLookedAt(_:now:calendar:)``.
+        let isLookedAt: Bool
         /// The workspace's rounding step in minutes, at least 1.
         public let stepMinutes: Int
         /// Midnight at the start of the day.
@@ -64,13 +72,18 @@ public struct TimeReview {
         /// The issue keys of the project's rows that day, `nil` for its time
         /// without an issue, so a relink knows when two rows become one.
         let projectKeys: Set<String?>
-        /// What was sent of the row, or `nil` when nothing was tried.
-        let push: WorklogPush?
-        /// The account ``push`` went to, or `nil` when it is gone or there is no push.
-        let pushAccount: TrackerAccount?
+        /// What was sent of the row, or of his part of it, and of the agents', see ``Part``.
+        let sent: Sent, sentAgents: Sent
         /// Where the row's time starts on the day: its first entry's start,
         /// or midnight for one that began the day before.
         let start: Date
+        /// When the agent began that day.
+        let agentStart: Date
+        /// The account that the time he accepted is for, see
+        /// ``SchemaV17/AcceptedProposal/trackerAccountID``.
+        let acceptedAccountID: UUID?
+        /// Whether he wrote no comment of his own, so ``comment`` is what the notes offer.
+        let isCommentOffered: Bool
 
         /// The project and the issue's key.
         public var id: RowID {
@@ -132,6 +145,10 @@ public struct TimeReview {
     /// The workspaces with rows: active ones in their order, then archived ones.
     public let workspaces: [WorkspaceRows]
 
+    /// The rows with an entry that still runs, which the review leaves out
+    /// when it was asked to.
+    let running: Set<RowID>
+
     /// Every row, in order.
     public var rows: [Row] {
         workspaces.flatMap(\.projects).flatMap(\.rows)
@@ -149,10 +166,14 @@ public struct TimeReview {
 
     /// The review of the day that contains `date`, read from `context` as it
     /// stands at `now`. `keepsTime` tells whether an account's tracker keeps
-    /// time, as its adapter's ``TrackerCapability/keepTime`` says.
+    /// time, as its adapter's ``TrackerCapability/keepTime`` says, and
+    /// `writesSince` the first day whose time the app brings to a tracker by
+    /// itself, or `nil` while it never does, see ``Row/goesByItself``. With
+    /// `isFinished` it counts only entries that ended, for what is written
+    /// before he sees it.
     public init(
-        day date: Date, in context: ModelContext, now: Date, calendar: Calendar,
-        keepsTime: (TrackerAccount) -> Bool,
+        day date: Date, in context: ModelContext, now: Date, calendar: Calendar, writesSince: Date? = nil,
+        isFinished: Bool = false, keepsTime: (TrackerAccount) -> Bool,
     ) throws {
         let log = try DayLog(day: date, in: context, now: now, calendar: calendar)
         let day = log.day
@@ -161,17 +182,13 @@ public struct TimeReview {
         let pushes = try context.fetch(FetchDescriptor<WorklogPush>(predicate: #Predicate { $0.day == day }))
         let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(predicate: #Predicate { $0.day == day }))
         let accounts = pushes.isEmpty ? [] : try context.fetch(FetchDescriptor<TrackerAccount>())
-        var reviewed: [PersistentIdentifier: Bool] = [:]
-        var byProject: [PersistentIdentifier: ProjectItems] = [:]
-        for item in log.items {
-            guard let project = item.entry.project, item.entry.issueLink?.staysInApp != true else { continue }
-            let id = project.persistentModelID
-            let isReviewed = reviewed[id] ?? Self.isReviewed(project, keepsTime: keepsTime)
-            reviewed[id] = isReviewed
-            guard isReviewed else { continue }
-            byProject[id, default: (project, [:])].items[item.entry.issueLink?.key, default: []].append(item)
-        }
+        var (byProject, running) = Self.reviewed(log.items, isFinished: isFinished, keepsTime: keepsTime)
+        self.running = running
         try Self.addRows(for: pushes, accepted, to: &byProject, in: context, keepsTime: keepsTime)
+        let writesSince = try writesSince.flatMap { since in
+            try Self.isKeptAtOtherMidnight(day, in: context, calendar: calendar) ? nil : since
+        }
+        let isLookedAt = Self.isLookedAt(day, now: now, calendar: calendar)
         let projects = byProject.values.compactMap { project, items -> (workspace: Workspace, rows: ProjectRows)? in
             guard let workspace = project.workspace else { return nil }
             let keys = Set(items.keys)
@@ -179,13 +196,15 @@ public struct TimeReview {
                 .sorted { Self.isListed($0.key, before: $1.key) }
                 .map { key, items in
                     // ponytail: the first of several. Only sync can make a second one; merge them when it arrives.
-                    let push = pushes.first { $0.projectID == project.id && $0.issueKey == key }
-                    let pushAccount = push.flatMap { push in accounts.first { $0.id == push.trackerAccountID } }
+                    let ofRow = pushes.filter { $0.projectID == project.id && $0.issueKey == key }
+                    let sent = Sent(ofRow.first { !$0.isAgents }, among: accounts)
+                    let sentAgents = Sent(ofRow.first(where: \.isAgents), among: accounts)
                     return Row(
                         project: project, day: day, items: items, workspace: workspace, projectKeys: keys,
                         change: changes.first { $0.projectID == project.id && $0.issueKey == key },
-                        push: push, pushAccount: pushAccount,
-                        accepted: accepted.first { $0.projectID == project.id && $0.issueKey == key },
+                        sent: sent, sentAgents: sentAgents,
+                        accepted: accepted.shown(for: key, of: project, in: sent.account ?? sentAgents.account),
+                        writesSince: writesSince, isLookedAt: isLookedAt,
                     )
                 }
             return (workspace, ProjectRows(project: project, rows: rows))
@@ -197,6 +216,31 @@ public struct TimeReview {
                 return WorkspaceRows(workspace: workspace, projects: projects)
             }
             .sorted { $0.workspace.isListed(before: $1.workspace) }
+    }
+
+    /// The day's `items` that the review shows, by project and issue key,
+    /// and, with `isFinished`, the rows of those it leaves out because their
+    /// entry still runs.
+    private static func reviewed(
+        _ items: [DayLog.Item], isFinished: Bool, keepsTime: (TrackerAccount) -> Bool,
+    ) -> (byProject: [PersistentIdentifier: ProjectItems], running: Set<RowID>) {
+        var reviewed: [PersistentIdentifier: Bool] = [:]
+        var byProject: [PersistentIdentifier: ProjectItems] = [:]
+        var running: Set<RowID> = []
+        for item in items {
+            guard let project = item.entry.project, item.entry.issueLink?.staysInApp != true else { continue }
+            let id = project.persistentModelID
+            let isReviewed = reviewed[id] ?? isReviewed(project, keepsTime: keepsTime)
+            reviewed[id] = isReviewed
+            guard isReviewed else { continue }
+            let key = item.entry.issueLink?.key
+            if isFinished, item.entry.end == nil {
+                running.insert(RowID(projectID: project.id, issueKey: key))
+            } else {
+                byProject[id, default: (project, [:])].items[key, default: []].append(item)
+            }
+        }
+        return (byProject, running)
     }
 
     /// Whether the window offers the review: some project's time is tracked
@@ -234,28 +278,27 @@ public struct TimeReview {
         guard let other else { return true }
         return key.localizedStandardCompare(other) == .orderedAscending
     }
-
-    /// `time` in whole minutes, from 0:00 to ``maximumTime``.
-    static func held(_ time: TimeInterval) -> TimeInterval {
-        (min(max(0, time), maximumTime) / 60).rounded(.down) * 60
-    }
 }
 
 extension TimeReview.Row {
     /// The row of `items`, the day's parts of the project's entries on one
     /// issue or on none, with `change` applied and `workspace`'s step, and
-    /// `push`, which went to `pushAccount`, and the time he `accepted`.
+    /// what was `sent` of it and of the agents' part, and the time he `accepted`.
     ///
     /// With no items and nothing accepted, the row of a worklog whose time is
     /// gone, it goes with what was sent until he changes it, so nothing
-    /// changes in the tracker by itself. A row with no comment of his offers
-    /// its entries' notes, see ``TimeReview/prefill(from:push:)``, until its push
+    /// changes in the tracker by itself. A row that goes by itself, from
+    /// `writesSince` on, has 0:00 then, whatever number he typed for the time
+    /// that is gone, so its worklog goes too. A row with
+    /// no comment of his offers its entries' notes, see
+    /// ``TimeReview/prefill(from:push:goesByItself:)``, until its push
     /// holds a worklog, or may, so nothing sent turns changed when a note
     /// changes. A push that only keeps why a try failed holds none. Sending
     /// keeps what it sent as his comment.
     init(
         project: Project, day: Date, items: [DayLog.Item], workspace: Workspace, projectKeys: Set<String?>,
-        change: ReviewChange?, push: WorklogPush?, pushAccount: TrackerAccount?, accepted: AcceptedProposal? = nil,
+        change: ReviewChange?, sent: TimeReview.Sent = .init(), sentAgents: TimeReview.Sent = .init(),
+        accepted: AcceptedProposal? = nil, writesSince: Date? = nil, isLookedAt: Bool = true,
     ) {
         var time = Tally(), meetings = Tally()
         for item in items {
@@ -267,131 +310,38 @@ extension TimeReview.Row {
         self.meetings = meetings.tracked > 0 ? meetings.tracked : nil
         let links = items.compactMap(\.entry.issueLink)
         self.project = project
+        // The tracker that holds the row, so what was sent stays as it is when the project takes another one.
+        let kind = (sent.account ?? sentAgents.account ?? project.trackerAccount)?.kind
         // As History's issue totals: the latest title that is not empty.
-        let key = push?.issueKey ?? accepted?.issueKey
-        issue = (links.last { !$0.title.isEmpty } ?? links.last)?.issue ?? key.map {
-            Issue(trackerKind: pushAccount?.kind ?? project.trackerAccount?.kind, key: $0, title: "")
-        }
+        let key = sent.push?.issueKey ?? sentAgents.push?.issueKey ?? accepted?.issueKey
+        issue = (links.last { !$0.title.isEmpty } ?? links.last)?.issue
+            ?? key.map { Issue(trackerKind: kind, key: $0, title: "") }
         self.time = time
+        let (isGone, isHis) = (items.isEmpty && accepted == nil, !items.isEmpty || sent.mayHoldWorklog)
+        let isTheirs = accepted != nil || sentAgents.mayHoldWorklog
+        goesByItself = TimeReview.goesByItself(
+            (isHis ? [sent] : []) + (isTheirs ? [sentAgents] : []), of: project, on: day, since: writesSince,
+        )
+        self.isLookedAt = isLookedAt
         stepMinutes = max(1, workspace.roundingStepMinutes)
+        let step = kind?.takesRoundedTime == false ? 1 : stepMinutes
         proposed = accepted.map { TimeInterval($0.minutes * 60) }
-        rounded = items.isEmpty && proposed == nil
-            ? TimeInterval(push?.sentSeconds ?? 0)
-            : min(TimeReview.rounded(time.tracked, toStep: stepMinutes) + (proposed ?? 0), TimeReview.maximumTime)
-        ownTime = change?.minutes.map { TimeInterval($0 * 60) }
+        rounded = isGone && !goesByItself
+            ? TimeInterval(sent.seconds + sentAgents.seconds)
+            : min(TimeReview.rounded(time.tracked, toStep: step) + (proposed ?? 0), TimeReview.maximumTime)
+        ownTime = isGone && goesByItself ? nil : change?.minutes.map { TimeInterval($0 * 60) }
         let own = change?.comment ?? ""
-        comment = own.isEmpty ? TimeReview.prefill(from: items.map(\.entry), push: push) : own
+        isCommentOffered = own.isEmpty
+        comment = own.isEmpty
+            ? TimeReview.prefill(from: items.map(\.entry), push: sent.push, goesByItself: goesByItself) : own
         isLeftOut = change?.isLeftOut ?? false
         self.day = day
         entries = items.map(\.entry)
         self.projectKeys = projectKeys
-        self.push = push
-        self.pushAccount = pushAccount
-        start = items.map(\.start).min() ?? push?.sentStart ?? accepted?.start ?? day
-    }
-}
-
-public extension TimeReview.Row {
-    /// Keeps `time` as his own number for the tracker, in whole minutes from
-    /// 0:00 to ``TimeReview/maximumTime``, and saves it.
-    func keep(_ time: TimeInterval, in context: ModelContext) throws {
-        try change(in: context) { $0.minutes = Int(TimeReview.held(time) / 60) }
-    }
-
-    /// Keeps `comment` as his comment for the tracker, as
-    /// ``TimeReview/comment(typed:over:)`` says over the notes the row
-    /// offers, and saves it.
-    func keep(comment: String, in context: ModelContext) throws {
-        let own = TimeReview.comment(typed: comment, over: TimeReview.prefill(from: entries, push: push))
-        try change(in: context) { $0.comment = own }
-    }
-
-    /// Keeps whether he left the row out, and saves it.
-    func keep(isLeftOut: Bool, in context: ModelContext) throws {
-        try change(in: context) { $0.isLeftOut = isLeftOut }
-    }
-
-    /// Links the row's entries to `issue`, or to none with `nil`, as the
-    /// entry sheet links an entry's issue, and carries his changes along. The
-    /// same key as the row's changes nothing.
-    ///
-    /// Nothing changes for a row whose time is in the tracker, see
-    /// ``TimeReviewError/inTracker``. A failed send of the row is forgotten,
-    /// since it named the issue before.
-    ///
-    /// Every entry is checked first, and nothing changes when one is refused:
-    /// with ``EntryChangeError/runningBlock`` when it runs or its block runs,
-    /// as ``EntryEditor/update(_:to:at:)`` refuses, or with an
-    /// ``IssueLinkError`` when its project cannot link `issue`. An entry that
-    /// crosses midnight is stored once, so it takes the issue on both days.
-    ///
-    /// When the project has no row on `issue` that day, his changes move with
-    /// the row. When it has one, the two rows are one from then on, and the
-    /// merged row starts fresh, as the owner asked: both rows lose his number
-    /// and his left-out choice, so it goes with the rounded time and is sent.
-    /// Both comments stay, the other row's first, then "; " and the moved
-    /// row's, cut to ``TimeReview/commentLimit``. Accepted agent time moves
-    /// too, see ``moveAccepted(to:in:)``.
-    func relink(to issue: Issue?, in context: ModelContext, at now: Date) throws {
-        guard issue?.key != self.issue?.key else { return }
-        if let push, push.worklogID != nil || push.isOutcomeUnknown {
-            throw TimeReviewError.inTracker
-        }
-        try TimerEngine(context: context).settle(at: now)
-        for entry in entries {
-            guard !EntryEditor.isNoteOnly(entry) else { throw EntryChangeError.runningBlock }
-            try issue?.checkLinkable(for: entry.project)
-        }
-        for entry in entries {
-            try entry.link(fitting: issue)
-        }
-        let own = try stored(id, in: context)
-        let other = try stored(TimeReview.RowID(projectID: project.id, issueKey: issue?.key), in: context)
-        let merges = projectKeys.contains(issue?.key)
-        let comments = [other?.comment, own?.comment].compactMap(\.self).filter { !$0.isEmpty }
-        // With no row on `issue` that day, a change kept for it belongs to no
-        // row, so it goes, and the moved row's changes take its place.
-        if let other {
-            context.delete(other)
-        }
-        if merges {
-            if let own {
-                context.delete(own)
-            }
-            if !comments.isEmpty {
-                let merged = ReviewChange(day: day, projectID: project.id, issueKey: issue?.key)
-                merged.comment = TimeReview.capped(comments.joined(separator: "; "))
-                context.insert(merged)
-            }
-        } else {
-            own?.issueKey = issue?.key
-        }
-        try moveAccepted(to: issue?.key, in: context)
-        if let push {
-            context.delete(push)
-        }
-        try context.save()
-    }
-
-    /// Applies `edit` to the row's stored change, made first when it has
-    /// none, and saves it.
-    private func change(in context: ModelContext, _ edit: (ReviewChange) -> Void) throws {
-        let change = try stored(id, in: context) ?? {
-            let change = ReviewChange(day: day, projectID: project.id, issueKey: issue?.key)
-            context.insert(change)
-            return change
-        }()
-        edit(change)
-        try context.save()
-    }
-
-    /// The stored change of the row `id` on the row's day, or `nil` for none.
-    private func stored(_ id: TimeReview.RowID, in context: ModelContext) throws -> ReviewChange? {
-        let (day, projectID, key) = (day, id.projectID, id.issueKey)
-        // ponytail: the first of several. Only sync can make a second one;
-        // merge them when it arrives.
-        return try context.fetch(FetchDescriptor<ReviewChange>(predicate: #Predicate {
-            $0.day == day && $0.projectID == projectID && $0.issueKey == key
-        })).first
+        self.sent = sent
+        self.sentAgents = sentAgents
+        start = items.map(\.start).min() ?? sent.push?.sentStart ?? accepted?.start ?? day
+        agentStart = accepted?.start ?? sentAgents.push?.sentStart ?? day
+        acceptedAccountID = accepted?.trackerAccountID
     }
 }

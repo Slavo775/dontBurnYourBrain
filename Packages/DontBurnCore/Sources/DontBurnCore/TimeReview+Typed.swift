@@ -24,13 +24,18 @@ public extension TimeReview {
 }
 
 extension TimeReview {
+    /// `time` in whole minutes, from 0:00 to ``maximumTime``.
+    static func held(_ time: TimeInterval) -> TimeInterval {
+        (min(max(0, time), maximumTime) / 60).rounded(.down) * 60
+    }
+
     /// The comment `text`, typed over the notes a row `offered`, keeps as
-    /// his own: `text` cut to ``commentLimit``, or none, an empty text, when
+    /// his own: `text` cut to `limit`, or none, an empty text, when
     /// that is `offered`. So the offered notes never become his own by
     /// themselves, as when the field writes its text back with no key
     /// pressed, and the row keeps following its entries' notes.
-    static func comment(typed text: String, over offered: String) -> String {
-        let comment = capped(text)
+    static func comment(typed text: String, over offered: String, limit: Int = commentLimit) -> String {
+        let comment = capped(text, to: limit)
         return comment == offered ? "" : comment
     }
 }

@@ -3,7 +3,7 @@ import SwiftData
 
 // Version 10 plus the breaks planned on the day plan. The models of version
 // 10 are listed here as they are, unchanged, so a version 10 store opens with
-// its plan intact. The sync rules of version 1 hold here too, and every name
+// its plan intact. The sync rules hold here too, and every name
 // here is permanent once sync goes live.
 
 /// The eleventh version of the data model.
@@ -33,7 +33,7 @@ public enum SchemaV11: VersionedSchema {
         /// The record's own identifier, kept across devices.
         public var id = UUID()
         /// When it is planned to start, as an absolute instant.
-        public internal(set) var plannedStart = SchemaV1.unsetDate
+        public internal(set) var plannedStart = ModelDefaults.unsetDate
         /// How long it is planned for, in minutes.
         public internal(set) var plannedMinutes = 0
         /// The name he gave it, such as "Lunch", or empty for none.

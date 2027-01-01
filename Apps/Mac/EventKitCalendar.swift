@@ -12,63 +12,16 @@ extension CalendarConnection {
     /// followed while the app runs, or `nil` without a local store. Reading
     /// asks nothing, so nothing here causes the permission's prompt.
     ///
-    /// With the sample data the app never reaches EventKit, not even for the
-    /// permission: the sample calendars of ``SampleData/calendarReader(in:)``,
-    /// with a stand-in permission that `-DontBurnCalendarAccess notAsked`,
-    /// `allowed` or `refused` sets, allowed by default. So a Dev build the
-    /// owner once allowed never lists his calendars in a check. Without the
-    /// sample data the argument is ignored, and a Release build reads no
-    /// launch argument at all.
-    ///
-    /// With the sample data, `-DontBurnSampleTimeOff globex`, `every` or
-    /// `half-day` adds the Out of office of that ``SampleTimeOff`` on the
-    /// sample's day and the day before, Globex's of that day worked anyway,
-    /// and for `every` the day off by hand in `synced`. `-DontBurnSamplePlan
-    /// soon`, `due`, `meeting`, `none`, `history`, `lunch`, `evening`,
-    /// `room` or `room-start` changes the sample plan in `synced` as that
-    /// ``SamplePlan`` says, and serves its meeting. For `room` the meeting
-    /// comes 20 seconds after the launch and goes 2 minutes after it, see
-    /// ``stage(_:on:)``, and for `room-start` it is there from the launch.
-    static func followed(sampleData: Bool, local: ModelContainer?, synced: ModelContainer?) -> CalendarConnection? {
+    /// With `sample` the app never reaches EventKit, not even for the
+    /// permission, see ``SampleLaunching/makeCalendars(local:synced:now:)``.
+    static func followed(
+        sample: (any SampleLaunching)?, local: ModelContainer?, synced: ModelContainer?,
+    ) -> CalendarConnection? {
         guard let local else { return nil }
         let now = { DontBurnApp.fixedTime ?? .now }
         let calendars: CalendarConnection
-        if sampleData {
-            let access = CalendarAccess(launchArgument: DontBurnApp.launchArgument("DontBurnCalendarAccess"))
-            let timeOff = SampleTimeOff(launchArgument: DontBurnApp.launchArgument("DontBurnSampleTimeOff"))
-            if let timeOff, let context = synced?.mainContext {
-                do {
-                    try SampleData.seedTimeOff(timeOff, into: context, now: now(), calendar: .autoupdatingCurrent)
-                } catch {
-                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                        .error("The sample day off could not be taken: \(error.localizedDescription)")
-                }
-            }
-            let plan = SamplePlan(launchArgument: DontBurnApp.launchArgument("DontBurnSamplePlan"))
-            var meeting: CalendarEvent?
-            if let plan, let context = synced?.mainContext {
-                do {
-                    try plan.apply(to: context, now: now())
-                    try plan.seedHistory(into: context, now: now(), calendar: .autoupdatingCurrent)
-                    try plan.seedEvening(into: context, now: now(), calendar: .autoupdatingCurrent)
-                    meeting = try plan.seedRoom(into: context, now: now(), calendar: .autoupdatingCurrent)
-                } catch {
-                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "plan")
-                        .error("The sample plan could not be changed: \(error.localizedDescription)")
-                }
-            }
-            let reader = SampleData.calendarReader(
-                in: .autoupdatingCurrent,
-                events: (timeOff.map { SampleData.outOfOffice($0, on: now(), in: .autoupdatingCurrent) } ?? [])
-                    + (plan?.meetings(at: now()) ?? []) + (plan == .roomStart ? meeting.map { [$0] } ?? [] : []),
-            )
-            calendars = CalendarConnection(
-                permission: StandInCalendarPermission(access ?? .allowed), reader: reader, context: local.mainContext,
-                today: (.autoupdatingCurrent, now), synced: synced?.mainContext,
-            )
-            if plan == .room, let meeting {
-                stage(meeting, on: reader)
-            }
+        if let sample {
+            calendars = sample.makeCalendars(local: local.mainContext, synced: synced?.mainContext, now: now)
         } else {
             let eventKit = EventKitCalendar()
             calendars = CalendarConnection(
@@ -80,28 +33,10 @@ extension CalendarConnection {
         return calendars
     }
 
-    /// Adds `meeting` to the sample calendar of `reader` 20 seconds after
-    /// the launch, and takes it away again 2 minutes after it, so a meeting
-    /// that makes room and one that gives it back can be watched in one run,
-    /// on a frozen clock too, which these timers do not read.
-    private static func stage(_ meeting: CalendarEvent, on reader: SampleCalendar) {
-        for (delay, adds) in [(20.0, true), (120.0, false)] {
-            let timer = Timer(timeInterval: delay, repeats: false) { _ in
-                if adds {
-                    reader.save(meeting)
-                } else {
-                    reader.remove(meeting.id)
-                }
-            }
-            // Common modes, so it fires while a menu is open too.
-            RunLoop.main.add(timer, forMode: .common)
-        }
-    }
-
     /// Follows the calendars for the app's whole run: every change of the
     /// calendar store, each new day, and each new time zone.
     private func followWhileRunning() {
-        let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
+        let log = Logger.app("calendars")
         // The error's description alone, never a meeting's title.
         let failed = { (error: any Error) in
             log.error("The calendars could not be read: \(error.localizedDescription)")
@@ -164,8 +99,7 @@ actor EventKitCalendar: CalendarReading, CalendarPermission {
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             store.requestFullAccessToEvents { @Sendable _, error in
                 if let error {
-                    Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                        .error("Asking for calendar access failed: \(error.localizedDescription)")
+                    Logger.app("calendars").error("Asking for calendar access failed: \(error.localizedDescription)")
                 }
                 done.resume()
             }

@@ -30,6 +30,11 @@ settings:
     # reaches either build whichever configuration built it.
     DONTBURN_RELEASE_BUNDLE_IDENTIFIER: io.github.slavo775.dontburn
     DONTBURN_DEV_BUNDLE_IDENTIFIER: $(DONTBURN_RELEASE_BUNDLE_IDENTIFIER).dev
+  configs:
+    # Xcode adds get-task-allow to every build while this is YES. Release
+    # leaves it out, so no debugger can attach to the daily copy.
+    Release:
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 
 targets:
   DontBurn:
@@ -52,19 +57,34 @@ targets:
     settings:
       base:
         PRODUCT_NAME: DontBurn
+        # The file adds what no build setting can: the scheme of the app's own
+        # address, APP_ADDRESS_SCHEME below. Xcode generates the rest.
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Apps/Mac/Info.plist
         # Menu bar only, no Dock icon.
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_CFBundleDisplayName: $(APP_DISPLAY_NAME)
         # The reason macOS shows when it asks for Automation, the first time
-        # Focus is used for Terminal or iTerm2.
+        # Focus is used for Terminal or iTerm2. Under the hardened runtime the
+        # apple-events entitlement in DontBurn.entitlements is needed too.
         INFOPLIST_KEY_NSAppleEventsUsageDescription: "Focus brings the tab that holds an agent session to the front."
         # The reason macOS shows when it asks for full access to events, only
-        # when "Connect calendars" in Settings, Calendars is pressed. The
-        # hardened runtime is off, so no calendars entitlement is needed yet.
+        # when "Connect calendars" in Settings, Calendars is pressed. Under the
+        # hardened runtime the calendars entitlement in DontBurn.entitlements
+        # is needed too.
         INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Shows the meetings of the calendars you choose in Settings, and how long you are free between them. Nothing is ever written to a calendar."
         # The app reads other tools' session files and scripts terminals.
         ENABLE_APP_SANDBOX: NO
+        # The hardened runtime, so no other program can load code into the app.
+        # swift-build turns ENABLE_HARDENED_RUNTIME off for every ad-hoc Debug
+        # (-Onone) build, so the flag forces it. An optimized build keeps it,
+        # and there the flag changes nothing. scripts/check fails without it.
+        ENABLE_HARDENED_RUNTIME: YES
+        OTHER_CODE_SIGN_FLAGS: --options=runtime
+        # Only the two entitlements Focus and Calendars need, and the Keychain
+        # group when a team's Local.xcconfig asks for it, see Signing.xcconfig.
+        # Xcode adds get-task-allow, in Debug only.
+        CODE_SIGN_ENTITLEMENTS: $(DONTBURN_ENTITLEMENTS)
         # The compiler reports every interface string the code uses. Without
         # it, a build in the Xcode app sees no strings and deletes every key
         # from Localizable.xcstrings as unused.
@@ -79,12 +99,19 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: $(DONTBURN_DEV_BUNDLE_IDENTIFIER)
           APP_DISPLAY_NAME: "Don't Burn Your Brain Dev"
           APP_VARIANT: Dev
+          # The end of the bundle identifier, as AppAddress reads it, so
+          # dontburn-dev://open never reaches the daily copy.
+          APP_ADDRESS_SCHEME: dontburn-dev
           # A tinted placeholder, so Dev is never taken for the daily copy.
           ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon-Dev
+          # Under the hardened runtime, library validation rejects the ad-hoc
+          # DontBurn.debug.dylib (no team ID), and the app dies at launch.
+          ENABLE_DEBUG_DYLIB: NO
         Release:
           PRODUCT_BUNDLE_IDENTIFIER: $(DONTBURN_RELEASE_BUNDLE_IDENTIFIER)
           APP_DISPLAY_NAME: "Don't Burn Your Brain"
           APP_VARIANT: Release
+          APP_ADDRESS_SCHEME: dontburn
     postBuildScripts:
       # The variant comes from APP_VARIANT. Dev also carries the short commit
       # hash, read at build time; without git it carries none.
@@ -111,7 +138,9 @@ targets:
     sources:
       - Tools/dontburn-hook
     dependencies:
+      # Only the hook's own module: Claude Code starts the tool at every event.
       - package: DontBurnCore
+        product: DontBurnHook
     settings:
       base:
         PRODUCT_NAME: dontburn-hook
@@ -123,6 +152,9 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Tools/dontburn-hook/Info.plist
         CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        # The hardened runtime, forced as for the app.
+        ENABLE_HARDENED_RUNTIME: YES
+        OTHER_CODE_SIGN_FLAGS: --options=runtime
 
   # Tests of what stays in Apps/Mac. No host app: the bundle compiles the
   # files under test itself, so the app never starts during a test.
@@ -131,29 +163,46 @@ targets:
     platform: macOS
     sources:
       - Apps/MacTests
+      - Packages/DontBurnCore/Tests/DontBurnCoreTests/EmptyTracker.swift
       - Apps/Mac/SessionColumn.swift
       - Apps/Mac/SessionList+RowText.swift
       - Apps/Mac/SessionTrackers.swift
       - Apps/Mac/SessionMonitor.swift
+      - Apps/Mac/SessionMonitor+Channel.swift
+      - Apps/Mac/SessionProjects.swift
+      - Apps/Mac/HookSetup.swift
+      - Apps/Mac/OutsideCommands.swift
+      - Apps/Mac/OtherTools.swift
+      - Apps/Mac/SaveWatch.swift
       - Apps/Mac/HookSocket.swift
       - Apps/Mac/TerminalFocus.swift
       - Apps/Mac/AppleEvents.swift
       - Apps/Mac/MenuBarItem.swift
+      - Apps/Mac/Countdown+BarAction.swift
       - Apps/Mac/Countdown+Breaks.swift
       - Apps/Mac/Countdown+DayOff.swift
       - Apps/Mac/Countdown+Plan.swift
+      - Apps/Mac/Countdown+Steps.swift
+      - Apps/Mac/DefaultsWatch.swift
       - Apps/Mac/PlanStarts.swift
       - Apps/Mac/Presence.swift
+      - Apps/Mac/SleepWatch.swift
       - Apps/Mac/WorkingHoursSetting.swift
       - Apps/Mac/AlertCenter.swift
       - Apps/Mac/AlertCenter+Plan.swift
+      - Apps/Mac/AlertCenter+Posting.swift
       - Apps/Mac/AlertCenter+Start.swift
       - Apps/Mac/AwayQuestion.swift
       - Apps/Mac/AwayWatcher.swift
       - Apps/Mac/ShownName.swift
       - Apps/Mac/BlockLength.swift
       - Apps/Mac/TrackerConnections.swift
+      - Apps/Mac/SampleTrackers.swift
+      - Apps/Mac/TrackerMessages.swift
+      - Apps/Mac/TasksAppProgram.swift
+      - Apps/Mac/TimeWriting.swift
       - Apps/Mac/BuildInfo+Current.swift
+      - Apps/Mac/Logger+App.swift
       - Apps/Mac/CommandBarModel.swift
     dependencies:
       - package: DontBurnCore

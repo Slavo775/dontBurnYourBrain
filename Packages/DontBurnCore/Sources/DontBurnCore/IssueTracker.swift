@@ -6,6 +6,8 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     case jira
     /// Trello.
     case trello
+    /// The Tasks app, another app on this Mac, see ``TasksApp``.
+    case tasksApp
     /// A project's own tasks, which live in the app, see ``OwnTask``.
     case ownTasks
 
@@ -17,6 +19,7 @@ public enum TrackerKind: String, CaseIterable, Sendable {
         switch self {
         case .jira: "Jira"
         case .trello: "Trello"
+        case .tasksApp: "Tasks app"
         case .ownTasks: ""
         }
     }
@@ -25,8 +28,49 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     /// Settings offers to add one. Own tasks live in the app and have none.
     public var hasAccounts: Bool {
         switch self {
-        case .jira, .trello: true
+        case .jira, .trello, .tasksApp: true
         case .ownTasks: false
+        }
+    }
+
+    /// Whether other people see what is in the tracker, as the issues of a
+    /// site. The Tasks app is on this Mac and the owner's alone.
+    public var isShared: Bool {
+        self == .jira || self == .trello
+    }
+
+    /// Whether the time review rounds the tracked time of a row for this
+    /// tracker by its workspace's step. Time for the Tasks app goes there in
+    /// whole minutes, because nobody bills from it, and one workspace can
+    /// hold a project of each.
+    public var takesRoundedTime: Bool {
+        self != .tasksApp
+    }
+
+    /// `comment` as a worklog in this tracker keeps it: as it is, or on one
+    /// line for the Tasks app, see ``TasksApp/note(_:)``.
+    func worklogComment(_ comment: String) -> String {
+        self == .tasksApp ? TasksApp.note(comment) : comment
+    }
+
+    /// The longest comment of a worklog, in UTF-16 code units.
+    var commentLimit: Int {
+        self == .tasksApp ? TasksApp.noteLimit : TimeReview.commentLimit
+    }
+
+    /// Whether a key names an issue only together with its account. Every
+    /// folder of the Tasks app has a `T-1` of its own. An issue of Jira or a
+    /// card of Trello is known by its key.
+    var hasKeysPerAccount: Bool {
+        self == .tasksApp
+    }
+
+    /// Whether an account of this kind signs in with a secret, which the
+    /// Keychain keeps. The Tasks app is on this Mac and asks for none.
+    public var hasSignIn: Bool {
+        switch self {
+        case .jira, .trello: true
+        case .tasksApp, .ownTasks: false
         }
     }
 
@@ -36,14 +80,23 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     /// so text typed for own tasks is searched, a reference included.
     public var hasTypedKeys: Bool {
         switch self {
-        case .jira, .trello: true
+        case .jira, .trello, .tasksApp: true
         case .ownTasks: false
         }
     }
 
+    /// Whether `text`, a typed key or address, can name one of this tracker's
+    /// issues. A task of the Tasks app is named by its number alone, such as
+    /// `T-42`. A ticket's key or address is searched for there, because the
+    /// task made for that ticket holds it.
+    public func canBeNamed(by text: String) -> Bool {
+        self != .tasksApp || TasksApp.key(in: text) != nil
+    }
+
     /// Whether people know this tracker's scopes by their ids, as Jira
     /// projects by their keys, so a scope is shown with its id. Trello's
-    /// board ids mean nothing to them.
+    /// board ids mean nothing to them, and the Tasks app shows its projects
+    /// by name.
     public var hasReadableScopeIDs: Bool {
         self == .jira
     }
@@ -54,6 +107,10 @@ public enum TrackerKind: String, CaseIterable, Sendable {
     public var capabilities: Set<TrackerCapability> {
         switch self {
         case .jira: [.listMyIssues, .search, .lookUp, .linkTime, .keepTime, .listScopes]
+        case .tasksApp: [
+                .listMyIssues, .search, .lookUp, .linkTime, .keepTime, .keepAgentTime, .listScopes, .listOpenIssues,
+                .createIssue, .finishIssue, .addNote, .takeTasks, .keepAnyTime,
+            ]
         case .trello: [.listMyIssues, .search, .lookUp, .linkTime, .listScopes]
         case .ownTasks: [.listMyIssues, .search, .lookUp, .linkTime, .createAndEdit]
         }
@@ -90,6 +147,13 @@ public struct Issue: Hashable, Sendable {
         webAddress.flatMap { IssueReport.isBrowserAddress($0) ? $0 : nil }
     }
 
+    /// Where the owner can open this issue, or `nil` for nowhere: a task of
+    /// the Tasks app in that app, and any other issue at its
+    /// ``browserAddress``, also a ticket of a project on the Tasks app.
+    public var openAddress: URL? {
+        (trackerKind == .tasksApp ? TasksApp.address(ofTask: key) : nil) ?? browserAddress
+    }
+
     /// This issue, from a tracker, with its title held to the agent's rule,
     /// ``IssueReport/shownTitle(_:)``: trimmed, and empty when it is refused.
     public var withCheckedTitle: Issue {
@@ -100,8 +164,8 @@ public struct Issue: Hashable, Sendable {
 /// Something an issue tracker's adapter can do. A view asks for one, never
 /// for a tracker by name.
 public enum TrackerCapability: CaseIterable, Sendable {
-    /// List the issues assigned to the user, or for own tasks, the
-    /// project's open tasks.
+    /// List the issues assigned to the user, or for own tasks and the Tasks
+    /// app, the project's open tasks.
     case listMyIssues
     /// Search issues by text.
     case search
@@ -111,27 +175,35 @@ public enum TrackerCapability: CaseIterable, Sendable {
     case linkTime
     /// Keep time: accept, change and remove a worklog.
     case keepTime
+    /// Keep agents' time apart from the owner's: a worklog says whose it is,
+    /// so a row of the time review sends up to two. For any other tracker
+    /// the owner's worklog holds both.
+    case keepAgentTime
     /// List the places a project's issues can come from, its scopes, such as
     /// Jira projects or Trello boards.
     case listScopes
     /// Create its issues in the app and edit them, as own tasks, through
     /// ``OwnTaskRoster``.
     case createAndEdit
-}
-
-/// One place in a tracker that a project's issues can come from, such as a
-/// Jira project or a Trello board.
-public struct TrackerScope: Hashable, Sendable {
-    /// What ``SchemaV3/Project/trackerScope`` stores, such as the Jira project key `ACM`.
-    public let id: String
-    /// The name the tracker shows.
-    public let name: String
-
-    /// The scope `id`, named `name`.
-    public init(id: String, name: String) {
-        self.id = id
-        self.name = name
-    }
+    /// Give all its open issues at once, on this Mac and at no cost, and say
+    /// when one changed, so the command bar keeps them at hand and starts a
+    /// block on one.
+    case listOpenIssues
+    /// Create an issue from a title and a reference, as "New task…" in a
+    /// picker asks.
+    case createIssue
+    /// Set an issue to done, with how it was solved, and put it back in
+    /// progress, as the panel offers for the issue of a block.
+    case finishIssue
+    /// Add a note to an issue, which may say that something went wrong, as
+    /// the panel offers for the issue of a block.
+    case addNote
+    /// Take over a project's own tasks with their past, into a scope that is
+    /// there or is made for them, see ``OwnTaskMove``.
+    case takeTasks
+    /// Keep time on any work, of another tracker or of none, so a project can
+    /// have its time there too, see ``TimeCopyPlace``.
+    case keepAnyTime
 }
 
 /// Why an issue tracker could not do what was asked.
@@ -150,49 +222,18 @@ public enum IssueTrackerError: Error, Equatable, Sendable {
     case unreachable
     /// The tracker asked to wait, and kept asking, or asked for longer than the app waits.
     case busy
+    /// The tracker did not take what was sent, as the Tasks app takes no link
+    /// with a key in it. Nothing changed there.
+    case refused
+    /// There is a scope of that name already, whose issues others see, so it
+    /// is not the private one that was asked for. Nothing changed there.
+    case scopeNotPrivate
     /// The tracker's answer was too large, of a shape or status the app does not expect.
     case unexpectedResponse
     /// A change went out and no answer came, as when the connection dropped
     /// or timed out after the request was sent, so whether the tracker made
     /// it is unknown.
     case noAnswer
-}
-
-/// What one worklog sends to a tracker.
-public struct WorklogDraft: Hashable, Sendable {
-    /// The time, in seconds.
-    public let seconds: Int
-    /// When the work started.
-    public let start: Date
-    /// The time zone `start` is written in, the Mac's.
-    public let timeZone: TimeZone
-    /// The comment, empty for none.
-    public let comment: String
-
-    /// A worklog of `seconds` from `start`, written in `timeZone`, with `comment`.
-    public init(seconds: Int, start: Date, timeZone: TimeZone, comment: String) {
-        self.seconds = seconds
-        self.start = start
-        self.timeZone = timeZone
-        self.comment = comment
-    }
-}
-
-/// One worklog as a tracker keeps it.
-public struct Worklog: Hashable, Sendable {
-    /// The tracker's id of the worklog.
-    public let id: String
-    /// The time, in seconds.
-    public let seconds: Int
-    /// The comment as plain text, empty for none.
-    public let comment: String
-
-    /// The worklog `id` of `seconds`, with `comment`.
-    public init(id: String, seconds: Int, comment: String) {
-        self.id = id
-        self.seconds = seconds
-        self.comment = comment
-    }
 }
 
 /// One issue tracker, reached through its adapter.
@@ -210,8 +251,8 @@ public protocol IssueTracking: Sendable {
     /// ``TrackerCapability/listScopes``.
     func scopes() async throws -> [TrackerScope]
 
-    /// The issues assigned to the user, or for own tasks, the project's open
-    /// tasks. Needs ``TrackerCapability/listMyIssues``.
+    /// The issues assigned to the user, or for own tasks and the Tasks app,
+    /// the project's open tasks. Needs ``TrackerCapability/listMyIssues``.
     func myIssues() async throws -> [Issue]
 
     /// The issues that match `text`, as the tracker searches. Needs
@@ -239,7 +280,7 @@ public protocol IssueTracking: Sendable {
     ///
     /// Throws ``IssueTrackerError/noAnswer`` when the request went out and no
     /// answer came, so the worklog may exist: look for it with
-    /// ``worklog(matching:on:)`` before adding it again.
+    /// ``worklog(matching:on:besides:)`` before adding it again.
     func addWorklog(_ draft: WorklogDraft, to issueKey: String) async throws -> Worklog
 
     /// Changes the worklog `id` of the issue `issueKey` to `seconds` and
@@ -254,40 +295,74 @@ public protocol IssueTracking: Sendable {
     func worklog(_ id: String, on issueKey: String) async throws -> Worklog?
 
     /// The worklog of the issue `issueKey` that adding `draft` made, or `nil`
-    /// when there is none, for an add whose answer was lost. Needs
-    /// ``TrackerCapability/keepTime``.
-    func worklog(matching draft: WorklogDraft, on issueKey: String) async throws -> Worklog?
-}
+    /// for none, for an add whose answer was lost. Never one of `ids`, which
+    /// others hold. Needs ``TrackerCapability/keepTime``.
+    func worklog(matching draft: WorklogDraft, on issueKey: String, besides ids: Set<String>) async throws -> Worklog?
 
-public extension IssueTracking {
-    /// Whether ``issue(for:)`` can tell about `reference`: always, unless the
-    /// adapter says otherwise.
-    func canLookUp(_: String) -> Bool {
-        true
-    }
+    /// All the open issues, in every scope, or `nil` when nothing changed
+    /// there since `mark`, that of an earlier answer. Needs
+    /// ``TrackerCapability/listOpenIssues``.
+    func openIssues(since mark: String?) async throws -> OpenIssues?
 
-    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
-    func addWorklog(_: WorklogDraft, to _: String) async throws -> Worklog {
-        throw IssueTrackerError.unsupported(.keepTime)
-    }
+    /// Creates `draft` in the scope this adapter was made for, and returns
+    /// the issue. The same draft again gives the issue it made before. Needs
+    /// ``TrackerCapability/createIssue``.
+    func createIssue(_ draft: IssueDraft) async throws -> Issue
 
-    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
-    func updateWorklog(_: String, on _: String, seconds _: Int, comment _: String) async throws -> Worklog {
-        throw IssueTrackerError.unsupported(.keepTime)
-    }
+    /// Sets the issue `issueKey` to done, and adds `solution`, how it was
+    /// solved, to what the issue says of that already, unless `solution` is
+    /// empty or there. It takes the place of one of `lost`, what earlier
+    /// tries sent with no answer, when that is there. Needs
+    /// ``TrackerCapability/finishIssue``.
+    func finishIssue(_ issueKey: String, solution: String, insteadOf lost: [String]) async throws
 
-    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
-    func removeWorklog(_: String, from _: String) async throws {
-        throw IssueTrackerError.unsupported(.keepTime)
-    }
+    /// Puts the issue `issueKey` back in progress. What it says of its
+    /// solution stays. Needs ``TrackerCapability/finishIssue``.
+    func reopenIssue(_ issueKey: String) async throws
 
-    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
-    func worklog(_: String, on _: String) async throws -> Worklog? {
-        throw IssueTrackerError.unsupported(.keepTime)
-    }
+    /// Adds `note` to the issue `issueKey`. Needs ``TrackerCapability/addNote``.
+    ///
+    /// Throws ``IssueTrackerError/noAnswer`` when it went out and no answer
+    /// came: look for it with ``holdsNote(_:on:)`` before adding it again.
+    func addNote(_ note: IssueNote, to issueKey: String) async throws
 
-    /// Throws ``IssueTrackerError/unsupported(_:)``: this tracker keeps no time.
-    func worklog(matching _: WorklogDraft, on _: String) async throws -> Worklog? {
-        throw IssueTrackerError.unsupported(.keepTime)
-    }
+    /// Whether his last note on the issue `issueKey` is `note`, for one whose
+    /// answer was lost. Needs ``TrackerCapability/addNote``.
+    func holdsNote(_ note: IssueNote, on issueKey: String) async throws -> Bool
+
+    /// Makes a scope named `name`, private or not, or gives the one of that
+    /// name as it is. Needs ``TrackerCapability/takeTasks``.
+    func makeScope(named name: String, isPrivate: Bool) async throws -> TrackerScope
+
+    /// The issue that `task` is already, alone, or else each one of any
+    /// scope that may be its, with the time it holds: those that took its
+    /// time, see ``MovedTask/holders``, those with its ticket, then those with
+    /// its title. None for one with no time, which becomes a new issue.
+    /// Changes nothing. Needs ``TrackerCapability/takeTasks``.
+    func places(of task: MovedTask) async throws -> [TaskPlace]
+
+    /// Takes `task` over and gives the issue it is from now on, with the time
+    /// that holds: the one it is already, or `key`, while that is nobody's,
+    /// or a new one in `scope`. Taken again, it is the same issue, and
+    /// nothing changes. Needs ``TrackerCapability/takeTasks``.
+    func take(_ task: MovedTask, into scope: String, as key: String?) async throws -> TaskPlace
+
+    /// All time that the issue `issueKey` holds, also what this app did not
+    /// send. None once it is gone. Needs ``TrackerCapability/takeTasks``.
+    func time(on issueKey: String) async throws -> [TaskPlace.Stretch]
+
+    /// Adds `draft`, time on `topic`, in `scope`, and gives the worklog with
+    /// the issue that took it: `issueKey`, which took the topic's time before,
+    /// or else the one of its ticket, its title, the meetings or the rest,
+    /// made when there is none. Again, it adds nothing. Needs ``TrackerCapability/keepAnyTime``.
+    func addWorklog(
+        _ draft: WorklogDraft, for topic: TimeTopic, onto issueKey: String?, in scope: String,
+    ) async throws -> CopiedWorklog
+
+    /// The worklog that ``addWorklog(_:for:onto:in:)`` made of these, for an
+    /// add whose answer was lost, or `nil` when it made none. Changes
+    /// nothing. Needs ``TrackerCapability/keepAnyTime``.
+    func worklog(
+        matching draft: WorklogDraft, for topic: TimeTopic, onto issueKey: String?, in scope: String,
+    ) async throws -> CopiedWorklog?
 }

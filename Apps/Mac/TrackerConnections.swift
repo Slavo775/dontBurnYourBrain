@@ -4,93 +4,119 @@ import os
 import SwiftData
 import SwiftUI
 
+/// The sample trackers, which answer for every account with the sample data.
+@MainActor
+protocol SampleTracking: AnyObject {
+    /// The address of the made-up Tasks app, and its projects.
+    var tasksApp: (address: String, projects: [TrackerScope]) { get }
+
+    /// The sample tracker of `kind`, the same one for the launch, or throws
+    /// when a check asks for a Keychain that refuses.
+    func tracker(of kind: TrackerKind) throws -> any IssueTracking
+    /// A tracker that takes what was typed for a new Jira account.
+    func newJiraTracker() -> any IssueTracking
+}
+
 /// The issue trackers' sign-ins and adapters, shared by Settings' Trackers
 /// tab and the project form.
 ///
 /// With the sample data the sign-ins stay in memory and every account is
-/// served by a sample tracker, ``SampleData/tracker(for:)``, one per kind for
-/// the launch, so nothing reaches the Keychain or the network. The exceptions
-/// are the Dev build's stand-ins for Trello and Jira on this Mac: an account
-/// at one of their addresses reaches it.
+/// served by a sample tracker, see ``SampleTracking``, so nothing reaches the
+/// Keychain or the network. The exceptions are the Dev build's stand-ins for
+/// Trello and Jira on this Mac: an account at one of their addresses reaches
+/// it. So does the Tasks app's account when the Dev build has a folder of
+/// made-up tasks for it.
 @MainActor
 @Observable
 final class TrackerConnections {
     /// Where the accounts' sign-ins are kept.
     @ObservationIgnored private let secrets: any SecretStoring
-    /// Whether the accounts are served by the sample trackers.
-    @ObservationIgnored private let isSample: Bool
+    /// Whether macOS asks for the login password before a sign-in is read
+    /// after an update, see ``DontBurnCore/AppSecrets/asksForPassword``.
+    @ObservationIgnored let asksForPassword: Bool
+    /// The sample trackers that serve the accounts, or `nil` for the real ones.
+    @ObservationIgnored private let samples: (any SampleTracking)?
     /// The Dev build's stand-in for Trello's API, on this Mac, or `nil`.
     @ObservationIgnored private let trelloStandIn: String?
     /// The Dev build's stand-in for Jira's API, on this Mac, or `nil`.
     @ObservationIgnored private let jiraStandIn: String?
-    /// The sample tracker of each kind, kept for the launch, so the worklogs
-    /// a sample tracker keeps last as long as the sample data.
-    @ObservationIgnored private var sampleTrackers: [TrackerKind: any IssueTracking] = [:]
-    /// What the sample trackers do with every request, or `nil` to answer it.
-    @ObservationIgnored private let sampleState: SampleTrackerState?
+    /// The Tasks app on this Mac, or `nil` when it is never reached, as with
+    /// the sample data and in a Dev build without a folder of made-up tasks.
+    @ObservationIgnored private let tasksApp: (any TasksAppReaching)?
     /// The one session every request goes through.
     @ObservationIgnored private let fetcher = URLSessionFetcher()
+    /// Whether time goes to the Tasks app by itself, and since when.
+    @ObservationIgnored let writesTime: WritesTimeSetting
+    /// The open tasks the command bar starts blocks on, see ``readOpenIssues(in:)``.
+    @ObservationIgnored let openIssues = OpenIssueList()
     /// The time review's sender of worklogs for each store, see ``worklogSender(in:)``.
     @ObservationIgnored private var worklogSenders: [ObjectIdentifier: WorklogSender] = [:]
     /// The issue titles Proposed and Time review look up, for each store, see ``issueTitles(in:)``.
     @ObservationIgnored private var titles: [ObjectIdentifier: IssueTitles] = [:]
 
     init(
-        secrets: any SecretStoring, isSample: Bool, trelloStandIn: String? = nil, jiraStandIn: String? = nil,
-        sampleState: SampleTrackerState? = nil,
+        secrets: any SecretStoring, asksForPassword: Bool = true, samples: (any SampleTracking)? = nil,
+        trelloStandIn: String? = nil, jiraStandIn: String? = nil, tasksApp: (any TasksAppReaching)? = nil,
+        defaults: UserDefaults? = nil,
     ) {
         self.secrets = secrets
-        self.isSample = isSample
+        self.asksForPassword = asksForPassword
+        writesTime = WritesTimeSetting(defaults: defaults)
+        self.samples = samples
         self.trelloStandIn = trelloStandIn
         self.jiraStandIn = jiraStandIn
-        self.sampleState = sampleState
+        self.tasksApp = tasksApp
     }
 
-    /// The connections of this launch: in memory with the sample data,
-    /// otherwise in the Keychain under a service named after the bundle
-    /// identifier, so Dev never reads Release's items, each sign-in read from
-    /// it once. `nil` without a bundle identifier, when there is no service
-    /// to name.
+    /// The connections of this launch: in memory with `samples`, those of the
+    /// sample data, otherwise in the Keychain under a service named after the bundle
+    /// identifier, so Dev never reads Release's items, as
+    /// ``DontBurnCore/AppSecrets`` keeps them. `nil` without a bundle
+    /// identifier, when there is no service to name.
     ///
     /// Only the Dev build takes `trelloStandIn`, from `-DontBurnTrelloAddress`,
-    /// and only as plain `http` on this Mac, for new Trello accounts. It takes
+    /// and only as plain `http` on this Mac, for every Trello account. It takes
     /// `jiraStandIn`, from `-DontBurnJiraAddress`, by the same rule, for Jira
-    /// accounts at that address, see ``useJiraStandIn(in:)``. Only the Dev
-    /// build with the sample data takes `sampleState`, from
-    /// `-DontBurnTrackerState failing`, `loading` or `refused`, which makes
-    /// every sample tracker fail every request, or answer none, or makes
-    /// every sample account's tracker fail to be made, as a denied Keychain
-    /// read does.
+    /// accounts at that address, see ``useJiraStandIn(in:)``. It reaches the
+    /// Tasks app only with `tasksFolder`, a folder of made-up tasks, from
+    /// `-DontBurnTasksFolder`, so it never works with the owner's own, see
+    /// ``DontBurnCore/ProfileStandIn/folder(from:home:)``.
     static func current(
-        sampleData: Bool, trelloStandIn: String?, jiraStandIn: String? = nil, sampleState: String? = nil,
+        samples: (any SampleTracking)?, trelloStandIn: String?, jiraStandIn: String? = nil, tasksFolder: String? = nil,
     ) -> TrackerConnections? {
         // Both stand-ins take the same address: plain `http` on this Mac.
         let standIn = BuildInfo.isDevBuild ? trelloStandIn.flatMap(TrelloStandIn.address(from:)) : nil
         let jira = BuildInfo.isDevBuild ? jiraStandIn.flatMap(TrelloStandIn.address(from:)) : nil
-        if sampleData {
-            let state = BuildInfo.isDevBuild ? sampleState.flatMap(SampleTrackerState.init(rawValue:)) : nil
+        let trial = tasksFolder.flatMap { ProfileStandIn.folder(from: $0, home: NSHomeDirectory()) }
+        let devTasks = trial.map { TasksAppProgram(folder: $0) }
+        let tasksApp = BuildInfo.isDevBuild ? devTasks : TasksAppProgram(folder: nil)
+        if let samples {
             return TrackerConnections(
-                secrets: InMemorySecrets(), isSample: true, trelloStandIn: standIn, jiraStandIn: jira,
-                sampleState: state,
+                secrets: InMemorySecrets(), samples: samples, trelloStandIn: standIn, jiraStandIn: jira,
+                tasksApp: devTasks,
             )
         }
         return Bundle.main.bundleIdentifier.map {
-            TrackerConnections(
-                secrets: RememberedSecrets(KeychainSecrets(service: "\($0).trackers")), isSample: false,
-                trelloStandIn: standIn, jiraStandIn: jira,
+            let secrets = AppSecrets(service: "\($0).trackers")
+            return TrackerConnections(
+                secrets: secrets.store, asksForPassword: secrets.asksForPassword, trelloStandIn: standIn,
+                jiraStandIn: jira, tasksApp: tasksApp, defaults: .standard,
             )
         }
     }
 
+    #if DEBUG
     /// With the sample data and the Jira stand-in, moves the sample Jira
     /// accounts of `context` to the stand-in, each with a made-up sign-in in
     /// memory, so the sample review day goes to the stand-in, whose worklogs
     /// start as ``SampleData/sentWorklogs``. Does nothing otherwise, and
     /// logs why it failed.
     func useJiraStandIn(in context: ModelContext) {
-        guard isSample, let jiraStandIn else { return }
+        guard samples != nil, let jiraStandIn else { return }
         // The stand-in reads no sign-in, and the address is written so no scan takes it for a real one.
-        let signIn = JiraSignIn(email: ["dev", "acme.example"].joined(separator: "@"), token: "made-up-token")
+        let signIn = JiraSignIn(
+            email: ["dev", "acme.example"].joined(separator: "@"), token: "made-up-token", site: jiraStandIn,
+        )
         do {
             guard let kept = try String(bytes: JSONEncoder().encode(signIn), encoding: .utf8) else { return }
             for account in try context.fetch(FetchDescriptor<TrackerAccount>()) where account.kind == .jira {
@@ -99,17 +125,18 @@ final class TrackerConnections {
             }
             try context.save()
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "trackers")
+            Logger.app("trackers")
                 .error("Could not move the sample Jira account to the stand-in: \(error.localizedDescription)")
         }
     }
 
     /// Connections for the sample data and previews.
     static var sample: TrackerConnections {
-        TrackerConnections(secrets: InMemorySecrets(), isSample: true)
+        TrackerConnections(secrets: InMemorySecrets(), samples: SampleTrackers())
     }
+    #endif
 
-    /// Where a new Trello account reaches Trello: its API, or the stand-in.
+    /// Where every Trello account reaches Trello: its API, or the stand-in.
     private var trelloAddress: String {
         trelloStandIn ?? TrelloTracker.defaultAddress
     }
@@ -123,14 +150,13 @@ final class TrackerConnections {
     func tracker(
         for account: TrackerAccount, scope: String? = nil, in context: ModelContext,
     ) throws -> any IssueTracking {
-        if isSampled(account.baseAddress) {
-            guard sampleState != .refused else { throw SecretStoreError.keychain(errSecAuthFailed) }
-            let sample = sampleTrackers[account.kind] ?? SampleData.tracker(for: account.kind)
-            sampleTrackers[account.kind] = sample
-            return sampleState.map { StalledSampleTracker(state: $0, capabilities: sample.capabilities) } ?? sample
+        let isTasksApp = account.kind == .tasksApp
+        if let samples = isTasksApp ? tasksAppSamples : sampleTrackers(at: account.baseAddress) {
+            return try samples.tracker(of: account.kind)
         }
         return try roster(context).tracker(
-            for: account, scope: scope, transport: fetcher, clock: ContinuousClock(),
+            for: account, scope: scope, trelloAddress: trelloAddress, transport: fetcher, clock: ContinuousClock(),
+            tasksApp: tasksApp,
         )
     }
 
@@ -160,7 +186,7 @@ final class TrackerConnections {
         }
         // Unowned: the connections last for the launch, longer than the titles they keep.
         let titles = IssueTitles { [unowned self] account, scope in
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "trackers")
+            Logger.app("trackers")
                 .info("Making the tracker of account \(account.id.uuidString, privacy: .public) for issue titles")
             return try tracker(for: account, scope: scope, in: context)
         }
@@ -168,11 +194,33 @@ final class TrackerConnections {
         return titles
     }
 
+    /// Reads the open tasks that the command bar offers, from the accounts
+    /// in `context` whose tracker gives them all at once, when something
+    /// changed there. That is the Tasks app alone, so no sign-in is read.
+    func readOpenIssues(in context: ModelContext) async {
+        // With accounts that can't be read, or a tracker that can't be made, the bar offers no such task.
+        let accounts = (try? context.fetch(FetchDescriptor<TrackerAccount>())) ?? []
+        let able = accounts.filter { $0.kind.capabilities.contains(.listOpenIssues) }
+        await openIssues.read(able.compactMap { account in
+            (try? tracker(for: account, in: context)).map { (account.id, $0) }
+        })
+    }
+
     /// Whether `account`'s tracker keeps time, so its projects' time shows in
     /// the time review. Asks its kind, so it reads no sign-in, and the window
     /// that asks on every draw never makes the Keychain ask by itself.
     func keepsTime(_ account: TrackerAccount) -> Bool {
         account.kind.capabilities.contains(.keepTime)
+    }
+
+    /// The time review of the day that holds `day`, read from `context` at
+    /// `now`: the time of the trackers that keep it, and what goes there by
+    /// itself as its switch says.
+    func review(of day: Date, in context: ModelContext, at now: Date) throws -> TimeReview {
+        try TimeReview(
+            day: day, in: context, now: now, calendar: .current, writesSince: writesTime.since,
+            keepsTime: { keepsTime($0) },
+        )
     }
 
     /// The tracker of `account`, listing and searching in `scope`, as the
@@ -187,8 +235,8 @@ final class TrackerConnections {
 
     /// The adapter for a Jira account not yet added, to test what was typed.
     func jiraTracker(site: URL, signIn: JiraSignIn) -> any IssueTracking {
-        if isSampled(site.absoluteString) {
-            return SampleIssueTracker()
+        if let samples = sampleTrackers(at: site.absoluteString) {
+            return samples.newJiraTracker()
         }
         return JiraTracker(site: site, signIn: signIn, scope: nil, transport: fetcher, clock: ContinuousClock())
     }
@@ -199,7 +247,7 @@ final class TrackerConnections {
     @discardableResult
     func addTrello(key: String, token: String, in context: ModelContext) async throws -> TrackerAccount {
         let signIn = try TrackerAccountRoster.trelloSignIn(key: key, token: token)
-        let name = if isSampled(trelloAddress) {
+        let name = if sampleTrackers(at: trelloAddress) != nil {
             // No request with the sample data: the account takes its kind's name.
             ""
         } else {
@@ -210,10 +258,42 @@ final class TrackerConnections {
         return try roster(context).addTrello(key: key, token: token, address: trelloAddress, displayName: name)
     }
 
-    /// Whether an account at `address` is served by a sample tracker: with
-    /// the sample data, every one but the stand-ins'.
-    private func isSampled(_ address: String) -> Bool {
-        isSample && address != trelloStandIn && address != jiraStandIn
+    /// The kinds of account Settings offers to add beside `accounts`: every
+    /// one that is reached through an account, and the Tasks app only while
+    /// it is on this Mac and not connected yet.
+    func newAccountKinds(beside accounts: [TrackerAccount]) -> [TrackerKind] {
+        TrackerKind.allCases.filter { kind in
+            guard kind == .tasksApp else { return kind.hasAccounts }
+            return !accounts.contains { $0.kind == kind } && (tasksAppSamples != nil || tasksApp?.isInstalled == true)
+        }
+    }
+
+    /// Connects the Tasks app on this Mac, once its program says whose tasks
+    /// it works with, and returns their account. When these are not the ones
+    /// it was connected to before, that account gives way, see
+    /// ``DontBurnCore/TrackerAccountRoster/connectTasksApp(at:scopes:)``.
+    /// Cancelled before the program answers, it connects nothing.
+    @discardableResult
+    func connectTasksApp(in context: ModelContext) async throws -> TrackerAccount {
+        if let sample = tasksAppSamples?.tasksApp {
+            return try roster(context).connectTasksApp(at: sample.address, scopes: sample.projects)
+        }
+        guard let tasksApp else { throw TasksAppError.notInstalled }
+        let address = try await TasksAppTracker.address(through: tasksApp)
+        let scopes = try await TasksAppTracker(address: address, project: nil, program: tasksApp).scopes()
+        return try roster(context).connectTasksApp(at: address, scopes: scopes)
+    }
+
+    /// The sample trackers when they stand in for the Tasks app too: with the
+    /// sample data, unless the Dev build has a folder of made-up tasks for the real one.
+    private var tasksAppSamples: (any SampleTracking)? {
+        tasksApp == nil ? samples : nil
+    }
+
+    /// The sample trackers when they serve an account at `address`: with the
+    /// sample data, every one but the stand-ins'.
+    private func sampleTrackers(at address: String) -> (any SampleTracking)? {
+        address != trelloStandIn && address != jiraStandIn ? samples : nil
     }
 }
 
@@ -221,140 +301,4 @@ extension EnvironmentValues {
     /// The issue trackers' connections, for the window's issue pickers, or
     /// `nil` for none: then a picker offers the recent issues and a typed key only.
     @Entry var trackers: TrackerConnections?
-}
-
-/// A sample tracker that fails every request as an unreachable one does, or
-/// answers none, for `-DontBurnTrackerState`, so a check sees a tracker that
-/// is down or slow with the sample data.
-private struct StalledSampleTracker: IssueTracking {
-    let state: SampleTrackerState
-    let capabilities: Set<TrackerCapability>
-
-    func checkSignIn() async throws {
-        try await answer() as Void
-    }
-
-    func scopes() async throws -> [TrackerScope] {
-        try await answer()
-    }
-
-    func myIssues() async throws -> [Issue] {
-        try await answer()
-    }
-
-    func search(_: String) async throws -> [Issue] {
-        try await answer()
-    }
-
-    func issue(for _: String) async throws -> Issue? {
-        try await answer()
-    }
-
-    func addWorklog(_: WorklogDraft, to _: String) async throws -> Worklog {
-        try await answer()
-    }
-
-    func updateWorklog(_: String, on _: String, seconds _: Int, comment _: String) async throws -> Worklog {
-        try await answer()
-    }
-
-    func removeWorklog(_: String, from _: String) async throws {
-        try await answer() as Void
-    }
-
-    func worklog(_: String, on _: String) async throws -> Worklog? {
-        try await answer()
-    }
-
-    func worklog(matching _: WorklogDraft, on _: String) async throws -> Worklog? {
-        try await answer()
-    }
-
-    /// Fails at once, or, loading, only once a day has passed, unless the
-    /// request is cancelled first, as when the picker or the panel closes.
-    private func answer<Value>() async throws -> Value {
-        if state == .loading {
-            // Stands in for a tracker that never answers. Cancelling the
-            // request ends the wait, so nothing is blocked.
-            try await Task.sleep(for: .seconds(24 * 60 * 60))
-        }
-        throw IssueTrackerError.unreachable
-    }
-}
-
-extension Error {
-    /// What the user reads about a tracker's error: what failed and what to do.
-    var trackerMessage: String {
-        switch self {
-        case let error as IssueTrackerError: error.message
-        case let error as TrackerAccountError: error.message
-        case let error as SecretStoreError: error.message
-        default: String(localized: "Something went wrong. Try again.")
-        }
-    }
-
-    /// What the user reads about an error of a tracker of `kind`: Trello's
-    /// own words where Jira's, which name a site and an email, would mislead.
-    func trackerMessage(for kind: TrackerKind) -> String {
-        guard kind == .trello else { return trackerMessage }
-        return switch self as any Error {
-        case IssueTrackerError.signInRefused:
-            String(localized: "Trello refused the API key or the token. Check both, or get a new token.")
-        case IssueTrackerError.unreachable:
-            String(localized: "Trello could not be reached. Check the network, then try again.")
-        case IssueTrackerError.unexpectedResponse:
-            String(localized: "Trello sent an answer the app can't read. Try again later.")
-        case TrackerAccountError.invalidToken:
-            String(localized: "Enter the token, with letters and digits only.")
-        // Nobody types Trello's address: only a kept account's can be wrong.
-        case TrackerAccountError.invalidSiteAddress:
-            String(localized: "This account's Trello address can't be used. Remove the account and add it again.")
-        default: trackerMessage
-        }
-    }
-}
-
-private extension SecretStoreError {
-    var message: String {
-        switch self {
-        case let .keychain(status): String(localized: "The Keychain refused (error \(Int(status))). Try again.")
-        }
-    }
-}
-
-private extension IssueTrackerError {
-    var message: String {
-        switch self {
-        case .unsupported: String(localized: "This tracker can't do that.")
-        case .signInRefused:
-            String(localized: "The site refused the email or the API token. Check both, or create a new token.")
-        case .noPermission:
-            String(localized: "This account has no permission for that. Ask the site's admin for access.")
-        case .scopeNotVisible:
-            String(localized: "This account can't see the project chosen for it, or it is gone. Choose another one.")
-        case .notFound: String(localized: "No tracker answered at this address. Check the site address.")
-        case .unreachable:
-            String(localized: "The site could not be reached. Check the network and the site address, then try again.")
-        case .busy: String(localized: "The site is busy. Try again in a few minutes.")
-        case .noAnswer:
-            String(
-                localized: "The site did not answer, so it may have taken the change. Check it there, then try again.",
-            )
-        case .unexpectedResponse:
-            String(localized: "The site sent an answer the app can't read. Check the site address, or try again later.")
-        }
-    }
-}
-
-private extension TrackerAccountError {
-    var message: String {
-        switch self {
-        case .invalidSiteAddress: String(localized: "Enter the site's address, such as https://acme.atlassian.net.")
-        case .invalidEmail: String(localized: "Enter the email you sign in to the site with.")
-        case .invalidKey: String(localized: "Enter the API key, with letters and digits only.")
-        case .invalidToken: String(localized: "Enter the API token, with no spaces.")
-        case .signInMissing:
-            String(localized: "The sign-in of this account is not in the Keychain. Remove it and add it again.")
-        }
-    }
 }

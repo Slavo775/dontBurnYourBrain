@@ -122,6 +122,7 @@ struct PanelTodayList: View {
     var openToday: () -> Void = {}
 
     @Environment(CalendarConnection.self) private var calendars: CalendarConnection?
+    @Environment(\.trackers) private var trackers
     @Environment(\.panelFit) private var fit
     /// The meeting whose removal from tracked time waits for a yes, or `nil`.
     @State private var removing: TrackedMeeting?
@@ -204,8 +205,8 @@ struct PanelTodayList: View {
     /// new-month prompt on the issue page.
     private func actions(in context: ModelContext) -> MeetingActions {
         MeetingActions(
-            context: context, calendars: calendars, now: { countdown.now }, confirm: { removing = $0 },
-            ask: { _, _ in },
+            context: context, calendars: calendars, writesSince: trackers?.writesTime.since, now: { countdown.now },
+            confirm: { removing = $0 }, ask: { _, _ in },
             prompt: { picking in
                 if let sessions {
                     navigation.openMeetingsIssuePicker(picking, sessions: sessions)
@@ -226,8 +227,7 @@ struct PanelTodayList: View {
                 choices: choices, in: context, now: now, calendar: .current, workingHours: countdown.workingHours.hours,
             ).rows(ahead: now, planned: countdown.plan?.ahead ?? [], breaks: countdown.plan?.breaksAhead ?? [])
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "calendars")
-                .error("Could not read today's timeline: \(error.localizedDescription)")
+            Logger.app("calendars").error("Could not read today's timeline: \(error.localizedDescription)")
             return []
         }
     }
@@ -325,6 +325,7 @@ private struct PanelTodayRow: View {
     }
 }
 
+#if DEBUG
 extension CalendarConnection {
     /// The sample calendars, both counted, read at the previews' time, for
     /// previews, or `nil` without a local store.
@@ -360,3 +361,4 @@ private func meetingsPreview(_ scenario: TimerScenario) -> some View {
 #Preview("Meetings") {
     meetingsPreview(.running)
 }
+#endif

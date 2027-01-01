@@ -124,7 +124,7 @@ func `install adds one hook for each handled event, in a file that passes its ow
 
     #expect(SettingsSample.hooks(running: command, in: after) == 0)
     #expect(try JSONValue(parsing: after).members?["model"] == .string("sonnet"))
-    #expect(HookSettings.differingKeys(after, from: SettingsSample.otherHook) == ["model"])
+    #expect(HookOriginal(SettingsSample.otherHook).differingKeys(in: after) == ["model"])
 }
 
 @Test func `a key added to a file that had zero bytes is kept as two-space JSON`() throws {
@@ -224,15 +224,15 @@ func `text that holds no hooks object has no commands`(data: Data) {
         "{", "  \"verbose\": true,", "  \"model\": \"sonnet\",", "  \"theme\": \"dark\"", "}",
     )
 
-    #expect(HookSettings.differingKeys(now, from: before) == ["verbose", "model", "env"])
-    #expect(HookSettings.differingKeys(before, from: before) == [])
+    #expect(HookOriginal(before).differingKeys(in: now) == ["verbose", "model", "env"])
+    #expect(HookOriginal(before).differingKeys(in: before) == [])
 }
 
 @Test func `differing keys count zero bytes as an empty object and give nil for other text`() {
-    #expect(HookSettings.differingKeys(Data(), from: SettingsSample.emptyObject) == [])
-    #expect(HookSettings.differingKeys(SettingsSample.noNewline, from: Data()) == ["theme", "env"])
-    #expect(HookSettings.differingKeys(Data("not json".utf8), from: Data()) == nil)
-    #expect(HookSettings.differingKeys(Data(), from: SettingsSample.lines("[]")) == nil)
+    #expect(HookOriginal(SettingsSample.emptyObject).differingKeys(in: Data()) == [])
+    #expect(HookOriginal(Data()).differingKeys(in: SettingsSample.noNewline) == ["theme", "env"])
+    #expect(HookOriginal(Data()).differingKeys(in: Data("not json".utf8)) == nil)
+    #expect(HookOriginal(SettingsSample.lines("[]")).differingKeys(in: Data()) == nil)
 }
 
 @Test func `differing keys tell apart two keys that differ only in Unicode normalization`() throws {
@@ -242,8 +242,8 @@ func `text that holds no hooks object has no commands`(data: Data) {
     let both = SettingsSample.lines("{", "  \"\(composed)\": 1,", "  \"\(decomposed)\": 1", "}")
     let other = SettingsSample.lines("{", "  \"\(decomposed)\": 1", "}")
 
-    let added = try #require(HookSettings.differingKeys(both, from: before))
-    let swapped = try #require(HookSettings.differingKeys(other, from: before))
+    let added = try #require(HookOriginal(before).differingKeys(in: both))
+    let swapped = try #require(HookOriginal(before).differingKeys(in: other))
 
     #expect(added.map { Array($0.utf8) } == [Array(decomposed.utf8)])
     #expect(swapped.map { Array($0.utf8) } == [Array(decomposed.utf8), Array(composed.utf8)])

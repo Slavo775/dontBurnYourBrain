@@ -330,42 +330,6 @@ public enum BarAction: Equatable {
     case startPlanned(TimeBlock)
 }
 
-/// Why the command bar cannot take an action in the timer's state now.
-public enum BarRefusal: Equatable, Sendable {
-    /// Nothing runs, so there is nothing to pause, resume, extend or end.
-    case nothingRunning
-    /// The block is paused, so a break cannot start: resume first.
-    case paused
-    /// Resume while the block is not paused.
-    case notPaused
-    /// A break already runs.
-    case onBreak
-    /// A break with no block runs, so there is no block to pause or end.
-    case noBlock
-    /// A break with nothing running would be longer than ``IdleBreak/maximumLength``.
-    case tooLong
-    /// A block of the typed length would be longer than ``IdleBreak/maximumLength``, a day.
-    case blockTooLong
-    /// No tracked Jira project of the workspace has `prefix`, a typed key's
-    /// part before its dash, as its scope.
-    case noProject(prefix: String)
-    /// Two or more tracked Jira projects of the workspace have `prefix` as their scope.
-    case severalProjects(prefix: String)
-    /// A number was typed as the key, and the workspace has no tracked Jira project.
-    case noJiraProject
-    /// A number was typed as the key, and the workspace has several tracked
-    /// Jira projects, so only a whole key says which.
-    case severalJiraProjects
-    /// A number was typed as the key, and the workspace's one tracked Jira
-    /// project, named `project`, has no scope to put before it.
-    case noScope(project: String)
-    /// The workspace is off all day by an Out of office entry, which only
-    /// the calendar takes back.
-    case offInCalendar
-    /// Every workspace has today off by hand, which only `off` alone takes back.
-    case offForEveryWorkspace
-}
-
 /// One row of the command bar: an action and, when it cannot be taken, why.
 public struct BarResult: Equatable {
     /// What the row does.

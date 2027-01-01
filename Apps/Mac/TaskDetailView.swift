@@ -34,10 +34,7 @@ struct TaskDetailView: View {
     @State private var chosen: DayLog.Item.ID?
     /// Whether its time shows by week rather than by day.
     @State private var byWeek = false
-    @State private var form: EntryForm.Mode?
-    @State private var splitting: TimeEntry?
-    @State private var deleting: TimeEntry?
-    @State private var deleteError: EntryChangeError?
+    @State private var editing = EntryEditing()
     /// Whether Start block asks first, its workspace off.
     @State private var asksToStart = false
     @Environment(Countdown.self) private var countdown: Countdown?
@@ -106,35 +103,17 @@ struct TaskDetailView: View {
                 }
             }
         }
-        .sheet(item: $form) { mode in
-            EntryForm(mode: mode, task: task, context: context, fixedTime: fixedTime, onChange: onChange) { entry in
-                chosen = OwnTaskIntervals.chosen(afterAdding: entry)
-            }
-        }
-        .sheet(item: $splitting) { entry in
-            SplitForm(entry: entry, context: context, fixedTime: fixedTime, onChange: onChange)
-        }
-        .confirmationDialog(
-            "Delete this interval?",
-            isPresented: Binding(get: { deleting != nil }, set: {
-                if !$0 {
-                    deleting = nil
-                }
-            }),
-            presenting: deleting,
-        ) { entry in
-            Button("Delete", role: .destructive) {
-                delete(entry, in: intervals)
-            }
-            // Return confirms, with Keyboard navigation off too, and Escape cancels. A destructive button
-            // takes the default only beside a Cancel of our own: with macOS's, the dialog has none.
-            .keyboardShortcut(.defaultAction)
-            Button("Cancel", role: .cancel) {}
-        } message: { entry in
-            // By its day, since a task's intervals lie on many days, all in one workspace.
-            let day = entry.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
-            Text("\(day), \(timeRange(entry.start, entry.end ?? now)), is removed for good.")
-        }
+        .modifier(EntryEditingDialogs(
+            editing: $editing, task: task, context: context, fixedTime: fixedTime,
+            question: "Delete this interval?",
+            loss: { entry in
+                // By its day, since a task's intervals lie on many days, all in one workspace.
+                let day = entry.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
+                return Text("\(day), \(timeRange(entry.start, entry.end ?? now)), is removed for good.")
+            },
+            delete: { try delete($0, in: intervals) }, onChange: onChange,
+            added: { chosen = OwnTaskIntervals.chosen(afterAdding: $0) },
+        ))
         .confirmationDialog(
             "Start \(task.startWorkspace?.name.shownName ?? "") anyway?", isPresented: $asksToStart,
         ) {
@@ -144,19 +123,6 @@ struct TaskDetailView: View {
             if let workspace = task.startWorkspace, let off = countdown?.dayOff.off(workspace.id) {
                 Text(verbatim: outOfOfficeText(off))
             }
-        }
-        .alert(
-            "The entry was not deleted",
-            isPresented: Binding(get: { deleteError != nil }, set: {
-                if !$0 {
-                    deleteError = nil
-                }
-            }),
-            presenting: deleteError,
-        ) { _ in
-            Button("OK") {}
-        } message: { error in
-            Text(error.sentence)
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: context)) { _ in
             savedAt = .now
@@ -217,10 +183,10 @@ struct TaskDetailView: View {
     /// Edit…, Split… and Delete… for `entry`, as Today's list offers them.
     @ViewBuilder
     private func entryButtons(_ entry: TimeEntry) -> some View {
-        Button("Edit…") { form = .edit(entry) }
-        Button("Split…") { splitting = entry }
+        Button("Edit…") { editing.form = .edit(entry) }
+        Button("Split…") { editing.splitting = entry }
             .disabled(EntryEditor.isNoteOnly(entry) || EntryEditor.splitTimes(for: entry, calendar: .current) == nil)
-        Button("Delete…", role: .destructive) { deleting = entry }
+        Button("Delete…", role: .destructive) { editing.deleting = entry }
             .disabled(EntryEditor.isNoteOnly(entry))
     }
 
@@ -234,12 +200,12 @@ struct TaskDetailView: View {
         switch action {
         case let .edit(entry):
             chosen = id
-            form = .edit(entry)
+            editing.form = .edit(entry)
         case let .delete(entry):
             chosen = id
-            deleting = entry
+            editing.deleting = entry
         case .add:
-            form = .add(day: fixedTime ?? .now)
+            editing.form = .add(day: fixedTime ?? .now)
         }
         return true
     }
@@ -264,18 +230,10 @@ struct TaskDetailView: View {
     }
 
     /// Deletes `entry`, choosing the entry ``DontBurnCore/OwnTaskIntervals/chosen(afterRemoving:)`` says.
-    private func delete(_ entry: TimeEntry, in intervals: OwnTaskIntervals?) {
+    private func delete(_ entry: TimeEntry, in intervals: OwnTaskIntervals?) throws {
         let next = intervals?.chosen(afterRemoving: entry.persistentModelID)
-        do {
-            try EntryEditor(context: context).delete(entry, at: fixedTime ?? .now)
-            chosen = next
-        } catch let error as EntryChangeError {
-            deleteError = error
-        } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "entries")
-                .error("Could not delete an entry: \(error.localizedDescription)")
-        }
-        onChange()
+        try EntryEditor(context: context).delete(entry, at: fixedTime ?? .now)
+        chosen = next
     }
 
     /// The task's entries at `now`, or `nil` once the reason they could not be read is logged.
@@ -283,13 +241,13 @@ struct TaskDetailView: View {
         do {
             return try OwnTaskIntervals(task, in: context, now: now, calendar: .current)
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "tasks")
-                .error("Could not read a task's entries: \(error.localizedDescription)")
+            Logger.app("tasks").error("Could not read a task's entries: \(error.localizedDescription)")
             return nil
         }
     }
 }
 
+#if DEBUG
 #Preview {
     let context = ModelContainer.sample?.mainContext
     // A preview that cannot read the sample shows nothing, so failing is fine here.
@@ -302,3 +260,4 @@ struct TaskDetailView: View {
         .frame(width: 650, height: 500)
     }
 }
+#endif

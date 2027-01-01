@@ -272,6 +272,7 @@ struct IntervalNote: View {
     }
 }
 
+#if DEBUG
 #Preview {
     @Previewable @State var byWeek = false
     let now = Date(timeIntervalSince1970: 1_768_466_490)
@@ -287,3 +288,4 @@ struct IntervalNote: View {
         .frame(width: 391, height: 500)
     }
 }
+#endif

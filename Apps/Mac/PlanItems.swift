@@ -25,6 +25,9 @@ struct PlannedItemView: View {
     /// The time at its top, where it is drawn from.
     let top: Date
 
+    /// The least width the name keeps beside the state: a short name whole, or the cup and a letter with "…".
+    private static let leastName: CGFloat = 36
+
     @GestureState private var moving: CGFloat = 0
     @GestureState private var resizing: CGFloat = 0
     /// Where the pointer last was over it, from its top, which a right-click's "Insert here…" takes.
@@ -127,15 +130,19 @@ struct PlannedItemView: View {
             .overlay(alignment: isShort ? .leading : .topLeading) {
                 if height >= 8 {
                     VStack(alignment: .leading, spacing: 2) {
-                        // In a narrow lane the detail goes first, then the length. The state
-                        // stays whole, and the name is cut only when nothing else is left.
+                        // In a narrow lane the detail goes first, then the length, then the end of the
+                        // name. The state shows whole or not at all: it goes once the name would keep
+                        // no more than its first letters beside it.
                         ViewThatFits(in: .horizontal) {
                             line(state: stateWord(length: length), note: inlineNote)
                             line(state: stateWord(length: nil), note: inlineNote)
-                            HStack(spacing: 8) {
-                                name
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                name.frame(
+                                    minWidth: 0, idealWidth: Self.leastName, maxWidth: .infinity, alignment: .leading,
+                                )
                                 state.fixedSize()
                             }
+                            name
                         }
                         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                             Text(verbatim: line)

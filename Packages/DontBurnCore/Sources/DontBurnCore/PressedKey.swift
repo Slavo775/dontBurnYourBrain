@@ -35,4 +35,13 @@ public struct PressedKey: Equatable, Sendable {
     public var isEscape: Bool {
         keyCode == 53
     }
+
+    /// Which way it moves the selection of a list: `-1` for ↑, `1` for ↓, and `nil` for every other key.
+    public var listStep: Int? {
+        switch keyCode {
+        case 126: -1
+        case 125: 1
+        default: nil
+        }
+    }
 }

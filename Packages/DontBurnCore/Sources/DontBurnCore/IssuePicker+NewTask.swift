@@ -1,9 +1,9 @@
 import Foundation
 
 /// The picker's New task page: "New task…" opens it with the typed text as
-/// the title, Back or Escape goes back to the list, and Add or Return adds an
-/// own task to ``IssuePicker/taskProject`` and takes it, as choosing its line
-/// would.
+/// the title, Back or Escape goes back to the list, and Add or Return adds
+/// the task and takes it, as choosing its line would: an own task of
+/// ``IssuePicker/taskProject``, or, without one, an issue in the tracker.
 public extension IssuePicker {
     /// What taking `row` hands on to the picker's owner, as a click or
     /// Return does: the line itself, or `nil` for "New task…", which opens
@@ -11,8 +11,10 @@ public extension IssuePicker {
     /// reference empty.
     func choose(_ row: Row) -> Row? {
         guard row == .newTask else { return row }
-        if taskProject != nil {
+        if addsTasks {
             newTask = NewTask(title: text.trimmingCharacters(in: .whitespacesAndNewlines))
+            newTaskID = UUID()
+            newTaskError = nil
         }
         return nil
     }
@@ -46,6 +48,37 @@ public extension IssuePicker {
             throw error
         }
     }
+
+    /// Creates the task the New task page holds in the tracker, closes the
+    /// page, and returns the line that picks it, for the picker's owner to
+    /// take. `nil` when it was not made, or the page was left meanwhile.
+    ///
+    /// The page stays when it was not made, with what he typed, and says why
+    /// in its ``NewTask/refusal`` and ``newTaskError``. Asked again, the
+    /// tracker makes it once, also when it had made it and its answer was
+    /// lost. Does nothing while it waits for that answer.
+    func createNewTask() async -> Row? {
+        guard let task = newTask, !task.isBeingAdded, let adapter else { return nil }
+        let draft = IssueDraft(id: newTaskID, title: task.title, reference: task.reference)
+        guard !draft.title.isEmpty else {
+            newTask?.refusal = .emptyTitle
+            return nil
+        }
+        newTask?.refusal = nil
+        newTask?.isBeingAdded = true
+        do {
+            let made = try await adapter.createIssue(draft)
+            guard newTask != nil, newTaskID == draft.id else { return nil }
+            newTask = nil
+            return .issue(made.withCheckedTitle)
+        } catch {
+            guard newTask != nil, newTaskID == draft.id else { return nil }
+            newTaskError = error
+            newTask?.refusal = .notCreated
+            newTask?.isBeingAdded = false
+            return nil
+        }
+    }
 }
 
 public extension IssuePicker {
@@ -55,6 +88,8 @@ public extension IssuePicker {
         case emptyTitle
         /// The store could not save the task.
         case notSaved
+        /// The tracker did not create it, see ``IssuePicker/newTaskError``.
+        case notCreated
     }
 
     /// What the New task page holds, see ``IssuePicker/newTask``.
@@ -65,6 +100,8 @@ public extension IssuePicker {
         public var reference = ""
         /// Why the latest Add made no task, or `nil`.
         public internal(set) var refusal: NewTaskRefusal?
+        /// Whether the tracker is creating it now.
+        public internal(set) var isBeingAdded = false
     }
 }
 

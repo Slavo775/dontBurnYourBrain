@@ -20,6 +20,7 @@ struct SystemIdleTime: IdleTimeReading {
     }
 }
 
+#if DEBUG
 /// The Dev build's stand-in: input comes once every `cycle` seconds from
 /// `launch` on, so each cycle is a time away. See ``AwayStandIn``.
 struct SimulatedIdleTime: IdleTimeReading {
@@ -30,6 +31,7 @@ struct SimulatedIdleTime: IdleTimeReading {
         AwayStandIn.secondsSinceLastInput(at: .now, launch: launch, cycle: cycle)
     }
 }
+#endif
 
 /// Notices the return to the Mac after a time without input or after sleep,
 /// and reports it with the last input before it.
@@ -79,21 +81,16 @@ final class AwayWatcher {
     /// The last input before the time away under way, or `nil` while he is here.
     private var awayStart: Date?
     private var timer: Timer?
-    private var observers: [any NSObjectProtocol] = []
 
     /// A watcher reading `idleTime`, which counts as away from `threshold` seconds on.
     init(idleTime: any IdleTimeReading, threshold: TimeInterval) {
         self.idleTime = idleTime
         self.threshold = threshold
-        let center = NSWorkspace.shared.notificationCenter
-        observers = [
-            center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.macWillSleep() }
-            },
-            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.macDidWake() }
-            },
-        ]
+        SleepWatch.start { [weak self] in
+            self?.macWillSleep()
+        } didWake: { [weak self] in
+            self?.macDidWake()
+        }
     }
 
     private func macWillSleep() {

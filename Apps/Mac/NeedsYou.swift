@@ -140,9 +140,11 @@ final class NeedsYou {
     }
 }
 
+#if DEBUG
 extension NeedsYou {
     /// The waiting sessions of the sample sessions in `scenario`, for previews.
     static func preview(_ scenario: SessionScenario) -> NeedsYou {
         NeedsYou(column: .preview(scenario), alerts: nil)
     }
 }
+#endif

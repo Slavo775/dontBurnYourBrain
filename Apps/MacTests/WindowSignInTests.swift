@@ -67,7 +67,7 @@ private struct WindowDraw: Equatable {
 struct WindowSignInTests {
     @Test func `after a refused read, redraws, saves and the end of a block read the Keychain no more`() async throws {
         let keychain = RefusingKeychain()
-        let trackers = TrackerConnections(secrets: RememberedSecrets(keychain), isSample: false)
+        let trackers = TrackerConnections(secrets: RememberedSecrets(keychain))
         // Kept for the whole test: SwiftData resets the models of a container that is gone.
         let container = try ModelStore.inMemory()
         let context = container.mainContext
@@ -104,7 +104,7 @@ struct WindowSignInTests {
 
     @Test func `with no tracker connected, the window shows no Time review and reads nothing`() throws {
         let keychain = RefusingKeychain()
-        let trackers = TrackerConnections(secrets: RememberedSecrets(keychain), isSample: false)
+        let trackers = TrackerConnections(secrets: RememberedSecrets(keychain))
         // Kept for the whole test: SwiftData resets the models of a container that is gone.
         let container = try ModelStore.inMemory()
         let context = container.mainContext

@@ -32,7 +32,9 @@ team=""
 if [ -f Local.xcconfig ]; then
     team=$(sed -n 's/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*\([A-Za-z0-9]*\).*/\1/p' Local.xcconfig | tail -n 1)
 fi
-signing=()
+# Without a team never the entitlements of one, whatever Local.xcconfig says:
+# macOS would not open the app.
+signing=(DONTBURN_ENTITLEMENTS=Apps/Mac/DontBurn.entitlements)
 if [ -n "$team" ]; then
     signing=(DEVELOPMENT_TEAM="$team" CODE_SIGN_IDENTITY="Apple Development" -allowProvisioningUpdates)
 fi

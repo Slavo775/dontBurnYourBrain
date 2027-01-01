@@ -85,7 +85,7 @@ func comparisonLines(_ comparison: PlanComparison) -> [String] {
     let planned = try desk.add(desk.personal, monday(15), 30)
     try desk.engine.start(desk.acme, minutes: 60, at: monday(9))
     try desk.engine.extend(by: 15, at: monday(9, 30))
-    try desk.engine.switchTo(desk.globex, at: monday(10))
+    try desk.engine.start(desk.globex, at: monday(10))
     try desk.engine.end(at: monday(10, 30))
 
     let all = try blocks(desk.context)

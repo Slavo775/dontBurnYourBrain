@@ -150,7 +150,7 @@ func `a stale install by a version with more events installs again without that 
         // It took the handled events' groups out, so the sheet still says the hook is removed.
         #expect(!result.removedNothing)
         #expect(!result.isIdentical)
-        #expect(result.keptBackup != nil)
+        #expect(desk.records.isEmpty)
         #expect(HookSettings.commands(in: left) == [desk.command])
         #expect(try JSONValue(parsing: left).members?["hooks"]?.members?.map(\.key) == ["FutureEvent"])
         #expect(moved.status(ofSettingsFile: file) == .foundWithoutRecord)

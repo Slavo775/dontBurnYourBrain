@@ -23,6 +23,7 @@ private func phrase(_ issue: BarIssue?) -> String {
     case let .key(key, _): " on \(key)"
     case let .refused(refusal): " refused \(refusal)"
     case let .task(task): " on task \(task.title)"
+    case let .open(issue, _): " on \(issue.key)"
     case nil: ""
     }
 }

@@ -30,16 +30,15 @@ public struct SessionIssue: Codable, Equatable, Sendable {
         self.origin = origin
     }
 
-    /// ``address`` when it may be opened in the browser, or `nil`: only an
-    /// `https` address with a host and without a user name. The app opens it
-    /// only when the owner asks.
-    public var browserAddress: URL? {
-        address.flatMap { IssueReport.isBrowserAddress($0) ? $0 : nil }
-    }
-
     /// This issue as a plain one, typed by hand, as the issue picker lists it.
     public var issue: Issue {
-        Issue(trackerKind: nil, key: key, title: title ?? "", webAddress: address)
+        issue(in: nil)
+    }
+
+    /// This issue for a session in `project`: one of its tracker's kind, or
+    /// typed by hand when it has none.
+    public func issue(in project: Project?) -> Issue {
+        Issue(trackerKind: project?.trackerAccount?.kind, key: key, title: title ?? "", webAddress: address)
     }
 
     /// What `tracker` answers about this issue's key, for a session whose

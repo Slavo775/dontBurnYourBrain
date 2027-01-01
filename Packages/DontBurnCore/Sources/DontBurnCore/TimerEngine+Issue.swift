@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 public extension TimerEngine {
     /// How young a running work entry may be, in seconds, to take a new
@@ -31,5 +32,20 @@ public extension TimerEngine {
             }
         }
         try context.save()
+    }
+
+    /// The running block, or, when none runs, the one that ended last, or
+    /// `nil` before the first. Call it after ``settle(at:)``.
+    func latestBlock() throws -> TimeBlock? {
+        if let running = try runningBlock() {
+            return running
+        }
+        let (done, work) = (TimeBlockState.done.rawValue, TimeEntryKind.work.rawValue)
+        var descriptor = FetchDescriptor<TimeBlock>(
+            predicate: #Predicate { $0.stateRaw == done && $0.kindRaw == work },
+            sortBy: [SortDescriptor(\.plannedStart, order: .reverse)],
+        )
+        descriptor.fetchLimit = 1
+        return try context.fetch(descriptor).first
     }
 }

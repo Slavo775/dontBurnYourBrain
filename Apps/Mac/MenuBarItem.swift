@@ -45,8 +45,8 @@ final class Countdown {
 
     /// The workspaces to start or switch to, in their order. Empty without a store.
     ///
-    /// Stored and renewed on every refresh, so the panel follows a new order
-    /// or an archived workspace from Settings each time it opens.
+    /// Stored, and read again by the refresh after each save and each time the
+    /// panel opens, so it follows a new order or an archived workspace.
     private(set) var workspaces: [Workspace] = []
 
     /// The presets a custom block can follow, in their order. Empty without a store.
@@ -82,6 +82,7 @@ final class Countdown {
     var isPanelOpen = false {
         didSet {
             if isPanelOpen != oldValue {
+                listsChanged = true
                 reschedule()
             }
         }
@@ -115,7 +116,12 @@ final class Countdown {
     private let fixedTime: Date?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var wakeObserver: (any NSObjectProtocol)?
-    @ObservationIgnored private var defaultsObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var saveObserver: (any NSObjectProtocol)?
+    /// The alerts' switches from Settings, whose changes replan the notifications at once. Every
+    /// other setting the countdown reads tells it by itself, see ``followChanges()``.
+    @ObservationIgnored private var alertSwitches: DefaultsWatch?
+    /// Whether ``workspaces`` and ``presets`` may differ from the store's since they were read.
+    @ObservationIgnored private var listsChanged = true
     /// What the last settle reported, and when. `nil` after a user's action,
     /// so only what runs out by itself plays a sound.
     @ObservationIgnored var settled: Settled?
@@ -126,10 +132,9 @@ final class Countdown {
     /// Where the break with nothing running, the last break length and
     /// notes are kept across launches, or `nil` to keep them in memory only.
     let defaults: UserDefaults?
-    /// Whether a refresh is under way. Saving to the defaults posts a change,
-    /// which would otherwise refresh again inside it.
+    /// Whether a refresh is under way, so what it changes itself never refreshes again inside it.
     @ObservationIgnored private var isRefreshing = false
-    private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "countdown")
+    private let log = Logger.app("countdown")
 
     /// A countdown over the store in `container`, or the outline dot alone
     /// when there is no store. With `fixedTime` it is computed for that
@@ -184,6 +189,12 @@ final class Countdown {
         now = appStart
         self.meetingQuestion = meetingQuestion ?? MeetingQuestion(askedAfter: appStart)
         followPlanStarts()
+        // Also while frozen, so a change in Settings shows with the sample data too.
+        saveObserver = NotificationCenter.default.addObserver(
+            forName: ModelContext.didSave, object: nil, queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.listsChanged = true }
+        }
         let next = refreshStartingPlan(at: appStart)
         followChanges()
         guard fixedTime == nil, context != nil else { return }
@@ -206,32 +217,7 @@ final class Countdown {
                 self?.reschedule()
             }
         }
-        // A switch changed in Settings replans the notifications at once.
-        defaultsObserver = NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: nil, queue: .main,
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.reschedule()
-            }
-        }
-    }
-
-    /// The timer's state, `.idle` when nothing runs or there is no store.
-    var state: TimerState {
-        panel?.state ?? .idle
-    }
-
-    /// Whether a store is open. Without one there is nothing to start.
-    var hasStore: Bool {
-        context != nil
-    }
-
-    /// Takes `action` now, on the running block or the break with nothing running.
-    /// Only +15 leaves the question about time away waiting.
-    func perform(_ action: QuickAction) {
-        act("take a quick action", keepsTimeAway: action == .extend) { engine, now in
-            try changeBreak(with: engine, at: now) { try action.perform(with: engine, idleBreak: &$0, at: now) }
-        }
+        alertSwitches = DefaultsWatch(AlertKind.switchKeys, in: .standard) { [weak self] in self?.reschedule() }
     }
 
     /// Starts a break of `minutes` with `note` now, inside the running block
@@ -271,26 +257,6 @@ final class Countdown {
             recentBreakNotes = BreakNote.recent(recentBreakNotes, adding: plannedBreak.note)
         }
         askPermissionInPanel()
-    }
-
-    /// Starts a block for `workspace` now at its default length and rhythm.
-    /// Whatever runs ends first, so this also switches, and it ends a break
-    /// with nothing running, silently.
-    func start(_ workspace: Workspace) {
-        startBlock { try $0.start(workspace, at: $1) }
-    }
-
-    func startBlock(_ body: (TimerEngine, Date) throws -> Void) {
-        act("start a block", body)
-        // Its end is announced, so its start asks, never the launch.
-        askPermissionInPanel()
-    }
-
-    /// Asks for the permission to notify only while the panel is open, whose line gives the reason,
-    /// and not after a failed start, which announces nothing. A later start in the panel asks then.
-    private func askPermissionInPanel() {
-        guard isPanelOpen, !lastStepFailed else { return }
-        askPermission()
     }
 
     /// Settles now, starts what the plan starts by itself, updates what the
@@ -371,10 +337,9 @@ final class Countdown {
             let today = try DayLog(day: now, in: context, now: now, calendar: .current)
             panel = running.map { CompactPanel(idleBreak: $0, at: now, tracked: today.total) }
                 ?? CompactPanel(status: status, block: block, rhythm: rhythm, tracked: today.total)
-            trackedToday = MenuBarLabel.hoursAndMinutes(today.total)
-            workspaces = try WorkspaceRoster(context: context).activeWorkspaces()
-            totals = isPanelOpen ? today.totals(including: workspaces) : []
-            presets = try PresetRoster(context: context).presets().map(PresetName.init)
+            show(MenuBarLabel.hoursAndMinutes(today.total), as: \.trackedToday)
+            try readLists(in: context)
+            show(isPanelOpen ? today.totals(including: workspaces) : [], as: \.totals)
             saveBreaks()
             let redraw = MenuBarLabel.nextRedraw(status: status, rhythm: rhythm, untrackedSince: since, after: now)
             let tick = isPanelOpen ? CompactPanel.nextRedraw(status: status, after: now) : nil
@@ -388,9 +353,27 @@ final class Countdown {
             panel = nil
             workspaces = []
             presets = []
+            listsChanged = true
             trackedToday = nil
             totals = []
             return now.addingTimeInterval(60)
+        }
+    }
+
+    /// Reads the workspaces and the presets again when they may have changed.
+    /// A change not saved yet counts, since the refresh's other readings see it too.
+    private func readLists(in context: ModelContext) throws {
+        guard listsChanged || context.hasChanges else { return }
+        try show(WorkspaceRoster(context: context).activeWorkspaces(), as: \.workspaces)
+        try show(PresetRoster(context: context).presets().map(PresetName.init), as: \.presets)
+        listsChanged = false
+    }
+
+    /// Sets what a view reads at `property` to `value`, only when it differs:
+    /// the open panel refreshes every second, and a view draws again for each set.
+    private func show<Value: Equatable>(_ value: Value, as property: ReferenceWritableKeyPath<Countdown, Value>) {
+        if self[keyPath: property] != value {
+            self[keyPath: property] = value
         }
     }
 }

@@ -50,7 +50,8 @@ struct PlanSummaryRail: View {
                 .fontWeight(.semibold)
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Planned \(Self.clock(summary.planned)) of \(Self.clock(summary.target))")
+                let planned = MenuBarLabel.hoursAndMinutes(summary.planned)
+                Text("Planned \(planned) of \(MenuBarLabel.hoursAndMinutes(summary.target))")
                     .fontWeight(.semibold)
                 // The prototype's `m-track`, filled in ink. The words above say the same.
                 Color.sunken
@@ -71,17 +72,7 @@ struct PlanSummaryRail: View {
 
     private var table: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Spacer(minLength: 0)
-                Text("done")
-                    .frame(width: Self.column, alignment: .trailing)
-                Text("plan")
-                    .frame(width: Self.column, alignment: .trailing)
-            }
-            .font(.system(size: 12))
-            .foregroundStyle(Color.muted)
-            .frame(minHeight: 22)
-            .accessibilityHidden(true)
+            PlanTableHead()
             ForEach(summary.workspaces) { time in
                 PlanTimeRow(
                     name: time.workspace.name.shownName, color: time.workspace.color.color, done: time.done,
@@ -127,10 +118,6 @@ struct PlanSummaryRail: View {
         .foregroundStyle(Color.muted)
         .fixedSize(horizontal: false, vertical: true)
     }
-
-    static func clock(_ seconds: TimeInterval) -> String {
-        MenuBarLabel.hoursAndMinutes(seconds)
-    }
 }
 
 /// One row of the plan's summary: the dot and what it is, its done time or
@@ -150,9 +137,9 @@ struct PlanTimeRow: View {
             Text(verbatim: name)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: done.map(PlanSummaryRail.clock) ?? "–")
+            Text(verbatim: done.map(MenuBarLabel.hoursAndMinutes) ?? "–")
                 .frame(width: PlanSummaryRail.column, alignment: .trailing)
-            Text(verbatim: planned.map(PlanSummaryRail.clock) ?? "–")
+            Text(verbatim: planned.map(MenuBarLabel.hoursAndMinutes) ?? "–")
                 .fontWeight(.semibold)
                 .frame(width: PlanSummaryRail.column, alignment: .trailing)
         }
@@ -175,21 +162,9 @@ struct PlanTimeRow: View {
     }
 }
 
-/// The sample day's summary, with every sample calendar counted, or `nil` when it cannot be read.
-@MainActor
-private func sampleSummary(now: Date) -> DayPlan.Summary? {
-    let counted = CalendarChoices(SampleData.calendars.map {
-        CalendarChoice(calendarID: $0.id, isCounted: true, workspaceID: nil)
-    })
-    let meetings = MeetingDay(now, in: .current, events: SampleData.meetings(on: now, in: .current), choices: counted)
-    // A preview that cannot read the sample shows nothing, so failing is fine here.
-    return ModelContainer.sample.flatMap { container in
-        try? PlanningDay(meetings, workingHours: .standard, in: container.mainContext, now: now).summary()
-    }
-}
-
+#if DEBUG
 #Preview("Beside the timeline") {
-    if let summary = sampleSummary(now: Date(timeIntervalSince1970: 1_768_466_490)) {
+    if let summary = try? SampleDay()?.planning.summary() {
         PlanSummaryRail(summary: summary, isDayOff: false)
             .frame(width: PlanSummaryRail.width)
             .padding()
@@ -197,9 +172,10 @@ private func sampleSummary(now: Date) -> DayPlan.Summary? {
 }
 
 #Preview("Below a narrow timeline") {
-    if let summary = sampleSummary(now: Date(timeIntervalSince1970: 1_768_466_490)) {
+    if let summary = try? SampleDay()?.planning.summary() {
         PlanSummaryRail(summary: summary, isDayOff: false, isCompact: true)
             .frame(width: 470)
             .padding()
     }
 }
+#endif

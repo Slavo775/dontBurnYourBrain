@@ -1,5 +1,4 @@
 import DontBurnCore
-import os
 import SwiftData
 import SwiftUI
 
@@ -13,6 +12,8 @@ private enum TrackerRow: Hashable {
 private struct AccountName {
     let id: TrackerAccount.ID
     let name: String
+    /// Whether the Keychain holds a sign-in that goes with it.
+    let hasSignIn: Bool
 }
 
 /// The Trackers tab: the connected accounts on the left with + and −, and the
@@ -26,6 +27,7 @@ struct TrackersPane: View {
     @State private var selection: TrackerRow?
     @State private var removalCandidate: AccountName?
     @State private var removalError: String?
+    @State private var changes = SettingsChanges("trackers")
 
     /// The kind of the account being added, whose form shows, or `nil`.
     /// Choosing another row drops what was typed.
@@ -42,17 +44,18 @@ struct TrackersPane: View {
     var body: some View {
         Group {
             if accounts.isEmpty, newKind == nil {
-                NoTrackersView { selection = .new($0) }
+                NoTrackersView(kinds: newKinds) { selection = .new($0) }
             } else {
-                HStack(spacing: 0) {
+                SettingsList {
                     list
-                        .frame(width: 220)
-                    Divider()
+                } bar: {
+                    bar
+                } detail: {
                     detail
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
+        .saysWhatFailed(changes)
         .onAppear {
             if selection == nil {
                 selection = accounts.first.map { .account($0.id) }
@@ -60,25 +63,34 @@ struct TrackersPane: View {
         }
         .confirmationDialog(
             "Remove “\(removalCandidate?.name ?? "")”?",
-            isPresented: Binding { removalCandidate != nil } set: { _ in removalCandidate = nil },
+            isPresented: $removalCandidate.isPresent,
             presenting: removalCandidate,
         ) { candidate in
             Button("Remove", role: .destructive) { remove(candidate.id) }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("""
-            Its sign-in is deleted from the Keychain. \
-            Its projects lose their tracker, and linked issues keep their key and title.
-            """)
+        } message: { candidate in
+            if candidate.hasSignIn {
+                Text("""
+                Its sign-in is deleted from the Keychain. \
+                Its projects lose their tracker, and linked issues keep their key and title.
+                """)
+            } else {
+                Text("Its projects lose their tracker, and linked issues keep their key and title.")
+            }
         }
         .alert(
             "The account could not be removed",
-            isPresented: Binding { removalError != nil } set: { _ in removalError = nil },
+            isPresented: $removalError.isPresent,
         ) {
             Button("OK") {}
         } message: {
             Text(removalError ?? "")
         }
+    }
+
+    /// The kinds of account that can be added now.
+    private var newKinds: [TrackerKind] {
+        connections.newAccountKinds(beside: accounts)
     }
 
     private var list: some View {
@@ -88,70 +100,58 @@ struct TrackersPane: View {
                     .tag(TrackerRow.account(account.id))
             }
             if let newKind {
-                Text("New \(newKind.name) account")
+                NewAccountName(kind: newKind)
                     .tag(TrackerRow.new(newKind))
             }
         }
-        .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                Divider()
-                bar
-            }
-        }
-        // The sidebar material would otherwise run up under the tab bar.
-        .clipped()
     }
 
     /// + and − under the list. + asks which kind of tracker. − on the new account drops it.
+    @ViewBuilder
     private var bar: some View {
-        HStack(spacing: 0) {
-            Menu {
-                NewAccountChoices { selection = .new($0) }
-            } label: {
-                // A label with the text, not a bare image: the menu takes its accessibility
-                // title from the label, and from the image alone it may read "Add".
-                Label("Add an account", systemImage: "plus")
-                    .labelStyle(.iconOnly)
-                    .frame(width: 30, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            Button {
-                if let selected {
-                    removalCandidate = AccountName(id: selected.id, name: selected.displayName.shownName)
-                } else {
-                    selection = accounts.first.map { .account($0.id) }
-                }
-            } label: {
-                Image(systemName: "minus")
-                    .frame(width: 30, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(newKind != nil ? "Cancel the new account" : "Remove this account")
-            .disabled(selection == nil)
-            Spacer()
+        Menu {
+            NewAccountChoices(kinds: newKinds) { selection = .new($0) }
+        } label: {
+            // A label with the text, not a bare image: the menu takes its accessibility
+            // title from the label, and from the image alone it may read "Add".
+            Label("Add an account", systemImage: "plus")
+                .labelStyle(.iconOnly)
+                .listBarIcon()
         }
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        ListBarButton(.remove, newKind != nil ? "Cancel the new account" : "Remove this account") {
+            if let selected {
+                removalCandidate = AccountName(
+                    id: selected.id, name: selected.displayName.shownName, hasSignIn: selected.kind.hasSignIn,
+                )
+            } else {
+                selection = accounts.first.map { .account($0.id) }
+            }
+        }
+        .disabled(selection == nil)
     }
 
     @ViewBuilder
     private var detail: some View {
         if let newKind {
-            // The one place a view tells the kinds apart: each asks for its own sign-in.
+            // Here a view tells the kinds apart: each asks for its own sign-in, or for none.
             switch newKind {
             case .jira: NewJiraAccountForm(connections: connections) { selection = .account($0.id) }
             case .trello: NewTrelloAccountForm(connections: connections) { selection = .account($0.id) }
+            case .tasksApp: NewTasksAppForm(connections: connections) { selection = .account($0.id) }
             // Never chosen: own tasks have no account, see NewAccountChoices.
             case .ownTasks: EmptyView()
             }
         } else if let selected {
-            TrackerAccountForm(account: selected, connections: connections, save: save)
-                .id(selected.id)
+            if selected.kind.hasSignIn {
+                TrackerAccountForm(account: selected, connections: connections, save: save)
+                    .id(selected.id)
+            } else {
+                TasksAppAccountForm(account: selected, connections: connections) { selection = .account($0.id) }
+                    .id(selected.id)
+            }
         } else {
             Text("Choose an account")
                 .foregroundStyle(.secondary)
@@ -161,8 +161,13 @@ struct TrackersPane: View {
     private func remove(_ id: TrackerAccount.ID) {
         guard let account = accounts.first(where: { $0.id == id }) else { return }
         let rest = accounts.filter { $0.id != id }
+        let isShared = account.kind.isShared
         do {
             try connections.roster(context).remove(account)
+            if !isShared {
+                // The switch goes with the page it is on. Connected again, it starts off.
+                connections.writesTime.turn(on: false, at: .now)
+            }
             selection = rest.first.map { .account($0.id) }
         } catch {
             removalError = error.trackerMessage
@@ -170,11 +175,8 @@ struct TrackersPane: View {
     }
 
     private func save() {
-        do {
+        changes.perform("save a tracker account") {
             try context.save()
-        } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "trackers")
-                .error("Could not save a tracker account: \(error.localizedDescription)")
         }
     }
 }
@@ -182,6 +184,7 @@ struct TrackersPane: View {
 /// The Trackers tab with no account: one line, and a way to add the first,
 /// as the Workspaces and Rhythm tabs show theirs.
 private struct NoTrackersView: View {
+    let kinds: [TrackerKind]
     let add: (TrackerKind) -> Void
 
     var body: some View {
@@ -189,7 +192,7 @@ private struct NoTrackersView: View {
             Label("No tracker connected", systemImage: "checklist")
         } actions: {
             Menu("Add an account") {
-                NewAccountChoices(add: add)
+                NewAccountChoices(kinds: kinds, add: add)
             }
             .menuStyle(.button)
             .buttonStyle(.borderedProminent)
@@ -198,17 +201,33 @@ private struct NoTrackersView: View {
     }
 }
 
-/// One choice per kind of tracker that has accounts, in a menu that adds one.
+/// One choice per kind of tracker that can be added, in a menu that adds one.
 private struct NewAccountChoices: View {
+    let kinds: [TrackerKind]
     let add: (TrackerKind) -> Void
 
     var body: some View {
-        ForEach(TrackerKind.allCases.filter(\.hasAccounts), id: \.self) { kind in
-            Button("New \(kind.name) account") { add(kind) }
+        ForEach(kinds, id: \.self) { kind in
+            Button { add(kind) } label: { NewAccountName(kind: kind) }
         }
     }
 }
 
+/// What an account that is being added is called: the Tasks app by its name,
+/// since there is only one and nothing to sign in to.
+private struct NewAccountName: View {
+    let kind: TrackerKind
+
+    var body: some View {
+        if kind.hasSignIn {
+            Text("New \(kind.name) account")
+        } else {
+            Text(verbatim: kind.name)
+        }
+    }
+}
+
+#if DEBUG
 #Preview("Sample data") {
     if let container = ModelContainer.sample {
         TrackersPane(connections: .sample)
@@ -225,3 +244,4 @@ private struct NewAccountChoices: View {
             .frame(width: 760, height: 470)
     }
 }
+#endif

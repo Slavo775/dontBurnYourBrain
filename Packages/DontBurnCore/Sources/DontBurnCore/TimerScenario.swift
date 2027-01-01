@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import SwiftData
 
@@ -164,3 +165,4 @@ public enum TimerScenario: String, CaseIterable, Sendable {
         return MeetingQuestion(askedAfter: now.addingTimeInterval(-30 * 60))
     }
 }
+#endif

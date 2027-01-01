@@ -58,6 +58,7 @@ final class SystemLoginItem: LoginItemRegistering {
     }
 }
 
+#if DEBUG
 /// A login item in memory, for checks and previews. Nothing reaches the system.
 final class StandInLoginItem: LoginItemRegistering {
     private(set) var status: LoginItemStatus
@@ -79,6 +80,7 @@ final class StandInLoginItem: LoginItemRegistering {
         status = .notRegistered
     }
 }
+#endif
 
 /// The Start at login switch: what it shows, read from the system whenever
 /// Settings asks, and the user's changes. Nothing is registered until the
@@ -100,7 +102,7 @@ final class LoginItem {
     private(set) var shown = LoginItemSwitch(status: .notRegistered)
 
     @ObservationIgnored private let service: any LoginItemRegistering
-    @ObservationIgnored private let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "login")
+    @ObservationIgnored private let log = Logger.app("login")
 
     init(service: any LoginItemRegistering, canChange: Bool) {
         self.service = service
@@ -142,6 +144,7 @@ final class LoginItem {
 
     private static func make(check: LoginItemCheck?) -> LoginItem? {
         guard BuildInfo.isDevBuild else { return LoginItem(service: SystemLoginItem(), canChange: true) }
+        #if DEBUG
         return switch check {
         case nil: nil
         case .system: LoginItem(service: SystemLoginItem(), canChange: false)
@@ -149,6 +152,9 @@ final class LoginItem {
         case .refuse: LoginItem(service: StandInLoginItem(status: .notRegistered, refuses: true), canChange: true)
         case .approval: LoginItem(service: StandInLoginItem(status: .requiresApproval), canChange: true)
         }
+        #else
+        return nil
+        #endif
     }
 }
 
@@ -193,6 +199,7 @@ struct LoginItemSection: View {
     }
 }
 
+#if DEBUG
 #Preview("Switched off in System Settings") {
     Form {
         LoginItemSection(item: LoginItem(service: StandInLoginItem(status: .requiresApproval), canChange: true))
@@ -206,3 +213,4 @@ struct LoginItemSection: View {
     return Form { LoginItemSection(item: item) }
         .formStyle(.grouped)
 }
+#endif

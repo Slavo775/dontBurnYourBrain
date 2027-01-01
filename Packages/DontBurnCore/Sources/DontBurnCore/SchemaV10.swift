@@ -3,7 +3,7 @@ import SwiftData
 
 // Version 9 plus each workspace's own working hours. The models of version 9
 // are copied, as a new field needs, unchanged but two fields of ``Workspace``.
-// Version 1's sync rules hold, and every name is permanent once sync is live.
+// The sync rules hold, and every name is permanent once sync is live.
 
 /// The tenth version of the data model.
 public enum SchemaV10: VersionedSchema {
@@ -15,8 +15,8 @@ public enum SchemaV10: VersionedSchema {
     public static var models: [any PersistentModel.Type] {
         [
             Workspace.self, Project.self, TimeBlock.self, TimeEntry.self, FocusPreset.self,
-            TrackerAccount.self, IssueLink.self, ReviewChange.self, WorklogPush.self, TimeOff.self,
-            AcceptedProposal.self,
+            TrackerAccount.self, IssueLink.self, ReviewChange.self, SchemaV9.WorklogPush.self, TimeOff.self,
+            SchemaV9.AcceptedProposal.self,
         ]
     }
 
@@ -124,13 +124,13 @@ public enum SchemaV10: VersionedSchema {
     /// A block with a rhythm keeps its own copy of it, made when it starts, so
     /// a later change to the preset never rewrites it. The copy is read-only
     /// outside the package for the same reason. A block whose focus or break
-    /// minutes are zero has no rhythm, as every block from version 1.
+    /// minutes are zero has no rhythm, as every block from before presets.
     @Model
     public final class TimeBlock {
         /// The block's own identifier, kept across devices.
         public var id = UUID()
         /// When the block is planned to start, as an absolute instant.
-        public var plannedStart = SchemaV1.unsetDate
+        public var plannedStart = ModelDefaults.unsetDate
         /// How long the block is planned to last, in minutes.
         public var plannedMinutes = 0
         /// The stored form of ``state``.
@@ -191,7 +191,7 @@ public enum SchemaV10: VersionedSchema {
         /// The entry's own identifier, kept across devices.
         public var id = UUID()
         /// When the entry started, as an absolute instant.
-        public var start = SchemaV1.unsetDate
+        public var start = ModelDefaults.unsetDate
         /// When the entry ended, or `nil` while it runs.
         public var end: Date?
         /// The stored form of ``kind``.
