@@ -44,6 +44,7 @@ struct ReviewState: View {
         case .failed(.changedThere): String(localized: "changed in the tracker")
         case .failed: String(localized: "failed")
         case .accountGone: String(localized: "account gone")
+        case let .forwarded(forward): forward.label
         }
     }
 
@@ -53,7 +54,7 @@ struct ReviewState: View {
         case .failed(.changedThere): .warn
         case .sent: .good
         case .failed, .otherAccount: .bad
-        case .leftOut, .noIssue, .nothingToSend, .accountGone: .muted
+        case .leftOut, .noIssue, .nothingToSend, .accountGone, .forwarded: .muted
         }
     }
 }

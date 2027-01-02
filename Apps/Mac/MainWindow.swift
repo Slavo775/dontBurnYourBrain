@@ -213,7 +213,7 @@ struct MainWindowView: View {
         } detail: {
             detail(offered)
         }
-        .environment(\.trackers, trackers)
+        .windowTrackers(trackers, tools, in: container?.mainContext)
         .environment(calendars)
         .environment(countdown)
         // How many rows wait follows every save by itself, see ``WaitingRowsBadge``.

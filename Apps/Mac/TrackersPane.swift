@@ -167,6 +167,7 @@ struct TrackersPane: View {
             if !isShared {
                 // The switch goes with the page it is on. Connected again, it starts off.
                 connections.writesTime.turn(on: false, at: .now)
+                connections.timeForwarding.forget()
             }
             selection = rest.first.map { .account($0.id) }
         } catch {

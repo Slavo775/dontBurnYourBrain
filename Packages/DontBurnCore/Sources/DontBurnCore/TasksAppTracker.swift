@@ -188,9 +188,12 @@ struct ProjectRecord: Decodable {
     let name: String
     /// Whether its tasks stay hidden from agents that work elsewhere.
     let isPrivate: Bool?
+    /// The host of the site the owner sends its time to from there, or empty
+    /// for nowhere. Since 0.7.0.
+    let logs: Lossy<String>?
 
     enum CodingKeys: String, CodingKey {
-        case slug, name
+        case slug, name, logs
         case isPrivate = "private"
     }
 
@@ -198,7 +201,14 @@ struct ProjectRecord: Decodable {
     var scope: TrackerScope? {
         // The app keeps at most 60 letters, of any alphabet.
         guard !slug.isEmpty, slug.utf8.count <= 240, !slug.holdsSpaceOrControl else { return nil }
-        return TrackerScope(id: slug, name: name, isPrivate: isPrivate)
+        return TrackerScope(id: slug, name: name, isPrivate: isPrivate, sendsTimeTo: site)
+    }
+
+    /// ``logs`` as a scope has it, or `nil` for nowhere and for what is no host.
+    private var site: String? {
+        guard let host = logs?.value, !host.isEmpty, host.utf8.count <= 255, !host.holdsSpaceOrControl
+        else { return nil }
+        return host.lowercased()
     }
 }
 

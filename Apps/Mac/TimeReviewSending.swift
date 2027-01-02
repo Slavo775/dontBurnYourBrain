@@ -9,8 +9,8 @@ typealias ReviewWork = WorklogSender.Work
 /// last row, with where the day stands in its trackers below it, and beside
 /// them the button that sends the day, named after what it will do, such as
 /// "Send 2 worklogs (5:00)" or "Send 1 and update 1". It counts only what
-/// waits for him, not what goes by itself. Beside narrow rows, the button
-/// goes under the totals, at the rows' end.
+/// waits for him, not what goes by itself or what the Tasks app sends. Beside
+/// narrow rows, the button goes under the totals, at the rows' end.
 struct ReviewFooter: View {
     let review: TimeReview
     let work: ReviewWork?
@@ -30,17 +30,29 @@ struct ReviewFooter: View {
                     let toSend = MenuBarLabel.hoursAndMinutes(review.toSend)
                     // The prototype's sum of the "Goes to the tracker" column,
                     // which also counts what is in the tracker already.
-                    Text("Tracked \(tracked), going to the tracker \(toSend)")
-                        .fontWeight(.semibold)
-                        .monospacedDigit()
-                        .accessibilityLabel(Text(
-                            "Tracked \(spokenTime(review.tracked)), going to the tracker \(spokenTime(review.toSend))",
-                        ))
+                    let spoken = spokenTime(review.tracked)
+                    Group {
+                        if forwards?.isAll == true {
+                            Text("Tracked \(tracked)")
+                                .accessibilityLabel(Text("Tracked \(spoken)"))
+                        } else {
+                            Text("Tracked \(tracked), going to the tracker \(toSend)")
+                                .accessibilityLabel(Text(
+                                    "Tracked \(spoken), going to the tracker \(spokenTime(review.toSend))",
+                                ))
+                        }
+                    }
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
                     if let status {
                         Text(status)
                             .font(.system(size: 12))
                             .foregroundStyle(Color.muted)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let forwards, forwards.sends || forwards.waits {
+                        OpenTimesheetButton()
+                            .padding(.top, 4)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -54,6 +66,11 @@ struct ReviewFooter: View {
             }
         }
         .padding(.top, 26)
+    }
+
+    /// What the Tasks app's sending leaves of the day's rows, or `nil` for none.
+    private var forwards: TimeReview.Forwards? {
+        review.forwards
     }
 
     /// What sending does now, or `nil` when no row waits.
@@ -92,6 +109,8 @@ struct ReviewFooter: View {
                 waiting.shown
             } else if review.rows.contains(where: { $0.isLeftToApp && $0.pendingAction != nil }) {
                 String(localized: "Goes by itself")
+            } else if let forwards {
+                forwards.buttonTitle
             } else if review.rows.contains(where: { $0.worklogState == .sent }) {
                 String(localized: "Everything is in the tracker")
             } else {
@@ -100,15 +119,23 @@ struct ReviewFooter: View {
         }
     }
 
-    /// Where the day stands in its trackers, under the totals, or `nil` while
-    /// a failure leaves it open.
+    /// Where the day stands in its trackers, under the totals: the rows that
+    /// go from here, then those that the Tasks app sends, or `nil` for nothing to say.
     private var status: String? {
-        let rows = review.rows.filter { $0.issue != nil }
+        let sentences = [ownStatus].compactMap(\.self) + (forwards?.sentences ?? [])
+        return sentences.isEmpty ? nil : sentences.joined(separator: " ")
+    }
+
+    /// Where the rows that go from here stand, or `nil` without any, and
+    /// while a failure leaves it open.
+    private var ownStatus: String? {
+        guard forwards?.isAll != true else { return nil }
+        let rows = review.rows.filter { $0.issue != nil && $0.forward == nil }
         if !rows.isEmpty, rows.allSatisfy({ $0.goesByItself && !$0.waitsForHim }) {
             return String(localized: "This time goes by itself. Change a number or untick a row, and that goes too.")
         }
         var isOpen = false
-        for row in review.rows {
+        for row in rows {
             switch row.worklogState {
             case .sent, .changed, .toRemove:
                 return String(localized: "Sent. Change a number or untick a row, then send again.")
@@ -116,7 +143,7 @@ struct ReviewFooter: View {
             // so neither says whether anything of the day is in a tracker.
             case .failed, .accountGone:
                 isOpen = true
-            case .noIssue, .leftOut, .nothingToSend, .otherAccount, .toSend:
+            case .noIssue, .leftOut, .nothingToSend, .otherAccount, .toSend, .forwarded:
                 break
             }
         }

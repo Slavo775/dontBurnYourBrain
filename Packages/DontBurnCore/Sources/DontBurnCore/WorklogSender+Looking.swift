@@ -115,13 +115,14 @@ extension WorklogSender {
     }
 
     /// The add of `part` of `row`, once the project's tracker knows `key`, or
-    /// `nil` when it sends nothing, or the key is unknown or the lookup
-    /// failed, which a push then keeps.
+    /// `nil` when it sends nothing, another tracker sends it, or the key is
+    /// unknown or the lookup failed, which a push then keeps.
     private func add(
         _ part: TimeReview.Part, of row: TimeReview.Row, key: String, over push: WorklogPush?, byItself: Bool,
     ) async -> WorklogStep? {
         guard row.isSendable, part.seconds >= 60, row.isLinkedThroughProjectAccount,
-              let account = row.project.trackerAccount, !byItself || !account.kind.isShared
+              let account = row.project.trackerAccount, !byItself || !account.kind.isShared,
+              mayAdd(timeOf: row.project.id, on: row.day, to: account)
         else { return nil }
         let models = row.models + [account] + (push.map { [$0] } ?? [])
         let failure: WorklogFailure

@@ -82,6 +82,9 @@ public final class WorklogSender {
     @ObservationIgnored var lookedAtCopies: [UUID: UUID] = [:]
     /// The days whose copies in the project's own tracker may still hold too much.
     @ObservationIgnored var ownCopyDaysLeft: Set<Date> = []
+    /// Which projects' time another tracker sends on, so none of it is added
+    /// from here, or `nil` when none does.
+    @ObservationIgnored let forwarding: TimeForwarding?
     /// The store it sends from.
     public let context: ModelContext
     let timeZone: TimeZone
@@ -92,12 +95,15 @@ public final class WorklogSender {
     @ObservationIgnored private var made: [UUID: Result<any IssueTracking, any Error>] = [:]
 
     /// A sender over `context` that writes starts in `timeZone` and reaches
-    /// each account through `tracker`.
+    /// each account through `tracker`. It adds no time that another tracker
+    /// sends on, as `forwarding` says.
     public init(
-        context: ModelContext, timeZone: TimeZone, tracker: @escaping (TrackerAccount) throws -> any IssueTracking,
+        context: ModelContext, timeZone: TimeZone, forwarding: TimeForwarding? = nil,
+        tracker: @escaping (TrackerAccount) throws -> any IssueTracking,
     ) {
         self.context = context
         self.timeZone = timeZone
+        self.forwarding = forwarding
         self.tracker = tracker
     }
 
@@ -115,6 +121,7 @@ public final class WorklogSender {
     public func prepare(_ review: TimeReview) async throws -> [WorklogStep] {
         try start(.checking)
         defer { work = nil }
+        try await askForwarding()
         // Its rows read what it finds from the store.
         _ = try await recount(review)
         var steps: [WorklogStep] = []
@@ -139,8 +146,9 @@ public final class WorklogSender {
     /// its old row before a tracker that keeps a stretch once gets it again.
     ///
     /// An add is skipped when its row holds a worklog by then, or may, as
-    /// after an earlier send of the same steps. Before an add goes out, its
-    /// row is saved as maybe sent, so a quit before the answer leaves an add
+    /// after an earlier send of the same steps, or when another tracker sends
+    /// the project's time by then, which it asks first. Before an add goes
+    /// out, its row is saved as maybe sent, so a quit before the answer leaves an add
     /// that the next try looks for first, and its comment is kept as his
     /// own, so a comment the row offered from its entries' notes stays what
     /// was sent. A failure that proves nothing was made undoes both in the
@@ -152,6 +160,8 @@ public final class WorklogSender {
         }
         try start(.sending)
         defer { work = nil }
+        // It may have changed while the sheet asked him.
+        try await askForwarding()
         for step in steps.filter({ $0.action == .remove }) + steps.filter({ $0.action != .remove }) {
             guard !Task.isCancelled else { break }
             try await send(step, at: now)
@@ -163,6 +173,9 @@ public final class WorklogSender {
     func send(_ step: WorklogStep, at now: () -> Date) async throws {
         var restoreComment: (() throws -> Void)?
         if step.action == .add {
+            // An account that is gone is for the add to say, on its row.
+            let account = try? account(step.accountID)
+            guard account.map({ mayAdd(timeOf: step.projectID, on: step.day, to: $0) }) != false else { return }
             let push = try push(of: step.id, on: step.day) ?? insertedPush(
                 day: step.day, projectID: step.projectID, key: step.issueKey, accountID: step.accountID,
                 isAgents: step.isAgents,

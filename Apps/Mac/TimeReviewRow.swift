@@ -8,7 +8,8 @@ import SwiftUI
 /// breaks or the agent time he accepted, what goes to the tracker with − and
 /// + and the row's state in its tracker, and the comment. A row without an
 /// issue offers only to choose one, and a row whose worklog's account is gone
-/// offers nothing.
+/// offers nothing. One that the Tasks app sends says so, with the way to its
+/// timesheet, and offers no switch, no hours and no comment.
 ///
 /// Narrower than ``ReviewColumns/wideFrom``, it takes two lines: the switch,
 /// the issue and the tracked time, then, under the issue, what goes to the
@@ -67,13 +68,15 @@ struct ReviewRow: View {
             tracked
                 .frame(width: ReviewColumns.tracked, alignment: .trailing)
         }
-        .opacity(row.isLeftOut ? 0.5 : 1)
+        .opacity(row.isLeftOut && row.forward == nil ? 0.5 : 1)
     }
 
-    /// What goes to the tracker, or "Choose an issue" for a row without one.
+    /// What goes to the tracker, who sends it instead, or "Choose an issue" for a row without one.
     @ViewBuilder
     private var toTrackerColumn: some View {
-        if row.issue != nil {
+        if let forward = row.forward {
+            ForwardedState(row: row, forward: forward, context: context)
+        } else if row.issue != nil {
             toTracker
         } else {
             Button("Choose an issue", action: chooseIssue)
@@ -84,7 +87,14 @@ struct ReviewRow: View {
     /// The comment, or why a row without an issue stays out.
     private var commentColumn: some View {
         Group {
-            if let issue = row.issue {
+            if let forward = row.forward {
+                // A stack, so the row keeps its five columns with nothing in it too.
+                VStack {
+                    if forward.isInTimesheet {
+                        OpenTimesheetButton()
+                    }
+                }
+            } else if let issue = row.issue {
                 CommentField(row: row, key: issue.key, drafts: drafts)
             } else {
                 Text("Stays out until you choose an issue.")
@@ -99,7 +109,9 @@ struct ReviewRow: View {
     /// an issue, which stays out by itself.
     @ViewBuilder
     private var check: some View {
-        if let issue = row.issue {
+        if row.forward != nil {
+            Color.clear.frame(width: ReviewColumns.check, height: 1)
+        } else if let issue = row.issue {
             Toggle(isOn: Binding(get: { !row.isLeftOut }, set: { isIncluded in
                 save { try row.keep(isLeftOut: !isIncluded, in: context) }
             })) {

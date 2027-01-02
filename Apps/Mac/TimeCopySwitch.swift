@@ -7,7 +7,8 @@ import SwiftUI
 /// project's own tracker, in the project's form, as its Track time switch
 /// shows. On asks in a sheet which project there takes it. Under it stands
 /// since when and where to, what keeps it from going, and, once a try
-/// failed, why, with a button that tries again.
+/// failed, why, with a button that tries again. While it is off and the
+/// Tasks app sends the project's time, it says so.
 struct TimeCopySwitch: View {
     let project: Project
     /// The Tasks app's account, see ``DontBurnCore/TimeCopyRoster/account(for:among:)``.
@@ -52,6 +53,11 @@ struct TimeCopySwitch: View {
                     Its time from \(place.since.formatted(.dateTime.day().month(.wide))) on goes there too, \
                     to \(scopes.shownName(of: place.scope)).
                     """)
+                } else if let site = scopes.named(as: project.name)?.siteOfTime(of: project) {
+                    Text("""
+                    Tasks sends this project's time to \(site), but does not get it from here yet. \
+                    Switch this on, and Tasks sends it for you.
+                    """)
                 } else {
                     Text("Also writes its time there, so its report has all your work.")
                 }
@@ -64,9 +70,9 @@ struct TimeCopySwitch: View {
         }
         .font(.callout)
         .task(id: place?.scope) {
-            guard place != nil else { return }
             // Without an answer it goes on showing the short name. What keeps the time from going is said below.
             scopes = await (try? connections.tracker(for: account, in: context).scopes()) ?? scopes
+            await connections.askForwarding(in: context)
         }
         .sheet(isPresented: $isChoosing) {
             TimeCopySheet(
@@ -264,7 +270,9 @@ private struct WhereTimeGoes: View {
             ticket and each own task as a task with its title, a ticket with its link, and the rest as time without \
             a task. The note of a meeting is its title in the calendar.
             """)
-            if choice.project.trackerAccount != nil {
+            if let site = choice.siteOfTime {
+                Text("Tasks sends it on to \(site), so Time review no longer does.")
+            } else if choice.project.trackerAccount != nil {
                 Text("What goes to its own tracker does not change.")
             }
         }

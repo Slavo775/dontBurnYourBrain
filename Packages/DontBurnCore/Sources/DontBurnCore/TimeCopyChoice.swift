@@ -64,6 +64,12 @@ public final class TimeCopyChoice {
         !willBePrivate && project.trackerAccount?.kind.isLikelyCompanys == true
     }
 
+    /// The site of the project's own tracker when the chosen scope sends its
+    /// time there, so it no longer goes from here, or `nil`.
+    public var siteOfTime: String? {
+        scopes.first { $0.id == scope }?.siteOfTime(of: project)
+    }
+
     /// Whether the chosen scope is private, or the new one will be.
     private var willBePrivate: Bool {
         guard let scope else { return isPrivate }

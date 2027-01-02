@@ -84,6 +84,9 @@ public struct TimeReview {
         let acceptedAccountID: UUID?
         /// Whether he wrote no comment of his own, so ``comment`` is what the notes offer.
         let isCommentOffered: Bool
+        /// How another app that sends the project's time to its tracker
+        /// stands to it that day, or `nil` for none. See ``forward``.
+        let forwarding: TimeForward?
 
         /// The project and the issue's key.
         public var id: RowID {
@@ -100,9 +103,10 @@ public struct TimeReview {
             toTracker - time.tracked - (proposed ?? 0)
         }
 
-        /// Whether the row goes to the tracker: it has an issue and is not left out.
+        /// Whether the row goes to the tracker from here: it has an issue, is
+        /// not left out, and no other app sends it.
         public var isSendable: Bool {
-            issue != nil && !isLeftOut
+            issue != nil && !isLeftOut && forward == nil
         }
 
         /// ``toTracker`` moved by `steps` of the workspace's step, up for a
@@ -170,10 +174,12 @@ public struct TimeReview {
     /// `writesSince` the first day whose time the app brings to a tracker by
     /// itself, or `nil` while it never does, see ``Row/goesByItself``. With
     /// `isFinished` it counts only entries that ended, for what is written
-    /// before he sees it.
+    /// before he sees it. `forward` tells how another app that sends a
+    /// project's time to its tracker stands to the day, see ``TimeForwarding``.
     public init(
         day date: Date, in context: ModelContext, now: Date, calendar: Calendar, writesSince: Date? = nil,
         isFinished: Bool = false, keepsTime: (TrackerAccount) -> Bool,
+        forward: (Project, Date) throws -> TimeForward? = { _, _ in nil },
     ) throws {
         let log = try DayLog(day: date, in: context, now: now, calendar: calendar)
         let day = log.day
@@ -189,9 +195,9 @@ public struct TimeReview {
             try Self.isKeptAtOtherMidnight(day, in: context, calendar: calendar) ? nil : since
         }
         let isLookedAt = Self.isLookedAt(day, now: now, calendar: calendar)
-        let projects = byProject.values.compactMap { project, items -> (workspace: Workspace, rows: ProjectRows)? in
+        let projects = try byProject.values.compactMap { project, items -> (workspace: Workspace, rows: ProjectRows)? in
             guard let workspace = project.workspace else { return nil }
-            let keys = Set(items.keys)
+            let (keys, forwarding) = try (Set(items.keys), forward(project, day))
             let rows = items
                 .sorted { Self.isListed($0.key, before: $1.key) }
                 .map { key, items in
@@ -204,7 +210,7 @@ public struct TimeReview {
                         change: changes.first { $0.projectID == project.id && $0.issueKey == key },
                         sent: sent, sentAgents: sentAgents,
                         accepted: accepted.shown(for: key, of: project, in: sent.account ?? sentAgents.account),
-                        writesSince: writesSince, isLookedAt: isLookedAt,
+                        writesSince: writesSince, isLookedAt: isLookedAt, forwarding: forwarding,
                     )
                 }
             return (workspace, ProjectRows(project: project, rows: rows))
@@ -299,6 +305,7 @@ extension TimeReview.Row {
         project: Project, day: Date, items: [DayLog.Item], workspace: Workspace, projectKeys: Set<String?>,
         change: ReviewChange?, sent: TimeReview.Sent = .init(), sentAgents: TimeReview.Sent = .init(),
         accepted: AcceptedProposal? = nil, writesSince: Date? = nil, isLookedAt: Bool = true,
+        forwarding: TimeForward? = nil,
     ) {
         var time = Tally(), meetings = Tally()
         for item in items {
@@ -323,6 +330,7 @@ extension TimeReview.Row {
             (isHis ? [sent] : []) + (isTheirs ? [sentAgents] : []), of: project, on: day, since: writesSince,
         )
         self.isLookedAt = isLookedAt
+        self.forwarding = forwarding
         stepMinutes = max(1, workspace.roundingStepMinutes)
         let step = kind?.takesRoundedTime == false ? 1 : stepMinutes
         proposed = accepted.map { TimeInterval($0.minutes * 60) }
