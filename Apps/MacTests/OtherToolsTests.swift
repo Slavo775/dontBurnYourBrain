@@ -68,6 +68,19 @@ final class OtherToolsTests {
         #expect(tools.here == [.sessionLab])
     }
 
+    @Test func `the timesheet shows from Tasks 0_7_0 on, and leaves with the app`() throws {
+        try put(OtherTool.tasks.bundleIdentifier, version: "0.6.9", scheme: "tasks-app")
+        let tools = tools()
+        tools.look()
+        #expect(tools.timesheet == nil && tools.here.contains(.tasks))
+        try put(OtherTool.tasks.bundleIdentifier, version: "0.7.0", scheme: "tasks-app")
+        tools.look()
+        #expect(tools.timesheet == TasksApp.timesheetAddress)
+        try FileManager.default.removeItem(at: app(OtherTool.tasks.bundleIdentifier))
+        tools.look()
+        #expect(tools.timesheet == nil)
+    }
+
     @Test func `a tool that is gone leaves, and pressing it opens nothing`() throws {
         try put(OtherTool.tasks.bundleIdentifier, version: "0.6.0", scheme: "tasks-app")
         let tools = tools()

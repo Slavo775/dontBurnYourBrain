@@ -70,6 +70,10 @@ struct OtherToolTests {
         #expect(!OtherTool.tasks.isAnswered(by: info("0.6.0", ["tasks-app"], identifier: "com.example.tasks")))
         #expect(!OtherTool.sessionLab.isAnswered(by: info("0.6.0", ["ai-session-lab"])))
         #expect(!OtherTool.tasks.isAnswered(by: [:]))
+        // The timesheet came later, with an address of its own.
+        #expect(TasksApp.timesheetAddress?.absoluteString == "tasks-app://timesheet")
+        #expect(!OtherTool.tasks.isAnswered(by: info("0.6.9", ["tasks-app"]), since: TasksApp.timesheetVersion))
+        #expect(OtherTool.tasks.isAnswered(by: info("0.7.0", ["tasks-app"]), since: TasksApp.timesheetVersion))
     }
 
     @Test func `a check can make a tool read as not on this Mac`() {

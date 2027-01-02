@@ -138,9 +138,11 @@ struct StandInProject: Encodable, Equatable {
     var slug: String
     var name: String
     var isPrivate = false
+    /// The host the owner sends its time to from there, `""` for nowhere, or `nil` for an app older than 0.7.0.
+    var logs: String?
 
     enum CodingKeys: String, CodingKey {
-        case slug, name
+        case slug, name, logs
         case isPrivate = "private"
     }
 }
