@@ -76,11 +76,12 @@ public enum OtherTool: CaseIterable, Identifiable, Sendable {
     }
 
     /// Whether the app whose `Info.plist` says `info` answers the tool's
-    /// addresses: it is the tool's own app, in a version that knows them.
-    public func isAnswered(by info: [String: Any]) -> Bool {
+    /// addresses: it is the tool's own app, in a version that knows them, or
+    /// `later` for an address that came after those.
+    public func isAnswered(by info: [String: Any], since later: String? = nil) -> Bool {
         guard info["CFBundleIdentifier"] as? String == bundleIdentifier,
               let version = info["CFBundleShortVersionString"] as? String,
-              version.compare(Self.leastVersion, options: .numeric) != .orderedAscending
+              version.compare(later ?? Self.leastVersion, options: .numeric) != .orderedAscending
         else { return false }
         let types = info["CFBundleURLTypes"] as? [[String: Any]] ?? []
         return types.contains { ($0["CFBundleURLSchemes"] as? [String])?.contains(scheme) == true }

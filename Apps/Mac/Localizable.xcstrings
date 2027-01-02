@@ -2231,6 +2231,9 @@
     "Not going to any" : {
 
     },
+    "Not in Tasks, before %@" : {
+
+    },
     "Note" : {
 
     },
@@ -2395,6 +2398,9 @@
 
     },
     "Open the session in %@" : {
+
+    },
+    "Open the timesheet in Tasks" : {
 
     },
     "Open the window" : {
@@ -3189,6 +3195,36 @@
     "Tasks app" : {
 
     },
+    "Tasks gives no answer. It was sending this time, so it waits. Open Tasks, and it goes on." : {
+
+    },
+    "Tasks has this project's time only from %@ on. The CSV export brings earlier days there." : {
+
+    },
+    "Tasks has this time only from the day in its row on. The CSV export brings earlier days there." : {
+
+    },
+    "Tasks sends it on to %@, so Time review no longer does." : {
+
+    },
+    "Tasks sends the rest" : {
+
+    },
+    "Tasks sends the rest." : {
+
+    },
+    "Tasks sends this" : {
+
+    },
+    "Tasks sends this project's time to %@, but does not get it from here yet. Switch this on, and Tasks sends it for you." : {
+
+    },
+    "Tasks sends this time, so nothing goes from here." : {
+
+    },
+    "Tasks sends this to %@" : {
+
+    },
     "Teal" : {
 
     },
@@ -3705,6 +3741,9 @@
     "Tracked" : {
 
     },
+    "Tracked %@" : {
+
+    },
     "Tracked %@, %@" : {
       "localizations" : {
         "en" : {
@@ -3850,6 +3889,12 @@
 
     },
     "Wait for me" : {
+
+    },
+    "Waits for Tasks" : {
+
+    },
+    "Waits, Tasks gives no answer" : {
 
     },
     "Was it work?" : {
@@ -4207,6 +4252,9 @@
 
     },
     "nothing to send" : {
+
+    },
+    "Nothing to send" : {
 
     },
     "now" : {

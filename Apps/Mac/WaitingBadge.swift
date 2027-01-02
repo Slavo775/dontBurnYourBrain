@@ -36,6 +36,7 @@ struct WaitingRowsBadge: View {
         (try? TimeReview.waitingCount(
             in: context, now: fixedTime ?? .now, calendar: .current, writesSince: trackers.writesTime.since,
             keepsTime: { trackers.keepsTime($0) },
+            forward: { try trackers.timeForwarding.forward(of: $0, on: $1, in: context) },
         )) ?? 0
     }
 }

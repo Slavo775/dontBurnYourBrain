@@ -25,6 +25,8 @@ public enum WorklogState: Equatable, Sendable {
     case failed(WorklogFailure)
     /// The account its worklog went to is gone, so nothing here can change it.
     case accountGone
+    /// Another app sends it to the project's tracker, so it does not go from here.
+    case forwarded(TimeForward)
 }
 
 /// What sending the day does with one row in its tracker.
@@ -116,14 +118,16 @@ extension TimeReview {
 public extension TimeReview {
     /// How many rows of the day of `now` wait for him: to add, to update, to
     /// remove, or failed. A row the app brings to its tracker by itself, from
-    /// `writesSince` on, waits only once that failed. Read from `context` at
+    /// `writesSince` on, waits only once that failed, and one that another app
+    /// sends, as `forward` says, never. Read from `context` at
     /// `now`, as the review is.
     static func waitingCount(
         in context: ModelContext, now: Date, calendar: Calendar, writesSince: Date? = nil,
-        keepsTime: (TrackerAccount) -> Bool,
+        keepsTime: (TrackerAccount) -> Bool, forward: (Project, Date) throws -> TimeForward? = { _, _ in nil },
     ) throws -> Int {
         try TimeReview(
             day: now, in: context, now: now, calendar: calendar, writesSince: writesSince, keepsTime: keepsTime,
+            forward: forward,
         ).rows.count(where: \.waitsForHim)
     }
 

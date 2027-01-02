@@ -35,6 +35,12 @@ public enum TasksApp {
         self.key(in: key).flatMap { URL(string: "\(scheme)://\($0)") }
     }
 
+    /// The address that shows the owner's timesheet in the Tasks app, from
+    /// which he sends his time to Jira or Trello. See ``timesheetVersion``.
+    public static let timesheetAddress = URL(string: "\(scheme)://timesheet")
+    /// The first version that knows ``timesheetAddress``.
+    public static let timesheetVersion = "0.7.0"
+
     /// Whether `address` shows a task in the Tasks app, rather than a page in the browser.
     public static func isTaskAddress(_ address: URL) -> Bool {
         address.scheme == scheme

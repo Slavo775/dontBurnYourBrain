@@ -115,7 +115,8 @@ extension TimeReview.Row {
     /// What sending the day does with `part` of the row, or `nil` for nothing.
     ///
     /// One with no worklog is added when the row is sendable, it is more than
-    /// 0:00 and the row is linked through the project's account. One with a
+    /// 0:00, the row is linked through the project's account and no other app
+    /// sends the project's time. One with a
     /// worklog is removed when the row is left out or it is 0:00, updated
     /// when his hours or comment differ from what was sent, and left alone
     /// otherwise, all through the account it was sent with. An add with no
@@ -133,7 +134,7 @@ extension TimeReview.Row {
             }
             return part.differs(from: push) ? .update : nil
         }
-        return isSendable && part.seconds >= 60 && isLinkedThroughProjectAccount ? .add : nil
+        return isSendable && forwarding == nil && part.seconds >= 60 && isLinkedThroughProjectAccount ? .add : nil
     }
 }
 
@@ -162,6 +163,9 @@ public extension TimeReview.Row {
         let held = parts.map(\.sent).filter(\.mayHoldWorklog)
         if !held.isEmpty {
             return state(of: held)
+        }
+        if let forward {
+            return .forwarded(forward)
         }
         if isLeftOut {
             return .leftOut

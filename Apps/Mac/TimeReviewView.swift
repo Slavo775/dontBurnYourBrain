@@ -132,6 +132,7 @@ struct TimeReviewView: View {
             titles?.beginOpening()
             lookUpTitles()
         }
+        .task { await trackers?.askForwarding(in: context) }
     }
 
     /// The titles the rows' tracker accounts give, or `nil` without trackers.

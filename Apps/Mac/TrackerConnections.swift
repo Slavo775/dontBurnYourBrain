@@ -47,6 +47,8 @@ final class TrackerConnections {
     @ObservationIgnored private let fetcher = URLSessionFetcher()
     /// Whether time goes to the Tasks app by itself, and since when.
     @ObservationIgnored let writesTime: WritesTimeSetting
+    /// Which projects' time the Tasks app sends on, so it does not go from here.
+    @ObservationIgnored let timeForwarding: TimeForwarding
     /// The open tasks the command bar starts blocks on, see ``readOpenIssues(in:)``.
     @ObservationIgnored let openIssues = OpenIssueList()
     /// The time review's sender of worklogs for each store, see ``worklogSender(in:)``.
@@ -61,7 +63,13 @@ final class TrackerConnections {
     ) {
         self.secrets = secrets
         self.asksForPassword = asksForPassword
-        writesTime = WritesTimeSetting(defaults: defaults)
+        let writesTime = WritesTimeSetting(defaults: defaults)
+        self.writesTime = writesTime
+        let key = "trackers.timeSentElsewhere"
+        timeForwarding = TimeForwarding(
+            kept: defaults?.data(forKey: key), keep: { defaults?.set($0, forKey: key) },
+            writesTime: { writesTime.since != nil },
+        )
         self.samples = samples
         self.trelloStandIn = trelloStandIn
         self.jiraStandIn = jiraStandIn
@@ -168,7 +176,9 @@ final class TrackerConnections {
             return sender
         }
         // Unowned: the connections last for the launch, longer than any sender they keep.
-        let sender = WorklogSender(context: context, timeZone: .autoupdatingCurrent) { [unowned self] in
+        let sender = WorklogSender(
+            context: context, timeZone: .autoupdatingCurrent, forwarding: timeForwarding,
+        ) { [unowned self] in
             try tracker(for: $0, in: context)
         }
         worklogSenders[ObjectIdentifier(context)] = sender
@@ -220,6 +230,7 @@ final class TrackerConnections {
         try TimeReview(
             day: day, in: context, now: now, calendar: .current, writesSince: writesTime.since,
             keepsTime: { keepsTime($0) },
+            forward: { try timeForwarding.forward(of: $0, on: $1, in: context) },
         )
     }
 

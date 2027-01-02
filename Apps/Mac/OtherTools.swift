@@ -15,6 +15,9 @@ import SwiftUI
 final class OtherTools {
     /// The tools to offer, in the order of ``DontBurnCore/OtherTool``.
     private(set) var here: [OtherTool] = []
+    /// The address of the Tasks app's timesheet, or `nil` while that app is
+    /// missing or its version does not know it.
+    private(set) var timesheet: URL?
     /// Called when a tool is brought to the front, which the panel would cover.
     @ObservationIgnored var onOpen: (() -> Void)?
 
@@ -45,6 +48,10 @@ final class OtherTools {
         if found != here {
             here = found
         }
+        let isKnown = app(of: .tasks, since: TasksApp.timesheetVersion) != nil
+        if isKnown != (timesheet != nil) {
+            timesheet = isKnown ? TasksApp.timesheetAddress : nil
+        }
     }
 
     /// Brings `tool` to the front, on `address` or as he left it, only ever because the owner asked.
@@ -70,13 +77,13 @@ final class OtherTools {
     }
 
     /// Where the app that answers for `tool` is, or `nil` when it is not on
-    /// this Mac or does not know the tool's address.
-    private func app(of tool: OtherTool) -> URL? {
+    /// this Mac or does not know the tool's address, or is older than `version`.
+    private func app(of tool: OtherTool, since version: String? = nil) -> URL? {
         guard !notInstalled.contains(tool), let app = locate(tool.bundleIdentifier),
               // From the file each time: a `Bundle` keeps what it read first, and an update may have changed it.
               let data = try? Data(contentsOf: app.appending(path: "Contents/Info.plist")),
               let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              tool.isAnswered(by: info)
+              tool.isAnswered(by: info, since: version)
         else { return nil }
         return app
     }
