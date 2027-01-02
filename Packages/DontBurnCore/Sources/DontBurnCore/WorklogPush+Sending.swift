@@ -7,7 +7,6 @@ extension WorklogPush {
     /// Keeps that the tracker holds `worklogID` with `step`'s values, sent at `now`.
     func record(_ step: WorklogStep, worklogID: String, at now: Date) {
         self.worklogID = worklogID
-        trackerAccountID = step.accountID
         sentSeconds = step.seconds
         sentComment = step.comment
         isCommentOffered = step.isCommentOffered

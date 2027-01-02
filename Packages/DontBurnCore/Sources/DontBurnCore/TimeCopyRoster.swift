@@ -49,42 +49,46 @@ public struct TimeCopyRoster {
 
     /// The first day with time of `project` that never got to `account`,
     /// which is the project's own tracker by now: it waited to be copied when
-    /// that changed, and nothing more is copied. Its days go up to `now` in
-    /// `calendar`. `nil` for none, and once all of it is there or got an issue
-    /// of the account.
+    /// that changed, and nothing more is copied. `nil` for none, and once all
+    /// of it is there, got an issue of the account or is gone.
     ///
-    /// ponytail: the store does not keep when the tracker changed, so time
-    /// without an issue since then counts too while the copies wait, and
-    /// nothing is told once a write got through. A date on the place, a schema
-    /// change, would tell the two apart.
+    /// It looks at the time worked from the day he switched the copying on
+    /// until the tracker changed, see ``SchemaV21/TimeCopyPlace/becameOwnAt``.
+    /// When that was before the app kept it, it looks at the days that waited,
+    /// up to `now` in `calendar`, and tells nothing once a write got through.
+    ///
+    /// ponytail: it reads each of those days from the store, about a
+    /// millisecond a day. Read them all at once when years of them hold up the form.
     public func firstDayLeftOut(
         of project: Project, in account: TrackerAccount, now: Date, calendar: Calendar,
     ) throws -> Date? {
-        let today = calendar.startOfDay(for: now)
         guard project.isTimeTracked, project.trackerAccount?.id == account.id,
               let place = try Self.place(of: project, in: account, among: places(of: project)),
               // From today on nothing waits: the last write got through.
-              place.waitsSince < today
+              place.becameOwnAt != nil || place.waitsSince < calendar.startOfDay(for: now)
         else { return nil }
-        let (projectID, first) = (project.id, place.waitsSince)
-        let entries = try context.fetch(FetchDescriptor<TimeEntry>(
-            predicate: #Predicate { $0.project?.id == projectID && $0.start >= first },
-        ))
+        let (first, until) = place.becameOwnAt.map { (place.since, $0) } ?? (place.waitsSince, now)
+        let projectID = project.id
+        let entries = try context.fetch(TimeEntry.overlapping(from: first, to: until))
+            .filter { $0.project?.id == projectID }
         let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(
             predicate: #Predicate { $0.projectID == projectID && $0.day >= first },
         ))
-        let days = Set((entries.map(\.start) + accepted.map(\.day)).map(calendar.startOfDay(for:)))
-        return try days.filter { $0 <= today }.sorted().first { day in
-            let log = try DayLog(day: day, in: context, now: now, calendar: calendar)
-            return try TimeCopyDay(log, of: project, in: account, at: nil, context).items.contains { item in
-                item.seconds >= 60 && item.seconds > item.record?.mostSeconds ?? 0
-            }
+        // One over midnight is on both days.
+        let times = entries.flatMap { [$0.start, $0.end ?? $0.start] } + accepted.map(\.day)
+        let days = Set(times.map(calendar.startOfDay(for:))).filter { $0 >= first && $0 < until }
+        return try days.sorted().first { day in
+            let log = try DayLog(day: day, in: context, now: until, calendar: calendar)
+            let items = try TimeCopyDay(log, of: project, in: account, at: nil, until: until, context).items
+            // What was copied of a day kept at another midnight is not found.
+            return try items.contains { $0.seconds >= 60 && $0.beyondRecord > 0 }
+                && !TimeReview.isKeptAtOtherMidnight(day, in: context, calendar: calendar)
         }
     }
 
     /// The days whose time is looked at for `places` with `days`, today
     /// first: each one since the first that waits until `now`, see
-    /// ``SchemaV20/TimeCopyPlace/waitsSince``. None before all of them were switched on.
+    /// ``SchemaV21/TimeCopyPlace/waitsSince``. None before all of them were switched on.
     static func daysToCopy(
         with days: [Date], to places: [TimeCopyPlace], now: Date, calendar: Calendar,
     ) -> [Date] {
@@ -125,9 +129,9 @@ public struct TimeCopyRoster {
         try context.save()
     }
 
-    /// Keeps of which tasks the copies in `account` and the agents' time he
-    /// accepted onto its issues are, which goes now, so ``takeUp(for:)`` finds
-    /// them. No time goes there any more. The caller saves.
+    /// Keeps of which tasks the copies in `account`, what was sent to its
+    /// issues and the agents' time he accepted onto them are, which goes now,
+    /// so ``takeUp(for:)`` finds them. No time goes there any more. The caller saves.
     func leave(_ account: TrackerAccount) throws {
         let accountID = account.id
         try context.fetch(FetchDescriptor<TimeCopyPlace>(
@@ -137,9 +141,9 @@ public struct TimeCopyRoster {
     }
 
     /// Gives `account`, new now, the copies that were made in the same tasks
-    /// while another account stood for them, and the agents' time he accepted
-    /// onto them, so what is there of a day is brought up to date and not
-    /// written a second time. The caller saves.
+    /// while another account stood for them, what was sent to them and the
+    /// agents' time he accepted onto them, so what is there of a day is
+    /// brought up to date and not written a second time. The caller saves.
     func takeUp(for account: TrackerAccount) throws {
         try name(whatIsOf: Self.leftID(account), as: account.id)
     }
@@ -149,6 +153,11 @@ public struct TimeCopyRoster {
             predicate: #Predicate { $0.trackerAccountID == accountID },
         )) {
             copy.trackerAccountID = newID
+        }
+        for push in try context.fetch(FetchDescriptor<WorklogPush>(
+            predicate: #Predicate { $0.trackerAccountID == accountID },
+        )) {
+            push.trackerAccountID = newID
         }
         for accepted in try context.fetch(FetchDescriptor<AcceptedProposal>(
             predicate: #Predicate { $0.trackerAccountID == accountID },

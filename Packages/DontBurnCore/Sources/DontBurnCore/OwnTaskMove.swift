@@ -128,7 +128,7 @@ public final class OwnTaskMove {
         stage = .moving(0)
         do {
             let tracker = try tracker()
-            let scope = try await chosenScope(through: tracker)
+            let scope = try await chosenScope(through: tracker, at: now)
             // Time whose add got no answer would pass for time from elsewhere.
             try await sender.settle(in: account)
             let keys = try await takeTasks(into: scope, through: tracker, at: now)
@@ -159,7 +159,7 @@ public final class OwnTaskMove {
 
     /// The scope the tasks go into, made when it is new. From then on the
     /// project's entries may name the tracker's issues, and own tasks stay on beside it until the end.
-    private func chosenScope(through tracker: any IssueTracking) async throws -> String {
+    private func chosenScope(through tracker: any IssueTracking, at now: () -> Date) async throws -> String {
         let chosen: String
         if let scope {
             chosen = scope
@@ -170,7 +170,7 @@ public final class OwnTaskMove {
             chosen = made.id
         }
         scope = chosen
-        project.useTracker(account)
+        project.useTracker(account, at: now())
         project.trackerScope = chosen
         try context.save()
         return chosen

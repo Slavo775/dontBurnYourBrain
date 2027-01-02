@@ -7,7 +7,7 @@ import SwiftData
 // data intact. The sync rules hold, and every name is permanent once
 // sync is live.
 
-/// The twentieth version of the data model, the current one.
+/// The twentieth version of the data model.
 public enum SchemaV20: VersionedSchema {
     /// The version number of this schema.
     public static let versionIdentifier = Schema.Version(20, 0, 0)
@@ -122,7 +122,7 @@ public enum SchemaV20: VersionedSchema {
         }
 
         /// Nothing written yet of the time on `topicKey` on `day`, the owner's or the agents', to `place`.
-        init(day: Date, topicKey: String, isAgents: Bool, place: TimeCopyPlace) {
+        init(day: Date, topicKey: String, isAgents: Bool, place: SchemaV21.TimeCopyPlace) {
             self.day = day
             projectID = place.projectID
             self.topicKey = topicKey
@@ -133,7 +133,5 @@ public enum SchemaV20: VersionedSchema {
     }
 }
 
-/// Where a project's time is also written. See ``SchemaV20/TimeCopyPlace``.
-public typealias TimeCopyPlace = SchemaV20.TimeCopyPlace
 /// What was written there. See ``SchemaV20/TimeCopy``.
 public typealias TimeCopy = SchemaV20.TimeCopy

@@ -281,10 +281,22 @@ public enum TrackerChoice: Hashable, Sendable {
 public extension Project {
     /// Takes `account` as the project's tracker, or none with `nil`. Another
     /// account clears the scope, which named a place in the one before.
-    func useTracker(_ account: TrackerAccount?) {
+    ///
+    /// When the project's time was also written to `account`, that ends at
+    /// `now`, see ``SchemaV21/TimeCopyPlace/becameOwnAt``. An account that is
+    /// new, or none, takes no such time, so it needs no `now`.
+    func useTracker(_ account: TrackerAccount?, at now: Date? = nil) {
         guard account?.id != trackerAccount?.id else { return }
         trackerAccount = account
         trackerScope = nil
+        let projectID = id
+        // Failing is fine: only a note in the project's form hangs on it, and the change itself goes on.
+        let places = try? modelContext?.fetch(FetchDescriptor<TimeCopyPlace>(
+            predicate: #Predicate { $0.projectID == projectID },
+        ))
+        for place in places ?? [] {
+            place.becameOwnAt = place.trackerAccountID == account?.id ? now : nil
+        }
     }
 
     /// What the project's Tracker menu shows as chosen: its account when it
@@ -297,17 +309,17 @@ public extension Project {
         return usesOwnTasks ? .ownTasks : .none
     }
 
-    /// Takes `choice` from the Tracker menu, with its account among
-    /// `accounts`. None turns own tasks off, and own tasks alone drop the
+    /// Takes `choice` from the Tracker menu at `now`, with its account among
+    /// `accounts`, see ``useTracker(_:at:)``. None turns own tasks off, and own tasks alone drop the
     /// account. An account leaves own tasks as they are, so choosing one
     /// never hides the project's tasks.
-    func choose(_ choice: TrackerChoice, among accounts: [TrackerAccount]) {
+    func choose(_ choice: TrackerChoice, among accounts: [TrackerAccount], at now: Date? = nil) {
         switch choice {
         case .none:
             useTracker(nil)
             usesOwnTasks = false
         case let .account(id):
-            useTracker(accounts.first { $0.id == id })
+            useTracker(accounts.first { $0.id == id }, at: now)
         case .ownTasks:
             useTracker(nil)
             usesOwnTasks = true
