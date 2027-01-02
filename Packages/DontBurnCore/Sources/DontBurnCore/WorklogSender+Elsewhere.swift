@@ -29,13 +29,7 @@ extension WorklogSender {
         for lost in try context.fetch(FetchDescriptor<WorklogPush>(
             predicate: #Predicate { $0.trackerAccountID == accountID && $0.isOutcomeUnknown },
         )) where lost.modelContext != nil {
-            let isThere = await find(lost, in: account)
-            if isThere == false {
-                forget(lost)
-            }
-            try save()
-            guard isThere == nil, lost.modelContext != nil else { continue }
-            try goOn(after: lost.failure)
+            _ = try await settle(lost, in: account)
         }
         for copy in try context.fetch(FetchDescriptor<TimeCopy>(
             predicate: #Predicate { $0.trackerAccountID == accountID && $0.isOutcomeUnknown },
@@ -48,6 +42,21 @@ extension WorklogSender {
             guard !isKnown, copy.modelContext != nil else { continue }
             try goOn(after: copy.failure)
         }
+    }
+
+    /// Learns what became of `lost`, an add to `account` whose answer was
+    /// lost, and forgets it when it is not there. Returns whether that is
+    /// known now, or `lost` is gone. If not, `lost` keeps why, and a reason
+    /// that is not about its issue alone is thrown as ``WorklogFailure``.
+    func settle(_ lost: WorklogPush, in account: TrackerAccount) async throws -> Bool {
+        let isThere = await find(lost, in: account)
+        if isThere == false {
+            forget(lost)
+        }
+        try save()
+        guard isThere == nil, lost.modelContext != nil else { return true }
+        try goOn(after: lost.failure)
+        return false
     }
 
     /// Throws `failure`, why nothing is known of a lost add, unless it is about its issue alone.

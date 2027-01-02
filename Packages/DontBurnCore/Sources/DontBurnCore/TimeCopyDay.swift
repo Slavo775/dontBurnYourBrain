@@ -36,6 +36,9 @@ struct TimeCopyDay {
     let place: TimeCopyPlace?
     let account: TrackerAccount
     let items: [Item]
+    /// The adds to the account whose answer was lost and that stand for time
+    /// here. Until it is known whether they are there, that time is not copied.
+    let lost: [WorklogPush]
 
     /// The time in `log` for each of `places`, but those whose day he
     /// switched it on is later, whose project's time is not tracked, or
@@ -69,7 +72,8 @@ struct TimeCopyDay {
 
     /// The time of `project` in `log` that is not on issues of `account`, to
     /// go to `place` there, or to be taken back at most with `nil`. Agents'
-    /// time counts when it began before `until`.
+    /// time counts when it began before `until`, and with a `place` also on
+    /// issues of `account`, since no row of the project sends it there any more.
     init(
         _ log: DayLog, of project: Project, in account: TrackerAccount, at place: TimeCopyPlace?,
         until: Date = .distantFuture, _ context: ModelContext,
@@ -82,16 +86,18 @@ struct TimeCopyDay {
             predicate: #Predicate { $0.day == day && $0.projectID == projectID && $0.trackerAccountID == accountID },
         ))
         let sent = try context.fetch(FetchDescriptor<WorklogPush>(predicate: #Predicate {
-            $0.day == day && $0.projectID == projectID && $0.trackerAccountID == accountID && !$0.isAgents
+            $0.day == day && $0.projectID == projectID && $0.trackerAccountID == accountID
         }))
         var parts = Parts(of: project, in: context, besides: account)
         parts.add(log)
-        parts.leaveOut(sent)
-        try parts.add(accepted)
+        try parts.add(accepted, isCopied: place != nil)
+        let held = parts.leaveOut(sent)
         try parts.add(mine)
         self.day = day
         self.place = place
         self.account = account
+        // Without a place, the project's own row looks for them.
+        lost = place == nil ? [] : held.filter(\.isOutcomeUnknown)
         let items = parts.items(over: mine, for: account.kind)
         self.items = place == nil ? Self.evened(items) : items
     }
@@ -184,9 +190,10 @@ private struct Parts {
     private let context: ModelContext
     private let account: TrackerAccount
     private var parts: [TimeCopyDay.ItemID: Part] = [:]
-    /// The seconds on issues of the account's kind whose link lost its
-    /// account when that was removed, by the issue's key.
-    private var unlinked: [String: Int] = [:]
+    /// The seconds here that an issue of the account may hold already: his
+    /// whose link lost its account when that was removed, and the agents' he
+    /// accepted onto one.
+    private var onIssues: [TimeCopyDay.ItemID: Int] = [:]
 
     /// None yet of the time of `project` besides that on issues of `account`.
     init(of project: Project, in context: ModelContext, besides account: TrackerAccount) {
@@ -208,26 +215,33 @@ private struct Parts {
             }
             parts[id(of: topic, isAgents: false)] = part
             if let link = item.entry.issueLink, link.trackerAccount == nil, link.trackerKind == account.kind {
-                unlinked[link.key, default: 0] += Int(item.length)
+                onIssues[id(of: topic, isAgents: false), default: 0] += Int(item.length)
             }
         }
     }
 
-    /// Takes off the entries' time on issues whose link lost the account what
-    /// it holds of it by `sent`, as the issue's own time.
-    mutating func leaveOut(_ sent: [WorklogPush]) {
-        for push in sent {
-            let held = min(unlinked[push.issueKey] ?? 0, push.mostSeconds + push.elsewhereSeconds)
-            parts[TimeCopyDay.ItemID(projectID: project.id, topicKey: push.issueKey, isAgents: false)]?.seconds -= held
+    /// Takes off the time on issues of the account what it holds of it by
+    /// `sent`, as the issue's own time, and gives those of `sent` that hold some.
+    mutating func leaveOut(_ sent: [WorklogPush]) -> [WorklogPush] {
+        sent.filter { push in
+            let id = TimeCopyDay.ItemID(projectID: project.id, topicKey: push.issueKey, isAgents: push.isAgents)
+            let held = min(onIssues[id] ?? 0, push.mostSeconds + push.elsewhereSeconds)
+            parts[id]?.seconds -= held
+            return held > 0
         }
     }
 
-    /// Adds the agents' time he `accepted` for the project.
-    mutating func add(_ accepted: [AcceptedProposal]) throws {
-        for accepted in accepted where accepted.projectID == project.id && accepted.trackerAccountID != account.id {
+    /// Adds the agents' time he `accepted` for the project, and that on issues of the account only when it `isCopied`.
+    mutating func add(_ accepted: [AcceptedProposal], isCopied: Bool) throws {
+        for accepted in accepted where accepted.projectID == project.id {
+            let isOnIssue = accepted.trackerAccountID == account.id
+            guard isCopied || !isOnIssue else { continue }
             let topic = try TimeTopic(key: accepted.issueKey, in: project, context)
-            parts[id(of: topic, isAgents: true), default: Part(topic: topic, start: accepted.start)]
-                .seconds += max(0, accepted.minutes) * 60
+            let (id, seconds) = (id(of: topic, isAgents: true), max(0, accepted.minutes) * 60)
+            parts[id, default: Part(topic: topic, start: accepted.start)].seconds += seconds
+            if isOnIssue {
+                onIssues[id, default: 0] += seconds
+            }
         }
     }
 
