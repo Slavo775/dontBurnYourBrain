@@ -5,10 +5,15 @@ import Foundation
 // and holds no time of theirs before.
 
 public extension SampleIssueTracker {
-    /// The scope named `name`, or a new one of that name, which it does not list.
-    func makeScope(named name: String, isPrivate _: Bool) async throws -> TrackerScope {
+    /// The scope named `name`, or a new one of that name.
+    func makeScope(named name: String, isPrivate: Bool) async throws -> TrackerScope {
         try require(.takeTasks)
-        return listedScopes.first { $0.isNamed(as: name) } ?? TrackerScope(id: name, name: name)
+        if let known = (listedScopes + changes.scopes).first(where: { $0.isNamed(as: name) }) {
+            return known
+        }
+        let scope = TrackerScope(id: name, name: name, isPrivate: isPrivate)
+        changes.add(scope)
+        return scope
     }
 
     /// The issue made for `task` before, in any scope, or none.

@@ -64,6 +64,70 @@ public struct ProjectRoster {
         return project
     }
 
+    /// A project to make, named exactly so, in `scope` of its tracker.
+    struct Draft {
+        let name: String
+        let scope: String?
+        let workspace: Workspace
+    }
+
+    /// Makes a project of each of `drafts`, last in its workspace, with
+    /// `account` as its tracker, or none, all of them or nothing. A name that
+    /// the workspace has already gets no number, so it can follow the one in
+    /// its tracker. Their time is tracked, and own tasks are off.
+    func add(_ drafts: [Draft], from account: TrackerAccount?) throws -> [Project] {
+        var added: [Project] = []
+        do {
+            for draft in drafts {
+                let active = try Self.active(projects(of: draft.workspace), in: draft.workspace)
+                let project = Project(name: draft.name, workspace: draft.workspace)
+                context.insert(project)
+                added.append(project)
+                project.trackerAccount = account
+                project.trackerScope = draft.scope
+                renumber(active + [project])
+            }
+            try context.save()
+        } catch {
+            // Left in the context, they would show as made, and go with the next save.
+            for project in added {
+                // Until a save, the other side would go on listing one that is only deleted.
+                project.workspace = nil
+                project.trackerAccount = nil
+                context.delete(project)
+            }
+            throw error
+        }
+        return added
+    }
+
+    /// The project here that each scope of `account` belongs to, by the
+    /// scope, in any workspace: one linked to it, in everyday use before an
+    /// archived one, or else one whose time also goes there, since another
+    /// project for the same work would be one too many.
+    func holders(of account: TrackerAccount) throws -> [String: Project] {
+        let accountID = account.id
+        let projects = try context.fetch(FetchDescriptor<Project>())
+        let places = try context.fetch(FetchDescriptor<TimeCopyPlace>(
+            predicate: #Predicate { $0.trackerAccountID == accountID },
+        ))
+        var holders: [String: Project] = [:]
+        for place in places {
+            // Once the account is the project's own tracker, the place says nothing any more.
+            if let project = projects.first(where: { $0.id == place.projectID && $0.trackerAccount?.id != accountID }) {
+                holders[place.scope] = project
+            }
+        }
+        let linked = projects.filter { $0.trackerAccount?.id == accountID }
+        // The later one stays.
+        for project in linked.filter(\.isPutAway) + linked.filter({ !$0.isPutAway }) {
+            if let scope = project.trackerScope {
+                holders[scope] = project
+            }
+        }
+        return holders
+    }
+
     /// Moves the active projects of `workspace` at `offsets` to before
     /// `destination`, as a list's drag and drop reports it.
     public func move(in workspace: Workspace, fromOffsets offsets: IndexSet, toOffset destination: Int) throws {
@@ -101,5 +165,19 @@ public struct ProjectRoster {
         for (index, project) in projects.enumerated() where project.sortOrder != index {
             project.sortOrder = index
         }
+    }
+}
+
+public extension Project {
+    /// Whether it is out of everyday use: archived, or its workspace is.
+    var isPutAway: Bool {
+        isArchived || workspace?.isArchived == true
+    }
+
+    /// Whether own tasks are offered to it: always while no tracker on this
+    /// Mac holds the owner's projects, as `hasProjectsThere` says, see
+    /// ``TrackerKind/holdsProjects``, and otherwise only when it uses them or has any.
+    func isOfferedOwnTasks(hasProjectsThere: Bool) -> Bool {
+        !hasProjectsThere || usesOwnTasks || ownTasks?.isEmpty == false
     }
 }

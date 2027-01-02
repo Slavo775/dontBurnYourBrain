@@ -20,6 +20,7 @@ public extension SampleData {
     /// tracker lists as its scopes.
     static let tasksAppProjects = [
         TrackerScope(id: "data-platform", name: "Data platform"),
+        TrackerScope(id: "photo-archive", name: "Photo archive"),
         TrackerScope(id: "reading-list", name: "Reading list"),
     ]
 

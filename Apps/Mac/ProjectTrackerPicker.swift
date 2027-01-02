@@ -13,6 +13,9 @@ struct ProjectTrackerPicker: View {
     /// The trackers, or `nil` when they cannot be used, which leaves out
     /// where the chosen account's issues come from.
     let connections: TrackerConnections?
+    /// Whether own tasks are among the choices, see
+    /// ``DontBurnCore/SchemaV16/Project/isOfferedOwnTasks(hasProjectsThere:)``.
+    let offersOwnTasks: Bool
     /// Whether the sheet that moves its own tasks shows.
     @Binding var isMovingTasks: Bool
 
@@ -23,7 +26,9 @@ struct ProjectTrackerPicker: View {
                 ForEach(accounts) { account in
                     Text(verbatim: account.displayName.shownName).tag(TrackerChoice.account(account.id))
                 }
-                Text("Own tasks").tag(TrackerChoice.ownTasks)
+                if offersOwnTasks {
+                    Text("Own tasks").tag(TrackerChoice.ownTasks)
+                }
             }
             .labelsHidden()
             .buttonSizing(.fitted)
@@ -147,7 +152,9 @@ private struct TrackerScopePicker: View {
                     loading = .loaded([])
                     return
                 }
-                loading = try await .loaded(tracker.scopes())
+                let scopes = try await tracker.scopes()
+                loading = .loaded(scopes)
+                connections.follow(scopes, of: account, in: context)
             } catch is CancellationError {
                 // The form went away, so nothing shows the list.
             } catch {
