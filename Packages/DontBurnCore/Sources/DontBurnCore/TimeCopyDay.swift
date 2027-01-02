@@ -20,7 +20,7 @@ struct TimeCopyDay {
         let id: ItemID
         let topic: TimeTopic
         /// Its time in whole minutes, as seconds, 0 once it is gone. An entry counts once it ended.
-        let seconds: Int
+        fileprivate(set) var seconds: Int
         /// The notes of its entries, as the tracker keeps them.
         let comment: String
         let start: Date
@@ -31,7 +31,8 @@ struct TimeCopyDay {
     let day: Date
     /// Where time still goes, or `nil` once the project's own tracker is the
     /// account's. Time is then only taken back, all of it or the part that got
-    /// an issue of that tracker, whose time goes there as the issue's.
+    /// an issue of that tracker, whose time goes there as the issue's. What
+    /// only went to another thing of the day stays, see ``evened(_:)``.
     let place: TimeCopyPlace?
     let account: TrackerAccount
     let items: [Item]
@@ -67,24 +68,50 @@ struct TimeCopyDay {
     }
 
     /// The time of `project` in `log` that is not on issues of `account`, to
-    /// go to `place` there, or to be taken back at most with `nil`.
+    /// go to `place` there, or to be taken back at most with `nil`. Agents'
+    /// time counts when it began before `until`.
     init(
         _ log: DayLog, of project: Project, in account: TrackerAccount, at place: TimeCopyPlace?,
-        _ context: ModelContext,
+        until: Date = .distantFuture, _ context: ModelContext,
     ) throws {
         let (day, projectID, accountID) = (log.day, project.id, account.id)
-        let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(predicate: #Predicate { $0.day == day }))
+        let accepted = try context.fetch(FetchDescriptor<AcceptedProposal>(
+            predicate: #Predicate { $0.day == day && $0.start < until },
+        ))
         let mine = try context.fetch(FetchDescriptor<TimeCopy>(
             predicate: #Predicate { $0.day == day && $0.projectID == projectID && $0.trackerAccountID == accountID },
         ))
-        var parts = try Parts(of: project, in: context, besides: accountID)
+        let sent = try context.fetch(FetchDescriptor<WorklogPush>(predicate: #Predicate {
+            $0.day == day && $0.projectID == projectID && $0.trackerAccountID == accountID && !$0.isAgents
+        }))
+        var parts = Parts(of: project, in: context, besides: account)
         parts.add(log)
+        parts.leaveOut(sent)
         try parts.add(accepted)
         try parts.add(mine)
         self.day = day
         self.place = place
         self.account = account
-        items = parts.items(over: mine, for: account.kind)
+        let items = parts.items(over: mine, for: account.kind)
+        self.items = place == nil ? Self.evened(items) : items
+    }
+
+    /// `items` of a day of which nothing more is copied, with the time that is
+    /// here beyond what was written of one thing counted to another that has
+    /// less here than was written, his and the agents' apart. Such time, as of
+    /// an entry that got another ticket since, is there nowhere else, so what
+    /// was written is taken back only as far as the day has less time.
+    private static func evened(_ items: [Item]) -> [Item] {
+        var items = items
+        for short in items.indices {
+            for long in items.indices where items[long].id.isAgents == items[short].id.isAgents {
+                let moved = min(-items[short].beyondRecord, items[long].beyondRecord)
+                guard moved > 0 else { continue }
+                items[short].seconds += moved
+                items[long].seconds -= moved
+            }
+        }
+        return items
     }
 
     /// The first item that is to be taken back, when `removing`, or else to be
@@ -122,7 +149,7 @@ struct TimeCopyDay {
     }
 }
 
-extension TimeCopy {
+extension SentWorklog {
     /// The most seconds the tracker may hold of it: what the app knows of,
     /// or what an add or a change sent whose answer was lost.
     var mostSeconds: Int {
@@ -131,6 +158,11 @@ extension TimeCopy {
 }
 
 extension TimeCopyDay.Item {
+    /// The seconds here that the tracker holds none of, or, below 0, how many it may hold beyond those here.
+    var beyondRecord: Int {
+        seconds - (record?.mostSeconds ?? 0)
+    }
+
     /// Whether its time or comment differs from what `record` holds, or may,
     /// as after a change whose answer was lost.
     func differs(from record: TimeCopy) -> Bool {
@@ -150,20 +182,23 @@ private struct Parts {
 
     private let project: Project
     private let context: ModelContext
-    private let accountID: UUID
+    private let account: TrackerAccount
     private var parts: [TimeCopyDay.ItemID: Part] = [:]
+    /// The seconds on issues of the account's kind whose link lost its
+    /// account when that was removed, by the issue's key.
+    private var unlinked: [String: Int] = [:]
 
-    /// None yet of the time of `project` besides that on issues of the account `accountID`.
-    init(of project: Project, in context: ModelContext, besides accountID: UUID) throws {
+    /// None yet of the time of `project` besides that on issues of `account`.
+    init(of project: Project, in context: ModelContext, besides account: TrackerAccount) {
         self.project = project
         self.context = context
-        self.accountID = accountID
+        self.account = account
     }
 
     /// Adds the project's entries in `log` that count and ended.
     mutating func add(_ log: DayLog) {
         for item in log.items where item.counts && !item.isRunning && item.entry.project?.id == project.id {
-            guard let topic = TimeTopic(of: item.entry, besides: accountID) else { continue }
+            guard let topic = TimeTopic(of: item.entry, besides: account.id) else { continue }
             var part = parts[id(of: topic, isAgents: false)] ?? Part(topic: topic, start: item.start)
             part.seconds += Int(item.length)
             part.entries.append(item.entry)
@@ -172,12 +207,24 @@ private struct Parts {
                 part.topic = topic
             }
             parts[id(of: topic, isAgents: false)] = part
+            if let link = item.entry.issueLink, link.trackerAccount == nil, link.trackerKind == account.kind {
+                unlinked[link.key, default: 0] += Int(item.length)
+            }
+        }
+    }
+
+    /// Takes off the entries' time on issues whose link lost the account what
+    /// it holds of it by `sent`, as the issue's own time.
+    mutating func leaveOut(_ sent: [WorklogPush]) {
+        for push in sent {
+            let held = min(unlinked[push.issueKey] ?? 0, push.mostSeconds + push.elsewhereSeconds)
+            parts[TimeCopyDay.ItemID(projectID: project.id, topicKey: push.issueKey, isAgents: false)]?.seconds -= held
         }
     }
 
     /// Adds the agents' time he `accepted` for the project.
     mutating func add(_ accepted: [AcceptedProposal]) throws {
-        for accepted in accepted where accepted.projectID == project.id && accepted.trackerAccountID != accountID {
+        for accepted in accepted where accepted.projectID == project.id && accepted.trackerAccountID != account.id {
             let topic = try TimeTopic(key: accepted.issueKey, in: project, context)
             parts[id(of: topic, isAgents: true), default: Part(topic: topic, start: accepted.start)]
                 .seconds += max(0, accepted.minutes) * 60

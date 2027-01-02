@@ -39,7 +39,7 @@ struct ProjectTrackerPicker: View {
             project.trackerChoice
         } set: { choice in
             let hadOwnTasks = project.trackerChoice == .ownTasks
-            project.choose(choice, among: accounts)
+            project.choose(choice, among: accounts, at: DontBurnApp.fixedTime ?? .now)
             isMovingTasks = hadOwnTasks && project.canMoveOwnTasks && connections != nil
         }
     }

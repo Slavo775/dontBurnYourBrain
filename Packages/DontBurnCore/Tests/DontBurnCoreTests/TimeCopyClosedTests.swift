@@ -230,9 +230,10 @@ private extension CopyDesk {
     #expect(try desk.leftOut(after: 1) == nil)
 }
 
-/// Known limit: the store does not keep when the tracker changed, so a write that got through ends the note.
+/// Known limit: a tracker changed before version 21 has no instant of that change, so a write that got through
+/// ends the note.
 @MainActor
-@Test func `once a later write got through, nothing is named any more`() async throws {
+@Test func `with no instant of the change, nothing is named once a later write got through`() async throws {
     let desk = try CopyDesk()
     try desk.entry(0, 30, on: nil)
     try desk.close()
