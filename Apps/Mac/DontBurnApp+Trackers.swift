@@ -7,7 +7,8 @@ extension DontBurnApp {
     /// The trackers' connections of this launch, see
     /// ``TrackerConnections/current(samples:trelloStandIn:jiraStandIn:tasksFolder:)``.
     /// With `sample` and `-DontBurnJiraAddress`, the sample Jira account of
-    /// `container` moves to the stand-in.
+    /// `container` moves to the stand-in. Projects that were renamed in the
+    /// Tasks app since the last launch get their new names.
     static func trackers(sample: (any SampleLaunching)?, container: ModelContainer?) -> TrackerConnections? {
         let trackers = TrackerConnections.current(
             samples: sample?.trackers, trelloStandIn: launchArgument("DontBurnTrelloAddress"),
@@ -18,6 +19,10 @@ extension DontBurnApp {
             trackers?.useJiraStandIn(in: context)
         }
         #endif
+        if let trackers, let context = container?.mainContext {
+            // Of its own, since the launch waits for no other program.
+            Task { await trackers.followNames(in: context) }
+        }
         return trackers
     }
 

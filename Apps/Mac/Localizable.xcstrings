@@ -18,6 +18,9 @@
     "%@ (archived)" : {
 
     },
+    "%@ already has a project of this name." : {
+
+    },
     "%@ are out of office" : {
 
     },
@@ -746,6 +749,9 @@
         }
       }
     },
+    "%lld more are here already, archived. Restore them in their workspaces." : {
+
+    },
     "%lld more today, open Today" : {
 
     },
@@ -768,6 +774,28 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld of them are in other projects there already, such as “%2$@” in “%3$@”. They stay there, and their hours go there too, unless you move them in the Tasks app."
+          }
+        }
+      }
+    },
+    "%lld projects added." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld project added."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld projects added."
+                }
+              }
+            }
           }
         }
       }
@@ -961,6 +989,37 @@
 
     },
     "A workspace is one area of work, such as one client." : {
+
+    },
+    "Add %lld projects" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Add %lld project"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Add %lld projects"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Add from Tasks…" : {
+
+    },
+    "Add projects from the Tasks app" : {
+
+    },
+    "Add that one" : {
 
     },
     "AI" : {
@@ -1498,6 +1557,9 @@
     "Counting…" : {
 
     },
+    "Create" : {
+
+    },
     "Create a preset" : {
 
     },
@@ -1640,6 +1702,9 @@
 
     },
     "Entry" : {
+
+    },
+    "Every project of the Tasks app is here already." : {
 
     },
     "Every workspace" : {
@@ -1831,6 +1896,9 @@
     "Issues from" : {
 
     },
+    "It is “%@” in the Tasks app." : {
+
+    },
     "It leaves every menu, and its history stays. You can restore it from the Archived list." : {
 
     },
@@ -1854,6 +1922,9 @@
 
     },
     "Its issue comes from another account than the project's, so it is not sent." : {
+
+    },
+    "Its name in the Tasks app. Type another one to use it only here." : {
 
     },
     "Its projects lose their tracker, and linked issues keep their key and title." : {
@@ -1933,6 +2004,9 @@
 
     },
     "Longer" : {
+
+    },
+    "Making it in the Tasks app…" : {
 
     },
     "Meeting" : {
@@ -2063,6 +2137,9 @@
 
     },
     "New project" : {
+
+    },
+    "New project…" : {
 
     },
     "New task" : {
@@ -3231,6 +3308,12 @@
     "The Keychain refused (error %lld). Try again." : {
 
     },
+    "The project could not be saved." : {
+
+    },
+    "The projects could not be added." : {
+
+    },
     "The Tasks app can't read one of its files. Nothing went out." : {
 
     },
@@ -3243,10 +3326,22 @@
     "The Tasks app did not answer. Try again." : {
 
     },
+    "The Tasks app did not take this name. Type another one." : {
+
+    },
     "The Tasks app did not take this. A link that has a secret in it is one reason." : {
 
     },
     "The Tasks app has a project of that name already, and agents in other projects see its tasks. Nothing went there. Choose that project, or make it private there first." : {
+
+    },
+    "The Tasks app has a project “%@” already, and agents in other projects see its tasks. Add that one as it is, or type another name." : {
+
+    },
+    "The Tasks app has a project “%@” already. Add that one, or type another name." : {
+
+    },
+    "The Tasks app has no projects yet." : {
 
     },
     "The Tasks app has no such task any more." : {
@@ -3630,6 +3725,9 @@
     "This workspace has no projects." : {
 
     },
+    "Tick those to use here and choose the workspace of each. Nothing changes in the Tasks app." : {
+
+    },
     "Time" : {
 
     },
@@ -3676,6 +3774,9 @@
 
     },
     "To log" : {
+
+    },
+    "To make it without the Tasks app, choose another tracker or None." : {
 
     },
     "To the %@ on this Mac" : {
@@ -3868,6 +3969,9 @@
 
     },
     "What is to be done" : {
+
+    },
+    "What it is called" : {
 
     },
     "What to keep" : {
@@ -4379,6 +4483,36 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "“%1$@” has time on the same days in “%2$@” there, as from a file. Choose that project, or it is there twice."
+          }
+        }
+      }
+    },
+    "“%@” in the Tasks app belongs to %@ in %@ already, which is archived. Restore it, or type another name." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” in the Tasks app belongs to %2$@ in %3$@ already, which is archived. Restore it, or type another name."
+          }
+        }
+      }
+    },
+    "“%@” in the Tasks app belongs to %@ in %@ already. Type another name." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” in the Tasks app belongs to %2$@ in %3$@ already. Type another name."
+          }
+        }
+      }
+    },
+    "“%@” is here already, archived in %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” is here already, archived in %2$@."
           }
         }
       }

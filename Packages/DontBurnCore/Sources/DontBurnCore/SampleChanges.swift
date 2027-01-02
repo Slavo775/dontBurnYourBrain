@@ -8,6 +8,7 @@ final class SampleChanges: Sendable {
         var created: [(draft: UUID, issue: Issue)] = []
         var done: Set<String> = []
         var notes: [String: IssueNote] = [:]
+        var scopes: [TrackerScope] = []
     }
 
     private let state = Mutex(State())
@@ -15,6 +16,15 @@ final class SampleChanges: Sendable {
     /// The issues created, one for each draft.
     var created: [Issue] {
         state.withLock { $0.created.map(\.issue) }
+    }
+
+    /// The scopes made.
+    var scopes: [TrackerScope] {
+        state.withLock { $0.scopes }
+    }
+
+    func add(_ scope: TrackerScope) {
+        state.withLock { $0.scopes.append(scope) }
     }
 
     /// The issue made for the draft `id`, or `nil`.

@@ -44,10 +44,10 @@ public struct SampleIssueTracker: IssueTracking {
     /// Accepts every sign-in, with no network.
     public func checkSignIn() async throws {}
 
-    /// The sample scopes.
+    /// The sample scopes, then those made here.
     public func scopes() async throws -> [TrackerScope] {
         try require(.listScopes)
-        return listedScopes
+        return listedScopes + changes.scopes
     }
 
     /// Every sample issue, then those created here, without those finished here.

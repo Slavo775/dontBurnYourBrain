@@ -47,6 +47,8 @@ final class TrackerConnections {
     @ObservationIgnored private let fetcher = URLSessionFetcher()
     /// Whether time goes to the Tasks app by itself, and since when.
     @ObservationIgnored let writesTime: WritesTimeSetting
+    /// The names that projects follow in the tracker they are made in.
+    @ObservationIgnored let projectNames: ProjectNames
     /// The open tasks the command bar starts blocks on, see ``readOpenIssues(in:)``.
     @ObservationIgnored let openIssues = OpenIssueList()
     /// The time review's sender of worklogs for each store, see ``worklogSender(in:)``.
@@ -66,6 +68,8 @@ final class TrackerConnections {
         self.trelloStandIn = trelloStandIn
         self.jiraStandIn = jiraStandIn
         self.tasksApp = tasksApp
+        let namesKey = "trackers.projectNames"
+        projectNames = ProjectNames(kept: defaults?.data(forKey: namesKey)) { defaults?.set($0, forKey: namesKey) }
     }
 
     /// The connections of this launch: in memory with `samples`, those of the
@@ -264,8 +268,13 @@ final class TrackerConnections {
     func newAccountKinds(beside accounts: [TrackerAccount]) -> [TrackerKind] {
         TrackerKind.allCases.filter { kind in
             guard kind == .tasksApp else { return kind.hasAccounts }
-            return !accounts.contains { $0.kind == kind } && (tasksAppSamples != nil || tasksApp?.isInstalled == true)
+            return !accounts.contains { $0.kind == kind } && isTasksAppHere
         }
+    }
+
+    /// Whether the Tasks app is on this Mac, or a sample stands in for it.
+    var isTasksAppHere: Bool {
+        tasksAppSamples != nil || tasksApp?.isInstalled == true
     }
 
     /// Connects the Tasks app on this Mac, once its program says whose tasks
