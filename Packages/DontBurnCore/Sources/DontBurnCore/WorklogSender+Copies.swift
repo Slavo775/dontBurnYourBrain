@@ -17,6 +17,11 @@ extension WorklogSender {
     /// however old they are by the next one. A day kept at another midnight
     /// is left out, see ``TimeReview/isKeptAtOtherMidnight(_:in:calendar:)``.
     ///
+    /// An add to an issue there whose answer was lost, as before the account
+    /// was removed and connected again, is looked for before its day is
+    /// written. While its issue alone can't be read, its time is not copied
+    /// and its day waits, and the rest goes on.
+    ///
     /// The copies of a project whose own tracker holds them by now are only
     /// taken back, on the days `own`, see ``ownCopyDays(_:calendar:at:)``.
     ///
@@ -31,10 +36,11 @@ extension WorklogSender {
             try keep(places, waitingSince: oldest)
         }
         let all = own.union(waiting).sorted(by: >)
+        var unknown: [PersistentIdentifier: Date] = [:]
         for day in all where try !TimeReview.isKeptAtOtherMidnight(day, in: context, calendar: calendar) {
             // Reads a day at a time, so months of them never hold up the window.
             await Task.yield()
-            guard try await copy(day, to: places, calendar: calendar, at: now) else {
+            guard try await copy(day, to: places, besides: &unknown, calendar: calendar, at: now) else {
                 if let oldest = waiting.last {
                     try keep(places, waitingSince: oldest)
                 }
@@ -44,7 +50,8 @@ extension WorklogSender {
         ownCopyDaysLeft = []
         // Today goes on, and a quit may come before the next change is written.
         if let today = waiting.first {
-            try keep(places) { max($0.since, today) }
+            let oldest = min(today, unknown.values.min() ?? today)
+            try keep(places) { max($0.since, oldest) }
         }
     }
 
@@ -148,8 +155,10 @@ extension WorklogSender {
 
     /// Brings the copies of `day` in `places` up to date, and returns whether
     /// it got through: not after a failure that the next day would only have too.
+    /// `unknown` gets each lost add, with its day, that could not be looked for.
     private func copy(
-        _ day: Date, to places: [TimeCopyPlace], calendar: Calendar, at now: () -> Date,
+        _ day: Date, to places: [TimeCopyPlace], besides unknown: inout [PersistentIdentifier: Date],
+        calendar: Calendar, at now: () -> Date,
     ) async throws -> Bool {
         // Read once, and again after each answer, which took a while.
         var read: [TimeCopyDay]?
@@ -162,6 +171,18 @@ extension WorklogSender {
                     DayLog(day: day, in: context, now: now(), calendar: calendar), to: places, in: context,
                 )
                 read = copied
+                if let lost = copied.lazy.flatMap(\.lost).first(where: { unknown[$0.persistentModelID] == nil }) {
+                    let id = lost.persistentModelID
+                    do {
+                        if try await !settle(lost, in: account(lost.trackerAccountID)) {
+                            unknown[id] = day
+                        }
+                    } catch is WorklogFailure {
+                        return false
+                    }
+                    read = nil
+                    continue
+                }
                 guard let next = copied.first(where: { $0.next(removing: removing, after: tried) != nil }),
                       let (item, action) = next.next(removing: removing, after: tried)
                 else { break }

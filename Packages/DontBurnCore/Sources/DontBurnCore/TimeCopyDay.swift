@@ -36,6 +36,9 @@ struct TimeCopyDay {
     let place: TimeCopyPlace?
     let account: TrackerAccount
     let items: [Item]
+    /// The adds to the account whose answer was lost and that stand for time
+    /// here. Until it is known whether they are there, that time is not copied.
+    let lost: [WorklogPush]
 
     /// The time in `log` for each of `places`, but those whose day he
     /// switched it on is later, whose project's time is not tracked, or
@@ -86,12 +89,14 @@ struct TimeCopyDay {
         }))
         var parts = Parts(of: project, in: context, besides: account)
         parts.add(log)
-        parts.leaveOut(sent)
+        let held = parts.leaveOut(sent)
         try parts.add(accepted)
         try parts.add(mine)
         self.day = day
         self.place = place
         self.account = account
+        // Without a place, the project's own row looks for them.
+        lost = place == nil ? [] : held.filter(\.isOutcomeUnknown)
         let items = parts.items(over: mine, for: account.kind)
         self.items = place == nil ? Self.evened(items) : items
     }
@@ -214,11 +219,12 @@ private struct Parts {
     }
 
     /// Takes off the entries' time on issues whose link lost the account what
-    /// it holds of it by `sent`, as the issue's own time.
-    mutating func leaveOut(_ sent: [WorklogPush]) {
-        for push in sent {
+    /// it holds of it by `sent`, as the issue's own time, and gives those of `sent` that hold some.
+    mutating func leaveOut(_ sent: [WorklogPush]) -> [WorklogPush] {
+        sent.filter { push in
             let held = min(unlinked[push.issueKey] ?? 0, push.mostSeconds + push.elsewhereSeconds)
             parts[TimeCopyDay.ItemID(projectID: project.id, topicKey: push.issueKey, isAgents: false)]?.seconds -= held
+            return held > 0
         }
     }
 
